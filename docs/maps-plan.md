@@ -2,7 +2,7 @@
 
 John's ask (2026-11-28): give the game modes and missions their own maps, for more freedom to design courses, more variety in the surroundings and more complex missions. This note is the plan to get there: how a map is described and loaded, how a mode picks one, how both pages stay on the same map, what moves out of the shared world, the order of work, and the risks. Feature status lives in [roadmap.md](roadmap.md) (rows F5.12 to F5.18 and F6.6); each feature's design note may refine the numbers here.
 
-**Status: waiting on John's review.** John answered the three choices in [Decisions for John](#decisions-for-john) on 2026-11-28, each as recommended: finite maps with a natural edge, the mode picks its map, and the biathlon moves first. The rest of the plan is written to those answers.
+**Status: approved by John on 2026-11-28.** He answered the three choices in [Decisions for John](#decisions-for-john) on 2026-11-28, each as recommended: finite maps with a natural edge, the mode picks its map, and the biathlon moves first. The rest of the plan is written to those answers.
 
 ## Where we are
 
