@@ -9,6 +9,8 @@ import {
   type GearboxMode,
   GEARS,
   gearFits,
+  GOVERNOR_BAND,
+  governorShare,
   LEVER_ORDER,
   MAX_RPM,
   nextGear,
@@ -229,5 +231,55 @@ describe('the hand throttle sets cruising revs (headset feedback, 31 October 202
     const auto = run(createTankDrive(), t(NEUTRAL, 0, 'auto', 1), 5);
     expect(auto.rpm).toBeGreaterThan(MAX_RPM * 0.9);
     expect(auto.speed).toBe(0);
+  });
+});
+
+describe('the governor eases the revs into the top (John, 28 November 2026)', () => {
+  it('keeps all the pull until GOVERNOR_BAND rpm short of the target, then fades it to nothing at it', () => {
+    const top = GEARS[1].top;
+    const at = (rpm: number) => (rpm / MAX_RPM) * top;
+    expect(governorShare(1, at(1000), top)).toBe(1);
+    expect(governorShare(1, at(MAX_RPM - GOVERNOR_BAND), top)).toBe(1);
+    expect(governorShare(1, at(MAX_RPM - GOVERNOR_BAND / 4), top)).toBeCloseTo(0.5, 6);
+    expect(governorShare(1, top, top)).toBe(0);
+    // Backing in reverse it works on the speeds' size; in neutral it does nothing.
+    expect(governorShare(REVERSE, -at(MAX_RPM - GOVERNOR_BAND / 4) * (REVERSE_TOP / top), -REVERSE_TOP)).toBeCloseTo(0.5, 6);
+    expect(governorShare(NEUTRAL, 0, 1)).toBe(1);
+  });
+
+  it('in 3rd at full throttle the pull fades over the last GOVERNOR_BAND rpm, and the tank still reaches the gear\'s top', () => {
+    const s = createTankDrive();
+    run(s, c(2, 1, 'stick'), 3);
+    const third = c(3, 1, 'stick');
+    const top = GEARS[3].top;
+    const wheel = (st: TankDrive) => (st.speed / top) * MAX_RPM;
+    let full = 0;
+    let near = 0;
+    let t = 0;
+    let arrived = Infinity;
+    run(s, third, 5, (st) => {
+      t += DT;
+      if (st.gear !== 3) return;
+      const rpm = wheel(st);
+      if (rpm > 2200 && rpm < MAX_RPM - GOVERNOR_BAND) full = Math.max(full, st.accel);
+      if (rpm > MAX_RPM - 20 && rpm < MAX_RPM - 5) near = Math.max(near, st.accel);
+      if (arrived === Infinity && rpm > MAX_RPM - 1) arrived = t;
+    });
+    expect(full).toBeCloseTo(MAX_ACCEL * GEAR_PULL[3], 2);
+    // 20 rpm short of the top the pull is down to about a third (the square root of 20/150).
+    expect(near).toBeLessThan(full * 0.45);
+    expect(near).toBeGreaterThan(0);
+    expect(arrived).toBeLessThan(4);
+    expect(s.speed).toBeCloseTo(top, 3);
+  });
+
+  it('eases into the revs the hand throttle sets too, and holds them', () => {
+    const s = createTankDrive();
+    const controls = { ...c(2, 0, 'stick'), throttle: 0.5 };
+    run(s, controls, 6);
+    const held = s.rpm;
+    expect(Math.abs(held - (MAX_RPM + 800) / 2)).toBeLessThan(15);
+    run(s, controls, 1);
+    expect(Math.abs(s.rpm - held)).toBeLessThan(2);
   });
 });
