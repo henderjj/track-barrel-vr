@@ -2,7 +2,7 @@
 
 John's ask (2026-11-28): give the game modes and missions their own maps, for more freedom to design courses, more variety in the surroundings and more complex missions. This note is the plan to get there: how a map is described and loaded, how a mode picks one, how both pages stay on the same map, what moves out of the shared world, the order of work, and the risks. Feature status lives in [roadmap.md](roadmap.md) (rows F5.12 to F5.18 and F6.6); each feature's design note may refine the numbers here.
 
-**Status: waiting on John's review.** The open choices are in [Decisions for John](#decisions-for-john), each with a recommendation. The rest of the plan assumes the recommended answers.
+**Status: waiting on John's review.** John answered the three choices in [Decisions for John](#decisions-for-john) on 2026-11-28, each as recommended: finite maps with a natural edge, the mode picks its map, and the biathlon moves first. The rest of the plan is written to those answers.
 
 ## Where we are
 
@@ -214,6 +214,8 @@ Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop
 - **Map first:** the crew picks a map from a Maps tab, and the menu then offers only the modes that map has.
 
 ### 3. Which mode moves first
+
+**John chose the biathlon (2026-11-28).**
 
 - **The biathlon (recommended):** it is the most boxed in today (the lanes, the wrap, the enemy routes) and has no enemies, so it proves switching on the simplest case, moved unchanged.
 - **A mission first:** Hold the hill, Ambush or Escort gets its new layout first; switching is proved on a map with enemies, and the biathlon stays in the training area until later.
