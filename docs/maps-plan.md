@@ -201,6 +201,8 @@ Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop
 
 ### 1. What is at a map's edge
 
+**John chose a natural edge, finite map (2026-11-28).**
+
 - **A natural edge (recommended):** each mode's map is finite, ringed by steep ground and woods the tank can't pass, with hills drawn beyond it in the fog. A map is sized for its mode and drawn once, so it can carry far more detail.
 - **Repeat like today:** each map is its own tile repeating forever. No edge, but every map keeps today's wrap-around limits (a course or lane can't be longer than about half a tile) and nine copies' cost.
 
