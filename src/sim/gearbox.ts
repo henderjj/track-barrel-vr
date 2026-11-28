@@ -173,6 +173,8 @@ export interface GearboxState {
   cranking: boolean;
   /** The ground's load against the tank's way last step, m/s² (F5.3d, src/sim/going.ts): the automatic box won't change up into a gear that can't carry it. */
   against?: number;
+  /** How much faster than the hull the tracks spin in mud, m/s (src/sim/going.ts): the engine revs with the tracks, not the hull. */
+  slip?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -409,7 +411,9 @@ export function stepRpm(s: GearboxState, c: GearboxControls, dt: number): number
   let coupled = free;
   let pull = 1;
   if (s.gear !== NEUTRAL) {
-    const wheels = wheelRpm(s.speed, s.gear);
+    // Tracks spinning in mud let the engine run up with them, but no faster than it runs free.
+    const hull = wheelRpm(s.speed, s.gear);
+    const wheels = s.slip ? Math.max(hull, Math.min(wheelRpm(Math.abs(s.speed) + s.slip, s.gear), free)) : hull;
     if (c.mode === 'clutch') {
       coupled = Math.max(wheels, BOGGED_RPM);
       s.bogging = e >= 1 && wheels < BOG_RPM;

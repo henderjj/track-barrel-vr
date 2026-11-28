@@ -1032,8 +1032,8 @@ export class DriveSystem extends createSystem({}) {
     }
     const sink = s.sink >= 1 ? 2 : s.sink > 0.3 ? 1 : 0;
     if (mine && sink > this.sinkSaid) {
-      if (sink === 2) this.say('Bogged in the mud', 'Reverse out, then take the bypass');
-      else this.say('Digging in', 'Ease off the throttle in the mud');
+      if (sink === 2) this.say('Bogged in the mud', 'Back out gently, or rock it free');
+      else this.say('Digging in', 'The tracks are spinning: ease off the throttle');
     }
     if (sink > this.sinkSaid || s.sink === 0) this.sinkSaid = sink;
   }

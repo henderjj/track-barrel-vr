@@ -34,30 +34,53 @@ export const BRAKE_HOLD = 3;
 export const RUN_ON = 1.15;
 
 /**
- * Mud (the course's south side): it drags at the tracks with MUD_DRAG,
- * which 3rd gear carries (about 14 km/h, so it doesn't need 2nd) and 4th can't. More than
- * SPIN_DEMAND of the throttle spins the tracks at any speed, and the tank
- * digs in: `sink` rises to 1 over SINK_SECONDS at full throttle, each unit
- * of sink adding SINK_DRAG. Sunk to 1 it is bogged: the tracks can't drive
- * it on, only back out. Backing, or easing off while still moving faster
- * than FREE_SPEED, frees it over FREE_SECONDS. Out of the mud the sink goes
- * at once. So a driver who keeps 3rd and eases to about half throttle
- * crosses quickly; one who floors it digs in.
+ * Mud (the course's south side). A Sherman's narrow tracks press on the
+ * ground about as hard as a man's boot, so it sinks into mud readily
+ * (John's play test of 2026-11-28: driven in flat out it slid right
+ * across). It drags at the tracks with MUD_DRAG, which 3rd gear carries
+ * (about 14 km/h, so it doesn't need 2nd) and 4th can't, and the hull and
+ * tracks shove a bow of mud ahead of them that pushes back harder the
+ * faster they go, MUD_PLOUGH × speed²: a tank driven in at full speed is
+ * slowed to a crawl within 10 to 15 m (MUD_DECEL), one eased in at 3rd's
+ * speed hardly at all.
+ *
+ * More than SPIN_DEMAND of the throttle spins the tracks at any speed
+ * (they run faster than the hull, and the engine revs with them:
+ * `spinShare`), and the tank digs in: `sink` rises to 1 over SINK_SECONDS
+ * at full throttle, each unit of sink adding SINK_DRAG going on (and
+ * SINK_BACK_DRAG backing along its own ruts). Sunk to 1 it is bogged: the
+ * hull rests on the mud, the tracks can't drive it either way, and more
+ * throttle only spins them. It works free (`sink` falls) when the tracks
+ * bite: driven gently (no more than SPIN_DEMAND) in 1st, 2nd or reverse,
+ * over BITE_SECONDS; backing, or easing off while still moving faster than
+ * FREE_SPEED, over FREE_SECONDS; and each change of way while rocking it,
+ * after ROCK_SECONDS driven the other way, knocks ROCK_FREE off. Out of
+ * the mud the sink goes at once. So a driver who keeps 3rd and eases to
+ * about half throttle crosses quickly; one who floors it digs in, and gets
+ * out by backing gently or rocking.
  */
 export const MUD_DRAG = 0.9;
+export const MUD_PLOUGH = 0.08;
+export const PLOUGH_FREE = 4;
 /**
- * How hard the mud may slow a tank, m/s²: twice the comfort cap on
- * acceleration (MAX_ACCEL, src/sim/comfort.ts), so a tank driven in fast
- * is slowed to what its gear can carry within a few metres, and one dug in
- * stops short of the far side, instead of coasting across on its
- * momentum.
+ * How hard the mud may slow a tank, m/s²: three times the comfort cap on
+ * acceleration (MAX_ACCEL, src/sim/comfort.ts; it was twice until
+ * 2026-11-28), so a tank driven in fast is slowed to what its gear can
+ * carry within 10 to 15 m, and one dug in stops short of the far side,
+ * instead of coasting across on its momentum.
  */
-export const MUD_DECEL = 2;
+export const MUD_DECEL = 3;
 export const SINK_DRAG = 3;
+export const SINK_BACK_DRAG = 1;
 export const SPIN_DEMAND = 0.6;
 export const SINK_SECONDS = 3;
 export const FREE_SPEED = 2.5;
 export const FREE_SECONDS = 3;
+export const BITE_SECONDS = 4;
+export const ROCK_FREE = 0.2;
+export const ROCK_SECONDS = 0.8;
+/** How quickly spinning tracks run up to (and back down from) their spin, s. */
+export const SLIP_SECONDS = 0.4;
 /** Water (the ford) drags too. */
 export const WATER_DRAG = 0.8;
 
@@ -187,16 +210,36 @@ export function stepStrain(strain: number, push: number, dt: number): number {
   return Math.max(0, strain - dt / RELAX_SECONDS);
 }
 
-/**
- * The sink `dt` s on: in mud (`mud` of the tracks on it, 0 to 1), spun by
- * `demand` of the throttle forwards at `speed` m/s; backing, or easing off
- * while moving, frees it; out of the mud it goes.
- */
-export function stepSink(sink: number, mud: number, demand: number, speed: number, forwards: boolean, dt: number): number {
+/** The mud's drag on a tank at `speed` m/s with `mud` of its tracks on it (0 to 1), m/s²: the tracks' and the bow of mud's. */
+export function mudDrag(mud: number, speed: number): number {
+  const over = Math.max(0, Math.abs(speed) - PLOUGH_FREE);
+  return mud * (MUD_DRAG + MUD_PLOUGH * over * over);
+}
+
+/** How far the tracks spin in mud at `demand` of the throttle, 0 to 1 (1: they run at the speed the engine drives them). */
+export function spinShare(mud: number, demand: number): number {
   if (mud < 0.3) return 0;
-  if (forwards && demand > SPIN_DEMAND) return Math.min(1, sink + (dt * demand) / SINK_SECONDS);
-  if (speed < -0.3 || speed > FREE_SPEED) return Math.max(0, sink - dt / FREE_SECONDS);
-  return sink;
+  return clamp((demand - SPIN_DEMAND) / (1 - SPIN_DEMAND), 0, 1);
+}
+
+/** Whether the tracks bite in mud in gear `gear` at `demand`: driven gently in 1st, 2nd or reverse. */
+export function biting(gear: Gear, demand: number): boolean {
+  return (gear === 1 || gear === 2 || gear === 6) && demand > 0.05 && demand <= SPIN_DEMAND;
+}
+
+/**
+ * The sink `dt` s on: in mud (`mud` of the tracks on it, 0 to 1), its
+ * tracks `driven` by the gear (either way) at `demand` of the throttle, at
+ * `speed` m/s; spun, it digs in. Gently in a low gear (`bite`), backing, or
+ * easing off while moving, it works free; out of the mud it goes.
+ */
+export function stepSink(sink: number, mud: number, demand: number, speed: number, driven: boolean, dt: number, bite = false): number {
+  if (mud < 0.3) return 0;
+  if (driven && demand > SPIN_DEMAND) return Math.min(1, sink + (dt * demand) / SINK_SECONDS);
+  let free = 0;
+  if (driven && bite) free += 1 / BITE_SECONDS;
+  if (speed < -0.3 || speed > FREE_SPEED) free += 1 / FREE_SECONDS;
+  return Math.max(0, sink - dt * free);
 }
 
 /** How hard the engine labours against the ground (0 to 1): its load past LOAD_EASY of what its gear can push. */
