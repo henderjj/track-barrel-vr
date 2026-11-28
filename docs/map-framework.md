@@ -53,7 +53,7 @@ The drawn ground (`createTerrain` in `src/scene-assets/terrain.scene-asset.ts`) 
 
 ### Obstacles in a grid
 
-`src/sim/obstacle-grid.ts` buckets a list's obstacles into 20 m squares (the drive's own index, moved out of `tank-drive.ts` and made map-aware), so a lookup only checks the squares near it rather than every rock, wall and house. Each obstacle goes in every square its circle reaches into, so a lookup gathers every obstacle that could touch it and the caller still measures each one: the answers are exactly those of walking the whole list. The drive (`obstaclesNear`), the enemies' and crew's sight lines (`obstaclesAlong`, in `obstaclesBlock`) and the crewmate's paths (`pathBlocked`) use it. The training area has about 70 obstacles, so this changes little today; a map with woods or a village will have hundreds.
+`src/sim/obstacle-grid.ts` buckets a list's obstacles into 20 m squares (the drive's own index, moved out of `tank-drive.ts` and made map-aware), so a lookup only checks the squares near it rather than every rock, wall and house. Each obstacle goes in every square its circle reaches into, so a lookup gathers every obstacle that could touch it and the caller still measures each one: the answers are exactly those of walking the whole list. The drive (`obstaclesNear`), the enemies' and crew's sight lines (`obstaclesAlong`, in `obstaclesBlock`) and the crewmate's paths (`pathBlocked`) use it. The training area has 223 obstacles (the mud bypass's walls are many short stretches), so a lookup now checks a handful of them rather than all 223, and a map with woods or a village can have many more.
 
 ### `?map=`
 

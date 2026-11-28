@@ -57,8 +57,31 @@ export function roughness(x: number, z: number): number {
   return r;
 }
 
+/**
+ * Corner heights already worked out, for corners within CACHE_HALF of the
+ * middle each way (NaN until first asked for): the drive, the sights and
+ * the enemies ask for the same few corners again and again, and working one
+ * out walks every wave, flat area and relief. Filled lazily, so a value is
+ * exactly what cornerHeight works out.
+ */
+let cache = new Float64Array(0);
+let cacheHalf = 0;
+let cacheSide = 0;
+
 /** The height field's sample at grid corner (ix, iz), m: the waves, smoothed where the map is flat, and the map's reliefs on top. */
 export function cornerHeight(ix: number, iz: number): number {
+  const cx = ix + cacheHalf;
+  const cz = iz + cacheHalf;
+  if (cx >= 0 && cz >= 0 && cx < cacheSide && cz < cacheSide) {
+    const k = cz * cacheSide + cx;
+    const h = cache[k];
+    if (h === h) return h;
+    return (cache[k] = workOutCorner(ix, iz));
+  }
+  return workOutCorner(ix, iz);
+}
+
+function workOutCorner(ix: number, iz: number): number {
   const x = ix * CELL;
   const z = iz * CELL;
   let h = 0;
@@ -135,6 +158,10 @@ function build(map: MapDef): void {
   flats = map.ground.flats;
   reliefs = map.ground.reliefs;
   smoothed = reliefs.filter((r): r is Extract<Relief, { kind: 'ridge' }> => r.kind === 'ridge' && r.blend > 0);
+  // Two and a half tiles each way on a map that repeats (the drawn ground is one and a half), the map and a margin on a finite one.
+  cacheHalf = Math.ceil(((map.repeats ? 2.5 : 0.75) * map.size) / map.ground.cell);
+  cacheSide = 2 * cacheHalf + 1;
+  cache = new Float64Array(cacheSide * cacheSide).fill(NaN);
   OBSTACLES = placeObstacles(map);
 }
 

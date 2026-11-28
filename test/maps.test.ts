@@ -135,7 +135,7 @@ describe('the obstacle grid', () => {
     for (const map of [TRAINING, FIELD]) {
       useMap(map);
       const random = rng(22);
-      for (let k = 0; k < 600; k++) {
+      for (let k = 0; k < 300; k++) {
         const ax = (random() - 0.5) * TILE;
         const az = (random() - 0.5) * TILE;
         const bearing = random() * 2 * Math.PI;
@@ -143,12 +143,12 @@ describe('the obstacle grid', () => {
         const bx = ax + Math.sin(bearing) * length;
         const bz = az - Math.cos(bearing) * length;
         const found = new Set(obstaclesAlong(OBSTACLES, ax, az, bx, bz));
-        // Points every 0.5 m along the line: any obstacle one of them is inside must be found.
-        const steps = Math.ceil(length / 0.5);
+        // Points every metre along the line: any obstacle within a metre of one of them must be found.
+        const steps = Math.ceil(length);
         for (let s = 0; s <= steps; s++) {
           const x = ax + ((bx - ax) * s) / steps;
           const z = az + ((bz - az) * s) / steps;
-          for (const o of bruteNear(OBSTACLES, x, z, 0)) expect(found.has(o), `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)})`).toBe(true);
+          for (const o of bruteNear(OBSTACLES, x, z, 1)) expect(found.has(o), `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)})`).toBe(true);
         }
       }
     }

@@ -36,6 +36,8 @@ interface ObstacleIndex {
   buckets: number[][];
   /** The lookup each obstacle was last gathered for, so one in several squares is gathered once. */
   seen: Int32Array;
+  /** The lookup each square was last walked for, so a line walks a square once. */
+  walked: Int32Array;
   stamp: number;
 }
 const indexes = new WeakMap<readonly Obstacle[], ObstacleIndex>();
@@ -57,7 +59,7 @@ function indexOf(list: readonly Obstacle[]): ObstacleIndex {
   if (index && index.size === TILE && index.repeats === map.repeats) return index;
   const count = Math.max(1, Math.round(TILE / BUCKET));
   const buckets: number[][] = Array.from({ length: count * count }, () => []);
-  index = { size: TILE, repeats: map.repeats, count, buckets, seen: new Int32Array(list.length), stamp: 0 };
+  index = { size: TILE, repeats: map.repeats, count, buckets, seen: new Int32Array(list.length), walked: new Int32Array(count * count), stamp: 0 };
   const built = index;
   list.forEach((o, i) => {
     // Every square its circle reaches into (each once, on a finite map where the edge holds several steps).
@@ -76,10 +78,15 @@ function indexOf(list: readonly Obstacle[]): ObstacleIndex {
 }
 
 /** Gather the obstacles in the squares within `span` squares of (bx, bz) into `out`. */
-function gather(list: readonly Obstacle[], index: ObstacleIndex, stamp: number, bx: number, bz: number, span: number, out: Obstacle[]): void {
+function gather(list: readonly Obstacle[], index: ObstacleIndex, stamp: number, bx: number, bz: number, span: number, out: Obstacle[], once = false): void {
   for (let a = -span; a <= span; a++) {
     for (let b = -span; b <= span; b++) {
-      const bucket = index.buckets[stepBucket(index, bx, a) * index.count + stepBucket(index, bz, b)];
+      const square = stepBucket(index, bx, a) * index.count + stepBucket(index, bz, b);
+      if (once) {
+        if (index.walked[square] === stamp) continue;
+        index.walked[square] = stamp;
+      }
+      const bucket = index.buckets[square];
       for (let k = 0; k < bucket.length; k++) {
         const i = bucket[k];
         if (index.seen[i] === stamp) continue;
@@ -117,7 +124,7 @@ export function obstaclesAlong(list: readonly Obstacle[], ax: number, az: number
   const span = Math.ceil(BUCKET / 2 / BUCKET);
   for (let k = 0; k <= steps; k++) {
     const t = k / steps;
-    gather(list, index, stamp, bucketOf(index, ax + (bx - ax) * t), bucketOf(index, az + (bz - az) * t), span, along);
+    gather(list, index, stamp, bucketOf(index, ax + (bx - ax) * t), bucketOf(index, az + (bz - az) * t), span, along, true);
   }
   return along;
 }
