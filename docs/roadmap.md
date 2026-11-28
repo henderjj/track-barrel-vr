@@ -31,8 +31,8 @@ Features counts the rows not Cut.
 | 2 Crew indicators and the first game mode | Indicators for the driver and gunner, and the biathlon to play the mechanics early | 7 | 0 |
 | 3 Combat and damage | Enemies, ammunition types, damage and repairs | 8 | 0 |
 | 4 Training and tutorials | Training stages and the callouts taught in them | 4 | 0 |
-| 5 Content and replay | Tiers, scenarios, scoring, ghosts, replays, hatches | 10 | 0 |
-| 6 Polish | Sound and graphics past the placeholders | 3 | 0 |
+| 5 Content and replay | Tiers, scenarios, maps, scoring, ghosts, replays, hatches | 17 | 0 |
+| 6 Polish | Sound and graphics past the placeholders | 8 | 0 |
 
 **Current focus:** finishing Phase 1 from John's play test (2026-11-07): the periscopes (F1.6, reworked for both crew in #62), the seated avatars (F1.1b), and trying the crewmate (F1.13) and the stats (F1.14). Then Phase 2 ([phase-2-plan.md](phase-2-plan.md)), where the biathlon (F5.3a, F5.3b) puts the controls to work in a game mode before any combat, built in six threads in two waves.
 
@@ -140,6 +140,13 @@ The indicators the crew read most, and a game mode that needs no enemies, so the
 | F5.9 | Scenario: hold a hill hull-down | Headset check | F3.3 | #123 | [hold-the-hill.md](hold-the-hill.md): a 6 m ridge beyond the 500 m board, hull down 22 to 30 m behind its crest; Missions → Hold the hill (Start, Stop, Hull down); four enemy tanks in two waves on one-way routes (battery group `hill`); the commander tells the driver when the tank is hull down; won with all four out, lost knocked out or overrun; `hill`/`hill-ask` events |
 | F5.10 | Scenario: ambush a column | Headset check | F3.3 | #125 | [ambush.md](ambush.md): Missions → Ambush a column (hull down behind a new wall, a tank, two lorries and a tank cross 240 m off; knock out three); the column is the battery's 'column' group (5–8, targets 14–17); `ambush` event, no packet. Recon unseen, built with it, was cut (John, 2026-11-21): a tank isn't stealthy |
 | F5.11 | Night and fog conditions | Planned | F5.7 | | Retint lights, fog and sky; no new lights |
+| F5.12 | Map framework: a map module per map, a generic ground builder, today's world as the training area map | Planned | | | [maps-plan.md](maps-plan.md): no visible change; a test hashes the ground, obstacles, targets and enemy spots before and after. John's ask (2026-11-28) |
+| F5.13 | Switching maps, and the biathlon on its own ground | Planned | F5.12 | | [maps-plan.md](maps-plan.md): fade, build a few chunks a frame, per-map sky and fog, `map`/`map-ready`/`map-ask` events; the biathlon moves unchanged to its own map |
+| F5.14 | Hold the hill on its own map | Planned | F5.13, F5.9 | | [maps-plan.md](maps-plan.md): a ridge with a valley in front and dead ground |
+| F5.15 | Ambush a column on its own map | Planned | F5.13, F5.10 | | [maps-plan.md](maps-plan.md): the column on its own road, a hedge or wall line to wait behind |
+| F5.16 | Escort a convoy on its own map | Planned | F5.13, F5.8 | | [maps-plan.md](maps-plan.md): a long road through a village, a bridge and woods |
+| F5.17 | Tidy the training area once the missions have moved | Planned | F5.14, F5.15, F5.16 | | [maps-plan.md](maps-plan.md) |
+| F5.18 | Biathlon redesign on its own ground | Planned | F5.13 | | [maps-plan.md](maps-plan.md): once John has played the moved course |
 
 ## Phase 6: Polish
 
@@ -154,6 +161,7 @@ Sound and graphics past Phase 1's placeholders (John, 2026-11-07). Nothing depen
 | F6.3c | Low-poly crewman: a custom low-poly crewman in the correct kit instead of the textured base model | Headset check | F6.3b | | [crew-avatars.md](crew-avatars.md): John (2026-11-19): the textured model's style didn't look right; the best attempt at a low-poly style with the correct clothing. Made in code (`src/scene-assets/crewman.scene-asset.ts`): a faceted head with eyes, a beret fitted tight with the headset over it, a jerkin over khaki serge, collar and neckerchief in the crew colour, belt, holster, pouch, anklets and boots, flat-shaded in the cabin's light; skinned to the same bones, so the arms and seated pose are unchanged. About 2,900 triangles, no texture, no download; the bake and model files removed. Nothing new sent |
 | F6.4 | Gauge colour bands: coloured markers on the driver's gauges for a cold engine, overheating, the rev limit, low oil, low fuel and charging | Headset check | F1.17 | #89 | [gauge-zones.md](gauge-zones.md): John's note (2026-11-10). Bands painted into the dials' faces, their edges the engine model's numbers (`Dial.zones`, `zoneOf` in `src/sim/driver-station.ts`); nothing new drawn per frame or sent |
 | F6.5 | Crew board and commander's voice: the news that floated on signs goes on an orders board in each seat, and a commander calls it over the intercom | Headset check | F3.10 | #108, #109, voice PR | [crew-board.md](crew-board.md), [commander-voice.md](commander-voice.md): John's note (2026-11-14), pop-ups hid the view and took him out of the game. The board (objective, tasks, round in gun, the tank hatched where damaged, the last calls; Sound and view → Pop-ups brings the signs back), and a British commander, urgent, through a heavy intercom filter, calling the board's news (fire orders from the enemy's bearing; Sound and view → Commander), every line approved by John (2026-11-15) |
+| F6.6 | Scenery for each map: its own colours, sky and fog, woods, hedgerows, villages | Planned | F5.13 | | [maps-plan.md](maps-plan.md): map by map, inside each map's triangle budget |
 
 ## Ideas (no phase yet)
 
