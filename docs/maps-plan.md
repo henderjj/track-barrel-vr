@@ -68,6 +68,17 @@ The edge is a band of steep ground and woods the drive treats as an obstacle (th
 
 The training area can keep repeating: its free drive and the map course like ground that never ends.
 
+### Map sizes
+
+Each map sets its own size in its `MapDef` (John asked, 2026-11-28), so a scenario gets the room it needs: a biathlon ground of about 1.5 km, an escort road several kilometres long. What grows with a map's size, and where it stops:
+
+- **What is drawn each frame doesn't grow.** The fog ends the view at 780 m and the far plane at 1.2 km, and the ground is drawn in 400 m squares the renderer skips when out of view or out of range. However big the map, the headset draws only what is near the tank, so the frame rate depends on how *dense* a map is (scenery, fixtures, triangles a square), not how big.
+- **Building time and memory grow with area.** Bare ground is cheap (a 16 m grid is about 8,000 triangles a square kilometre), but every square is built when the map loads and kept in memory. Today's 2.4 km square of drawn ground (nine copies of the tile) builds in 0.34 s on the cloud's CPU; a 4 km square map would take about three times that, and Quest 3 will be slower. Up to about 4 km across is comfortable; beyond that, the far squares should be built after the map opens, or a few at a time as the tank nears them.
+- **Lookups that walk every obstacle grow with what stands on the map.** The drive, the enemies' sight lines and the crewmate's paths look at every rock, wall and house; today there are about 70. A map with woods or a village has hundreds, so F5.12 puts obstacles in a grid of squares and each lookup only checks the squares near it.
+- **No limit from the network or precision.** The tank's position is sent as 32-bit floats in metres, accurate to a millimetre or better out to 10 km.
+
+So sizes are free up to about 4 km across, need the build spread over time beyond that, and the scenery's density, not the size, is what the frame budget (about 130,000 ground triangles in view) limits.
+
 ## How a mode picks its map
 
 Each mode names its map: starting the biathlon race goes to the biathlon ground, Hold the hill to the hill's map, and so on (see [decision 2](#2-how-the-crew-picks-a-map)). If the crew is already on that map nothing loads. Practice shortcuts work the same way (Practice → Biathlon → Line 1 goes to the biathlon ground, then parks in box 1). The menu shows which map the crew is on, and a new **Maps** row on the Practice tab drives any map freely.
