@@ -198,7 +198,8 @@ export class SeatSystem extends createSystem({}) {
       eye: (seat) => {
         // The driver's seat as it stands: raised in the convoy position (docs/convoy-seat.md).
         const s = seatAs(seat, seat === 'driver' && this.convoyMove.shown);
-        return seatToHull(s, seating.turretYaw, s.eye, [0, 0, 0]);
+        // Where the eyes rest: the gunner's seat sits a little above the eye point.
+        return seatToHull(s, seating.turretYaw, [s.eye[0], s.eye[1] + s.sitUp, s.eye[2]], [0, 0, 0]);
       },
       head: () => this.player.head.getWorldPosition(new Vector3()).toArray(),
       get fixes() { return self.fixes; },
@@ -252,7 +253,7 @@ export class SeatSystem extends createSystem({}) {
     }
     this.listenForRecentre(this.renderer.xr.getReferenceSpace());
     // On top of the body-height system's offset (it runs just before this).
-    player.position.y = seat.floorY + body.offset;
+    player.position.y = seat.floorY + seat.sitUp + body.offset;
     const local = player.head.position;
     if (local.x === 0 && local.y === 0 && local.z === 0) {
       return; // no head pose yet
