@@ -18,6 +18,8 @@
 import { AMMO, type AmmoKind } from './ammo.js';
 import { boardsVersion, COURSE_BOARD, COURSE_TARGETS, courseBoardMiddle } from './course.js';
 import { ENEMY_COUNT, enemyColumnFaces, enemyGunFaces, enemyHillFaces, enemyName, enemyTankFaces, FIRST_TANK, isTank } from './enemy-guns.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import type { MapDef } from './maps/map-def.js';
 import { RANGE_TARGETS, targetFace } from './range.js';
 import type { TankDrive } from './tank-drive.js';
 import { groundHeight, wrapTile } from './terrain.js';
@@ -537,7 +539,7 @@ export function rangeFaces(): HitFace[] {
 }
 
 /** The range's targets by name, as the board and the menu say them: "the 250 m gun". */
-export const RANGE_TARGET_NAMES: readonly string[] = RANGE_TARGETS.map((t) => `the ${t.range} m ${t.kind}`);
+export let RANGE_TARGET_NAMES: readonly string[] = [];
 
 /**
  * The biathlon course's six boards (F5.3a, src/sim/course.ts) as faces to
@@ -570,47 +572,64 @@ function courseFace(j: number, out: HitFace): HitFace {
  */
 export function syncCourseFaces(faces: HitFace[], seen: number): number {
   const now = boardsVersion();
-  if (now === seen) return seen;
+  if (now === seen || !hasCourse) return seen;
   for (let j = 0; j < COURSE_TARGETS.length; j++) courseFace(j, faces[COURSE_TARGET_FIRST + j]);
   return now;
 }
 
 /**
- * Everything a shell can hit: the range's three targets (indices 0 to 2,
- * as RANGE_TARGETS: the range run counts these), then the course's six
- * boards (3 to 8, as COURSE_TARGETS), then the three enemy guns' shields
- * (9 to 11, as ENEMY_GUNS, F3.2), the two enemy tanks (12 and 13,
- * F3.3, turned and moved by EnemySystem as they drive) and the ambush's
- * column (14 to 17, F5.10: lead tank, two lorries, rear tank), each `off`
- * until its group is started.
+ * Everything a shell can hit on the active map (src/sim/maps/): its range
+ * targets (as RANGE_TARGETS: the range run counts these), then the
+ * course's six boards if it has the course (from COURSE_TARGET_FIRST, as
+ * COURSE_TARGETS), then its enemies from ENEMY_TARGET_FIRST: the guns'
+ * shields (as ENEMY_GUNS, F3.2), the patrolling tanks (F3.3, turned and
+ * moved by EnemySystem as they drive), the ambush's column (F5.10: lead
+ * tank, two lorries, rear tank) and the hill's attackers (F5.9), each
+ * `off` until its group is started. On the training area: range 0 to 2,
+ * boards 3 to 8, guns 9 to 11, tanks 12 and 13, column 14 to 17, hill
+ * 18 to 21.
  * FiringSystem decides hits against these; its target numbers index this
  * list.
  */
 export function targetFaces(): HitFace[] {
-  return [...rangeFaces(), ...courseFaces(), ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces()].map((f) => ({ ...f, off: true }))];
+  return [...rangeFaces(), ...(hasCourse ? courseFaces() : []), ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces()].map((f) => ({ ...f, off: true }))];
 }
 
 /** Which of targetFaces() are soft, an anti-tank gun's board, an enemy gun or a column's lorry (F5.10): an HE burst within its blast counts on it (F3.1). */
 export function softTargets(): boolean[] {
-  return [...RANGE_TARGETS.map((t) => t.kind === 'gun'), ...COURSE_TARGETS.map(() => false), ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i))];
+  return [...RANGE_TARGETS.map((t) => t.kind === 'gun'), ...(hasCourse ? COURSE_TARGETS.map(() => false) : []), ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i))];
 }
 
 /** Which of targetFaces() are armoured, the enemy tanks (F3.3, and the column's, F5.10): only AP counts on them; HE bursts on their armour to no effect. */
 export function armouredTargets(): boolean[] {
-  return [...RANGE_TARGETS.map(() => false), ...COURSE_TARGETS.map(() => false), ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i))];
+  return [...RANGE_TARGETS.map(() => false), ...(hasCourse ? COURSE_TARGETS.map(() => false) : []), ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i))];
 }
 
-/** Where the course's boards start in targetFaces(). */
-export const COURSE_TARGET_FIRST = RANGE_TARGETS.length;
+/** Where the course's boards start in targetFaces(), on a map with the course. */
+export let COURSE_TARGET_FIRST = 0;
 /** Where the enemies start in targetFaces(): the guns (F3.2), then the tanks (F3.3, from ENEMY_TARGET_FIRST + FIRST_TANK). */
-export const ENEMY_TARGET_FIRST = COURSE_TARGET_FIRST + COURSE_TARGETS.length;
+export let ENEMY_TARGET_FIRST = 0;
 
 /** Every target by name, in targetFaces()'s order. */
-export const TARGET_NAMES: readonly string[] = [
-  ...RANGE_TARGET_NAMES,
-  ...COURSE_TARGETS.map((t) => t.name),
-  ...Array.from({ length: ENEMY_COUNT }, (_, i) => enemyName(i).replace(/^./, (c) => c.toLowerCase())),
-];
+export let TARGET_NAMES: readonly string[] = [];
+
+/** Whether the active map has the biathlon course, whose boards are among the targets. */
+let hasCourse = false;
+
+/** The target list's numbers and names, from the active map: its range targets, the course's boards if it has the course, then its enemies. */
+function listTargets(map: MapDef): void {
+  hasCourse = map.fixtures.includes('course');
+  RANGE_TARGET_NAMES = RANGE_TARGETS.map((t) => `the ${t.range} m ${t.kind}`);
+  COURSE_TARGET_FIRST = RANGE_TARGETS.length;
+  ENEMY_TARGET_FIRST = COURSE_TARGET_FIRST + (hasCourse ? COURSE_TARGETS.length : 0);
+  TARGET_NAMES = [
+    ...RANGE_TARGET_NAMES,
+    ...(hasCourse ? COURSE_TARGETS.map((t) => t.name) : []),
+    ...Array.from({ length: ENEMY_COUNT }, (_, i) => enemyName(i).replace(/^./, (c) => c.toLowerCase())),
+  ];
+}
+listTargets(activeMap());
+onMapChange(listTargets);
 
 /** A world-space direction in hull space (the inverse of hullDirToWorld), into `out` (which may be `d`). */
 export function worldDirToHull(tank: Readonly<Pick<TankDrive, 'heading' | 'pitch' | 'roll'>>, d: Readonly<Vec3>, out: Vec3): Vec3 {

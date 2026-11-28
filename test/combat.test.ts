@@ -36,7 +36,8 @@ import {
 import { ENEMY_TANKS } from '../src/sim/enemy-tanks.js';
 import { rng } from '../src/sim/random.js';
 import { markerFoot, MARKER_RANGES, RANGE_TARGETS, targetFoot } from '../src/sim/range.js';
-import { groundHeight, LANE_HALF, LANE_WALLS, obstacleDistance, OBSTACLES, outsideCourseField } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
+import { LANE_HALF, LANE_WALLS, outsideCourseField } from '../src/sim/maps/training.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */
 function onLane(z: number, speed = 0): TankTarget {

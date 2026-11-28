@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  CELL,
-  cornerHeight,
-  CROSS_HALF,
-  FLAT_RADIUS,
-  groundHeight,
-  LANE_HALF,
-  type Obstacle,
-  obstacleDistance,
-  OBSTACLES,
-  outsideHoldHill,
-  roughness,
-  TILE,
-  wrapTile,
-} from '../src/sim/terrain.js';
+import { CELL, cornerHeight, groundHeight, type Obstacle, obstacleDistance, OBSTACLES, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import { CROSS_HALF, FLAT_RADIUS, LANE_HALF, outsideHoldHill } from '../src/sim/maps/training.js';
 
 describe('terrain (F1.4)', () => {
   it('repeats every tile, so a drive of any length stays on it', () => {

@@ -2,7 +2,7 @@
 
 ![Top-down map of the world: the range road and its targets up the middle, the biathlon course to the east with its firing boxes, the firing lanes running north-east from the boxes, the enemy guns and tank routes, and the obstacles](images/world-map.png)
 
-The whole ground from above, north up, one map pixel a metre. It is drawn from the game's own numbers (`src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The whole ground from above, north up, one map pixel a metre. It is drawn from the game's own numbers (the training area's map, `src/sim/maps/training.ts`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 **The world repeats.** The ground is one 800 m square tile (dashed) repeated in every direction, so a drive of any length stays on it. The map shows a little more than one tile so the range, the course and the firing lanes each read whole; things beyond the tile's edge are its copies, drawn faded. That is why tank B's route and gun A appear on both sides, and why the biathlon boards, which stand more than 400 m from their boxes, are in the next tile north-east (and, faded, in this tile's south-west corner).
 

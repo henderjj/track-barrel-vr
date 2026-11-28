@@ -1,0 +1,200 @@
+/**
+ * What a map is (F5.12, docs/map-framework.md, from docs/maps-plan.md):
+ * everything that is true only on one map, as one engine-free TypeScript
+ * value. The ground's shape, the obstacles standing on it, what is drawn on
+ * it, its targets, where its enemies stand and drive, the commander's map
+ * of it and the crewmate's route over it.
+ *
+ * A map is code, not a file: the sim, the tests, both pages and the editor
+ * read the same numbers with nothing to load, and the type checker checks
+ * each map. src/sim/terrain.ts builds the ground from the active map
+ * (src/sim/maps/active-map.ts); the modes keep their logic where it is and
+ * read their "where" from the map.
+ *
+ * This module holds only types and the obstacle constructors, and imports
+ * nothing at run time, so a map module, the ground builder and every mode
+ * can import it without a cycle.
+ *
+ * World space: metres, +X east, -Z north, y up; heights relative to the
+ * ground at the start, which is GROUND_Y below the hull floor
+ * (src/sim/cabin.ts).
+ */
+
+import type { RouteLeg } from '../crew-bot.js';
+import type { EnemyGunSpot } from '../enemy-guns.js';
+import type { EnemyTankRoute } from '../enemy-tanks.js';
+import type { NavPlace } from '../nav-course.js';
+import type { RangeTarget } from '../range.js';
+
+export type ObstacleKind = 'rock' | 'wall' | 'house';
+
+/**
+ * Something the tank can't drive through. A rock collides as a circle of
+ * radius `r`; a wall or house as a box of half sizes `hx`, `hz` turned by
+ * `yaw` (rad, positive turns left as Three.js turns about +Y), with `r` the
+ * circle round it. `height` is how tall it is drawn, m. On a repeating map
+ * x and z are tile-local.
+ */
+export interface Obstacle {
+  kind: ObstacleKind;
+  x: number;
+  z: number;
+  r: number;
+  hx: number;
+  hz: number;
+  yaw: number;
+  height: number;
+}
+
+export function rock(x: number, z: number, r: number): Obstacle {
+  return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };
+}
+
+export function block(kind: 'wall' | 'house', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
+  return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
+}
+
+/** A rolling wave of the ground: its amplitude, m, and how many waves fit across the map in x and in z. */
+export type Wave = readonly [amplitude: number, kx: number, kz: number];
+
+/** A straight line out from (x, z), `bearing` rad clockwise from north (-z), `length` m long. */
+export interface MapLine {
+  x: number;
+  z: number;
+  bearing: number;
+  length: number;
+}
+
+/**
+ * Where the rolling waves are smoothed flat: each flat inside and rolling
+ * fully `blend` m outside (a smoothstep). The ground's roughness is the
+ * product of every flat area's, so overlapping ones just join.
+ *
+ * - circle: within `radius` of (x, z);
+ * - strip: within `half` of the line x = `at` (axis 'x') or z = `at` (axis 'z'), its whole length;
+ * - rect: the rectangle west..east, north..south;
+ * - lines: within `half` of any of the lines (between its start and its end).
+ */
+export type FlatArea =
+  | { kind: 'circle'; x: number; z: number; radius: number; blend: number }
+  | { kind: 'strip'; axis: 'x' | 'z'; at: number; half: number; blend: number }
+  | { kind: 'rect'; west: number; east: number; north: number; south: number; blend: number }
+  | { kind: 'lines'; lines: readonly MapLine[]; half: number; blend: number };
+
+/**
+ * Ground shaped on top of the waves, added to the height field at its
+ * corners, so the drawn ground and the drive share it exactly.
+ *
+ * - bump: a raised cosine across the line x = `at` (across 'x') or z = `at`,
+ *   `height` m on the line, gone `half` m either side; full height between
+ *   `from` and `to` along the line and gone `fade` m beyond each.
+ * - groove: the same, but a straight-sided V `depth` m deep (a ditch, a stream's bed).
+ * - ridge: a ridge along z = `crest`, full height `height` m from x = `west`
+ *   to `east` and gone `fade` m beyond each; its slope falls to the north
+ *   over `ahead` m and to the south over `behind` m (smoothsteps). The waves
+ *   are smoothed away over it and `blend` m round it, so its crest is one
+ *   clean line.
+ *
+ * Numbers where the ground folds should be multiples of the map's cell, so
+ * the folds lie on the grid's lines.
+ */
+export type Relief =
+  | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number }
+  | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number }
+  | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number };
+
+export interface MapGround {
+  /** Spacing of the height field's samples, m. The drawn ground and groundHeight share it. */
+  cell: number;
+  waves: readonly Wave[];
+  flats: readonly FlatArea[];
+  reliefs: readonly Relief[];
+}
+
+/**
+ * The obstacles: `first` placed by hand, then `rocks`, `walls` and `houses`
+ * random ones from `seed`, each landing only where `placeable` says and at
+ * least `spacing` m clear of every one placed before it, then any that
+ * `keep` rejects taken out, then `fixed` added. Taking out afterwards
+ * rather than keeping out while placing leaves every other random obstacle
+ * where it stood when a new mode's ground was added.
+ */
+export interface MapObstacles {
+  seed: number;
+  rocks: number;
+  walls: number;
+  houses: number;
+  spacing: number;
+  first: readonly Obstacle[];
+  placeable: (o: Obstacle) => boolean;
+  keep: (o: Obstacle) => boolean;
+  fixed: readonly Obstacle[];
+}
+
+/** What is drawn on a map's ground beside its obstacles: the test range (roads, targets, markers) and the biathlon course. */
+export type MapFixture = 'range' | 'course';
+
+/** Where a map's enemies stand and drive (src/sim/enemy-guns.ts runs them). */
+export interface MapEnemies {
+  /** Anti-tank guns dug in (F3.2). */
+  guns: readonly EnemyGunSpot[];
+  /** Tanks patrolling there and back (F3.3). */
+  tanks: readonly EnemyTankRoute[];
+  /** The ambush's column's road, one way (F5.10). */
+  column: EnemyTankRoute;
+  /** The hold hill's attackers, one way each (F5.9). */
+  hill: readonly EnemyTankRoute[];
+}
+
+/** An area of the map, world m. */
+export interface MapRect {
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+}
+
+/** The commander's map of it (F2.10 to F2.12). */
+export interface MapCommander {
+  /** The ground the field map shows. */
+  fieldMap: MapRect;
+  /** The grid's false origin: the world point whose easting and northing are 0. */
+  gridOrigin: { x: number; z: number };
+  /** The places a map-reading course's checkpoints are picked from (F2.12). */
+  navPlaces: readonly NavPlace[];
+}
+
+export interface MapDef {
+  /** As the URL (`?map=`) and the network name it. */
+  id: string;
+  /** As the menu shows it. */
+  name: string;
+  /** The side of the map's square, m: its tile, if it repeats. Half of it is a whole number of cells (the drawn ground's chunks). */
+  size: number;
+  /**
+   * Whether the ground repeats every `size` m in x and z, so a drive of any
+   * length never reaches an edge (the training area). A map that doesn't is
+   * finite, its edge at ±size/2 (docs/maps-plan.md, "Edges"; F5.13).
+   */
+  repeats: boolean;
+  ground: MapGround;
+  obstacles: MapObstacles;
+  /** Small stones and bushes scattered on the drawn ground near the tank: their seed and how many a tile. */
+  scatter: { seed: number; count: number };
+  fixtures: readonly MapFixture[];
+  /** The range's static targets (F1.7), first in the shells' target list. */
+  targets: readonly RangeTarget[];
+  enemies: MapEnemies;
+  commander: MapCommander;
+  /** The practice crewmate's route when it drives on its own (F1.13): up the range and back. */
+  crewRoute: readonly RouteLeg[];
+}
+
+/**
+ * Most triangles a map's whole drawn ground may hold (docs/maps-plan.md,
+ * "Risks"): about what the headset draws of the ground in view and keeps
+ * 90 Hz with the cabin, the crew and the sights. The training area's nine
+ * copies of its tile hold about 126,000; a finite map, drawn once, spends
+ * its budget on one copy. test/maps.test.ts fails a map over it.
+ */
+export const GROUND_TRIANGLE_BUDGET = 130_000;

@@ -19,7 +19,8 @@
 
 import { BOGIES, OUTLINE_EXTENT, TRACK } from './exterior.js';
 import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
-import { COURSE_FIELD, DITCH, FIRING_LANES, groundHeight, HILL, laneDirection, STREAM, wrapTile } from './terrain.js';
+import { groundHeight, wrapTile } from './terrain.js';
+import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/training.js';
 
 export type Vec2 = [number, number];
 

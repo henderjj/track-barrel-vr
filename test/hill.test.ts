@@ -20,7 +20,8 @@ import {
   wavesDue,
 } from '../src/sim/hill.js';
 import { rng } from '../src/sim/random.js';
-import { FIRING_LANES, firingLaneOffset, groundHeight, HOLD_HILL, LANE_HALF, obstacleDistance, OBSTACLES, outsideCourseField, outsideHoldHill, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES, wrapTile } from '../src/sim/terrain.js';
+import { FIRING_LANES, firingLaneOffset, HOLD_HILL, LANE_HALF, outsideCourseField, outsideHoldHill } from '../src/sim/maps/training.js';
 
 const pose = { x: 0, z: 0, heading: 0 };
 const normal: [number, number] = [0, 0];

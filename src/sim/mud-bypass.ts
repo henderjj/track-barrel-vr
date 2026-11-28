@@ -15,12 +15,12 @@
  * the walls' ends.
  *
  * Engine-free numbers and pure geometry, shared by src/sim/course.ts (the
- * bypass's middle line), src/sim/terrain.ts (the walls among the world's
+ * bypass's middle line), src/sim/maps/training.ts (the walls among the world's
  * obstacles) and the course model. It imports nothing at run time, so
  * either can import it.
  */
 
-import type { Obstacle } from './terrain.js';
+import type { Obstacle } from './maps/map-def.js';
 
 /** The middle line of the course's south side, z: COURSE.south in src/sim/course.ts (test/going.test.ts checks they agree). */
 export const SOUTH_Z = -110;

@@ -20,6 +20,8 @@ import { markerParts, targetParts } from '../src/scene-assets/range.scene-asset.
 import { MARKER_RANGES, RANGE_TARGETS } from '../src/sim/range.js';
 import * as sight from '../src/scene-assets/sight.scene-asset.js';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { DEFAULT_MAP, MAPS } from '../src/sim/maps/map-list.js';
 import { GROUND_Y } from '../src/sim/cabin.js';
 import { insideCabin } from '../src/sim/interior.js';
 import { hipPoint, SEATS } from '../src/sim/cabin.js';
@@ -508,7 +510,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
-  /** The test range's ground (F1.4, F1.7) where the scene puts it, under the hull parked at the start. */
+  /** The active map's ground (F1.4, F1.7, F5.12) where the scene puts it, under the hull parked at the start. */
   const ground = () => {
     const terrain = createTerrain();
     terrain.position.y = GROUND_Y;
@@ -516,10 +518,18 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     return terrain;
   };
 
-  it('on the range: the ground with its roads, targets, markers, the biathlon course, rocks, walls and houses, and the tank parked on it', () => {
-    // Faces inside the crew compartment are only seen from inside it, from 0.3 to 3 m: the cabin's 3 mm rule (above) holds for them.
-    expectNone([ground(), cabin.createHull()], WORLD_GAP, (at) => insideCabin([at.x, at.y, at.z], 0));
-  });
+  // Every map's ground (F5.12, docs/map-framework.md), with what stands on it: a new map is checked by being in MAPS.
+  for (const map of MAPS) {
+    it(`on the ${map.name}: the ground with its fixtures (${map.fixtures.join(', ') || 'none'}), rocks, walls and houses, and the tank parked on it`, () => {
+      useMap(map);
+      try {
+        // Faces inside the crew compartment are only seen from inside it, from 0.3 to 3 m: the cabin's 3 mm rule (above) holds for them.
+        expectNone([ground(), cabin.createHull()], WORLD_GAP, (at) => insideCabin([at.x, at.y, at.z], 0));
+      } finally {
+        useMap(DEFAULT_MAP);
+      }
+    });
+  }
 
   it("on each of the test range's targets and markers on their own (F1.7)", () => {
     RANGE_TARGETS.forEach((target, i) => {

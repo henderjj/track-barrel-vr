@@ -9,6 +9,8 @@
  * tile-local, heights above the ground.
  */
 
+import { activeMap, onMapChange } from './maps/active-map.js';
+
 /**
  * A tank's route: its name, the points it drives between, there and back
  * (tile-local x, z), and where Combat → Meet puts the two tanks: the crew's
@@ -28,36 +30,16 @@ export interface EnemyTankRoute {
 }
 
 /**
- * The two routes, both well off the lane and clear of the obstacles, the
- * biathlon course's field and the guns, and out of a tank's spot range of
- * the range's start (test/enemy-tanks.test.ts): tank A patrols east and
- * west beyond the course's field, about 380 m up the range; tank B
- * north-east and south-west on the far left, beyond the guns. Seen from the
- * lane, both mostly cross the line of sight, so the gunner must lead them
- * while they move.
+ * The active map's patrolling tanks' routes (F3.3) and the hold hill's
+ * attackers' one-way routes (F5.9), from src/sim/maps/ (the training
+ * area's are described there). Live: they follow the map.
  */
-export const ENEMY_TANKS: readonly EnemyTankRoute[] = [
-  { name: 'Tank A', points: [[330, -380], [140, -380]], meetZ: -230, meetD: 80 },
-  { name: 'Tank B', points: [[-310, -305], [-190, -395]], meetZ: -300, meetD: 40 },
-];
-
-/**
- * The attackers of "Hold the hill" (F5.9, docs/hold-the-hill.md): four
- * tanks that drive once from the cross road's copy north of the hill
- * (world z -800) to the foot of its forward slope, where they have taken
- * it. The first two come straight down from the north; the second two
- * come along the road from the east and the west and turn in at the
- * hill's flanks. Each keeps clear of the field's rocks, walls and houses
- * and of the mud bypass's walls (test/hill.test.ts). World coordinates,
- * the hill's copy north of the start (src/sim/terrain.ts, HOLD_HILL);
- * meetZ and meetD aren't used (they have no Meet button).
- */
-export const HILL_TANKS: readonly EnemyTankRoute[] = [
-  { name: 'Tank C', points: [[160, -800], [150, -700], [165, -575]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank D', points: [[235, -800], [230, -700], [215, -578]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank E', points: [[400, -800], [300, -800], [275, -690], [245, -580]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank F', points: [[40, -800], [100, -740], [125, -680], [130, -584]], meetZ: 0, meetD: 0, oneWay: true },
-];
+export let ENEMY_TANKS: readonly EnemyTankRoute[] = activeMap().enemies.tanks;
+export let HILL_TANKS: readonly EnemyTankRoute[] = activeMap().enemies.hill;
+onMapChange((map) => {
+  ENEMY_TANKS = map.enemies.tanks;
+  HILL_TANKS = map.enemies.hill;
+});
 
 /** The tanks' numbers. */
 export const ENEMY_TANK = {

@@ -17,7 +17,8 @@ import {
   targetsHit,
 } from '../src/sim/range-run.js';
 import { RANGE_TARGETS, ROAD, targetBoard, targetFoot } from '../src/sim/range.js';
-import { groundHeight, LANE_HALF } from '../src/sim/terrain.js';
+import { groundHeight } from '../src/sim/terrain.js';
+import { LANE_HALF } from '../src/sim/maps/training.js';
 
 const DT = 1 / 90;
 

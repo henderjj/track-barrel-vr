@@ -19,6 +19,7 @@
 
 import type { EnemyTankRoute, RoutePose } from './enemy-tanks.js';
 import { routeLength } from './enemy-tanks.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
 
 /** A column vehicle: a tank (armoured, it fights) or a lorry (soft, it runs). */
 export type ColumnKind = 'tank' | 'truck';
@@ -37,25 +38,11 @@ export const COLUMN_VEHICLES: readonly ColumnVehicle[] = [
 ];
 
 /**
- * The road the column takes, one way: west along the cross road's copy at
- * z -800 (the range's second road, a tile north of the start) from x 235,
- * past the ambush, then away north at x -525. Every point lies within 400 m
- * of the ambush spot in x and in z, so the copy of the column drawn is
- * always this one (the ground repeats every 800 m). It comes onto the road
- * 460 m from the ambush, where the fog begins, and leaves it 520 m away.
- * North of the road east of x 100 is the biathlon course's copy, so it
- * can't come in from the north there.
+ * The road the column takes, one way: the active map's (src/sim/maps/;
+ * the training area's runs west along the cross road's copy a tile north
+ * of the start). Live: it follows the map, with its length.
  */
-export const COLUMN_ROUTE: EnemyTankRoute = {
-  name: 'Column',
-  points: [
-    [235, -800],
-    [-525, -800],
-    [-525, -930],
-  ],
-  meetZ: -800,
-  meetD: 0,
-};
+export let COLUMN_ROUTE: EnemyTankRoute = activeMap().enemies.column;
 
 /** The column's numbers. */
 export const COLUMN = {
@@ -79,7 +66,11 @@ export const COLUMN = {
 export const COLUMN_TRUCK = { length: 6.1, width: 2.3, height: 2.9, eye: 2.0 } as const;
 
 /** The road's length, m. */
-export const COLUMN_LENGTH = routeLength(COLUMN_ROUTE);
+export let COLUMN_LENGTH = routeLength(COLUMN_ROUTE);
+onMapChange((map) => {
+  COLUMN_ROUTE = map.enemies.column;
+  COLUMN_LENGTH = routeLength(COLUMN_ROUTE);
+});
 
 /** Whether a vehicle `d` m along the road is on it (not yet arrived: d < 0; got away: d ≥ its length). */
 export function onRoad(d: number): boolean {
