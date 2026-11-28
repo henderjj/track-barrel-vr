@@ -208,6 +208,8 @@ Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop
 
 ### 2. How the crew picks a map
 
+**John chose the mode picks its map (2026-11-28).**
+
 - **The mode picks it (recommended):** starting a mode or one of its Practice shortcuts goes to its map; a Maps row on the Practice tab drives any map freely.
 - **Map first:** the crew picks a map from a Maps tab, and the menu then offers only the modes that map has.
 
