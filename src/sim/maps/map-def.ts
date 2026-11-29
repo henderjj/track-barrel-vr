@@ -120,13 +120,14 @@ export type FlatArea =
  *   over the last `inset` m inside the square of side 2 × `half` (a
  *   smoothstep, the rolling waves dying away as it rises), and beyond the
  *   edge low hills up to `hills` m higher, growing over `hillsOver` m, in
- *   the fog.
+ *   the fog. With a `wiggle` (F5.15) the rise comes in as far as the
+ *   woods' winding line does.
  *
  * Numbers where the ground folds should be multiples of the map's cell, so
  * the folds lie on the grid's lines.
  */
 export type Relief =
-  | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number }
+  | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number; wiggle?: EdgeWiggle }
   | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number }
   | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number }
   | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number };
@@ -237,6 +238,24 @@ export interface MapEdge {
   barrier: number;
   woods: number;
   beyond: number;
+  /** A winding edge (F5.15): the woods' line comes in from `barrier` by 0 to twice this, varying along each side; straight if left out. */
+  wiggle?: EdgeWiggle;
+}
+
+/**
+ * How a finite map's woods' edge winds (F5.15, John's ask: a curvier, more
+ * natural line): along each side it stands in from its straight line by 0
+ * to 2 × `amplitude` m, four waves of about 530, 270, 130 and 60 m added,
+ * their phases from `seed` and the side, and towards each corner it curves
+ * in on a circle of radius `corner` m, so the woods round the corners off
+ * and never stand out past the straight lines (src/sim/maps/map-areas.ts
+ * edgeInset). The map's rim relief takes the same wiggle, so the ground
+ * rises behind the trees all the way along.
+ */
+export interface EdgeWiggle {
+  amplitude: number;
+  seed: number;
+  corner: number;
 }
 
 export interface MapDef {

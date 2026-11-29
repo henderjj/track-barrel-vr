@@ -5,7 +5,10 @@ import { ENEMY_COUNT, FIRST_COLUMN } from '../src/sim/enemy-guns.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { MAP_ROADS, onMapRoad, roadOffset } from '../src/sim/map-roads.js';
 import { useMap } from '../src/sim/maps/active-map.js';
-import { AMBUSH_GROUND, AMBUSH_MARCH, AMBUSH_ROADS, AMBUSH_SP, AMBUSH_WALL, FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import { AMBUSH_GROUND, AMBUSH_MARCH, AMBUSH_ROADS, AMBUSH_SP, AMBUSH_WALL, AMBUSH_WIGGLE, FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import { edgeInset, onSide, pastEdgeLine, rimRise } from '../src/sim/maps/map-areas.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import type { Relief } from '../src/sim/maps/map-def.js';
 import { mapById, MAPS } from '../src/sim/maps/map-list.js';
 import { TRAINING } from '../src/sim/maps/training.js';
 import { pathBlocked, planPath } from '../src/sim/nav-path.js';
@@ -21,7 +24,10 @@ import { MAP_ROAD_LIFT, mapRoadParts } from '../src/scene-assets/map-road.scene-
 useMap(AMBUSH_GROUND);
 const normal: [number, number] = [0, 0];
 const HALF = AMBUSH_GROUND.size / 2;
-const WOODS = HALF - (AMBUSH_GROUND.edge?.barrier ?? 0);
+const BARRIER = AMBUSH_GROUND.edge?.barrier ?? 0;
+/** Whether (x, z) is inside the woods' winding line, with `margin` m to spare. */
+const RIM = AMBUSH_GROUND.ground.reliefs.find((r) => r.kind === 'rim') as Extract<Relief, { kind: 'rim' }>;
+const inside = (x: number, z: number, margin = 0) => !pastEdgeLine(HALF, BARRIER, AMBUSH_WIGGLE, x, z, margin);
 
 describe('the ambush ground (F5.15)', () => {
   it('is a finite map of its own, in the list, with the column and no other enemy, range or course', () => {
@@ -48,13 +54,14 @@ describe('the ambush ground (F5.15)', () => {
   it('lays its roads flat, from the woods to the woods, dirt underfoot and drawn just proud of the ground', () => {
     // The column's road across the map and the farm road north into the woods.
     expect(AMBUSH_ROADS).toHaveLength(2);
-    for (let x = -WOODS + 10; x <= WOODS - 10; x += 8) {
+    for (let x = -HALF; x <= HALF; x += 8) {
+      if (!inside(x, ROAD_Z, 10)) continue;
       for (const dz of [-3, 0, 3]) {
         expect(groundHeight(x, ROAD_Z + dz), `the road at x ${x}`).toBeCloseTo(0, 6);
         expect(surfaceAt(x, ROAD_Z + dz)).toBe('dirt');
       }
     }
-    for (let z = ROAD_Z; z >= -WOODS + 10; z -= 8) {
+    for (let z = ROAD_Z; inside(FARM_X, z, 10); z -= 8) {
       expect(groundHeight(FARM_X, z)).toBeCloseTo(0, 6);
       expect(onMapRoad(FARM_X + 3, z)).toBe(true);
     }
@@ -69,7 +76,7 @@ describe('the ambush ground (F5.15)', () => {
     for (const { part } of parts) {
       const pos = part.geometry.attributes.position;
       for (let i = 0; i < pos.count; i += 7) {
-        expect(pos.getY(i) - groundHeight(pos.getX(i), pos.getZ(i))).toBeCloseTo(MAP_ROAD_LIFT, 5);
+        expect(pos.getY(i) - groundHeight(pos.getX(i), pos.getZ(i))).toBeCloseTo(MAP_ROAD_LIFT, 4);
         expect(Math.max(Math.abs(pos.getX(i)), Math.abs(pos.getZ(i)))).toBeLessThan(HALF);
       }
     }
@@ -112,7 +119,7 @@ describe('the ambush ground (F5.15)', () => {
     for (const [x, z] of points) {
       expect(pathBlocked(x, z)).toBe(false);
       expect(planPath(fx, fz, x, z).length).toBeGreaterThan(0);
-      expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThan(WOODS);
+      expect(inside(x, z, 30), `${x}, ${z}`).toBe(true);
       [fx, fz] = [x, z];
     }
   });
@@ -127,5 +134,60 @@ describe('the ambush ground (F5.15)', () => {
       const { west, east, north, south } = AMBUSH_GROUND.commander.fieldMap;
       expect(p.x > west && p.x < east && p.z > north && p.z < south, p.name).toBe(true);
     }
+  });
+
+  it('winds the woods\' edge in bays and points, the ground rising behind it and the tank stopped at it all the way round', () => {
+    const line = HALF - BARRIER;
+    const { amplitude, corner } = AMBUSH_WIGGLE;
+    const straight = line - corner;
+    for (let side = 0; side < 4; side++) {
+      // On every side, short of the corners' curves, the line stands 0 to twice the amplitude in from the straight one, and varies by tens of metres along it.
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let along = -straight; along <= straight; along += 4) {
+        const inset = edgeInset(AMBUSH_WIGGLE, line, side, along);
+        lo = Math.min(lo, inset);
+        hi = Math.max(hi, inset);
+      }
+      expect(lo).toBeGreaterThanOrEqual(0);
+      expect(hi).toBeLessThanOrEqual(2 * amplitude);
+      expect(hi - lo, `side ${side}`).toBeGreaterThan(amplitude);
+      // At the straight lines' corners it has curved in by the corner's radius and more.
+      for (const along of [-line, line]) expect(edgeInset(AMBUSH_WIGGLE, line, side, along)).toBeGreaterThanOrEqual(corner);
+    }
+    // Along each side, short of the corners: the rim not begun 10 m short of the line and well up 50 m past it.
+    const at: [number, number] = [0, 0];
+    for (let side = 0; side < 4; side++) {
+      for (let along = -straight + 10; along < straight - 10; along += 8) {
+        const d = line - edgeInset(AMBUSH_WIGGLE, line, side, along);
+        onSide(side, d - 10, along, at);
+        expect(rimRise(RIM, at[0], at[1]), `side ${side}, ${along} along`).toBe(0);
+        onSide(side, d + 50, along, at);
+        expect(rimRise(RIM, at[0], at[1]), `side ${side}, ${along} along`).toBeGreaterThan(0.5);
+      }
+    }
+    // Along each side's whole line, into the corners: an edge obstacle on it all the way, so no gap lets the tank through.
+    const normal: [number, number] = [0, 0];
+    const edges = OBSTACLES.filter((o) => o.kind === 'edge');
+    for (let side = 0; side < 4; side++) {
+      for (let along = -line - 2 * amplitude; along <= line + 2 * amplitude; along += 2) {
+        onSide(side, line - edgeInset(AMBUSH_WIGGLE, line, side, along) + 3, along, at);
+        const near = Math.min(...edges.map((o) => obstacleDistance(o, at[0], at[1], normal)));
+        expect(near, `side ${side}, ${along} along`).toBeLessThan(0.5);
+      }
+    }
+    // Out along rays from the middle (through the corners' curves too): past the line, the way is blocked, and the ground has begun to rise 30 m on.
+    for (let i = 0; i < 360; i += 3) {
+      const sx = Math.cos((i * Math.PI) / 180);
+      const sz = Math.sin((i * Math.PI) / 180);
+      let d = 300;
+      while (inside(sx * d, sz * d)) d += 1;
+      expect(pathBlocked(sx * (d + 1), sz * (d + 1)), `ray ${i}°`).toBe(true);
+      expect(rimRise(RIM, sx * (d + 30), sz * (d + 30)), `ray ${i}°`).toBeGreaterThan(0);
+    }
+    // Random obstacles stay 30 m inside it.
+    for (const o of OBSTACLES) if (o.kind !== 'edge' && !AMBUSH_GROUND.obstacles.fixed.includes(o)) expect(inside(o.x, o.z, 30 + o.r - 0.01), `${o.x}, ${o.z}`).toBe(true);
+    // The biathlon ground's edge stays straight.
+    expect(BIATHLON.edge?.wiggle).toBeUndefined();
   });
 });

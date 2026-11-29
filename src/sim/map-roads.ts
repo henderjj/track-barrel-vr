@@ -47,9 +47,9 @@ export function roadOffset(roads: readonly MapRoad[], x: number, z: number): num
   return best;
 }
 
-/** Whether (x, z) is on one of the active map's own roads: dirt under the tracks, nothing scattered. */
-export function onMapRoad(x: number, z: number): boolean {
-  for (const r of MAP_ROADS) if (roadOffset1(r, x, z) <= r.half) return true;
+/** Whether (x, z) is on one of the active map's own roads (or within `margin` m more of one): dirt under the tracks, nothing scattered, no tree. */
+export function onMapRoad(x: number, z: number, margin = 0): boolean {
+  for (const r of MAP_ROADS) if (roadOffset1(r, x, z) <= r.half + margin) return true;
   return false;
 }
 

@@ -90,7 +90,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   ENEMIES: '526ef8bf72d8a',
   LINES: '125a5dd00993ba',
   FIELD_MAP: 'a9626784047b2',
-  COMMANDER: '10c005e93c013c',
+  COMMANDER: '1e1b533da1c5f4',
   CREWMATE: '1021d4cd72580',
   PATHS: '12056c3b412a00',
   SURFACES: '737424e138cec',

@@ -9,7 +9,7 @@
  * the same (test/map-hash.test.ts).
  */
 
-import type { FlatArea, MapLine, Relief } from './map-def.js';
+import { block, type EdgeWiggle, type FlatArea, type MapLine, type Obstacle, type Relief } from './map-def.js';
 
 /** A coordinate less whole tiles, in [-tile/2, tile/2]; unchanged on a finite map (tile null). */
 export function wrapBy(v: number, tile: number | null): number {
@@ -85,18 +85,126 @@ export function outsideFlat(f: FlatArea, x: number, z: number, tile: number | nu
   }
 }
 
-/** How far up a rim (a finite map's edge, F5.13) (x, z) is: 0 inside it, rising to 1 at the map's edge and beyond. */
+/** A point `d` m out from the middle on side `side` (0 north, 1 east, 2 south, 3 west), `along` m along it (clockwise), into `out`. */
+export function onSide(side: number, d: number, along: number, out: [number, number] = [0, 0]): [number, number] {
+  switch (side) {
+    case 0:
+      out[0] = along;
+      out[1] = -d;
+      break;
+    case 1:
+      out[0] = d;
+      out[1] = along;
+      break;
+    case 2:
+      out[0] = -along;
+      out[1] = d;
+      break;
+    default:
+      out[0] = -d;
+      out[1] = -along;
+  }
+  return out;
+}
+
+/** The wiggle's four waves: wavelength, m, and share of the amplitude (their lengths no simple ratio of each other, so the line never repeats). */
+const WIGGLE_WAVES = [
+  [530, 0.5],
+  [270, 0.3],
+  [130, 0.14],
+  [61, 0.06],
+] as const;
+
+/**
+ * How far in a winding edge stands on side `side`, `along` m along it (as
+ * onSide), from a straight line `line` m out from the middle, m (F5.15):
+ * the waves' 0 to 2 × the amplitude, and towards the corners the line
+ * curving in on a circle of the wiggle's `corner` radius, to `corner` m in
+ * at the straight lines' corner and beyond; 0 with no wiggle.
+ */
+export function edgeInset(w: EdgeWiggle | undefined, line: number, side: number, along: number): number {
+  if (w === undefined) return 0;
+  let s = 1;
+  for (let k = 0; k < WIGGLE_WAVES.length; k++) {
+    const [length, share] = WIGGLE_WAVES[k];
+    // Phases from the seed, the side and the wave, spread round the circle.
+    const phase = ((w.seed * 0.618034 + side * 0.381966 + k * 0.236068) % 1) * 2 * Math.PI;
+    s += share * Math.sin((2 * Math.PI * along) / length + phase);
+  }
+  let inset = w.amplitude * s;
+  const r = w.corner;
+  const into = Math.min(r, Math.abs(along) - (line - r));
+  if (into > 0) inset += r - Math.sqrt(r * r - into * into);
+  return inset;
+}
+
+/** The most a winding edge stands in from its straight line anywhere, m: the waves' most and the corner's. */
+export function edgeInsetMost(w: EdgeWiggle | undefined): number {
+  return w === undefined ? 0 : 2 * w.amplitude + w.corner;
+}
+
+/**
+ * Whether (x, z) is past the line `inside` m in from the border of a square
+ * of half-side `half`, the line winding in by edgeInset on each side, with
+ * `margin` m more to spare: the edge's line, the obstacles' rule.
+ */
+export function pastEdgeLine(half: number, inside: number, w: EdgeWiggle | undefined, x: number, z: number, margin = 0): boolean {
+  const line = half - inside - margin;
+  if (Math.max(Math.abs(x), Math.abs(z)) <= line - edgeInsetMost(w)) return false;
+  return -z > line - edgeInset(w, line, 0, x) || x > line - edgeInset(w, line, 1, z) || z > line - edgeInset(w, line, 2, -x) || -x > line - edgeInset(w, line, 3, -z);
+}
+
+/**
+ * A finite map's edge line (F5.13, winding since F5.15): invisible 'edge'
+ * obstacles 6 m deep all round, their inner faces `barrier` m in from the
+ * border of a map of side `size` and as far again as the wiggle brings the
+ * woods in, in pieces turned along the line, each side run on past
+ * the corner into the next side's woods so no gap opens there. Drawn as
+ * the woods' first trees rather than by themselves. In 8 m pieces, so
+ * the corner's curve is followed closely.
+ */
+export function windingEdgeLine(size: number, barrier: number, w: EdgeWiggle): Obstacle[] {
+  const out: Obstacle[] = [];
+  const half = size / 2;
+  const line = half - barrier;
+  const reach = line + 2 * w.amplitude + 10;
+  const step = 8;
+  const a: [number, number] = [0, 0];
+  const b: [number, number] = [0, 0];
+  for (let side = 0; side < 4; side++) {
+    for (let s = -reach; s < reach; s += step) {
+      onSide(side, line - edgeInset(w, line, side, s) + 3, s, a);
+      onSide(side, line - edgeInset(w, line, side, s + step) + 3, s + step, b);
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      out.push(block('edge', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(dx, dz) / 2 + 1, 3, Math.atan2(-dz, dx), 12));
+    }
+  }
+  return out;
+}
+
+/** How far up a rim (a finite map's edge, F5.13) (x, z) is: 0 inside it, rising to 1 at the map's edge and beyond; with a wiggle, rising behind the winding line (F5.15). */
 export function rimRise(r: Extract<Relief, { kind: 'rim' }>, x: number, z: number): number {
-  const d = Math.max(Math.abs(x), Math.abs(z));
-  return smooth((d - (r.half - r.inset)) / r.inset);
+  if (r.wiggle === undefined) {
+    const d = Math.max(Math.abs(x), Math.abs(z));
+    return smooth((d - (r.half - r.inset)) / r.inset);
+  }
+  const from = r.half - r.inset;
+  const w = r.wiggle;
+  return Math.max(
+    smooth((-z - from + edgeInset(w, from, 0, x)) / r.inset),
+    smooth((x - from + edgeInset(w, from, 1, z)) / r.inset),
+    smooth((z - from + edgeInset(w, from, 2, -x)) / r.inset),
+    smooth((-x - from + edgeInset(w, from, 3, -z)) / r.inset),
+  );
 }
 
 /** How high relief `r` stands at (x, z), m (negative for a groove). */
 export function reliefHeight(r: Relief, x: number, z: number, tile: number | null): number {
   if (r.kind === 'rim') {
     const d = Math.max(Math.abs(x), Math.abs(z));
-    if (d <= r.half - r.inset) return 0;
-    if (d <= r.half) return r.height * smooth((d - (r.half - r.inset)) / r.inset);
+    if (d <= r.half - r.inset - edgeInsetMost(r.wiggle)) return 0;
+    if (d <= r.half) return r.height * rimRise(r, x, z);
     // Beyond the edge: low hills, two crossed waves, growing from nothing at the edge.
     const grow = smooth((d - r.half) / r.hillsOver);
     const wave = 0.5 + 0.25 * Math.sin(x / 83) + 0.25 * Math.sin(z / 61 + x / 197);

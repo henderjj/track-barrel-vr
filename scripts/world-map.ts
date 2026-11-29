@@ -49,6 +49,7 @@ import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
 import { SCENARIO } from '../src/sim/combat.js';
 import { groundHeight, OBSTACLES, TILE } from '../src/sim/terrain.js';
 import { activeMap, useMap } from '../src/sim/maps/active-map.js';
+import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
 import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
@@ -129,9 +130,31 @@ function overlay(): string {
   } else if (map.edge) {
     // A finite map's edge, the woods inside it and the line they stop the tank on.
     const half = map.size / 2;
-    const line = half - map.edge.barrier;
-    out.push(`<path d="M${-half} ${-half}H${half}V${half}H${-half}Z M${-line} ${-line}V${line}H${line}V${-line}Z" fill="#2f5230" fill-rule="evenodd" opacity="0.55"/>`);
-    out.push(`<rect x="${-line}" y="${-line}" width="${2 * line}" height="${2 * line}" fill="none" stroke="#1d3a1e" stroke-width="2.2"/>`);
+    const { barrier, wiggle } = map.edge;
+    if (wiggle === undefined) {
+      const line = half - barrier;
+      out.push(`<path d="M${-half} ${-half}H${half}V${half}H${-half}Z M${-line} ${-line}V${line}H${line}V${-line}Z" fill="#2f5230" fill-rule="evenodd" opacity="0.55"/>`);
+      out.push(`<rect x="${-line}" y="${-line}" width="${2 * line}" height="${2 * line}" fill="none" stroke="#1d3a1e" stroke-width="2.2"/>`);
+    } else {
+      // A winding line (F5.15): out along 1,440 rays from the middle to where each is past it.
+      const pts: string[] = [];
+      for (let i = 0; i < 1440; i++) {
+        const a = (i / 1440) * 2 * Math.PI;
+        const sx = Math.cos(a);
+        const sz = Math.sin(a);
+        let lo = 0;
+        let hi = half * 1.5;
+        for (let k = 0; k < 24; k++) {
+          const mid = (lo + hi) / 2;
+          if (pastEdgeLine(half, barrier, wiggle, sx * mid, sz * mid)) hi = mid;
+          else lo = mid;
+        }
+        pts.push(`${f1(sx * lo)} ${f1(sz * lo)}`);
+      }
+      const line = `M${pts.join('L')}Z`;
+      out.push(`<path d="M${-half} ${-half}H${half}V${half}H${-half}Z ${line}" fill="#2f5230" fill-rule="evenodd" opacity="0.55"/>`);
+      out.push(`<path d="${line}" fill="none" stroke="#1d3a1e" stroke-width="2.2"/>`);
+    }
     out.push(`<rect x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}" fill="none" stroke="#2a3140" stroke-width="1.5" stroke-dasharray="10 7" opacity="0.7"/>`);
   }
 

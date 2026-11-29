@@ -27,9 +27,9 @@ What it shows:
 
 ## The ambush ground
 
-![Top-down map of the ambush ground: a 1.4 km square with woods round its edge, the road across the north with the farm road turning north at the farm, the field wall line with the ambush spot behind its middle, the spur to the north-east, and the march from the start in the south](images/world-map-ambush.png)
+![Top-down map of the ambush ground: a 1.4 km square with winding woods round its edge, the road across the north with the farm road turning north at the farm, the field wall line with the ambush spot behind its middle, the spur to the north-east, and the march from the start in the south](images/world-map-ambush.png)
 
-**The ambush ground is finite** ([ambush-map.md](ambush-map.md)): a 1.4 km square with woods round its edge, as the biathlon ground.
+**The ambush ground is finite** ([ambush-map.md](ambush-map.md)): a 1.4 km square with woods round its edge. Its woods wind in bays and points and round the corners off; the dark line is where they stop the tank.
 
 - **The road**: across the north from woods to woods, and the farm road north from the farm into the woods. The red dashes are the column's way: in from the east, past the ambush, up the farm road to get away.
 - **The ambush** ([ambush.md](ambush.md)): the field wall line, its middle stretch the ambush wall with the spot behind it (purple), on a low rise; the flat, clear field in front of it down to the road; the spur to the north-east that hides the column until it is about 300 m off.

@@ -38,6 +38,7 @@ import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js
 import { onMapRoad } from '../src/sim/map-roads.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { AMBUSH_GROUND, AMBUSH_WALL, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
 
 // The ambush is fought on its own map (F5.15).
 useMap(AMBUSH_GROUND);
@@ -88,13 +89,18 @@ describe('the enemy column (F5.10)', () => {
 
   it('drives its own road past the ambush, 240 m off, its ends in the fog and inside the woods', () => {
     const p: RoutePose = { x: 0, z: 0, heading: 0 };
-    const woods = AMBUSH_GROUND.size / 2 - (AMBUSH_GROUND.edge?.barrier ?? 0);
+    const edge = AMBUSH_GROUND.edge;
     for (let d = 0; d <= COLUMN_LENGTH; d += 5) {
       columnPose(d, 0, p);
-      // Always on the drawn road, never past the woods' line.
+      // Always on the drawn road, never past the woods' winding line (nor within 10 m of it).
       expect(onMapRoad(p.x, p.z), `${d} m along`).toBe(true);
-      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(woods);
+      expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, p.x, p.z, 10), `${d} m along`).toBe(false);
     }
+    // The vehicles waiting behind its start are inside the woods too.
+    expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, COLUMN_ROUTE.points[0][0] + 3 * COLUMN.gap, ROAD_Z, 10)).toBe(false);
+    // Its escape up the farm road is 240 m long (John, 2026-11-29: longer than first drawn).
+    const [, turn, end] = COLUMN_ROUTE.points;
+    expect(turn[1] - end[1]).toBe(240);
     for (const d of [0, COLUMN_LENGTH]) {
       columnPose(d, 0, p);
       expect(Math.hypot(p.x - AMBUSH.x, p.z - AMBUSH.z)).toBeGreaterThan(FOG.near);

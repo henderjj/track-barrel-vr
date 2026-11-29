@@ -28,8 +28,8 @@ import type { EnemyTankRoute } from '../enemy-tanks.js';
 import { roadFlat, roadOffset } from '../map-roads.js';
 import type { NavPlace } from '../nav-course.js';
 import { SUMMER_DAY } from './looks.js';
-import { linesOffset, outsideRect } from './map-areas.js';
-import { block, edgeLine, type MapDef, type MapEdge, type MapLine, type MapRoad, type Obstacle, type Relief } from './map-def.js';
+import { linesOffset, outsideRect, pastEdgeLine, windingEdgeLine } from './map-areas.js';
+import { block, type EdgeWiggle, type MapDef, type MapEdge, type MapLine, type MapRoad, type Obstacle, type Relief } from './map-def.js';
 
 /** The map's side, m: the road, the field and the march with room round them. Half of it is a whole number of cells. */
 export const AMBUSH_SIZE = 1408;
@@ -45,19 +45,27 @@ const WAVES = [
   [0.35, -10.5, 7],
 ] as const;
 
-/** The natural edge, as the biathlon ground's: the woods' first trees 72 m inside it, 60 m of woods, low hills beyond. */
-export const AMBUSH_EDGE: MapEdge = { barrier: 72, woods: 60, beyond: 900 };
-/** The line the woods stop the tank on, m from the middle. */
+/**
+ * How the woods' edge winds (John, 2026-11-29: a curvier, more natural
+ * line): in from the straight line by 0 to 70 m in long bays and points,
+ * and round the corners on 200 m curves.
+ */
+export const AMBUSH_WIGGLE: EdgeWiggle = { amplitude: 35, seed: 1, corner: 200 };
+/** The natural edge, as the biathlon ground's but winding: the woods' first trees 72 m inside it or further, 60 m of woods, low hills beyond. */
+export const AMBUSH_EDGE: MapEdge = { barrier: 72, woods: 60, beyond: 900, wiggle: AMBUSH_WIGGLE };
+/** The straight line the woods stop the tank on at their furthest out, m from the middle (they wind in from it). */
 const WOODS_LINE = HALF - AMBUSH_EDGE.barrier;
-const RIM: Relief = { kind: 'rim', half: HALF, inset: 64, height: 9, hills: 16, hillsOver: 400 };
+const RIM: Relief = { kind: 'rim', half: HALF, inset: 64, height: 9, hills: 16, hillsOver: 400, wiggle: AMBUSH_WIGGLE };
 
 /**
  * The column's road: east and west across the map's north at z = ROAD_Z,
  * from woods to woods, and the farm road from its crossroads north into the
- * woods. On grid lines, with corridors flat 17 m either side (the training
+ * woods, 240 m up to where the column gets away (John, 2026-11-29: the
+ * whole layout 160 m further south than first drawn, for a longer escape
+ * road). The roads run on into the woods, the trees parted for them. On grid lines, with corridors flat 17 m either side (the training
  * area's cross road's), so every cell it crosses is flat.
  */
-export const ROAD_Z = -496;
+export const ROAD_Z = -336;
 /** Where the farm road leaves the column's road north, world x. */
 export const FARM_X = -368;
 const ROAD_HALF = 3.5;
@@ -113,17 +121,18 @@ const FARM: readonly Obstacle[] = [
 
 /**
  * The column's road, one way (F5.10's, moved): from 400 m east of the
- * ambush along the road past it, then north up the farm road to the woods,
- * where it has got away. Its ends are as far from the ambush as on the
- * training area (466 m, in the fog, and 520 m); the vehicles strung out
- * behind its start wait on the road further east.
+ * ambush along the road past it, then 240 m north up the farm road to the
+ * woods, where it has got away. Its start is as far from the ambush as on
+ * the training area (466 m, in the fog) and its end further (600 m, the
+ * escape road longer); the vehicles strung out behind its start wait on the
+ * road further east.
  */
 const COLUMN_ROUTE: EnemyTankRoute = {
   name: 'Column',
   points: [
     [400, ROAD_Z],
     [FARM_X, ROAD_Z],
-    [FARM_X, ROAD_Z - 130],
+    [FARM_X, ROAD_Z - 240],
   ],
   meetZ: ROAD_Z,
   meetD: 0,
@@ -138,7 +147,7 @@ export const AMBUSH_SP = { x: 0, z: SPOT.z + 600, heading: 0 } as const;
  */
 export const AMBUSH_MARCH = {
   start: { a: [AMBUSH_SP.x - 20, AMBUSH_SP.z - 30] as [number, number], b: [AMBUSH_SP.x + 20, AMBUSH_SP.z - 30] as [number, number] },
-  rp1: [40, AMBUSH_SP.z - 250] as [number, number],
+  rp1: [-40, AMBUSH_SP.z - 250] as [number, number],
   rp2: [-50, SPOT.z + 130] as [number, number],
 } as const;
 
@@ -166,12 +175,12 @@ const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the gate east of the ambush wall', x: 51, z: AMBUSH_WALL.z + 12 },
   { name: 'the start point', x: AMBUSH_SP.x + 15, z: AMBUSH_SP.z },
   { name: 'the road north of the spur', x: 300, z: ROAD_Z + 20 },
-  { name: 'the farm road at the northern woods', x: FARM_X + 20, z: -WOODS_LINE + 30 },
+  { name: 'the farm road by the northern woods', x: FARM_X + 20, z: ROAD_Z - 200 },
 ];
 
 /** The crewmate's own drive here: up to the wall and back to SP, slowly near the wall. */
 const CREW_ROUTE: readonly RouteLeg[] = [
-  { x: AMBUSH_SP.x, z: AMBUSH_SP.z - 200, kmh: 20, halt: 5 },
+  { x: AMBUSH_MARCH.rp1[0], z: AMBUSH_MARCH.rp1[1], kmh: 20, halt: 5 },
   { x: SPOT.x, z: SPOT.z + 40, kmh: 15, halt: 5 },
   { x: SPOT.x, z: SPOT.z, kmh: 6, halt: 15 },
   { x: AMBUSH_SP.x, z: AMBUSH_SP.z - 20, kmh: 25, halt: 5 },
@@ -202,8 +211,8 @@ export const AMBUSH_GROUND: MapDef = {
     houses: 6,
     spacing: 8,
     first: [],
-    // Random ones keep inside the woods.
-    placeable: (o) => Math.max(Math.abs(o.x), Math.abs(o.z)) + o.r < WOODS_LINE - WOODS_CLEAR,
+    // Random ones keep inside the woods' winding line.
+    placeable: (o) => !pastEdgeLine(HALF, AMBUSH_EDGE.barrier, AMBUSH_WIGGLE, o.x, o.z, WOODS_CLEAR + o.r),
     // Taken out afterwards: any on the roads' corridors, the field before the wall, the march's way, by the farm or SP.
     keep: (o) =>
       roadOffset(AMBUSH_ROADS, o.x, o.z) > CORRIDOR_HALF + 4 + o.r &&
@@ -211,7 +220,7 @@ export const AMBUSH_GROUND: MapDef = {
       linesOffset(MARCH_LINES, o.x, o.z, null) > o.r + 12 &&
       Math.hypot(o.x - (FARM_X - 40), o.z - ROAD_Z) > o.r + 60 &&
       Math.hypot(o.x - AMBUSH_SP.x, o.z - AMBUSH_SP.z) > o.r + 75,
-    fixed: [AMBUSH_WALL, ...FIELD_WALLS, ...FARM, ...edgeLine(AMBUSH_SIZE, AMBUSH_EDGE.barrier)],
+    fixed: [AMBUSH_WALL, ...FIELD_WALLS, ...FARM, ...windingEdgeLine(AMBUSH_SIZE, AMBUSH_EDGE.barrier, AMBUSH_WIGGLE)],
   },
   // As thick as the training area's: 160 an 800 m tile.
   scatter: { seed: 93, count: 496 },
@@ -221,8 +230,8 @@ export const AMBUSH_GROUND: MapDef = {
   enemies: { guns: [], tanks: [], column: COLUMN_ROUTE, hill: [] },
   commander: {
     // The road and the farm, the field and the wall, the march back to SP.
-    fieldMap: { west: -520, east: 520, north: -660, south: 400 },
-    gridOrigin: { x: -600, z: 500 },
+    fieldMap: { west: -520, east: 520, north: -640, south: 560 },
+    gridOrigin: { x: -600, z: 600 },
     navPlaces: NAV_PLACES,
   },
   crewRoute: CREW_ROUTE,
