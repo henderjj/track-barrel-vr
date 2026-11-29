@@ -50,7 +50,7 @@ The host runs the battery and decides everything:
 - **`enemy`** (reliable): on, which guns are alive, hits and shots so far, and a version; sent when it changes, when the crewmate joins, and every 5 s while the guns are on. A guest draws the guns from it and turns their shields on or off as shells' targets.
 - **`enemy-shot`** (reliable): one per shot: the gun, where it fired from and where the shell goes (world space), whether it hit, its flight time, and the clock direction and range for the sign. Both pages draw the same tracer and strike.
 - **`enemy-ask`** (reliable): a guest's Start or Stop.
-- A gun is knocked out by the host's usual hit decision (`decideShot`, F3.1): a shell the host decides hit gun A (target 9 of `targetFaces()`, after the range's 3 and the course's 6 boards) knocks it out when the shell gets there.
+- A gun is knocked out by the host's usual hit decision (`decideShot`, F3.1): a shell the host decides hit gun A (the first enemy target of `targetFaces()`, `ENEMY_TARGET_FIRST`: 3 on the training area since F5.13 moved the course's 6 boards to the biathlon ground, after the range's 3) knocks it out when the shell gets there.
 - No packet changes. The guns are frozen while the crewmate is away (`crewPresence.paused`).
 
 Alone, this page is the host.

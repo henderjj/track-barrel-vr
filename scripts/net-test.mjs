@@ -1106,10 +1106,11 @@ async function enemyChecks(host, guest, label) {
     const t = await guest.page.evaluate(() => window.__drive.state());
     return Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
   }, 8000).catch(() => null);
-  await guest.page.evaluate(() => {
+  const gunA = await guest.page.evaluate(() => window.__firing.enemyFirst);
+  await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
-    window.__firing.aimAt(9, 'ap');
-  });
+    window.__firing.aimAt(t, 'ap');
+  }, gunA);
   await waitFor('the host to draw the gun laid on gun A', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1121,7 +1122,7 @@ async function enemyChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on gun A's shield knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 && out.g.alive[1] && out.g.alive[2],
+    out !== null && record?.counted === gunA && out.g.alive[1] && out.g.alive[2],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop());
@@ -1333,7 +1334,7 @@ async function enemyTankChecks(host, guest, label) {
   await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
     window.__firing.aimAt(t, 'ap');
-  }, 9 + B);
+  }, (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B);
   await waitFor('the host to draw the gun laid on tank B', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1345,7 +1346,7 @@ async function enemyTankChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on tank B knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 + B && out.g.alive[A],
+    out !== null && record?.counted === (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B && out.g.alive[A],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop('tanks'));
@@ -1568,7 +1569,9 @@ async function courseChecks(host, guest, label) {
   const fell = await waitFor('the guest to see the fall and its view clear again', async () => {
     const g = await guest.page.evaluate(() => ({ ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade, fall: window.__drive.state().fall }));
     return g.falls >= 1 && /\+30 s/.test(g.note) && g.darkest >= 0.5 && g.fade === 0 && g.fall === 0 ? g : null;
-  }, 12000).catch(() => null);
+    // The fall's 2.3 s run on the game clock, which moves a frame's worth at most at a time: at 390 ms a frame it takes
+    // the host and then the guest several seconds each (docs/testing.md, "A check must hold at any frame rate").
+  }, 30000).catch(() => null);
   const guestFall = await guest.page.evaluate(() => (clearInterval(window.__fallWatch.timer), { ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade }));
   check(`A fall off the bridge fades the guest's view to black and back with the host's, and the guest hears the +30 s (${label})`,
     fell !== null, `guest: darkest ${guestFall.darkest.toFixed(2)}, now ${guestFall.fade.toFixed(2)}, falls ${guestFall.falls}, note "${guestFall.note}"`);

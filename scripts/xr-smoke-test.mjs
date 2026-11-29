@@ -3290,7 +3290,7 @@ async function theEnemyTanks() {
     hit !== null && /^Hit! Tank A, \d+ o'clock, \d+ m$/.test(hitSign), `${fired} shots, sign "${hitSign}"`);
 
   // HE on its armour does nothing; AP knocks it out.
-  const target = 9 + A;
+  const target = evalInApp('window.__firing.enemyFirst') + A;
   const fireAt = async (round) => {
     const records = evalInApp('window.__firing.records().length');
     evalInApp(`(window.__loading.loadNow('${round}'), window.__firing.aimAt(${target}, '${round}'), true)`);
@@ -3439,14 +3439,15 @@ async function theEnemyGuns() {
 
   // The gunner's AP on gun A's shield.
   const records = evalInApp('window.__firing.records().length');
-  evalInApp("(window.__loading.loadNow('ap'), window.__firing.aimAt(9, 'ap'), true)");
+  const gunA = evalInApp('window.__firing.enemyFirst');
+  evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${gunA}, 'ap'), true)`);
   await sleep(300);
   evalInApp("(window.__firing.fire('ap'), true)");
   const out = await waitFor('gun A knocked out', () => { const e = enemy(); return !e.alive[0] && e; }, 10000).catch(() => enemy());
   const shot = evalInApp('window.__firing.records()')[records];
   const outSign = await waitFor('the knock-out on the sign', () => /^Gun A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign'));
   check('AP on gun A\'s shield knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
-    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === 9 && /^Gun A knocked out/.test(outSign),
+    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === gunA && /^Gun A knocked out/.test(outSign),
     `${shot ? `"${shot.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`);
 
   // Smoke between the tank and gun B hides it from the gun.
@@ -4710,8 +4711,10 @@ async function theBiathlonCourse() {
     `box ${inBox.box + 1}, halted ${inBox.halted}, started ${inBox.started}, engine ${engine.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`);
   // Line practice (docs/biathlon-signs.md): with no race on, the line's board flags show as in one.
   const practiceBefore = evalInApp('window.__rangeRun.boardFlags()');
-  evalInApp('(window.__firing.aimAt(3), true)');
-  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === 3 && p; }, 8000)
+  // The line 1 left board: the first of the biathlon ground's targets, which has no range targets (F5.13).
+  const board = evalInApp('window.__firing.boardFirst');
+  evalInApp(`(window.__firing.aimAt(${board}), true)`);
+  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === board && p; }, 8000)
     .catch(() => evalInApp('window.__firing.predict()'));
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course-line.png'], {});
@@ -4722,7 +4725,7 @@ async function theBiathlonCourse() {
     return r.length === shots + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
   }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   check("A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
-    predicted.target === 3 && shot?.kind === 'target' && shot.target === 3 && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[3] >= 1,
+    predicted.target === board && shot?.kind === 'target' && shot.target === board && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[board] >= 1,
     `would: ${predicted.line}; shot: ${shot?.line}`);
   const practiceAfter = await waitFor('the line 1 practice flags to move on', () => {
     const f = evalInApp('window.__rangeRun.boardFlags()');
@@ -4740,7 +4743,7 @@ async function theBiathlonCourse() {
       return r.length === n + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
     }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   };
-  evalInApp("(window.__firing.aimAt(3, 'ap', 0.55, 0.55), true)");
+  evalInApp(`(window.__firing.aimAt(${board}, 'ap', 0.55, 0.55), true)`);
   await sleep(300);
   const white = await fireOnce('the shot at the white to land');
   // Called where it passed the board, in words (docs/biathlon-race.md, "Calling a miss"): not "150 m over", where it landed far behind.
@@ -4749,7 +4752,7 @@ async function theBiathlonCourse() {
   check('The commander calls the miss as it lands: "Missed! Just high!", "Just right!"',
     evalInApp('window.__firing.missCall()') === 'missed-just-high just-right', `call: ${evalInApp('window.__firing.missCall()')}`);
   // The gun's scatter (on for this check): two rounds on one lay land apart, both close to it.
-  evalInApp('(window.__firing.scatter(true), window.__firing.aimAt(3), true)');
+  evalInApp(`(window.__firing.scatter(true), window.__firing.aimAt(${board}), true)`);
   await sleep(300);
   const first = await fireOnce('the first scattered shot');
   const second = await fireOnce('the second scattered shot');
