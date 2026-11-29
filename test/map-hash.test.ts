@@ -77,8 +77,10 @@ const of = (v: unknown) => hash(text(v));
  * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
  * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
  * place, the hill's report points; again when the hill's layout moved
- * south, John's second look), PATHS and DRAWN moved again. RANGE,
- * COURSE (its numbers), CREWMATE and SURFACES are still the hashes from
+ * south, John's second look), PATHS and DRAWN moved again. COMMANDER
+ * moved again in F5.16, when the escort's report points (one of the
+ * mission routes it hashes) moved to the convoy road. RANGE, COURSE
+ * (its numbers), CREWMATE and SURFACES are still the hashes from
  * 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
  * the ambush's column (its road, the battery's numbering and the shells'
  * targets after it), its red pencil on the field map and its march off
@@ -96,7 +98,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   ENEMIES: '18604798039c30',
   LINES: '5bf1e910a12e5',
   FIELD_MAP: '1c31a35b7882c6',
-  COMMANDER: '94136bc48e460',
+  COMMANDER: '1df122f50d377e',
   CREWMATE: '1021d4cd72580',
   PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',

@@ -889,6 +889,8 @@ async function ammoChecks(host, guest, label) {
  */
 async function escortChecks(host, guest, label) {
   const escort = (p) => p.page.evaluate(() => window.__escort.state());
+  // The escort plays on its own map, the convoy road (F5.16): both pages there first, so the waits below are for the convoy only.
+  await bothOn(host, guest, 'escort').catch(() => null);
   await guest.page.evaluate(() => window.__escort.start());
   const on = await waitFor('the convoy on both pages', async () => {
     const [h, g] = await Promise.all([escort(host), escort(guest)]);
@@ -899,7 +901,10 @@ async function escortChecks(host, guest, label) {
   check(`The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(escort))));
 
-  await host.page.evaluate(() => window.__drive.place(0, -150, 0));
+  await host.page.evaluate(() => {
+    const p = window.__escort.road(150);
+    window.__drive.place(p.x, p.z, p.heading);
+  });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
   // more than 15 s to close up, so the wait allows 40.
   const together = await waitFor('the trucks following on both pages', async () => {
@@ -911,7 +916,8 @@ async function escortChecks(host, guest, label) {
     together ? `lead ${together.h.d[0].toFixed(1)}/${together.g.d[0].toFixed(1)} m, apart ${together.apart.toFixed(2)} m` : JSON.stringify(await Promise.all([host, guest].map(escort))));
 
   await host.page.evaluate(() => window.__escort.ambush());
-  await waitFor('the ambush', async () => (await escort(host)).d[0] > 150, 8000).catch(() => null);
+  const { ambushD } = await host.page.evaluate(() => window.__escort.road(0));
+  await waitFor('the ambush', async () => (await escort(host)).d[0] > ambushD - 60, 8000).catch(() => null);
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
     await host.page.evaluate(() => window.__escort.fireAt(0, 1));
@@ -941,6 +947,7 @@ async function escortChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !e.on && drawn.every((d) => !d.visible) ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the convoy on both pages and takes the enemy and the trucks away (${label})`, off !== null);
+  await bothOn(host, guest, 'training').catch(() => null);
 }
 
 /**

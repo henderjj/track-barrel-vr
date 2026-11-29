@@ -14,11 +14,13 @@ import { goingAt, inDitch, onCourse } from '../sim/course.js';
 import { edgeInset, onSide, pastEdgeLine } from '../sim/maps/map-areas.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { onMapRoad } from '../sim/map-roads.js';
+import { MAP_WOODS } from '../sim/map-woods.js';
 import { onRoad } from '../sim/range.js';
-import type { MapDef } from '../sim/maps/map-def.js';
+import type { MapDef, MapWood } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
+import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
@@ -135,6 +137,8 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   const ground = groundHeight(x, z);
   // A finite map's edge is drawn as its woods (edgeParts), not by itself.
   if (o.kind === 'edge') return [];
+  // A map's woods are drawn from their outlines (woodParts), not strip by strip.
+  if (o.kind === 'wood') return [];
   if (o.kind === 'rock') {
     const geometry = jitter(new DodecahedronGeometry(o.r, 0), o.r * 0.25, random);
     return [{ geometry, color: shade(ROCK, 0.85 + random() * 0.3), position: [x, ground + o.r * 0.35, z], scale: [1, o.height / (2 * o.r), 1], rotation: [0, random() * Math.PI, 0] }];
@@ -174,6 +178,118 @@ function treeParts(x: number, ground: number, z: number, height: number, random:
   ];
 }
 
+/** A wood's canopy starts this far inside its outline, where its first trees' crowns meet it, m; its rings are about this far apart. */
+const CANOPY_INSET = 4;
+const CANOPY_RING = 12;
+/** Trees stand this far inside a wood's outline, about this far apart round it, m. */
+const TREE_INSET = 1.5;
+const TREE_STEP = 6.5;
+
+/**
+ * A wood (F5.16, src/sim/map-woods.ts): a row of conifers just inside its
+ * outline, where the tank meets their trunks and stops, and behind them
+ * the wood's mass, a canopy of dark crowns 8 to 12 m up over the rest of
+ * it, in rings shrinking to its middle, with a face down to the ground all
+ * round, so nothing shows through between the trunks. The outline is a
+ * ring every point of which its middle sees, so each ring is the outline
+ * drawn in towards the middle.
+ */
+function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<void, void, void> {
+  let trees = 0;
+  const pts = w.outline;
+  const n = pts.length;
+  /** Outline point i drawn `inset` m in towards the middle, or a fraction `f` of the way out from the middle to it. */
+  const inward = (i: number, inset: number): [number, number] => {
+    const [px, pz] = pts[i];
+    const dx = px - w.x;
+    const dz = pz - w.z;
+    const r = Math.hypot(dx, dz) || 1;
+    const f = Math.max(0, (r - inset) / r);
+    return [w.x + dx * f, w.z + dz * f];
+  };
+  // A row of trees round the edge (one row: the canopy's face behind it hides the rest).
+  let carry = random() * TREE_STEP;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = inward(i, TREE_INSET);
+    const [bx, bz] = inward((i + 1) % n, TREE_INSET);
+    const length = Math.hypot(bx - ax, bz - az);
+    for (let t = carry; t < length; t += TREE_STEP) {
+      const tx = ax + ((bx - ax) * t) / length + (random() - 0.5) * 1.5;
+      const tz = az + ((bz - az) * t) / length + (random() - 0.5) * 1.5;
+      parts.push(...treeParts(tx, groundHeight(tx, tz), tz, 9 + random() * 4, random));
+      carry = t + TREE_STEP - length;
+      if (++trees % TREES_A_STEP === 0) yield;
+    }
+    if (length <= carry) carry -= length;
+  }
+  // The canopy: rings from its rim (7 m up, CANOPY_INSET inside the outline) in to the middle.
+  let reach = Infinity;
+  for (const [px, pz] of pts) reach = Math.min(reach, Math.hypot(px - w.x, pz - w.z));
+  const rings = Math.max(1, Math.round((reach - CANOPY_INSET) / CANOPY_RING));
+  const positions: number[] = [];
+  const index: number[] = [];
+  const vertex = (x: number, z: number, lift: number): number => {
+    positions.push(x, groundHeight(x, z) + lift, z);
+    return positions.length / 3 - 1;
+  };
+  /** A triangle facing up (+y), whichever way round its corners come. */
+  const up = (a: number, b: number, c: number) => {
+    const ax = positions[3 * a];
+    const az = positions[3 * a + 2];
+    const cross = (positions[3 * b] - ax) * (positions[3 * c + 2] - az) - (positions[3 * b + 2] - az) * (positions[3 * c] - ax);
+    // Seen from above with +x east and +z south, a turn from b to c that is negative here faces up.
+    if (cross < 0) index.push(a, b, c);
+    else index.push(a, c, b);
+  };
+  const ringAt: number[][] = [];
+  for (let k = 0; k < rings; k++) {
+    const line: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const [rx, rz] = inward(i, CANOPY_INSET);
+      const f = 1 - k / rings;
+      line.push(vertex(w.x + (rx - w.x) * f, w.z + (rz - w.z) * f, k === 0 ? 7 : 8 + random() * 4));
+    }
+    ringAt.push(line);
+  }
+  const middle = vertex(w.x, w.z, 8 + random() * 4);
+  for (let k = 0; k < rings; k++) {
+    const outer = ringAt[k];
+    const inner = k + 1 < rings ? ringAt[k + 1] : null;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      if (inner) {
+        up(outer[i], outer[j], inner[j]);
+        up(outer[i], inner[j], inner[i]);
+      } else up(outer[i], outer[j], middle);
+    }
+  }
+  // The face down to the ground all round, facing out: the rim's vertices and a foot under each.
+  const rim = ringAt[0];
+  const feet = rim.map((v) => {
+    const fx = positions[3 * v];
+    const fz = positions[3 * v + 2];
+    positions.push(fx, groundHeight(fx, fz) - 0.5, fz);
+    return positions.length / 3 - 1;
+  });
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const a = rim[i];
+    const b = rim[j];
+    // Facing away from the middle: the side the quad's outward normal points to.
+    const mx = (positions[3 * a] + positions[3 * b]) / 2 - w.x;
+    const mz = (positions[3 * a + 2] + positions[3 * b + 2]) / 2 - w.z;
+    const ex = positions[3 * b] - positions[3 * a];
+    const ez = positions[3 * b + 2] - positions[3 * a + 2];
+    // (a, b, foot of a) has its normal along (ez, 0, -ex): out when that points away from the middle.
+    if (ez * mx - ex * mz > 0) index.push(a, b, feet[i], b, feet[j], feet[i]);
+    else index.push(a, feet[i], b, b, feet[i], feet[j]);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(index);
+  parts.push({ geometry, color: (_, p) => shade(PINE, 0.7 + 0.2 * patch(p.x * 7, p.z * 7) - 0.15) });
+}
+
 /**
  * A finite map's woods (MapEdge): two rows of trees just behind the line
  * the tank stops on, so it meets their trunks, and behind them the woods'
@@ -206,23 +322,30 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
       }
     }
     // The woods' mass behind them: crowns from 12 m behind the line to the edge, in 10 m steps along.
+    // Each step's heights are shared with the next, so no gap opens between them for the sky to show through.
     const to = half;
     const step = 10;
+    let face = 8 + random() * 4;
+    let top = 9 + random() * 3;
     for (let along = -half; along < half; along += step) {
+      const nextFace = 8 + random() * 4;
+      const nextTop = 9 + random() * 3;
       const from0 = lineAt(side, along) + 12;
       const from1 = lineAt(side, along + step) + 12;
       const corners: [number, number, number][] = [];
       for (const [a, d, lift] of [
         [along, from0, 0],
-        [along, from0 + 4, 8 + random() * 4],
-        [along, to, 9 + random() * 3],
+        [along, from0 + 4, face],
+        [along, to, top],
         [along + step, from1, 0],
-        [along + step, from1 + 4, 8 + random() * 4],
-        [along + step, to, 9 + random() * 3],
+        [along + step, from1 + 4, nextFace],
+        [along + step, to, nextTop],
       ] as const) {
         const [x, z] = onSide(side, d, a);
         corners.push([x, groundHeight(x, z) + lift - (lift === 0 ? 0.5 : 0), z]);
       }
+      face = nextFace;
+      top = nextTop;
       const positions = new Float32Array(corners.flat());
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(positions, 3));
@@ -347,6 +470,16 @@ export function* terrainSteps(): Generator<void, Group, void> {
   // The map's own roads (F5.15).
   for (const { part, x, z } of mapRoadParts()) chunkAt(x, z).push(part);
   yield;
+  // Its own bridges and water (F5.16).
+  for (const { part, x, z } of mapBridgeParts()) chunkAt(x, z).push(part);
+  // Its own woods (F5.16), each filed under the chunk its middle is in.
+  const woodRandom = rng(map.scatter.seed + 11);
+  for (const w of MAP_WOODS) {
+    const wood: Part[] = [];
+    yield* woodParts(w, woodRandom, wood);
+    chunkAt(w.x, w.z).push(...wood);
+    yield;
+  }
   const random = rng(map.scatter.seed);
   const scatter: [x: number, z: number, size: number, stone: boolean][] = [];
   for (let i = 0; i < map.scatter.count; i++) {

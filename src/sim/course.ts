@@ -22,6 +22,7 @@ import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
 import { groundHeight, wrapTile } from './terrain.js';
 import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
+import { bridgeDeckHeight } from './map-bridges.js';
 
 export type Vec2 = [number, number];
 
@@ -376,9 +377,9 @@ export function deckHeight(x: number, z: number): number {
   return BRIDGE.height * Math.min(1, (half - Math.abs(wz)) / BRIDGE.ramp);
 }
 
-/** The height the tracks ride on at (x, z): the ground, or the bridge's deck over it. */
+/** The height the tracks ride on at (x, z): the ground, or the course's bridge's deck over it, or a map's own bridge's (F5.16). */
 export function driveHeight(x: number, z: number): number {
-  return Math.max(groundHeight(x, z), deckHeight(x, z));
+  return Math.max(groundHeight(x, z), deckHeight(x, z), bridgeDeckHeight(x, z));
 }
 
 /** Where a track lies on the ground (hull z of its ends, forward -z), and the points along it a fall and the going are judged at. */

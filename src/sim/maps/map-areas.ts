@@ -75,8 +75,38 @@ export function outsideRect(r: { west: number; east: number; north: number; sout
 
 const dir: [number, number] = [0, 0];
 
-/** How far (x, z) is from the nearest of the lines (between its start and its end), m, each taken at its copy nearest the line's middle. */
-export function linesOffset(lines: readonly MapLine[], x: number, z: number, tile: number | null): number {
+/** The box round each set of lines, cached (a winding river has well over a hundred stretches). */
+const boxes = new WeakMap<readonly MapLine[], { west: number; east: number; north: number; south: number }>();
+function boxOf(lines: readonly MapLine[]): { west: number; east: number; north: number; south: number } {
+  let box = boxes.get(lines);
+  if (box) return box;
+  box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
+  for (const l of lines) {
+    const [fx, fz] = laneDirection(l, dir);
+    for (const [x, z] of [[l.x, l.z], [l.x + fx * l.length, l.z + fz * l.length]]) {
+      box.west = Math.min(box.west, x);
+      box.east = Math.max(box.east, x);
+      box.north = Math.min(box.north, z);
+      box.south = Math.max(box.south, z);
+    }
+  }
+  boxes.set(lines, box);
+  return box;
+}
+
+/**
+ * How far (x, z) is from the nearest of the lines (between its start and
+ * its end), m, each taken at its copy nearest the line's middle. On a
+ * finite map (no tile), a point more than `reach` m from the box round
+ * them all gets its distance from that box instead, a quick answer no
+ * nearer than the true one.
+ */
+export function linesOffset(lines: readonly MapLine[], x: number, z: number, tile: number | null, reach = Infinity): number {
+  if (tile === null && reach < Infinity) {
+    const b = boxOf(lines);
+    const out = Math.hypot(Math.max(0, b.west - x, x - b.east), Math.max(0, b.north - z, z - b.south));
+    if (out > reach) return out;
+  }
   let best = Infinity;
   for (const l of lines) {
     const [fx, fz] = laneDirection(l, dir);
@@ -115,7 +145,7 @@ export function outsideFlat(f: FlatArea, x: number, z: number, tile: number | nu
     case 'rect':
       return outsideRect(f, x, z, tile);
     case 'lines':
-      return Math.max(0, linesOffset(f.lines, x, z, tile) - f.half);
+      return Math.max(0, linesOffset(f.lines, x, z, tile, f.half + f.blend) - f.half);
   }
 }
 
@@ -276,6 +306,10 @@ export function reliefHeight(r: Relief, x: number, z: number, tile: number | nul
     const t = 1 - u;
     const swell = r.swell ? bendAt(r.swell, wx) : 1;
     return r.height * swell * t * t * (3 - 2 * t) * along;
+  }
+  if (r.kind === 'channel') {
+    const d = linesOffset(r.lines, x, z, tile, r.half);
+    return d >= r.half ? 0 : -r.depth * (1 - d / r.half);
   }
   const wx = wrapBy(x, tile);
   const wz = wrapBy(z, tile);

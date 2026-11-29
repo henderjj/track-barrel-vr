@@ -161,6 +161,10 @@
     gap: 6px;
   }
 
+  .wrapped {
+    flex-wrap: wrap;
+  }
+
   .choice {
     flex-grow: 1;
     flex-basis: 0;
@@ -169,6 +173,12 @@
     text-align: center;
     padding-left: 4px;
     padding-right: 4px;
+  }
+
+  .third {
+    flex-grow: 0;
+    flex-basis: auto;
+    width: 102px;
   }
 
   .swatches {
@@ -649,11 +659,12 @@
         <div class="section">
           <div id="row-map" class="setting">
             <div id="row-map-label" class="label">Map</div>
-            <div id="row-map-choices" class="choices">
-              <Button id="row-map-0" class="choice" size="sm" variant="secondary">Training area</Button>
-              <Button id="row-map-1" class="choice" size="sm" variant="secondary">Biathlon ground</Button>
-              <Button id="row-map-2" class="choice" size="sm" variant="secondary">Hill ridge</Button>
-              <Button id="row-map-3" class="choice" size="sm" variant="secondary">Ambush ground</Button>
+            <div id="row-map-choices" class="choices wrapped">
+              <Button id="row-map-0" class="choice third" size="sm" variant="secondary">Training area</Button>
+              <Button id="row-map-1" class="choice third" size="sm" variant="secondary">Biathlon ground</Button>
+              <Button id="row-map-2" class="choice third" size="sm" variant="secondary">Hill ridge</Button>
+              <Button id="row-map-3" class="choice third" size="sm" variant="secondary">Convoy road</Button>
+              <Button id="row-map-4" class="choice third" size="sm" variant="secondary">Ambush ground</Button>
             </div>
           </div>
           <div id="menu-map-status" class="hint">Map</div>

@@ -5,11 +5,12 @@
 
 import { AMBUSH_GROUND } from './ambush.js';
 import { BIATHLON } from './biathlon.js';
+import { ESCORT_MAP } from './escort.js';
 import { HILL_MAP } from './hill.js';
 import type { MapDef } from './map-def.js';
 import { TRAINING } from './training.js';
 
-export const MAPS: readonly MapDef[] = [TRAINING, BIATHLON, HILL_MAP, AMBUSH_GROUND];
+export const MAPS: readonly MapDef[] = [TRAINING, BIATHLON, HILL_MAP, ESCORT_MAP, AMBUSH_GROUND];
 
 /** The map a page starts on, and the one the editor and a page's first frame draw. */
 export const DEFAULT_MAP: MapDef = TRAINING;

@@ -1,6 +1,6 @@
 # World map
 
-The game has four maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)) and the ambush ground (F5.15, [ambush-map.md](ambush-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has five maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)), the convoy road (F5.16, [escort-map.md](escort-map.md)) and the ambush ground (F5.15, [ambush-map.md](ambush-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
@@ -33,6 +33,17 @@ What it shows:
 - **The crest to hold**, winding across a little south of the middle, with the hull-down band 28 to 36 m behind it, and the scenario's start well back behind that, so the crew drives up to take it. SP, where the approach march starts, is behind that near the map's start; the farm stands west of the way up.
 - **The valley** in front: the fold and the dry stream bed behind it winding across its western half (the dead ground), the far ridge's crest beyond it, and the four attackers' routes from the map's far side, nearly 800 m off, to the foot of the forward slope.
 
+## The convoy road
+
+![Top-down map of the convoy road: the road from Long Wood at the bottom left, north-east through the village, north over the river's one bridge, and north-east to the farm; three guns, two tank routes, woods](images/world-map-escort.png)
+
+**The convoy road is finite** ([escort-map.md](escort-map.md), F5.16): a 1.9 km square with woods round its edge, and the escort's own map.
+
+- **The road**: 2 km of dirt from the start in Long Wood (bottom left) north-east through the village, north over the river by the one stone bridge, and north-east to the farm, the convoy's destination. The white bar behind the start is where the trucks form up.
+- **The river**: across the whole map, winding either side of the bridge, too deep to ford.
+- **Woods**: Long Wood round the start, and five more, each with its own natural outline; the tank stops at their trees and no one sees through them.
+- **The enemies**: gun A west of the road out of Long Wood, gun B by the village, gun C beyond the bridge, each with its barrel's direction, and the two tanks' routes. The red tick on the road is where the lead truck brings the tanks up.
+
 ## The ambush ground
 
 ![Top-down map of the ambush ground: a 1.4 km square with winding woods round its edge, the road across the north with the farm road turning north at the farm, the field wall line with the ambush spot behind its middle, the spur to the north-east, and the march from the start in the south](images/world-map-ambush.png)
@@ -51,4 +62,4 @@ After moving anything on the ground, run
 node scripts/draw-map.mjs
 ```
 
-and commit the new pictures in `docs/images/` with the change: `world-map.png` for the training area and `world-map-<id>.png` for each other map. It bundles `scripts/world-map.ts` (which builds each map's page from the simulation) and renders it in headless Chromium: the training area at twice the size, 2,740 × 1,680 px, a finite map whole at one pixel a metre. If Playwright's own Chromium isn't installed, `CHROMIUM_PATH=/path/to/chromium` uses another. `test/world-map.test.ts` keeps the page building as the game's numbers change.
+and commit the new pictures in `docs/images/` with the change: `world-map.png` for the training area and `world-map-<id>.png` for each other map (`world-map-biathlon.png`, `world-map-escort.png`). It bundles `scripts/world-map.ts` (which builds each map's page from the simulation) and renders it in headless Chromium: the training area at twice the size, 2,740 × 1,680 px, a finite map whole at one pixel a metre. If Playwright's own Chromium isn't installed, `CHROMIUM_PATH=/path/to/chromium` uses another. `test/world-map.test.ts` keeps the page building as the game's numbers change.
