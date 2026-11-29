@@ -18,6 +18,8 @@ import {
   sampleGround,
 } from '../src/sim/field-map.js';
 import { AMBUSH } from '../src/sim/ambush.js';
+import { COLUMN_ROUTE } from '../src/sim/column.js';
+import { AMBUSH_GROUND, AMBUSH_SP } from '../src/sim/maps/ambush.js';
 import { BRIDGE } from '../src/sim/course.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';
@@ -46,8 +48,20 @@ describe('field map (F2.10)', () => {
     expect(inside(0, 0)).toBe(true);
     expect(inside(0, SCENARIO.objectiveZ)).toBe(true);
     expect(inside(HOLD_HILL.west, HOLD_HILL.crest) && inside(HOLD_HILL.east, HOLD_HILL.crest)).toBe(true);
-    expect(inside(AMBUSH.x, AMBUSH.z)).toBe(true);
-    expect(inside(BRIDGE.x, BRIDGE.z)).toBe(true);
+    // The ambush and the biathlon have their own maps, each with its own field map (F5.13, F5.15).
+    useMap(AMBUSH_GROUND);
+    try {
+      expect(inside(AMBUSH.x, AMBUSH.z) && inside(AMBUSH_SP.x, AMBUSH_SP.z)).toBe(true);
+      for (const [x, z] of COLUMN_ROUTE.points) expect(inside(x, z), `the column's road at ${x}, ${z}`).toBe(true);
+    } finally {
+      useMap(TRAINING);
+    }
+    useMap(BIATHLON);
+    try {
+      expect(inside(BRIDGE.x, BRIDGE.z)).toBe(true);
+    } finally {
+      useMap(TRAINING);
+    }
   });
 
   it('reads grid references as a crew would: eastings then northings, four figures for the square, six for 10 m', () => {
@@ -151,14 +165,41 @@ describe('field map (F2.10)', () => {
       useMap(TRAINING);
     }
     const red = features.flatMap((f) => (f.kind === 'objective-line' || f.kind === 'objective-point' ? [f.text] : []));
-    expect(red.sort()).toEqual(['Ambush', 'Convoy RP', 'Enemy column expected', 'HOLD', 'OBJ', 'SP'].sort());
+    expect(red.sort()).toEqual(['Convoy RP', 'HOLD', 'OBJ', 'SP'].sort());
     const sp = features.find((f) => f.kind === 'objective-point' && f.text === 'SP');
     expect(sp && 'x' in sp ? [sp.x, sp.z] : null).toEqual([0, 0]);
-    // Only the briefed road the column is expected on is red and enemy; it is a dashed line with an arrow, not a place.
-    const column = features.find((f) => f.kind === 'objective-line' && f.text.startsWith('Enemy'));
-    expect(column && column.kind === 'objective-line' ? [column.dashed, column.arrow] : null).toEqual([true, true]);
     for (const f of features) {
       if ('text' in f) expect(f.text).not.toMatch(/\b(you|us|our|own|tank|gun|AT)\b/i);
+    }
+  });
+
+  it("shows the ambush ground's road, farm and wall, SP, the ambush and the column's expected way (F5.15)", () => {
+    useMap(AMBUSH_GROUND);
+    try {
+      const features = mapFeatures();
+      const kinds = new Set(features.map((f) => f.kind));
+      for (const k of ['road', 'building', 'wall', 'name', 'objective-line', 'objective-point']) expect(kinds.has(k as never), k).toBe(true);
+      for (const k of ['track', 'mud', 'bridge', 'box', 'marker', 'target']) expect(kinds.has(k as never), k).toBe(false);
+      // Its road and the farm road, each drawn once.
+      expect(features.filter((f) => f.kind === 'road')).toHaveLength(2);
+      const red = features.flatMap((f) => (f.kind === 'objective-line' || f.kind === 'objective-point' ? [f.text] : []));
+      expect(red.sort()).toEqual(['Ambush', 'Enemy column expected', 'SP']);
+      const sp = features.find((f) => f.kind === 'objective-point' && f.text === 'SP');
+      expect(sp && 'x' in sp ? [sp.x, sp.z] : null).toEqual([AMBUSH_SP.x, AMBUSH_SP.z]);
+      // Only the briefed road the column is expected on is red and enemy; it is a dashed line with an arrow, not a place.
+      const column = features.find((f) => f.kind === 'objective-line' && f.text.startsWith('Enemy'));
+      expect(column && column.kind === 'objective-line' ? [column.dashed, column.arrow] : null).toEqual([true, true]);
+      for (const f of features) {
+        if ('text' in f) expect(f.text).not.toMatch(/\b(you|us|our|own|tank|gun|AT)\b/i);
+      }
+      // Everything on the sheet: the roads are cut at its edge.
+      const on = (x: number, z: number) => x >= FIELD_MAP.west - 40 && x <= FIELD_MAP.east + 40 && z >= FIELD_MAP.north - 40 && z <= FIELD_MAP.south + 40;
+      for (const f of features) {
+        const points: number[][] = f.kind === 'road' ? [f.from, f.to] : f.kind === 'objective-line' ? f.points : 'x' in f ? [[f.x, f.z]] : [];
+        for (const [x, z] of points) expect(on(x, z), `${f.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(true);
+      }
+    } finally {
+      useMap(TRAINING);
     }
   });
 

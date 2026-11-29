@@ -7,12 +7,15 @@
  * it. Knocking out three of the four wins; the column getting away with two,
  * or the tank being knocked out, loses.
  *
+ * It is fought on its own map, the ambush ground (F5.15,
+ * src/sim/maps/ambush.ts, docs/ambush-map.md).
+ *
  * Engine-free and deterministic: the host runs it, the tests drive it.
  */
 
 import { clock } from './combat.js';
 import { COLUMN_VEHICLES } from './column.js';
-import { AMBUSH_WALL } from './maps/training.js';
+import { AMBUSH_WALL } from './maps/ambush.js';
 
 /** The column's size. */
 export const COLUMN_COUNT = COLUMN_VEHICLES.length;

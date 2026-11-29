@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { AMBUSH_GROUND } from '../src/sim/maps/ambush.js';
+import type { MapDef } from '../src/sim/maps/map-def.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
@@ -42,12 +46,23 @@ function driveTo(s: ReturnType<typeof createReportRun>, from: [number, number], 
   return [x, z];
 }
 
+/** A route's SP: 30 m south of the middle of its start line. */
+function spOf(m: RouteMission): [number, number] {
+  const { a, b } = ROUTES[m].start;
+  return [(a[0] + b[0]) / 2, a[1] + 30];
+}
+
+/** The map a mission's route is on: the ambush's own since F5.15, the rest the training area. */
+function mapOf(m: RouteMission): MapDef {
+  return m === 'ambush' ? AMBUSH_GROUND : TRAINING;
+}
+
 /** March a route from SP, straight from point to point. */
 function march(m: RouteMission): { s: ReturnType<typeof createReportRun>; steps: string[] } {
   const s = createReportRun();
   startReportRun(s, m, true);
   const steps: string[] = [];
-  let at: [number, number] = [0, 0];
+  let at: [number, number] = spOf(m);
   for (const p of ROUTES[m].points) at = driveTo(s, at, p.x, p.z, steps);
   return { s, steps };
 }
@@ -55,9 +70,9 @@ function march(m: RouteMission): { s: ReturnType<typeof createReportRun>; steps:
 describe('mission report points (F2.12b)', () => {
   it('puts every route on the map, on clear ground, with a way from SP through each point', () => {
     for (const m of ROUTE_MISSIONS) {
+      useMap(mapOf(m));
       const route = ROUTES[m];
-      let fx = 0;
-      let fz = 0;
+      let [fx, fz] = spOf(m);
       for (const p of route.points) {
         expect(p.x).toBeGreaterThan(FIELD_MAP.west);
         expect(p.x).toBeLessThan(FIELD_MAP.east);
@@ -71,8 +86,9 @@ describe('mission report points (F2.12b)', () => {
         fx = p.x;
         fz = p.z;
       }
-      for (const x of [route.start.a[0], 0, route.start.b[0]]) expect(pathBlocked(x, route.start.a[1])).toBe(false);
+      for (const x of [route.start.a[0], (route.start.a[0] + route.start.b[0]) / 2, route.start.b[0]]) expect(pathBlocked(x, route.start.a[1])).toBe(false);
     }
+    useMap(TRAINING);
   });
 
   it('ends the marches on the missions\' own start points', () => {
@@ -116,8 +132,11 @@ describe('mission report points (F2.12b)', () => {
     // Skipping RP1 for RP2 doesn't count RP2.
     const s = createReportRun();
     startReportRun(s, 'ambush', true);
-    stepReportRun(s, 0, -20, 0, -40, 0.1);
-    expect(stepReportRun(s, -90, -460, -90, -470, 0.1)).toBeNull();
+    const [spx, spz] = spOf('ambush');
+    stepReportRun(s, spx, spz - 20, spx, spz - 40, 0.1);
+    expect(s.slAt).toBeGreaterThanOrEqual(0);
+    const rp2 = ROUTES.ambush.points[1];
+    expect(stepReportRun(s, rp2.x, rp2.z + 10, rp2.x, rp2.z, 0.1)).toBeNull();
     expect(s.next).toBe(0);
   });
 

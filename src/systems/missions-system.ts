@@ -25,7 +25,7 @@ import { shownHill, stopHill } from './hill-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
-import { TRAINING } from '../sim/maps/training.js';
+import { AMBUSH_GROUND } from '../sim/maps/ambush.js';
 import { needMap } from './map-need.js';
 
 /** The host sends a mission again this often while it runs, s, in case a guest missed it. */
@@ -62,7 +62,8 @@ export function startMissionInPlace(mission: Mission): void {
 
 /** Missions → Start (or Restart) a mission. The host does it; a guest asks. */
 export function startMissionRun(mission: Mission): void {
-  needMap(TRAINING.id, () => {
+  // The ambush is fought on its own ground (F5.15).
+  needMap(AMBUSH_GROUND.id, () => {
     if (!netLink.isHost) {
       const event = { t: `${mission}-ask`, start: true };
       netLink.sendEvent(event);

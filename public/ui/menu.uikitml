@@ -652,6 +652,7 @@
             <div id="row-map-choices" class="choices">
               <Button id="row-map-0" class="choice" size="sm" variant="secondary">Training area</Button>
               <Button id="row-map-1" class="choice" size="sm" variant="secondary">Biathlon ground</Button>
+              <Button id="row-map-2" class="choice" size="sm" variant="secondary">Ambush ground</Button>
             </div>
           </div>
           <div id="menu-map-status" class="hint">Map</div>

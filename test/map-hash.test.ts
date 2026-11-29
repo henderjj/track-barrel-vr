@@ -71,21 +71,26 @@ const of = (v: unknown) => hash(text(v));
  * the biathlon map:
  * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
- * unchanged on its new map by test/biathlon-map.test.ts. RANGE, COURSE
- * (its numbers), ENEMIES and CREWMATE are still the hashes from 1a01527.
+ * unchanged on its new map by test/biathlon-map.test.ts. F5.15 took the
+ * ambush's column (its road, the battery's numbering and the shells'
+ * targets after it), its red pencil on the field map and its march off
+ * the training area onto the ambush ground, and renamed the map course's
+ * "ambush wall" (the wall stays): TARGETS, ENEMIES, FIELD_MAP and
+ * COMMANDER. RANGE, COURSE (its numbers) and CREWMATE are still the
+ * hashes from 1a01527.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'b8d82b7f6375e',
   BETWEEN: '1bbef752cfa948',
   OBSTACLES: '19c2e9c5568ad7',
   NEAREST: 'e23d3b430d964',
-  TARGETS: '10e9d39e0ad700',
+  TARGETS: '197d6cbd3a4de3',
   RANGE: '19db6e599a543f',
   COURSE: '19d78355500c59',
-  ENEMIES: '318f19badd3ef',
+  ENEMIES: '526ef8bf72d8a',
   LINES: '125a5dd00993ba',
-  FIELD_MAP: '17f34ceb0c93fa',
-  COMMANDER: '1d1809c8cd4515',
+  FIELD_MAP: 'a9626784047b2',
+  COMMANDER: '10c005e93c013c',
   CREWMATE: '1021d4cd72580',
   PATHS: '12056c3b412a00',
   SURFACES: '737424e138cec',

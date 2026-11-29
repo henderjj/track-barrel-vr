@@ -14,6 +14,7 @@
  */
 
 import { AMBUSH } from './ambush.js';
+import { AMBUSH_MARCH } from './maps/ambush.js';
 import { gridRef } from './field-map.js';
 import { HILL } from './hill.js';
 
@@ -63,12 +64,13 @@ export const ROUTES: Readonly<Record<RouteMission, ReportRoute>> = {
     ],
     position: true,
   },
+  // On its own map (F5.15): SP 600 m south of the ambush's wall.
   ambush: {
     name: 'Ambush a column',
-    start: SL,
+    start: AMBUSH_MARCH.start,
     points: [
-      { label: 'RP1', x: 0, z: -300, r: RP_REACH },
-      { label: 'RP2', x: -90, z: -470, r: RP_REACH },
+      { label: 'RP1', x: AMBUSH_MARCH.rp1[0], z: AMBUSH_MARCH.rp1[1], r: RP_REACH },
+      { label: 'RP2', x: AMBUSH_MARCH.rp2[0], z: AMBUSH_MARCH.rp2[1], r: RP_REACH },
       { label: 'RP3', x: AMBUSH.x, z: AMBUSH.z, r: POSITION_REACH },
     ],
     position: true,

@@ -14,6 +14,11 @@
  * whole, with the line its woods stop the tank on.
  */
 
+import { AMBUSH } from '../src/sim/ambush.js';
+import { COLUMN_ROUTE } from '../src/sim/column.js';
+import { MAP_ROADS, roadLine } from '../src/sim/map-roads.js';
+import { FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import { ROUTES } from '../src/sim/report-points.js';
 import { RANGE_TARGETS, targetFoot, MARKER_RANGES, markerFoot, ROAD } from '../src/sim/range.js';
 import {
   BOX_Z,
@@ -136,6 +141,14 @@ function overlay(): string {
     if (x >= WIN.west && x <= WIN.east) out.push(`<rect x="${x - ROAD.halfWidth}" y="${WIN.north}" width="${2 * ROAD.halfWidth}" height="${H}" fill="#c9b48a" opacity="0.9"/>`);
     const z = i * TILE;
     if (z >= WIN.north && z <= WIN.south) out.push(`<rect x="${WIN.west}" y="${z - ROAD.crossHalfWidth}" width="${W}" height="${2 * ROAD.crossHalfWidth}" fill="#c9b48a" opacity="0.9"/>`);
+  }
+
+  // A map's own roads (F5.15).
+  for (const r of MAP_ROADS) {
+    const l = roadLine(r);
+    const ex = l.x + Math.sin(l.bearing) * l.length;
+    const ez = l.z - Math.cos(l.bearing) * l.length;
+    out.push(`<line x1="${f1(l.x)}" y1="${f1(l.z)}" x2="${f1(ex)}" y2="${f1(ez)}" stroke="#c9b48a" stroke-width="${2 * r.half}" opacity="0.9"/>`);
   }
 
   // The firing lanes' flat strips.
@@ -271,6 +284,25 @@ function overlay(): string {
       const [ex, ez] = t.points[t.points.length - 1];
       out.push(`<circle cx="${f1(ex)}" cy="${f1(ez)}" r="2.6" fill="#e0662b"/>`);
     });
+  }
+
+  // Ambush a column (F5.15, its own map): the column's way along its road and up the farm road, the ambush spot behind the wall, and the march from SP.
+  if (COLUMN_ROUTE.points.length > 1) {
+    const way = COLUMN_ROUTE.points.map(([x, z]) => `${f1(x)},${f1(z + 9)}`).join(' ');
+    out.push(`<polyline points="${way}" fill="none" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>`);
+    const [sx, sz] = COLUMN_ROUTE.points[0];
+    out.push(`<circle cx="${f1(sx)}" cy="${f1(sz + 9)}" r="3" fill="#d7262b"/>`);
+    out.push(label(sx + 6, sz + 24, "The column's start (from the east)", { size: 10, color: '#8c1014' }));
+    const [ex, ez] = COLUMN_ROUTE.points[COLUMN_ROUTE.points.length - 1];
+    out.push(label(ex + 8, ez + 4, 'Got away', { size: 10, color: '#8c1014' }));
+    out.push(`<circle cx="${f1(AMBUSH.x)}" cy="${f1(AMBUSH.z)}" r="4" fill="none" stroke="#7a2bb5" stroke-width="2"/>`);
+    out.push(label(AMBUSH.x + 120, AMBUSH.z + 18, 'Ambush spot, behind the wall line', { size: 10, color: '#5b1d8a', anchor: 'middle' }));
+    const march = ROUTES.ambush;
+    const legs = [[map.start.x, map.start.z], ...march.points.map((p) => [p.x, p.z])].map(([x, z]) => `${f1(x)},${f1(z)}`).join(' ');
+    out.push(`<polyline points="${legs}" fill="none" stroke="#2c62c9" stroke-width="1.4" stroke-dasharray="6 4"/>`);
+    for (const p of march.points.slice(0, -1)) out.push(label(p.x + 6, p.z + 4, p.label, { size: 9, color: '#173f8f' }));
+    out.push(label(SPUR.at, SPUR.from - 4, 'Spur', { size: 10, anchor: 'middle', color: '#4f3613' }));
+    out.push(label(FARM_X - 40, ROAD_Z - 50, 'Farm', { size: 10, anchor: 'middle' }));
   }
 
   // The Battle scenario's objective: the lane level with the 500 m board.

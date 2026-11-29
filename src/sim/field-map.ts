@@ -26,6 +26,7 @@ import { ESCORT } from './escort.js';
 import { MARKER_RANGES, markerFoot, RANGE_TARGETS, ROAD, targetFoot } from './range.js';
 import { groundHeight, OBSTACLES, TILE } from './terrain.js';
 import { HILL } from './maps/biathlon.js';
+import { AMBUSH_SP, AMBUSH_WALL, FARM_X, ROAD_Z } from './maps/ambush.js';
 import { HOLD_HILL } from './maps/training.js';
 
 /**
@@ -223,6 +224,25 @@ export function copiesOnMap(x: number, z: number, margin = 30): [number, number]
   return out;
 }
 
+/** The part of the line from (ax, az) to (bx, bz) on the sheet, as [ax, az, bx, bz], or null if none is. */
+function clipToSheet(ax: number, az: number, bx: number, bz: number): [number, number, number, number] | null {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = bx - ax;
+  const dz = bz - az;
+  for (const [p, q] of [[-dx, ax - FIELD_MAP.west], [dx, FIELD_MAP.east - ax], [-dz, az - FIELD_MAP.north], [dz, FIELD_MAP.south - az]] as const) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  return [ax + dx * t0, az + dz * t0, ax + dx * t1, az + dz * t1];
+}
+
 /** Everything drawn on the map but the contours, water and grid, in painting order. */
 export function mapFeatures(): MapFeature[] {
   const out: MapFeature[] = [];
@@ -239,14 +259,17 @@ export function mapFeatures(): MapFeature[] {
     if (z >= north && z <= south) out.push({ kind: 'road', from: [west, z], to: [east, z], width: 2 * ROAD.crossHalfWidth });
   }
 
-  // The map's own roads (F5.15), each stretch drawn on to meet the next at a corner.
+  // The map's own roads (F5.15), each stretch drawn on to meet the next at a corner, cut at the sheet's edge.
   for (const r of MAP_ROADS) {
     const dx = r.to[0] - r.from[0];
     const dz = r.to[1] - r.from[1];
     const length = Math.hypot(dx, dz) || 1;
-    const ex = (dx / length) * r.half;
-    const ez = (dz / length) * r.half;
-    out.push({ kind: 'road', from: [r.from[0] - ex, r.from[1] - ez], to: [r.to[0] + ex, r.to[1] + ez], width: 2 * r.half });
+    const ax = r.from[0] - (dx / length) * r.half;
+    const az = r.from[1] - (dz / length) * r.half;
+    const bx = r.to[0] + (dx / length) * r.half;
+    const bz = r.to[1] + (dz / length) * r.half;
+    const cut = clipToSheet(ax, az, bx, bz);
+    if (cut) out.push({ kind: 'road', from: [cut[0], cut[1]], to: [cut[2], cut[3]], width: 2 * r.half });
   }
 
   // The biathlon course's track and its penalty loop, the mud and the bridge.
@@ -285,6 +308,7 @@ export function mapFeatures(): MapFeature[] {
     out.push({ kind: 'name', x: (MUD.from + MUD.to) / 2, z: COURSE.south + 22, text: 'Mud', size: 'small' });
     out.push({ kind: 'name', x: 290, z: -60, text: 'Ford', size: 'small' });
   }
+  if (activeMap().enemies.column) ambushFeatures(out);
   if (!range) return out;
 
   // The hold hill's crest.
@@ -303,8 +327,17 @@ export function mapFeatures(): MapFeature[] {
   out.push({ kind: 'objective-line', points: [[HOLD_HILL.west, HOLD_HILL.crest], [HOLD_HILL.east, HOLD_HILL.crest]], text: 'HOLD', arrow: false, dashed: false });
   const [rx, rz] = markerFoot(ESCORT.end);
   out.push({ kind: 'objective-point', x: rx, z: rz, text: 'Convoy RP' });
+  return out;
+}
+
+/** The ambush ground's (F5.15): the farm and the wall named, SP, the ambush and the column's expected way, in red pencil. */
+function ambushFeatures(out: MapFeature[]): void {
+  const { west, east } = FIELD_MAP;
+  out.push({ kind: 'name', x: FARM_X - 75, z: ROAD_Z - 60, text: 'Farm', size: 'small' });
+  out.push({ kind: 'name', x: 160, z: ROAD_Z + 16, text: 'Road', size: 'small' });
+  out.push({ kind: 'name', x: 140, z: AMBUSH_WALL.z - 14, text: 'Field wall', size: 'small' });
+  out.push({ kind: 'objective-point', x: AMBUSH_SP.x, z: AMBUSH_SP.z, text: 'SP' });
   out.push({ kind: 'objective-point', x: AMBUSH.x, z: AMBUSH.z, text: 'Ambush' });
   const [a, b] = COLUMN_ROUTE.points;
-  out.push({ kind: 'objective-line', points: [[Math.min(a[0], east), a[1]], [Math.max(b[0], west + 40), b[1]]], text: 'Enemy column expected', arrow: true, dashed: true });
-  return out;
+  out.push({ kind: 'objective-line', points: [[Math.min(a[0], east), a[1] - 20], [Math.max(b[0], west + 40), b[1] - 20]], text: 'Enemy column expected', arrow: true, dashed: true });
 }

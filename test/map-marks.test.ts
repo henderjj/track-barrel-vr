@@ -17,6 +17,9 @@ import { ENEMY_COUNT, FIRST_COLUMN, FIRST_TANK } from '../src/sim/enemy-guns.js'
 import { COLUMN_VEHICLES } from '../src/sim/column.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { TILE } from '../src/sim/terrain.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { AMBUSH_GROUND } from '../src/sim/maps/ambush.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 
 const DEG = Math.PI / 180;
 const present = (...on: number[]) => Array.from({ length: ENEMY_COUNT }, (_, i) => on.includes(i));
@@ -168,6 +171,12 @@ describe('the mark book (F2.11)', () => {
   it('draws guns as guns, tanks as tanks and lorries as lorries', () => {
     expect(kindOf(0)).toBe('gun');
     expect(kindOf(FIRST_TANK)).toBe('tank');
-    COLUMN_VEHICLES.forEach((v, k) => expect(kindOf(FIRST_COLUMN + k)).toBe(v.kind === 'tank' ? 'tank' : 'lorry'));
+    // The column is the ambush ground's (F5.15).
+    useMap(AMBUSH_GROUND);
+    try {
+      COLUMN_VEHICLES.forEach((v, k) => expect(kindOf(FIRST_COLUMN + k)).toBe(v.kind === 'tank' ? 'tank' : 'lorry'));
+    } finally {
+      useMap(TRAINING);
+    }
   });
 });
