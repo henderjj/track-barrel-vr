@@ -1,6 +1,6 @@
 # World map
 
-The game has two maps since F5.13 ([map-switching.md](map-switching.md)): the training area and the biathlon ground. Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has had more than one map since F5.13 ([map-switching.md](map-switching.md)): the training area, the biathlon ground and the ambush ground (F5.15). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
@@ -24,6 +24,16 @@ What it shows:
 - **The biathlon course** ([biathlon-course.md](biathlon-course.md), [biathlon-driving.md](biathlon-driving.md)): the loop driven anticlockwise, with the finish line, gates, slalom, hill, bridge, mud and bypass, ford, and the penalty loop by the firing boxes on the east side. Small squares are its road signs ([biathlon-signs.md](biathlon-signs.md)).
 - **The firing lanes** ([biathlon-race.md](biathlon-race.md#lanes-at-1-oclock)): from each firing box to the right front at about 1 o'clock, flat and kept clear of obstacles, with the stretch where a race stands that line's boards and the boards where they stand before any race (400 and 500 m). The dashed line is the line of fire out to 700 m, where a shell over the boards goes.
 - **No range and no enemies**: only the course, the rolling ground and its scattered rocks, walls and houses.
+
+## The ambush ground
+
+![Top-down map of the ambush ground: a 1.4 km square with woods round its edge, the road across the north with the farm road turning north at the farm, the field wall line with the ambush spot behind its middle, the spur to the north-east, and the march from the start in the south](images/world-map-ambush.png)
+
+**The ambush ground is finite** ([ambush-map.md](ambush-map.md)): a 1.4 km square with woods round its edge, as the biathlon ground.
+
+- **The road**: across the north from woods to woods, and the farm road north from the farm into the woods. The red dashes are the column's way: in from the east, past the ambush, up the farm road to get away.
+- **The ambush** ([ambush.md](ambush.md)): the field wall line, its middle stretch the ambush wall with the spot behind it (purple), on a low rise; the flat, clear field in front of it down to the road; the spur to the north-east that hides the column until it is about 300 m off.
+- **The march** ([report-points.md](report-points.md)): blue dashes from the start (SP) through RP1 and RP2 to the ambush spot.
 
 ## Redrawing it
 
