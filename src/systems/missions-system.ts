@@ -88,6 +88,8 @@ interface MissionDebug<S> {
   start(): void;
   stop(): void;
   readonly sign: string;
+  /** Where the tank waits, world. */
+  readonly spot: { readonly x: number; readonly z: number };
 }
 
 /** The battery's groups each mission brings in. */
@@ -147,6 +149,8 @@ export class MissionsSystem extends createSystem({}) {
       state: () => ({ ...self.ambushShown, out: [...self.ambushShown.out], away: [...self.ambushShown.away] }),
       start: () => startMissionRun('ambush'),
       stop: () => stopMissionRun('ambush'),
+      /** Where the tank waits behind the wall, world (F5.15: tests read it rather than its numbers). */
+      spot: { x: AMBUSH.x, z: AMBUSH.z },
       get sign() {
         return self.sign.visible ? self.signText : '';
       },

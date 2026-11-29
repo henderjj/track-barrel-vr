@@ -4603,6 +4603,7 @@ async function theMissions() {
   evalInApp('(window.__damage.repair(), true)');
 
   await menuFreshOpen();
+  const spot = evalInApp('window.__ambush.spot');
   const t0 = Date.now();
   await menuClick('menu-ambush-start');
   // The ambush ground (F5.15): its only enemies are the column's four, from index 0.
@@ -4611,7 +4612,7 @@ async function theMissions() {
     const e = enemy();
     const t = tank();
     const m = evalInApp('window.__map.state()');
-    return m.id === 'ambush' && m.drawn === 'ambush' && a.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) && Math.hypot(t.x, t.z + 256) < 1 && a;
+    return m.id === 'ambush' && m.drawn === 'ambush' && a.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) && Math.hypot(t.x - spot.x, t.z - spot.z) < 1 && a;
   }, 240000, 500).catch(() => ambush());
   const ground = evalInApp('window.__map.state()');
   console.log(`  (the ambush ground's switch took ${((Date.now() - t0) / 1000).toFixed(1)} s)`);

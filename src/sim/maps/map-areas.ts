@@ -124,6 +124,18 @@ const WIGGLE_WAVES = [
  */
 export function edgeInset(w: EdgeWiggle | undefined, line: number, side: number, along: number): number {
   if (w === undefined) return 0;
+  return cornerInset(w, line, along) + waveInset(w, side, along);
+}
+
+/** The corner's part of edgeInset: how far a winding line has curved in towards a corner, m (no sines, so cheap). */
+function cornerInset(w: EdgeWiggle, line: number, along: number): number {
+  const r = w.corner;
+  const into = Math.min(r, Math.abs(along) - (line - r));
+  return into > 0 ? r - Math.sqrt(r * r - into * into) : 0;
+}
+
+/** The waves' part of edgeInset, 0 to 2 × the amplitude. */
+function waveInset(w: EdgeWiggle, side: number, along: number): number {
   let s = 1;
   for (let k = 0; k < WIGGLE_WAVES.length; k++) {
     const [length, share] = WIGGLE_WAVES[k];
@@ -131,11 +143,20 @@ export function edgeInset(w: EdgeWiggle | undefined, line: number, side: number,
     const phase = ((w.seed * 0.618034 + side * 0.381966 + k * 0.236068) % 1) * 2 * Math.PI;
     s += share * Math.sin((2 * Math.PI * along) / length + phase);
   }
-  let inset = w.amplitude * s;
-  const r = w.corner;
-  const into = Math.min(r, Math.abs(along) - (line - r));
-  if (into > 0) inset += r - Math.sqrt(r * r - into * into);
-  return inset;
+  return w.amplitude * s;
+}
+
+/**
+ * How far past a winding line `line` m out on side `side` a point `d` m
+ * out and `along` m along it stands, m (negative inside). Inside by more
+ * than the waves can bring the line in, it gives a bound without working
+ * out the waves: the ground's sums ask at every point, and without this
+ * the ambush ground's ran four times as slow as the biathlon ground's.
+ */
+export function pastSide(w: EdgeWiggle, line: number, side: number, d: number, along: number): number {
+  const bound = d - line + cornerInset(w, line, along) + 2 * w.amplitude;
+  if (bound <= 0) return bound;
+  return bound - 2 * w.amplitude + waveInset(w, side, along);
 }
 
 /** The most a winding edge stands in from its straight line anywhere, m: the waves' most and the corner's. */
@@ -151,7 +172,8 @@ export function edgeInsetMost(w: EdgeWiggle | undefined): number {
 export function pastEdgeLine(half: number, inside: number, w: EdgeWiggle | undefined, x: number, z: number, margin = 0): boolean {
   const line = half - inside - margin;
   if (Math.max(Math.abs(x), Math.abs(z)) <= line - edgeInsetMost(w)) return false;
-  return -z > line - edgeInset(w, line, 0, x) || x > line - edgeInset(w, line, 1, z) || z > line - edgeInset(w, line, 2, -x) || -x > line - edgeInset(w, line, 3, -z);
+  if (w === undefined) return true;
+  return pastSide(w, line, 0, -z, x) > 0 || pastSide(w, line, 1, x, z) > 0 || pastSide(w, line, 2, z, -x) > 0 || pastSide(w, line, 3, -x, -z) > 0;
 }
 
 /**
@@ -161,7 +183,7 @@ export function pastEdgeLine(half: number, inside: number, w: EdgeWiggle | undef
  * woods in, in pieces turned along the line, each side run on past
  * the corner into the next side's woods so no gap opens there. Drawn as
  * the woods' first trees rather than by themselves. In 8 m pieces, so
- * the corner's curve is followed closely.
+ * they follow the corners' curves closely where they turn sharply.
  */
 export function windingEdgeLine(size: number, barrier: number, w: EdgeWiggle): Obstacle[] {
   const out: Obstacle[] = [];
@@ -191,12 +213,9 @@ export function rimRise(r: Extract<Relief, { kind: 'rim' }>, x: number, z: numbe
   }
   const from = r.half - r.inset;
   const w = r.wiggle;
-  return Math.max(
-    smooth((-z - from + edgeInset(w, from, 0, x)) / r.inset),
-    smooth((x - from + edgeInset(w, from, 1, z)) / r.inset),
-    smooth((z - from + edgeInset(w, from, 2, -x)) / r.inset),
-    smooth((-x - from + edgeInset(w, from, 3, -z)) / r.inset),
-  );
+  if (Math.max(Math.abs(x), Math.abs(z)) <= from - edgeInsetMost(w)) return 0;
+  const past = Math.max(pastSide(w, from, 0, -z, x), pastSide(w, from, 1, x, z), pastSide(w, from, 2, z, -x), pastSide(w, from, 3, -x, -z));
+  return smooth(past / r.inset);
 }
 
 /** How high relief `r` stands at (x, z), m (negative for a groove). */

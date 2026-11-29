@@ -166,11 +166,14 @@ describe('the ambush ground (F5.15)', () => {
         expect(rimRise(RIM, at[0], at[1]), `side ${side}, ${along} along`).toBeGreaterThan(0.5);
       }
     }
-    // Along each side's whole line, into the corners: an edge obstacle on it all the way, so no gap lets the tank through.
+    // Along each side's line, round the corners: an edge obstacle on it all the way, so no gap lets the tank through.
     const normal: [number, number] = [0, 0];
     const edges = OBSTACLES.filter((o) => o.kind === 'edge');
     for (let side = 0; side < 4; side++) {
       for (let along = -line - 2 * amplitude; along <= line + 2 * amplitude; along += 2) {
+        // Where the side's line bounds the ground (not past the next side's line, round the corner).
+        onSide(side, line - edgeInset(AMBUSH_WIGGLE, line, side, along), along, at);
+        if (!inside(at[0], at[1], -1)) continue;
         onSide(side, line - edgeInset(AMBUSH_WIGGLE, line, side, along) + 3, along, at);
         const near = Math.min(...edges.map((o) => obstacleDistance(o, at[0], at[1], normal)));
         expect(near, `side ${side}, ${along} along`).toBeLessThan(0.5);
