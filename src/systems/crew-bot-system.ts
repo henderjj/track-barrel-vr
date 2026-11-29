@@ -359,7 +359,8 @@ export class CrewBotSystem extends createSystem({}) {
     }
     const seat = SEATS[seating.mine];
     const leaning = this.started && this.seat === 'gunner' && seating.mine === 'gunner' && this.phase === 'lay' && !ride.active && !seating.away;
-    for (let i = 0; i < 3; i++) this.p[i] = seat.eye[i] + (leaning ? SIGHT_LEAN[i] : 0);
+    // Sat up as a player's eyes rest (the gunner's seat is a little over its eye point), or leant in to the sight from the eye point.
+    for (let i = 0; i < 3; i++) this.p[i] = seat.eye[i] + (leaning ? SIGHT_LEAN[i] : i === 1 ? seat.sitUp : 0);
     seatToHull(seat, seating.turretYaw, this.p, this.headGoal);
     if (!this.started) {
       this.started = true;

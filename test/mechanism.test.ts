@@ -364,6 +364,33 @@ describe('the wheel and the crank', () => {
     }
   });
 
+  it("turns the periscope's small crank no faster than a hand on its knob would when the hand drifts in towards its middle (John, 2026-11-28)", () => {
+    // The hand goes round at a steady pace (a knob circle every 1.2 s) while its circle shrinks and wanders in over 3 s,
+    // with a millimetre of tremor; then 5 s more there. It spun the crank 2 to 4 times as fast as on the knob.
+    const R = PERISCOPE_CRANK.radius;
+    const DT72 = 1 / 72;
+    for (const [cx, cy, rEnd] of [[0, 0, 0.01], [0, 0, 0.02], [0.01, 0, 0.01], [0.015, 0.01, 0.015]]) {
+      const w = new Wheel(PERISCOPE_CRANK);
+      let seed = 3;
+      const shake = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.002;
+      const speed = (2 * Math.PI * R) / 1.2;
+      let a = 0;
+      w.grab(1, hand(0, R, 0.03));
+      let turned = 0;
+      let prev = w.angle;
+      for (let t = 0; t < 8; t += DT72) {
+        const k = Math.min(1, t / 3);
+        const rad = R + (rEnd - R) * k;
+        a += (speed / rad) * DT72;
+        w.update(DT72, right(hand(cx * k - rad * Math.sin(a) + shake(), cy * k + rad * Math.cos(a) + shake(), 0.03)));
+        if (t > 3) turned += Math.abs(w.angle - prev);
+        prev = w.angle;
+      }
+      const onKnob = (speed / R) * 5;
+      expect(turned / onKnob, `${cx}, ${cy}, ${rEnd}`).toBeLessThan(1.4);
+    }
+  });
+
   it('turns a direct crank evenly with the hand circling blind, off the axle (John, 2026-11-20: laying through the sight)', () => {
     // Circles up to 4 cm off the axle (half the crank's radius), slow and fast, wobbling, drifting, and on the CI's slow frames.
     const R = TRAVERSE_CRANK.radius;

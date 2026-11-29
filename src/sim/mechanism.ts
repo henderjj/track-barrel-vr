@@ -166,6 +166,8 @@ const MAX_DRIFT = 0.6;
  */
 const CIRCLING = 180 * DEG;
 const CIRCLING_TIME = 1;
+/** A direct wheel left behind the hand by a hand cutting in near its middle catches up with it over about this long, s, once the hand is back out. */
+const LAG_TIME = 0.5;
 
 /**
  * A hand's angle round a mechanism's axis, unwrapped (so a crank can go
@@ -197,6 +199,8 @@ class HandAngle {
    * (`stepDirect`): x², xy, y², x, y, 1, x·r², y·r², r², each times dt.
    */
   private readonly sums = new Float64Array(9);
+  /** How far a direct wheel is behind (+ ahead) of the hand's angle round the middle, radians: a hand that cut in near the middle left it there. */
+  private lag = 0;
 
   /** The hand takes hold at `angle` (not NaN); returns it. */
   start(angle: number, tracked: boolean): number {
@@ -332,6 +336,7 @@ class HandAngle {
     this.midX = 0;
     this.midY = 0;
     this.roundLately = 0;
+    this.lag = 0;
     this.sums.fill(0);
     return this.start(angle, tracked);
   }
@@ -362,12 +367,23 @@ class HandAngle {
   stepDirect(x: number, y: number, near: number, radius: number, dt: number): number {
     const hx = x - this.midX;
     const hy = y - this.midY;
-    const c = Math.cos(this.unwrapped);
-    const s = Math.sin(this.unwrapped);
-    // The hand's offset along the way round (anticlockwise) and out from the middle, at the angle it was at.
-    const along = -hx * c - hy * s;
-    const out = hy * c - hx * s;
-    const turn = Math.atan2(along, out > near ? out : near);
+    const lx = this.lastX - this.midX;
+    const ly = this.lastY - this.midY;
+    const out = Math.sqrt(Math.min(hx * hx + hy * hy, lx * lx + ly * ly));
+    let turn: number;
+    if (out >= near) {
+      // Out on the circle: the wheel goes by the hand's angle round the middle (a degree for a degree), and any lag
+      // left from a hand that cut in (below) is made up gently.
+      if (dt > 0) this.lag *= Math.exp(-dt / LAG_TIME);
+      turn = wrap(Math.atan2(-hx, hy) + this.lag - this.unwrapped);
+    } else {
+      // Near the middle: only as far as the hand's arc would turn it at `near` out, so a hand drifting in
+      // towards the middle never spins it faster than on the circle (John, 2026-11-28: the periscope's
+      // small crank spun with the hand near its middle). The wheel lags the hand's angle meanwhile.
+      const round = out > 1e-6 ? wrap(Math.atan2(-hx, hy) - Math.atan2(-lx, ly)) : 0;
+      turn = (round * out) / near;
+      this.lag = wrap(this.unwrapped + turn - Math.atan2(-hx, hy));
+    }
     this.unwrapped += turn;
     if (dt > 0) {
       // Where the hand has been, the oldest fading.
@@ -819,6 +835,15 @@ export interface WheelSpec {
 
 /** Nearer a direct wheel's axle than this share of its radius, a hand turns it less the nearer it is (`HandAngle.stepDirect`). */
 const NEAR_AXLE = 0.5;
+/**
+ * ...and never less than this, m, so a small crank's hand drifting in
+ * towards the middle turns it no faster than this much lever would (John,
+ * 2026-11-28: the periscope's 4 cm crank spun with the hand near its
+ * middle). The gun's 8 cm cranks keep half their radius.
+ */
+const MIN_LEVER = 0.03;
+/** Where a direct wheel of `radius` starts to turn less than the hand's angle round its middle, m. */
+const nearOf = (radius: number) => Math.max(NEAR_AXLE * radius, MIN_LEVER);
 
 /** The angle round a wheel's axle of a point at (x, y) in wheel space: 0 at the top, positive anticlockwise seen from the front, or NaN near the axle. */
 export function wheelAngleOf(x: number, y: number): number {
@@ -898,7 +923,7 @@ export class Wheel extends Mechanism {
     let a = wheelAngleOf(hand.fist[0], hand.fist[1]);
     if (Number.isNaN(a)) a = this.angle;
     const start = this.spec.direct
-      ? this.hands[side].startDirect(hand.fist[0], hand.fist[1], a, hand.tracked, NEAR_AXLE * this.spec.radius)
+      ? this.hands[side].startDirect(hand.fist[0], hand.fist[1], a, hand.tracked, nearOf(this.spec.radius))
       : this.hands[side].startAround(hand.fist[0], hand.fist[1], a, hand.tracked, this.spec.radius);
     this.offset[side] = this.angle - start;
     this.spot[side] = this.spec.grip === 'crank' ? 0 : wrap(a - this.angle);
@@ -916,7 +941,7 @@ export class Wheel extends Mechanism {
       if (!hand) continue;
       const [x, y] = hand.fist;
       const r = this.spec.radius;
-      sum += (this.spec.direct ? this.hands[i].stepDirect(x, y, NEAR_AXLE * r, r, dt) : this.hands[i].stepAround(x, y, r, dt)) + this.offset[i];
+      sum += (this.spec.direct ? this.hands[i].stepDirect(x, y, nearOf(r), r, dt) : this.hands[i].stepAround(x, y, r, dt)) + this.offset[i];
       count++;
     }
     let overshoot = 0;
