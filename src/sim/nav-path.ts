@@ -1,7 +1,8 @@
 /**
  * The crewmate driver's way across country (F2.13, docs/navigator.md):
  * from where the tank stands to a spot the commander touched on the map,
- * round houses, walls and rocks, the ditch, the stream and the mud, as a
+ * round houses, walls and rocks, the ditch, the stream and the mud (and
+ * over a map's own bridges, F5.16), as a
  * few straight legs. A grid over the map's ground, 8 m a square, searched
  * once a touch (A*), then pulled straight wherever a line is clear.
  * Engine-free; the grid is built once, on first use.
@@ -13,6 +14,7 @@
 
 import { COURSE, waterDepth } from './course.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
+import { onBridge } from './map-bridges.js';
 import { MUD } from './mud-bypass.js';
 import { obstaclesNear } from './obstacle-grid.js';
 import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from './terrain.js';
@@ -71,6 +73,8 @@ export function pathBlocked(x: number, z: number): boolean {
   // A finite map's edge (F5.13): nothing past the line of its barrier, so no way leads out of the map or round it.
   const map = activeMap();
   if (!map.repeats && Math.max(Math.abs(x), Math.abs(z)) > map.size / 2 - (map.edge?.barrier ?? 0)) return true;
+  // A map's own bridge's deck (F5.16) is open between its parapets, over the river's bed.
+  if (onBridge(x, z)) return false;
   const normal: [number, number] = [0, 0];
   for (const o of obstaclesNear(OBSTACLES, x, z, PATH_CLEAR)) if (obstacleDistance(o, x, z, normal) < PATH_CLEAR) return true;
   if (groundHeight(x, z) < LOW_GROUND || waterDepth(x, z) > 0) return true;

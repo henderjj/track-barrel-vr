@@ -19,10 +19,11 @@ import { AMBUSH } from './ambush.js';
 import { BOX_Z, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samplePath, waterDepth } from './course.js';
 import { COLUMN_ROUTE } from './column.js';
 import { MAP_ROADS } from './map-roads.js';
+import { MAP_BRIDGES, waterAt } from './map-bridges.js';
+import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, FARM, RIVER, VILLAGE } from './maps/escort.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { MapRect } from './maps/map-def.js';
 import { SCENARIO } from './combat.js';
-import { ESCORT } from './escort.js';
 import { MARKER_RANGES, markerFoot, RANGE_TARGETS, ROAD, targetFoot } from './range.js';
 import { groundHeight, OBSTACLES, TILE } from './terrain.js';
 import { HILL } from './maps/biathlon.js';
@@ -127,7 +128,8 @@ export function sampleGround(step = SAMPLE): GroundField {
       const x = FIELD_MAP.west + c * step;
       const z = FIELD_MAP.north + r * step;
       heights[r * cols + c] = groundHeight(x, z);
-      water[r * cols + c] = waterDepth(x, z) > 0.05 ? 1 : 0;
+      // The course's ford and ditch, and a map's own rivers (F5.16).
+      water[r * cols + c] = waterDepth(x, z) > 0.05 || waterAt(x, z) > heights[r * cols + c] ? 1 : 0;
     }
   }
   return { cols, rows, step, heights, water };
@@ -199,6 +201,8 @@ export type MapFeature =
   | { kind: 'track'; points: [number, number][]; width: number }
   | { kind: 'building'; x: number; z: number; hx: number; hz: number; yaw: number }
   | { kind: 'wall'; x: number; z: number; hx: number; hz: number; yaw: number }
+  /** A wood (F5.16). */
+  | { kind: 'wood'; x: number; z: number; hx: number; hz: number; yaw: number }
   | { kind: 'mud'; west: number; east: number; north: number; south: number }
   | { kind: 'bridge'; x: number; z: number; length: number }
   | { kind: 'marker'; x: number; z: number; text: string }
@@ -231,6 +235,9 @@ export function mapFeatures(): MapFeature[] {
   const range = activeMap().fixtures.includes('range');
   const course = activeMap().fixtures.includes('course');
 
+  // Woods first, under everything (F5.16).
+  for (const o of OBSTACLES) if (o.kind === 'wood') out.push({ kind: 'wood', x: o.x, z: o.z, hx: o.hx, hz: o.hz, yaw: o.yaw });
+
   // The roads: the range road up the middle (x ≡ 0 every tile) and the cross road (z ≡ 0).
   for (let i = -2; i <= 2 && range; i++) {
     const x = i * TILE;
@@ -261,7 +268,7 @@ export function mapFeatures(): MapFeature[] {
 
   // Houses and walls, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
   for (const o of OBSTACLES) {
-    if (o.kind === 'rock' || o.kind === 'edge') continue;
+    if (o.kind === 'rock' || o.kind === 'edge' || o.kind === 'wood') continue;
     for (const [x, z] of copiesOnMap(o.x, o.z)) {
       out.push({ kind: o.kind === 'house' ? 'building' : 'wall', x, z, hx: o.hx, hz: Math.max(o.hz, 0.8), yaw: o.yaw });
     }
@@ -285,6 +292,20 @@ export function mapFeatures(): MapFeature[] {
     out.push({ kind: 'name', x: (MUD.from + MUD.to) / 2, z: COURSE.south + 22, text: 'Mud', size: 'small' });
     out.push({ kind: 'name', x: 290, z: -60, text: 'Ford', size: 'small' });
   }
+  // A map's own bridges (F5.16; the sheet draws them running north and south).
+  for (const b of MAP_BRIDGES) if (b.alongZ) out.push({ kind: 'bridge', x: b.x, z: b.z, length: b.length });
+
+  if (activeMap().id === ESCORT_MAP.id) {
+    // The convoy road (F5.16): its names, and the start and the destination pencilled in red.
+    out.push({ kind: 'name', x: -560, z: 560, text: 'Long Wood', size: 'large' });
+    out.push({ kind: 'name', x: VILLAGE.x - 120, z: VILLAGE.z - 40, text: 'Village', size: 'large' });
+    out.push({ kind: 'name', x: -600, z: RIVER.z - 24, text: 'River', size: 'large' });
+    out.push({ kind: 'name', x: ESCORT_BRIDGE.x + 40, z: ESCORT_BRIDGE.z + 30, text: 'Bridge', size: 'small' });
+    out.push({ kind: 'name', x: FARM.x + 90, z: FARM.z + 40, text: 'Farm', size: 'small' });
+    out.push({ kind: 'objective-point', x: ESCORT_MAP.start.x, z: ESCORT_MAP.start.z, text: 'SP' });
+    const end = convoyPoint(CONVOY.end);
+    out.push({ kind: 'objective-point', x: end.x, z: end.z, text: 'Convoy RP' });
+  }
   if (!range) return out;
 
   // The hold hill's crest.
@@ -301,7 +322,8 @@ export function mapFeatures(): MapFeature[] {
   out.push({ kind: 'objective-point', x: 0, z: 0, text: 'SP' });
   out.push({ kind: 'objective-line', points: [[-64, SCENARIO.objectiveZ], [24, SCENARIO.objectiveZ]], text: 'OBJ', arrow: false, dashed: false });
   out.push({ kind: 'objective-line', points: [[HOLD_HILL.west, HOLD_HILL.crest], [HOLD_HILL.east, HOLD_HILL.crest]], text: 'HOLD', arrow: false, dashed: false });
-  const [rx, rz] = markerFoot(ESCORT.end);
+  // The convoy's rendezvous where the escort was before it had its own map (F5.16); F5.17 tidies it away.
+  const [rx, rz] = markerFoot(600);
   out.push({ kind: 'objective-point', x: rx, z: rz, text: 'Convoy RP' });
   out.push({ kind: 'objective-point', x: AMBUSH.x, z: AMBUSH.z, text: 'Ambush' });
   const [a, b] = COLUMN_ROUTE.points;

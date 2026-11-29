@@ -71,7 +71,10 @@ const of = (v: unknown) => hash(text(v));
  * the biathlon map:
  * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
- * unchanged on its new map by test/biathlon-map.test.ts. RANGE, COURSE
+ * unchanged on its new map by test/biathlon-map.test.ts. COMMANDER moved
+ * again in F5.16, when the escort's report points (one of the mission
+ * routes it hashes) moved to the convoy road; the training area's own
+ * places didn't. RANGE, COURSE
  * (its numbers), ENEMIES and CREWMATE are still the hashes from 1a01527.
  */
 const BEFORE: Readonly<Record<string, string>> = {
@@ -85,7 +88,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   ENEMIES: '318f19badd3ef',
   LINES: '125a5dd00993ba',
   FIELD_MAP: '17f34ceb0c93fa',
-  COMMANDER: '1d1809c8cd4515',
+  COMMANDER: 'a2e945f4a5323',
   CREWMATE: '1021d4cd72580',
   PATHS: '12056c3b412a00',
   SURFACES: '737424e138cec',

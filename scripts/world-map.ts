@@ -48,6 +48,9 @@ import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
 import { HOLD_HILL, LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
+import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, RIVER, VILLAGE } from '../src/sim/maps/escort.js';
+import { MAP_ROADS } from '../src/sim/map-roads.js';
+import { MAP_BRIDGES, MAP_WATERS } from '../src/sim/map-bridges.js';
 
 type Window = { west: number; east: number; north: number; south: number };
 
@@ -138,6 +141,14 @@ function overlay(): string {
     if (z >= WIN.north && z <= WIN.south) out.push(`<rect x="${WIN.west}" y="${z - ROAD.crossHalfWidth}" width="${W}" height="${2 * ROAD.crossHalfWidth}" fill="#c9b48a" opacity="0.9"/>`);
   }
 
+  // The map's own roads (F5.15), water and bridges (F5.16).
+  for (const w of MAP_WATERS) out.push(`<rect x="${f1(w.west)}" y="${f1(w.north)}" width="${f1(w.east - w.west)}" height="${f1(w.south - w.north)}" fill="#3f86c7" opacity="0.85"/>`);
+  for (const r of MAP_ROADS) out.push(`<line x1="${f1(r.from[0])}" y1="${f1(r.from[1])}" x2="${f1(r.to[0])}" y2="${f1(r.to[1])}" stroke="#c9b48a" stroke-width="${2 * r.half}" stroke-linecap="round" opacity="0.9"/>`);
+  for (const b of MAP_BRIDGES) {
+    const [w, h] = b.alongZ ? [2 * b.half + 0.8, b.length] : [b.length, 2 * b.half + 0.8];
+    out.push(`<rect x="${f1(b.x - w / 2)}" y="${f1(b.z - h / 2)}" width="${f1(w)}" height="${f1(h)}" fill="#a69c8a" stroke="#3b3630" stroke-width="1.2"/>`);
+  }
+
   // The firing lanes' flat strips.
   const d: [number, number] = [0, 0];
   if (course) FIRING_LANES.forEach((l) => {
@@ -194,7 +205,10 @@ function overlay(): string {
     if (o.kind === 'edge') continue;
     const cover = LANE_WALLS.includes(o);
     for (const [x, z, own] of copies(o.x, o.z)) {
-      if (o.kind === 'rock') {
+      if (o.kind === 'wood') {
+        const deg = (-o.yaw * 180) / Math.PI;
+        out.push(`<rect x="${f1(-o.hx)}" y="${f1(-o.hz)}" width="${f1(2 * o.hx)}" height="${f1(2 * o.hz)}" fill="#2f5230" opacity="0.7" stroke="#1d3a1e" stroke-width="1.2" transform="translate(${f1(x)} ${f1(z)}) rotate(${f1(deg)})"${faded(own)}/>`);
+      } else if (o.kind === 'rock') {
         out.push(`<circle cx="${f1(x)}" cy="${f1(z)}" r="${f1(Math.max(1.6, o.r))}" fill="#8b8d8f" stroke="#4c4e50" stroke-width="0.5"${faded(own)}/>`);
       } else {
         const deg = (-o.yaw * 180) / Math.PI;
@@ -290,6 +304,24 @@ function overlay(): string {
     out.push(label(-10, WIN.north + 16, 'Range road', { anchor: 'end', size: 10 }));
     out.push(label(WIN.west + 8, -8, 'Cross road', { size: 10 }));
   }
+  if (map.id === ESCORT_MAP.id) {
+    // The convoy (F5.16): where the trucks wait, where they are going, and the places on the way.
+    const truck = convoyPoint(-80);
+    out.push(`<rect x="${f1(truck.x - 3)}" y="${f1(truck.z - 32)}" width="6" height="64" fill="#e8e2c8" stroke="#555" stroke-width="0.8"/>`);
+    out.push(label(truck.x + 10, truck.z + 6, 'Convoy forms up', { size: 10 }));
+    const end = convoyPoint(CONVOY.end);
+    out.push(`<circle cx="${f1(end.x)}" cy="${f1(end.z)}" r="9" fill="none" stroke="#7a2bb5" stroke-width="2.4"/>`);
+    out.push(label(end.x + 14, end.z + 16, 'Convoy destination: the farm', { size: 11, color: '#5b1d8a' }));
+    out.push(label(VILLAGE.x - 60, VILLAGE.z - 30, 'Village', { anchor: 'end', size: 13 }));
+    out.push(label(-560, 600, 'Long Wood', { anchor: 'middle', size: 12, color: '#e9f0dc' }));
+    out.push(label(-700, RIVER.z - 14, 'River (too deep to ford)', { size: 11, color: '#173f8f' }));
+    out.push(label(ESCORT_BRIDGE.x + 12, ESCORT_BRIDGE.z + 4, 'Bridge', { size: 11 }));
+    const tanksIn = convoyPoint(CONVOY.tanksAtD);
+    out.push(`<line x1="${f1(tanksIn.x - 14)}" y1="${f1(tanksIn.z - 14)}" x2="${f1(tanksIn.x + 14)}" y2="${f1(tanksIn.z + 14)}" stroke="#d7262b" stroke-width="1.6"/>`);
+    out.push(label(tanksIn.x + 16, tanksIn.z + 20, 'Lead truck here: enemy tanks come up', { size: 9, color: '#8c1014' }));
+    const ambush = convoyPoint(CONVOY.ambushD);
+    out.push(label(ambush.x + 14, ambush.z, 'Ambush puts the tank here', { size: 9 }));
+  }
   if (!course) return out.join('\n');
 
   // Names for the big things.
@@ -309,7 +341,7 @@ function legend(): string {
   const map = activeMap();
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
-  const all: [string, string, 'range' | 'course' | 'tile' | 'edge' | ''][] = [
+  const all: [string, string, 'range' | 'course' | 'tile' | 'edge' | 'roads' | 'water' | 'woods' | 'enemy' | ''][] = [
     ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads', 'range'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass', 'course'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#6b4f2e"/>', 'Mud', 'course'],
@@ -322,8 +354,12 @@ function legend(): string {
     ['<rect x="0" y="-6" width="18" height="10" fill="#f3efc4" stroke="#b7a64a" stroke-dasharray="3 3"/>', 'Firing lanes (flat, kept clear)', 'course'],
     ['<rect x="3" y="-4" width="12" height="6" fill="#d9d9d9" stroke="#111"/>', 'Range targets', 'range'],
     ['<rect x="6" y="-4" width="6" height="6" fill="#fff" stroke="#333"/>', 'Range markers, every 100 m', 'range'],
-    ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns', 'range'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'range'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt road', 'roads'],
+    ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water', 'water'],
+    ['<rect x="2" y="-5" width="14" height="8" fill="#a69c8a" stroke="#3b3630"/>', 'Stone bridge', 'water'],
+    ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.7"/>', 'Woods (the tank stops at their trees; no one sees through)', 'woods'],
+    ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns', 'enemy'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'enemy'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective', 'range'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Hold hill crest', 'range'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it', 'range'],
@@ -335,7 +371,21 @@ function legend(): string {
     ['<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>', 'One 800 m tile (it repeats)', 'tile'],
     ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.55"/>', 'Woods at the edge (the tank stops at their line)', 'edge'],
   ];
-  const rows = all.filter(([, , on]) => on === '' || (on === 'range' && range) || (on === 'course' && course) || (on === 'tile' && map.repeats) || (on === 'edge' && map.edge != null));
+  const has = {
+    roads: MAP_ROADS.length > 0,
+    water: MAP_WATERS.length > 0,
+    woods: OBSTACLES.some((o) => o.kind === 'wood'),
+    enemy: ENEMY_GUNS.length + ENEMY_TANKS.length > 0,
+  };
+  const rows = all.filter(
+    ([, , on]) =>
+      on === '' ||
+      (on === 'range' && range) ||
+      (on === 'course' && course) ||
+      (on === 'tile' && map.repeats) ||
+      (on === 'edge' && map.edge != null) ||
+      ((on === 'roads' || on === 'water' || on === 'woods' || on === 'enemy') && has[on]),
+  );
   const body = rows.map(([mark, text], i) => `<g transform="translate(0 ${i * 21})">${mark}<text x="28" y="3" font-size="12" fill="#1d2318">${esc(text)}</text></g>`).join('');
   return `<g transform="translate(18 40)">
     <text x="0" y="0" font-size="20" font-weight="700" fill="#1d2318">Track &amp; Barrel: ${esc(map.name.toLowerCase() === 'training area' ? 'the training area' : `the ${map.name.toLowerCase()}`)}</text>

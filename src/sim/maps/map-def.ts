@@ -29,9 +29,12 @@ import type { RangeTarget } from '../range.js';
 /**
  * What an obstacle is: a rock, a wall or a house, drawn as one; or the edge
  * of a finite map (F5.13), a stretch of the line along its woods that the
- * tank can't drive past, drawn as the woods and not by itself.
+ * tank can't drive past, drawn as the woods and not by itself (and used for
+ * any other line drawn by something else: a river's bank, a bridge's
+ * parapet); or a wood (F5.16), a stand of trees the tank stops against at
+ * its first trunks and no one sees through, drawn as its trees.
  */
-export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge';
+export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge' | 'wood';
 
 /**
  * Something the tank can't drive through. A rock collides as a circle of
@@ -55,7 +58,7 @@ export function rock(x: number, z: number, r: number): Obstacle {
   return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };
 }
 
-export function block(kind: 'wall' | 'house' | 'edge', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
+export function block(kind: 'wall' | 'house' | 'edge' | 'wood', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
   return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
 }
 
@@ -173,6 +176,37 @@ export interface MapRoad {
   half: number;
 }
 
+/**
+ * A bridge of a map's own (F5.16, docs/escort-map.md): a stone deck the
+ * tracks ride on over whatever the ground does beneath it (a river's bed),
+ * `half` m either side of its middle line and `length` m long, at height
+ * `y` (m, the ground at the start 0), running north and south through
+ * (x, z) when `alongZ`, else east and west. src/sim/map-bridges.ts gives its
+ * deck's height (src/sim/course.ts driveHeight rides on it) and the
+ * parapets that keep a tank on it; map-bridge.scene-asset.ts draws it.
+ */
+export interface MapBridge {
+  x: number;
+  z: number;
+  alongZ: boolean;
+  half: number;
+  length: number;
+  y: number;
+}
+
+/**
+ * Still water of a map's own (F5.16): a river's or a pond's surface, the
+ * rectangle west..east, north..south at height `y` m, drawn as a flat sheet
+ * in the ground's hollow (a 'groove' relief) and shown on the field map.
+ */
+export interface MapWater {
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+  y: number;
+}
+
 /** What is drawn on a map's ground beside its obstacles: the test range (roads, targets, markers) and the biathlon course. */
 export type MapFixture = 'range' | 'course';
 
@@ -264,6 +298,10 @@ export interface MapDef {
   fixtures: readonly MapFixture[];
   /** Its own dirt roads (F5.15), beside the range's (a fixture); none if left out. */
   roads?: readonly MapRoad[];
+  /** Its bridges (F5.16); none if left out. */
+  bridges?: readonly MapBridge[];
+  /** Its rivers' and ponds' water (F5.16); none if left out. */
+  waters?: readonly MapWater[];
   /** The range's static targets (F1.7), first in the shells' target list. */
   targets: readonly RangeTarget[];
   enemies: MapEnemies;

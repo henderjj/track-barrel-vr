@@ -17,6 +17,7 @@ import {
   parseEscort,
   TRUCK_NAMES,
   truckExposed,
+  truckPlace,
   trucksLeft,
 } from '../sim/escort.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
@@ -38,7 +39,8 @@ import {
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
-import { TRAINING } from '../sim/maps/training.js';
+import { convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js';
+import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
@@ -66,7 +68,7 @@ export function escortStatus(): string {
 
 /** Missions → Escort a convoy → Start (or Restart). The host does it; a guest asks. */
 export function startEscort(): void {
-  needMap(TRAINING.id, () => {
+  needMap(ESCORT_MAP.id, () => {
     if (!netLink.isHost) {
       const event = { t: 'escort-ask', start: true };
       netLink.sendEvent(event);
@@ -86,9 +88,9 @@ export function stopEscort(): void {
   active?.stop();
 }
 
-/** Missions → Escort a convoy → Ambush: started, the tank 210 m up the road with the convoy closed up behind, gun A laid on the trucks. */
+/** Missions → Escort a convoy → Ambush: started, the tank just out of Long Wood with the convoy closed up behind, gun A laid on the trucks. */
 export function escortAmbush(): void {
-  needMap(TRAINING.id, () => {
+  needMap(ESCORT_MAP.id, () => {
     if (!netLink.isHost) {
       const event = { t: 'escort-ask', ambush: true };
       netLink.sendEvent(event);
@@ -138,7 +140,8 @@ export class EscortSystem extends createSystem({}) {
   private trucks: Mesh[] = [];
   private wrecks: Mesh[] = [];
   /** The trucks as the enemy sees them (host), updated in place each frame. */
-  private readonly targets: TruckTarget[] = Array.from({ length: ESCORT.trucks }, () => ({ x: ESCORT.x, ground: 0, z: 0, heading: 0, speed: 0, alive: true }));
+  private readonly targets: TruckTarget[] = Array.from({ length: ESCORT.trucks }, () => ({ x: 0, ground: 0, z: 0, heading: 0, speed: 0, alive: true }));
+  private readonly place = { x: 0, z: 0, heading: 0 };
   private readonly drawnAt = Array.from({ length: ESCORT.trucks }, () => ({ x: 0, z: 0, visible: false, wreck: false }));
   private sign!: FloatingSign;
   private signText = '';
@@ -238,7 +241,8 @@ export class EscortSystem extends createSystem({}) {
   ambush(): void {
     if (!netLink.isHost) return;
     this.start();
-    placeTank(0, -ESCORT.ambushD, 0);
+    const p = convoyPoint(ESCORT.ambushD);
+    placeTank(p.x, p.z, p.heading);
     this.run.closeUp(ESCORT.ambushD);
     this.placeTargets();
     spotConvoyNow(0);
@@ -266,7 +270,7 @@ export class EscortSystem extends createSystem({}) {
         const by = s.by[lost] >= 0 ? ` by ${enemyName(s.by[lost])}` : '';
         this.note(`${TRUCK_NAMES[lost]} knocked out${by}`, `${trucksLeft(s)} of ${ESCORT.trucks} trucks running`, NOTE_SECONDS, true);
       } else if (s.phase === 'on' && s.released && !released) {
-        this.note('Convoy driving in', 'The trucks pass you to the 600 m marker', NOTE_SECONDS, false);
+        this.note('Convoy driving in', `The trucks pass you to ${ESCORT.destination}`, NOTE_SECONDS, false);
       }
       return;
     }
@@ -285,7 +289,8 @@ export class EscortSystem extends createSystem({}) {
     if (netLink.isHost) this.host(dt, paused);
     else if (this.shown.phase === 'on' && !paused) {
       this.shown.time += dt;
-      driveTrucks(this.shown, dt, -tankState().z);
+      const tank = tankState();
+      driveTrucks(this.shown, dt, convoyD(tank.x, tank.z));
     }
     this.draw();
     this.drawSign(delta);
@@ -315,7 +320,7 @@ export class EscortSystem extends createSystem({}) {
       const tanksWere = s.tanksIn;
       const d = damageState();
       const ended = this.run.step(dt, {
-        tankD: -tankState().z,
+        tankD: convoyD(tankState().x, tankState().z),
         out: d.out,
         gunsKilled,
         killed,
@@ -353,10 +358,8 @@ export class EscortSystem extends createSystem({}) {
       const t = this.targets[k];
       // Behind the start the trucks are in cover (truckExposed): the enemy sees no truck there to aim at.
       t.alive = s.alive[k] && truckExposed(s.d[k]);
-      t.x = s.alive[k] ? ESCORT.x : ESCORT.wreckX;
-      t.z = -s.d[k];
-      t.ground = groundHeight(t.x, t.z);
-      t.heading = 0;
+      truckPlace(s.d[k], s.alive[k], t);
+      t.ground = driveHeight(t.x, t.z);
       t.speed = s.speed[k];
     }
   }
@@ -378,16 +381,20 @@ export class EscortSystem extends createSystem({}) {
       at.visible = on;
       at.wreck = !alive;
       if (!on) continue;
-      const x = alive ? ESCORT.x : ESCORT.wreckX;
-      // The copy of the road nearest the tank: the ground repeats every tile.
-      const z = tank.z + wrapTile(-s.d[k] - tank.z);
+      truckPlace(s.d[k], alive, this.place);
+      const { heading } = this.place;
+      // The copy nearest the tank, should the map repeat.
+      const x = tank.x + wrapTile(this.place.x - tank.x);
+      const z = tank.z + wrapTile(this.place.z - tank.z);
       at.x = x;
       at.z = z;
-      const y = groundHeight(x, z);
-      const yaw = Math.PI + (alive ? 0 : WRECK_SLEW);
-      // Facing -z: its front (the model's +Z) is towards -z.
-      const front = groundHeight(x, z - PITCH_SPAN);
-      const rear = groundHeight(x, z + PITCH_SPAN);
+      const y = driveHeight(x, z);
+      // Its front (the model's +Z) faces along the road: heading 0 is -z.
+      const yaw = heading + Math.PI + (alive ? 0 : WRECK_SLEW);
+      const fx = -Math.sin(heading) * PITCH_SPAN;
+      const fz = -Math.cos(heading) * PITCH_SPAN;
+      const front = driveHeight(x + fx, z + fz);
+      const rear = driveHeight(x - fx, z - fz);
       const mesh = alive ? truck : wreck;
       mesh.position.set(x - offX, y, z - offZ);
       mesh.rotation.set(Math.atan2(rear - front, 2 * PITCH_SPAN), yaw, 0);

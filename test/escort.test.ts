@@ -30,23 +30,32 @@ import {
   truckExposed,
   trucksIn,
   trucksLeft,
+  truckPlace,
 } from '../src/sim/escort.js';
+import { driveHeight } from '../src/sim/course.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { CONVOY, convoyPoint, ESCORT_MAP, offRoad, ROAD_HALF } from '../src/sim/maps/escort.js';
 import { rng } from '../src/sim/random.js';
-import { onRoad } from '../src/sim/range.js';
 import { groundHeight, OBSTACLES, obstacleDistance } from '../src/sim/terrain.js';
+
+// The escort plays on its own map, the convoy road (F5.16).
+useMap(ESCORT_MAP);
 
 const seeAll = () => true;
 
-/** The tank on the road at d (z = -d), facing up it. */
+/** The tank on the convoy road at d, facing up it. */
 function tankAt(d: number, speed = 0): TankTarget {
-  return { x: 0, ground: groundHeight(0, -d), z: -d, heading: 0, speed };
+  const p = convoyPoint(d);
+  return { x: p.x, ground: driveHeight(p.x, p.z), z: p.z, heading: p.heading, speed };
 }
 
 /** The convoy's trucks as the enemy sees them, from a run's snapshot. */
 function trucksOf(s = noEscort()): TruckTarget[] {
   return s.d.map((d, k) => {
-    const x = s.alive[k] ? ESCORT.x : ESCORT.wreckX;
-    return { x, ground: groundHeight(x, -d), z: -d, heading: 0, speed: s.speed[k], alive: s.alive[k] && truckExposed(d) };
+    const t = { x: 0, ground: 0, z: 0, heading: 0, speed: s.speed[k], alive: s.alive[k] && truckExposed(d) };
+    truckPlace(d, s.alive[k], t);
+    t.ground = driveHeight(t.x, t.z);
+    return t;
   });
 }
 
@@ -101,10 +110,10 @@ describe('the convoy (F5.8)', () => {
     const s = noEscort();
     expect(s.d).toEqual([-50, -70, -90, -110]);
     expect(ESCORT.start).toBe(-ESCORT.gap);
-    for (const d of s.d) expect(onRoad(ESCORT.x, -d)).toBe(true);
+    for (const t of trucksOf(s)) expect(offRoad(t.x, t.z) + TRUCK.width / 2).toBeLessThanOrEqual(ROAD_HALF);
     // A truck is narrower than the road's half it drives on, with room to pass a wreck on the verge.
-    expect(ESCORT.x - TRUCK.width / 2).toBeGreaterThan(0);
-    expect(ESCORT.wreckX - ESCORT.x).toBeGreaterThan(TRUCK.width + 1);
+    expect(ESCORT.side - TRUCK.width / 2).toBeGreaterThan(0);
+    expect(ESCORT.wreckSide - ESCORT.side).toBeGreaterThan(TRUCK.width + 1);
     const r = new EscortRun();
     r.start();
     steps(r, 20);
@@ -154,14 +163,14 @@ describe('the convoy (F5.8)', () => {
     expect(trucksLeft(r.snap)).toBe(3);
   });
 
-  it('drives in past the 600 m marker once the tank is there, and is won with the trucks still running', () => {
+  it('drives in past the farm once the tank is there, and is won with the trucks still running', () => {
     const r = new EscortRun();
     r.start();
-    r.closeUp(600);
+    r.closeUp(ESCORT.end);
     r.knockOut(2);
-    steps(r, 1, { tankD: 590 });
+    steps(r, 1, { tankD: ESCORT.end - 10 });
     expect(r.snap.released).toBe(false);
-    steps(r, 120, { tankD: 610 });
+    steps(r, 120, { tankD: ESCORT.end + 10 });
     expect(r.snap.released).toBe(true);
     expect(r.snap.phase).toBe('won');
     expect(trucksIn(r.snap)).toBe(3);
@@ -189,14 +198,16 @@ describe('the convoy (F5.8)', () => {
     expect(r.knockOut(0)).toBe(false);
   });
 
-  it('brings the tanks up once the lead truck is 250 m up the road, or two guns are out', () => {
+  it('brings the tanks up once the lead truck is past the village, or two guns are out', () => {
+    expect(ESCORT.tanksAtD).toBeGreaterThan(CONVOY.villageD);
+    expect(ESCORT.tanksAtD).toBeLessThan(CONVOY.bridgeD);
     const r = new EscortRun();
     r.start();
-    r.closeUp(290);
-    steps(r, 0.2, { tankD: 290 });
+    r.closeUp(ESCORT.tanksAtD + ESCORT.gap - 10);
+    steps(r, 0.2, { tankD: ESCORT.tanksAtD + ESCORT.gap - 10 });
     expect(r.snap.tanksIn).toBe(false);
-    r.closeUp(305);
-    steps(r, 0.2, { tankD: 305 });
+    r.closeUp(ESCORT.tanksAtD + ESCORT.gap + 5);
+    steps(r, 0.2, { tankD: ESCORT.tanksAtD + ESCORT.gap + 5 });
     expect(r.snap.tanksIn).toBe(true);
     const r2 = new EscortRun();
     r2.start();
@@ -219,9 +230,10 @@ describe('the convoy (F5.8)', () => {
     expect(copy.d).not.toBe(r.snap.d);
     expect(escortLine(noEscort())).toBe('Escort a convoy: off');
     expect(escortLine(r.snap)).toBe('Escorting, 0:03, 3 of 4 trucks. 1 of 3 enemies out, 4 shots at the trucks, 1 truck lost; hit 1 times, 0 through');
-    expect(convoyToGo(r.snap)).toBe(450);
+    const toGo = Math.round((ESCORT.end - 150) / 10) * 10;
+    expect(convoyToGo(r.snap)).toBe(toGo);
     const board = escortBoard(r.snap);
-    expect(board.objective).toBe('Convoy to the 600 m marker, 450 m');
+    expect(board.objective).toBe(`Convoy to the farm, ${toGo} m`);
     expect(board.tasks.map((t) => t.text)).toEqual(['Trucks: 3 of 4 running', 'Enemies: 1 of 3 out', 'Lead them in: they follow you']);
   });
 
@@ -279,7 +291,7 @@ describe('the enemy and the convoy (F5.8)', () => {
 
   it('has a gun fire on the tank when no truck is in its sight, and forgets the convoy out of sight', () => {
     const b = gunA(INSTANT_SPOTTING);
-    const tank = tankAt(150);
+    const tank = tankAt(CONVOY.woodEndD + 60);
     const trucks = trucksOf();
     const shots = run(b, tank, ENEMY_GUN.layFirst + 0.5, trucks);
     expect(shots).toHaveLength(1);
@@ -292,11 +304,12 @@ describe('the enemy and the convoy (F5.8)', () => {
     b.start(5, 'tanks');
     const j = 0;
     const i = FIRST_TANK + j;
-    b.placeTank(i, ENEMY_TANKS[j].meetD);
+    b.placeTank(i, 0);
     b.guns[FIRST_TANK + 1].present = false;
-    const tank = tankAt(-ENEMY_TANKS[j].meetZ);
-    // Trucks just ahead of the tank, in the enemy tank's sight with it.
-    const trucks = closedUp(-ENEMY_TANKS[j].meetZ).map((t, k) => ({ ...t, z: tank.z - 10 - 5 * k, ground: groundHeight(t.x, tank.z - 10 - 5 * k) }));
+    // The crew's tank 150 m from tank A at its route's start, and the trucks just past it, in the enemy tank's sight with it.
+    const [ax, az] = ENEMY_TANKS[j].points[0];
+    const tank: TankTarget = { x: ax - 120, z: az - 90, ground: groundHeight(ax - 120, az - 90), heading: 0, speed: 0 };
+    const trucks = closedUp(ESCORT.ambushD).map((t, k) => ({ ...t, x: tank.x - 8, z: tank.z - 10 - 8 * k, ground: groundHeight(tank.x - 8, tank.z - 10 - 8 * k) }));
     expect(b.truckInView(i, trucks, seeAll)).toBeGreaterThanOrEqual(0);
     const shots = run(b, tank, 30, trucks);
     expect(shots.length).toBeGreaterThan(0);
@@ -315,14 +328,16 @@ describe('the enemy and the convoy (F5.8)', () => {
     const random = rng(9);
     let truckHits = 0;
     let tankHits = 0;
-    const t = { ...trucks[0], x: 0, z: -150, ground: groundHeight(0, -150) };
+    // 250 m east of gun A, side-on to it.
+    const t = { ...trucks[0], x: -570, z: 300, ground: groundHeight(-570, 300), heading: 0 };
+    const tank: TankTarget = { x: t.x, z: t.z, ground: t.ground, heading: 0, speed: 0 };
     for (let k = 0; k < 400; k++) {
       const s = resolveShot(0, t, 3, random, 0, { truck: true });
       if (s.hit) {
         truckHits++;
         expect(s.to[1] - t.ground).toBeLessThanOrEqual(TRUCK.height + 1e-6);
       }
-      if (resolveShot(0, tankAt(150), 3, random).hit) tankHits++;
+      if (resolveShot(0, tank, 3, random).hit) tankHits++;
     }
     expect(truckHits / 400).toBeGreaterThan(0.6);
     expect(Math.abs(truckHits - tankHits) / 400).toBeLessThan(0.2);
@@ -339,13 +354,37 @@ describe('the enemy and the convoy (F5.8)', () => {
     expect(old?.truck).toBeUndefined();
   });
 
-  it('keeps the convoy off every obstacle on its way up the road', () => {
+  it('keeps the convoy off every obstacle on its way up the road, running or wrecked', () => {
     const normal: [number, number] = [0, 0];
+    const at = { x: 0, z: 0, heading: 0 };
     for (let d = -110; d <= ESCORT.end + ESCORT.spacing * ESCORT.trucks; d += 2) {
-      for (const x of [ESCORT.x, ESCORT.wreckX]) {
-        for (const o of OBSTACLES) expect(obstacleDistance(o, x, -d, normal)).toBeGreaterThan(TRUCK.width / 2);
+      for (const alive of [true, false]) {
+        truckPlace(d, alive, at);
+        for (const o of OBSTACLES) expect(obstacleDistance(o, at.x, at.z, normal), `${alive ? 'truck' : 'wreck'} at d ${d}`).toBeGreaterThan(TRUCK.width / 2);
       }
     }
+  });
+
+  it('has the guns see the convoy only where the road leaves cover: past Long Wood, at the village, at the bridge', () => {
+    const b = new EnemyBattery(1, INSTANT_SPOTTING);
+    b.start(1, 'guns');
+    // The first place along the road each gun sees a truck there.
+    const first: number[] = [];
+    for (let i = 0; i < FIRST_TANK; i++) {
+      let seen = -1;
+      for (let d = 0; d <= ESCORT.end && seen < 0; d += 5) {
+        const t = trucksOf({ ...noEscort(), d: [d, -1000, -1000, -1000] })[0];
+        if (b.truckInView(i, [t], seeAll) === 0) seen = d;
+      }
+      first.push(seen);
+    }
+    // None sees into Long Wood (a truck's nose out of it, at most); A first sees the road out of it, B the road into the village, C the road short of the bridge.
+    expect(first[0]).toBeGreaterThanOrEqual(CONVOY.woodEndD - 15);
+    expect(first[0]).toBeLessThan(CONVOY.woodEndD + 200);
+    expect(first[1]).toBeGreaterThan(first[0]);
+    expect(first[1]).toBeLessThan(CONVOY.villageD);
+    expect(first[2]).toBeGreaterThan(CONVOY.villageD);
+    expect(first[2]).toBeLessThan(CONVOY.bridgeD + 20);
   });
 });
 
@@ -373,7 +412,7 @@ describe('a convoy run headless (F5.8)', () => {
         for (const shot of out) {
           if (!shot.hit) continue;
           if (shot.truck !== undefined) r.knockOut(shot.truck, shot.gun);
-          else applyHit(dmg, resolveDamage(shot.from, shot.to, shot.range, { x: 0, z: -tankD, ground: tank.ground, heading: 0, turretYaw: 0 }, random));
+          else applyHit(dmg, resolveDamage(shot.from, shot.to, shot.range, { x: tank.x, z: tank.z, ground: tank.ground, heading: tank.heading, turretYaw: 0 }, random));
         }
         const was = r.snap.tanksIn;
         r.step(0.1, input({ tankD, out: dmg.out }));

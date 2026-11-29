@@ -4,7 +4,8 @@
  * to pass in order. A crew reports crossing the start line and passing each
  * report point, as a 1944 crew reported its progress to the squadron; here
  * the host calls each as the tank gets there and the board and the map
- * keep the tally. On Escort a convoy they lie along the convoy's road. On
+ * keep the tally. On Escort a convoy they lie along the convoy's road (its
+ * own map since F5.16). On
  * Hold the hill and Ambush a column, Missions → March starts the crew at
  * SP instead of in position: the last report point is the position, and
  * the fight begins when the tank reaches it.
@@ -16,6 +17,7 @@
 import { AMBUSH } from './ambush.js';
 import { gridRef } from './field-map.js';
 import { HILL } from './hill.js';
+import { CONVOY, convoyPoint } from './maps/escort.js';
 
 export type RouteMission = 'escort' | 'hill' | 'ambush';
 export const ROUTE_MISSIONS: readonly RouteMission[] = ['escort', 'hill', 'ambush'];
@@ -43,13 +45,26 @@ export const POSITION_REACH = 15;
 /** The start line every route shares: across the range road 30 m north of SP, 40 m wide. */
 const SL = { a: [-20, -30] as [number, number], b: [20, -30] as [number, number] };
 
+/** A point `d` m up the convoy road, rounded to the metre. */
+function convoyAt(d: number): { x: number; z: number } {
+  const p = convoyPoint(d);
+  return { x: Math.round(p.x), z: Math.round(p.z) };
+}
+/** The convoy's start line: across its road 30 m up from the start, 16 m wide, between Long Wood's two halves (the road runs north there). */
+const CONVOY_SL = (() => {
+  const { x, z } = convoyAt(30);
+  return { a: [x - 8, z] as [number, number], b: [x + 8, z] as [number, number] };
+})();
+
 export const ROUTES: Readonly<Record<RouteMission, ReportRoute>> = {
+  // Along the convoy road (F5.16): its start line just up the road in Long Wood, then the wood's end, the village and over the bridge.
   escort: {
     name: 'Escort a convoy',
-    start: SL,
+    start: CONVOY_SL,
     points: [
-      { label: 'RP1', x: 0, z: -200, r: RP_REACH },
-      { label: 'RP2', x: 0, z: -400, r: RP_REACH },
+      { label: 'RP1', ...convoyAt(CONVOY.woodEndD), r: RP_REACH },
+      { label: 'RP2', ...convoyAt(CONVOY.villageD), r: RP_REACH },
+      { label: 'RP3', ...convoyAt(CONVOY.bridgeD + 50), r: RP_REACH },
     ],
     position: false,
   },
@@ -205,7 +220,7 @@ export function reportNextLine(s: Readonly<ReportRun>): string {
 
 /**
  * A route begun with the tank already up it (Escort a convoy → Ambush puts
- * it 210 m up the road): the start line and every report point south of
+ * it out of Long Wood, 400 m up the road): the start line and every report point south of
  * the tank by more than its reach count as passed when the route began.
  * Every route runs north, so south is behind.
  */

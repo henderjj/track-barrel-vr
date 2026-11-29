@@ -18,6 +18,7 @@ import type { MapDef } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
+import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
@@ -134,6 +135,7 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   const ground = groundHeight(x, z);
   // A finite map's edge is drawn as its woods (edgeParts), not by itself.
   if (o.kind === 'edge') return [];
+  if (o.kind === 'wood') return woodParts(o, x, z, random);
   if (o.kind === 'rock') {
     const geometry = jitter(new DodecahedronGeometry(o.r, 0), o.r * 0.25, random);
     return [{ geometry, color: shade(ROCK, 0.85 + random() * 0.3), position: [x, ground + o.r * 0.35, z], scale: [1, o.height / (2 * o.r), 1], rotation: [0, random() * Math.PI, 0] }];
@@ -171,6 +173,99 @@ function treeParts(x: number, ground: number, z: number, height: number, random:
     { geometry: lower, color: leaves, position: [x, ground + height * 0.2 + height * 0.275, z], rotation: [0, turn, 0] },
     { geometry: upper, color: shade(leaves, 1.08), position: [x, ground + height * 0.55 + height * 0.225, z], rotation: [0, turn + 0.4, 0] },
   ];
+}
+
+/** A wood's canopy is drawn on a grid this fine, m, from this far inside its edge, where its first trees' crowns meet it. */
+const CANOPY_CELL = 10;
+const CANOPY_INSET = 4;
+
+/**
+ * A wood (F5.16): a row of conifers just inside its edge, where the tank
+ * meets their trunks and stops, and behind them the wood's mass, a canopy of dark crowns 8 to 12 m up over the
+ * rest of it with a face down to the ground all round, so nothing shows
+ * through between the trunks. Standing at (x, z), turned by its yaw.
+ */
+function woodParts(o: Obstacle, x: number, z: number, random: () => number): Part[] {
+  const c = Math.cos(o.yaw);
+  const s = Math.sin(o.yaw);
+  /** A point (lx, lz) in the wood's own axes, in the world. */
+  const world = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
+  const parts: Part[] = [];
+  // A row of trees round the edge (one row: the canopy's face behind it hides the rest).
+  for (let row = 0; row < 1; row++) {
+    const inset = 1.5 + row * 5;
+    const hx = o.hx - inset;
+    const hz = o.hz - inset;
+    if (hx <= 0 || hz <= 0) continue;
+    const step = 6.5;
+    const perimeter = 4 * (hx + hz);
+    for (let t = row * step * 0.5; t < perimeter; t += step) {
+      // Round the rectangle from its north-west corner, clockwise.
+      let lx: number;
+      let lz: number;
+      if (t < 2 * hx) [lx, lz] = [-hx + t, -hz];
+      else if (t < 2 * hx + 2 * hz) [lx, lz] = [hx, -hz + (t - 2 * hx)];
+      else if (t < 4 * hx + 2 * hz) [lx, lz] = [hx - (t - 2 * hx - 2 * hz), hz];
+      else [lx, lz] = [-hx, hz - (t - 4 * hx - 2 * hz)];
+      const [tx, tz] = world(lx + (random() - 0.5) * 1.5, lz + (random() - 0.5) * 1.5);
+      parts.push(...treeParts(tx, groundHeight(tx, tz), tz, 9 + random() * 4, random));
+    }
+  }
+  // The canopy over the rest: a grid of crowns, its edge 7 m up and dropping to the ground as a face all round.
+  const cx = o.hx - CANOPY_INSET;
+  const cz = o.hz - CANOPY_INSET;
+  if (cx <= 0 || cz <= 0) return parts;
+  const nx = Math.max(1, Math.round((2 * cx) / CANOPY_CELL));
+  const nz = Math.max(1, Math.round((2 * cz) / CANOPY_CELL));
+  const positions: number[] = [];
+  const index: number[] = [];
+  const top = (i: number, j: number): number => {
+    const [wx, wz] = world(-cx + (2 * cx * i) / nx, -cz + (2 * cz * j) / nz);
+    const rim = i === 0 || j === 0 || i === nx || j === nz;
+    positions.push(wx, groundHeight(wx, wz) + (rim ? 7 : 8 + random() * 4), wz);
+    return positions.length / 3 - 1;
+  };
+  const grid: number[][] = [];
+  for (let j = 0; j <= nz; j++) {
+    const line: number[] = [];
+    for (let i = 0; i <= nx; i++) line.push(top(i, j));
+    grid.push(line);
+  }
+  for (let j = 0; j < nz; j++) {
+    for (let i = 0; i < nx; i++) {
+      const a = grid[j][i];
+      const b = grid[j][i + 1];
+      const d = grid[j + 1][i];
+      const e = grid[j + 1][i + 1];
+      // Facing up: -z row first, as groundGeometry winds its cells.
+      index.push(a, e, b, a, d, e);
+    }
+  }
+  // The face down to the ground all round, facing out: its rim's vertices and a foot under each.
+  const ring: number[] = [];
+  for (let i = 0; i < nx; i++) ring.push(grid[0][i]);
+  for (let j = 0; j < nz; j++) ring.push(grid[j][nx]);
+  for (let i = nx; i > 0; i--) ring.push(grid[nz][i]);
+  for (let j = nz; j > 0; j--) ring.push(grid[j][0]);
+  const feet = ring.map((v) => {
+    const fx = positions[3 * v];
+    const fz = positions[3 * v + 2];
+    positions.push(fx, groundHeight(fx, fz) - 0.5, fz);
+    return positions.length / 3 - 1;
+  });
+  for (let k = 0; k < ring.length; k++) {
+    const a = ring[k];
+    const b = ring[(k + 1) % ring.length];
+    const fa = feet[k];
+    const fb = feet[(k + 1) % ring.length];
+    // The ring runs clockwise seen from above, so (a, fb, fa) faces out.
+    index.push(a, fb, fa, a, b, fb);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setIndex(index);
+  parts.push({ geometry, color: (_, p) => shade(PINE, 0.7 + 0.2 * patch(p.x * 7, p.z * 7) - 0.15) });
+  return parts;
 }
 
 /** A point `d` m out from the middle on side `side` (0 north, 1 east, 2 south, 3 west), `along` m along it (clockwise). */
@@ -351,6 +446,8 @@ export function* terrainSteps(): Generator<void, Group, void> {
   // The map's own roads (F5.15).
   for (const { part, x, z } of mapRoadParts()) chunkAt(x, z).push(part);
   yield;
+  // Its own bridges and water (F5.16).
+  for (const { part, x, z } of mapBridgeParts()) chunkAt(x, z).push(part);
   const random = rng(map.scatter.seed);
   const scatter: [x: number, z: number, size: number, stone: boolean][] = [];
   for (let i = 0; i < map.scatter.count; i++) {

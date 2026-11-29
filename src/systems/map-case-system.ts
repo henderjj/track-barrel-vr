@@ -868,6 +868,29 @@ function paintFeature(ctx: CanvasRenderingContext2D, f: MapFeature, px: (x: numb
       ctx.stroke();
       break;
     }
+    case 'wood': {
+      // A wood (F5.16): a pale green fill, an inked edge and little tree rings over it, as a 1944 sheet shows one.
+      ctx.save();
+      ctx.translate(px(f.x), py(f.z));
+      ctx.rotate(-f.yaw);
+      const w = 2 * f.hx * scale;
+      const h = 2 * f.hz * scale;
+      ctx.fillStyle = '#cfe0b4';
+      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.strokeStyle = '#4f7a3a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.beginPath();
+      for (let y = -h / 2 + 12; y < h / 2 - 6; y += 22) {
+        for (let x = -w / 2 + 12 + ((y / 22) % 2 === 0 ? 0 : 11); x < w / 2 - 6; x += 22) {
+          ctx.moveTo(x + 4, y);
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
     case 'building':
     case 'wall': {
       ctx.save();
