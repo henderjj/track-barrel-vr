@@ -871,18 +871,29 @@ function paintFeature(ctx: CanvasRenderingContext2D, f: MapFeature, px: (x: numb
     case 'wood': {
       // A wood (F5.16): a pale green fill, an inked edge and little tree rings over it, as a 1944 sheet shows one.
       ctx.save();
-      ctx.translate(px(f.x), py(f.z));
-      ctx.rotate(-f.yaw);
-      const w = 2 * f.hx * scale;
-      const h = 2 * f.hz * scale;
+      ctx.beginPath();
+      f.outline.forEach(([x, z], k) => (k === 0 ? ctx.moveTo(px(x), py(z)) : ctx.lineTo(px(x), py(z))));
+      ctx.closePath();
       ctx.fillStyle = '#cfe0b4';
-      ctx.fillRect(-w / 2, -h / 2, w, h);
+      ctx.fill();
       ctx.strokeStyle = '#4f7a3a';
       ctx.lineWidth = 2;
-      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      ctx.stroke();
+      // The rings, on a grid over its outline's box, kept inside it.
+      ctx.clip();
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (const [x, z] of f.outline) {
+        x0 = Math.min(x0, px(x));
+        x1 = Math.max(x1, px(x));
+        y0 = Math.min(y0, py(z));
+        y1 = Math.max(y1, py(z));
+      }
       ctx.beginPath();
-      for (let y = -h / 2 + 12; y < h / 2 - 6; y += 22) {
-        for (let x = -w / 2 + 12 + ((y / 22) % 2 === 0 ? 0 : 11); x < w / 2 - 6; x += 22) {
+      for (let y = y0 + 12, row = 0; y < y1 - 6; y += 22, row++) {
+        for (let x = x0 + 12 + (row % 2 === 0 ? 0 : 11); x < x1 - 6; x += 22) {
           ctx.moveTo(x + 4, y);
           ctx.arc(x, y, 4, 0, Math.PI * 2);
         }

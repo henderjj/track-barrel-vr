@@ -20,7 +20,8 @@ import { BOX_Z, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samp
 import { COLUMN_ROUTE } from './column.js';
 import { MAP_ROADS } from './map-roads.js';
 import { MAP_BRIDGES, waterAt } from './map-bridges.js';
-import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, FARM, RIVER, VILLAGE } from './maps/escort.js';
+import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, FARM, riverZ, VILLAGE } from './maps/escort.js';
+import { MAP_WOODS } from './map-woods.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { MapRect } from './maps/map-def.js';
 import { SCENARIO } from './combat.js';
@@ -202,7 +203,7 @@ export type MapFeature =
   | { kind: 'building'; x: number; z: number; hx: number; hz: number; yaw: number }
   | { kind: 'wall'; x: number; z: number; hx: number; hz: number; yaw: number }
   /** A wood (F5.16). */
-  | { kind: 'wood'; x: number; z: number; hx: number; hz: number; yaw: number }
+  | { kind: 'wood'; outline: [number, number][] }
   | { kind: 'mud'; west: number; east: number; north: number; south: number }
   | { kind: 'bridge'; x: number; z: number; length: number }
   | { kind: 'marker'; x: number; z: number; text: string }
@@ -236,7 +237,7 @@ export function mapFeatures(): MapFeature[] {
   const course = activeMap().fixtures.includes('course');
 
   // Woods first, under everything (F5.16).
-  for (const o of OBSTACLES) if (o.kind === 'wood') out.push({ kind: 'wood', x: o.x, z: o.z, hx: o.hx, hz: o.hz, yaw: o.yaw });
+  for (const w of MAP_WOODS) out.push({ kind: 'wood', outline: w.outline.map(([x, z]) => [x, z]) });
 
   // The roads: the range road up the middle (x ≡ 0 every tile) and the cross road (z ≡ 0).
   for (let i = -2; i <= 2 && range; i++) {
@@ -299,7 +300,7 @@ export function mapFeatures(): MapFeature[] {
     // The convoy road (F5.16): its names, and the start and the destination pencilled in red.
     out.push({ kind: 'name', x: -560, z: 560, text: 'Long Wood', size: 'large' });
     out.push({ kind: 'name', x: VILLAGE.x - 120, z: VILLAGE.z - 40, text: 'Village', size: 'large' });
-    out.push({ kind: 'name', x: -600, z: RIVER.z - 24, text: 'River', size: 'large' });
+    out.push({ kind: 'name', x: -600, z: riverZ(-600) - 34, text: 'River', size: 'large' });
     out.push({ kind: 'name', x: ESCORT_BRIDGE.x + 40, z: ESCORT_BRIDGE.z + 30, text: 'Bridge', size: 'small' });
     out.push({ kind: 'name', x: FARM.x + 90, z: FARM.z + 40, text: 'Farm', size: 'small' });
     out.push({ kind: 'objective-point', x: ESCORT_MAP.start.x, z: ESCORT_MAP.start.z, text: 'SP' });

@@ -113,6 +113,9 @@ export type FlatArea =
  *   `height` m on the line, gone `half` m either side; full height between
  *   `from` and `to` along the line and gone `fade` m beyond each.
  * - groove: the same, but a straight-sided V `depth` m deep (a ditch, a stream's bed).
+ * - channel: a straight-sided V `depth` m deep and `half` m either side of
+ *   a line of stretches (a winding river's bed, F5.16), as the 'lines' flat
+ *   area measures them.
  * - ridge: a ridge along z = `crest`, full height `height` m from x = `west`
  *   to `east` and gone `fade` m beyond each; its slope falls to the north
  *   over `ahead` m and to the south over `behind` m (smoothsteps). The waves
@@ -132,6 +135,7 @@ export type Relief =
   | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number }
   | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number }
   | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number }
+  | { kind: 'channel'; lines: readonly MapLine[]; half: number; depth: number }
   | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number };
 
 export interface MapGround {
@@ -197,7 +201,8 @@ export interface MapBridge {
 /**
  * Still water of a map's own (F5.16): a river's or a pond's surface, the
  * rectangle west..east, north..south at height `y` m, drawn as a flat sheet
- * in the ground's hollow (a 'groove' relief) and shown on the field map.
+ * in the ground's hollow (a 'groove' or 'channel' relief) and shown on
+ * the field map. A winding river is a row of them along its bed.
  */
 export interface MapWater {
   west: number;
@@ -205,6 +210,22 @@ export interface MapWater {
   north: number;
   south: number;
   y: number;
+}
+
+/**
+ * A wood of a map's own (F5.16): its outline, a ring of points round a
+ * middle every one of them can see (each ray from the middle crosses the
+ * outline once). The tank stops at it and no one sees through it: its
+ * obstacles are 'wood' strips across it (src/sim/map-woods.ts), and it is
+ * drawn as a row of trees inside its outline with a canopy over the rest.
+ */
+export interface MapWood {
+  name?: string;
+  /** Its middle. */
+  x: number;
+  z: number;
+  /** The outline, in order round it. */
+  outline: readonly (readonly [number, number])[];
 }
 
 /** What is drawn on a map's ground beside its obstacles: the test range (roads, targets, markers) and the biathlon course. */
@@ -302,6 +323,8 @@ export interface MapDef {
   bridges?: readonly MapBridge[];
   /** Its rivers' and ponds' water (F5.16); none if left out. */
   waters?: readonly MapWater[];
+  /** Its own woods (F5.16): drawn from their outlines; their 'wood' strips are among its fixed obstacles. */
+  woods?: readonly MapWood[];
   /** The range's static targets (F1.7), first in the shells' target list. */
   targets: readonly RangeTarget[];
   enemies: MapEnemies;

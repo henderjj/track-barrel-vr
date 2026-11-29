@@ -48,9 +48,10 @@ import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
 import { HOLD_HILL, LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
-import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, RIVER, VILLAGE } from '../src/sim/maps/escort.js';
+import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, riverZ, VILLAGE } from '../src/sim/maps/escort.js';
 import { MAP_ROADS } from '../src/sim/map-roads.js';
 import { MAP_BRIDGES, MAP_WATERS } from '../src/sim/map-bridges.js';
+import { MAP_WOODS } from '../src/sim/map-woods.js';
 
 type Window = { west: number; east: number; north: number; south: number };
 
@@ -142,7 +143,20 @@ function overlay(): string {
   }
 
   // The map's own roads (F5.15), water and bridges (F5.16).
-  for (const w of MAP_WATERS) out.push(`<rect x="${f1(w.west)}" y="${f1(w.north)}" width="${f1(w.east - w.west)}" height="${f1(w.south - w.north)}" fill="#3f86c7" opacity="0.85"/>`);
+  // A river in a 'channel' bed is drawn along its line, as wide as its water; other water as its rectangles.
+  const channels = activeMap().ground.reliefs.filter((r) => r.kind === 'channel');
+  const waterY = MAP_WATERS[0]?.y;
+  if (channels.length > 0 && waterY != null) {
+    for (const c of channels) {
+      const width = 2 * c.half * (1 + waterY / c.depth);
+      const points = c.lines.map((l) => `${f1(l.x)},${f1(l.z)}`);
+      const last = c.lines[c.lines.length - 1];
+      points.push(`${f1(last.x + Math.sin(last.bearing) * last.length)},${f1(last.z - Math.cos(last.bearing) * last.length)}`);
+      out.push(`<polyline points="${points.join(' ')}" fill="none" stroke="#3f86c7" stroke-width="${f1(width)}" stroke-linejoin="round" opacity="0.85"/>`);
+    }
+  } else for (const w of MAP_WATERS) out.push(`<rect x="${f1(w.west)}" y="${f1(w.north)}" width="${f1(w.east - w.west)}" height="${f1(w.south - w.north)}" fill="#3f86c7" opacity="0.85"/>`);
+  // Its own woods (F5.16), from their outlines.
+  for (const w of MAP_WOODS) out.push(`<polygon points="${w.outline.map(([x, z]) => `${f1(x)},${f1(z)}`).join(' ')}" fill="#2f5230" opacity="0.7" stroke="#1d3a1e" stroke-width="1.2"/>`);
   for (const r of MAP_ROADS) out.push(`<line x1="${f1(r.from[0])}" y1="${f1(r.from[1])}" x2="${f1(r.to[0])}" y2="${f1(r.to[1])}" stroke="#c9b48a" stroke-width="${2 * r.half}" stroke-linecap="round" opacity="0.9"/>`);
   for (const b of MAP_BRIDGES) {
     const [w, h] = b.alongZ ? [2 * b.half + 0.8, b.length] : [b.length, 2 * b.half + 0.8];
@@ -205,10 +219,9 @@ function overlay(): string {
     if (o.kind === 'edge') continue;
     const cover = LANE_WALLS.includes(o);
     for (const [x, z, own] of copies(o.x, o.z)) {
-      if (o.kind === 'wood') {
-        const deg = (-o.yaw * 180) / Math.PI;
-        out.push(`<rect x="${f1(-o.hx)}" y="${f1(-o.hz)}" width="${f1(2 * o.hx)}" height="${f1(2 * o.hz)}" fill="#2f5230" opacity="0.7" stroke="#1d3a1e" stroke-width="1.2" transform="translate(${f1(x)} ${f1(z)}) rotate(${f1(deg)})"${faded(own)}/>`);
-      } else if (o.kind === 'rock') {
+      // A map's woods are drawn from their outlines, below.
+      if (o.kind === 'wood') continue;
+      if (o.kind === 'rock') {
         out.push(`<circle cx="${f1(x)}" cy="${f1(z)}" r="${f1(Math.max(1.6, o.r))}" fill="#8b8d8f" stroke="#4c4e50" stroke-width="0.5"${faded(own)}/>`);
       } else {
         const deg = (-o.yaw * 180) / Math.PI;
@@ -314,7 +327,7 @@ function overlay(): string {
     out.push(label(end.x + 14, end.z + 16, 'Convoy destination: the farm', { size: 11, color: '#5b1d8a' }));
     out.push(label(VILLAGE.x - 60, VILLAGE.z - 30, 'Village', { anchor: 'end', size: 13 }));
     out.push(label(-560, 600, 'Long Wood', { anchor: 'middle', size: 12, color: '#e9f0dc' }));
-    out.push(label(-700, RIVER.z - 14, 'River (too deep to ford)', { size: 11, color: '#173f8f' }));
+    out.push(label(-700, riverZ(-700) - 24, 'River (too deep to ford)', { size: 11, color: '#173f8f' }));
     out.push(label(ESCORT_BRIDGE.x + 12, ESCORT_BRIDGE.z + 4, 'Bridge', { size: 11 }));
     const tanksIn = convoyPoint(CONVOY.tanksAtD);
     out.push(`<line x1="${f1(tanksIn.x - 14)}" y1="${f1(tanksIn.z - 14)}" x2="${f1(tanksIn.x + 14)}" y2="${f1(tanksIn.z + 14)}" stroke="#d7262b" stroke-width="1.6"/>`);
@@ -374,7 +387,7 @@ function legend(): string {
   const has = {
     roads: MAP_ROADS.length > 0,
     water: MAP_WATERS.length > 0,
-    woods: OBSTACLES.some((o) => o.kind === 'wood'),
+    woods: MAP_WOODS.length > 0,
     enemy: ENEMY_GUNS.length + ENEMY_TANKS.length > 0,
   };
   const rows = all.filter(

@@ -32,8 +32,8 @@ What it shows:
 **The convoy road is finite** ([escort-map.md](escort-map.md), F5.16): a 1.9 km square with woods round its edge, and the escort's own map.
 
 - **The road**: 2 km of dirt from the start in Long Wood (bottom left) north-east through the village, north over the river by the one stone bridge, and north-east to the farm, the convoy's destination. The white bar behind the start is where the trucks form up.
-- **The river**: across the whole map, too deep to ford.
-- **Woods**: Long Wood round the start, and five more; the tank stops at their trees and no one sees through them.
+- **The river**: across the whole map, winding either side of the bridge, too deep to ford.
+- **Woods**: Long Wood round the start, and five more, each with its own natural outline; the tank stops at their trees and no one sees through them.
 - **The enemies**: gun A west of the road out of Long Wood, gun B by the village, gun C beyond the bridge, each with its barrel's direction, and the two tanks' routes. The red tick on the road is where the lead truck brings the tanks up.
 
 ## Redrawing it

@@ -6,6 +6,7 @@ import { ESCORT, truckPlace } from '../src/sim/escort.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { bridgeDeckHeight, MAP_BRIDGES, MAP_WATERS, onBridge, PARAPET, waterAt } from '../src/sim/map-bridges.js';
 import { onMapRoad } from '../src/sim/map-roads.js';
+import { inWood, MAP_WOODS, outsideWoods } from '../src/sim/map-woods.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import {
   CONVOY,
@@ -18,6 +19,8 @@ import {
   FARM,
   offRoad,
   RIVER,
+  riverOffset,
+  riverZ,
   ROAD_HALF,
   VILLAGE,
 } from '../src/sim/maps/escort.js';
@@ -97,13 +100,13 @@ describe('the convoy road (F5.16)', () => {
     expect(offRoad(s.x, s.z)).toBeLessThan(0.01);
     expect(s.heading).toBeCloseTo(0, 6);
     expect(convoyD(s.x, s.z)).toBeCloseTo(0, 3);
-    const [west, east] = ESCORT_WOODS;
     const place = { x: 0, z: 0, heading: 0 };
     for (const d of [0, -50, -70, -90, -110]) {
       truckPlace(d, true, place);
-      expect(place.x).toBeGreaterThan(west.x + west.hx);
-      expect(place.x).toBeLessThan(east.x - east.hx);
-      expect(place.z).toBeGreaterThan(west.z - west.hz);
+      // Clear of the trees, but in their cover: nothing 300 m off to either side sees in.
+      expect(outsideWoods(ESCORT_WOODS, place.x, place.z), `truck at ${d}`).toBeGreaterThan(5);
+      expect(obstaclesBlock([place.x, 2, place.z], [place.x - 300, 2, place.z])).toBe(true);
+      expect(obstaclesBlock([place.x, 2, place.z], [place.x + 300, 2, place.z])).toBe(true);
     }
   });
 
@@ -126,7 +129,8 @@ describe('the convoy road (F5.16)', () => {
 
   it('crosses the river only by the bridge: its deck carries the tracks over the bed, its parapets and the banks stop a tank', () => {
     expect(MAP_BRIDGES).toEqual([ESCORT_BRIDGE]);
-    expect(MAP_WATERS).toHaveLength(1);
+    expect(MAP_WATERS.length).toBeGreaterThan(1);
+    expect(MAP_WATERS.every((w) => w.y === RIVER.water)).toBe(true);
     // The bed is well under the water, the water under the deck.
     expect(groundHeight(ESCORT_BRIDGE.x, RIVER.z)).toBeLessThan(RIVER.water - 0.5);
     expect(waterAt(ESCORT_BRIDGE.x, RIVER.z)).toBe(RIVER.water);
@@ -140,15 +144,68 @@ describe('the convoy road (F5.16)', () => {
     // A parapet just off the deck's edge.
     expect(clearance(ESCORT_BRIDGE.x + ESCORT_BRIDGE.half + PARAPET.thick / 2, RIVER.z)).toBeLessThan(0);
     // Along the river either side, the banks.
-    for (const x of [-700, -300, 0, 90, 112, 400, 800]) expect(clearance(x, RIVER.z), `river at x ${x}`).toBeLessThanOrEqual(0);
+    for (let x = -850; x <= 850; x += 10) {
+      if (Math.abs(x - ESCORT_BRIDGE.x) < ESCORT_BRIDGE.half + 1) continue;
+      expect(clearance(x, riverZ(x)), `river at x ${x}`).toBeLessThanOrEqual(0);
+      // And at its water's edges.
+      for (const side of [-1, 1]) expect(clearance(x, riverZ(x) + side * 15), `river's bank at x ${x}`).toBeLessThanOrEqual(0);
+    }
     // Its parapets and banks stand below a sight line across the river at a hull's height.
-    expect(obstaclesBlock([0, 1, RIVER.z + 60], [0, 1, RIVER.z - 60])).toBe(false);
+    expect(obstaclesBlock([0, 1, riverZ(0) + 60], [0, 1, riverZ(0) - 60])).toBe(false);
+    expect(obstaclesBlock([-500, 1, riverZ(-500) + 60], [-500, 1, riverZ(-500) - 60])).toBe(false);
     expect(obstaclesBlock([ESCORT_BRIDGE.x + 30, 1.6, RIVER.z], [ESCORT_BRIDGE.x - 30, 1.6, RIVER.z])).toBe(false);
+  });
+
+  it('winds the river up- and downstream, straight and square across the road at the bridge, its water in its bed and nowhere else', () => {
+    // Straight for 45 m either side of the bridge.
+    for (let x = ESCORT_BRIDGE.x - 45; x <= ESCORT_BRIDGE.x + 45; x += 5) expect(riverZ(x)).toBe(RIVER.z);
+    // Bending well north and south of that line elsewhere, both ways, east and west of the bridge.
+    let north = 0;
+    let south = 0;
+    for (const [from, to] of [[-960, ESCORT_BRIDGE.x - 200], [ESCORT_BRIDGE.x + 200, 960]]) {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let x = from; x <= to; x += 4) {
+        lo = Math.min(lo, riverZ(x));
+        hi = Math.max(hi, riverZ(x));
+      }
+      expect(hi - lo, `river between x ${from} and ${to}`).toBeGreaterThan(50);
+      north = Math.max(north, RIVER.z - lo);
+      south = Math.max(south, hi - RIVER.z);
+    }
+    expect(north).toBeGreaterThan(30);
+    expect(south).toBeGreaterThan(30);
+    // Gently: never turning faster than a 60 m radius bend would.
+    for (let x = -900; x < 900; x += 4) {
+      const a = Math.atan2(riverZ(x + 4) - riverZ(x), 4);
+      const b = Math.atan2(riverZ(x + 8) - riverZ(x + 4), 4);
+      expect(Math.abs(b - a) / 4, `bend at x ${x}`).toBeLessThan(1 / 60);
+    }
+    // Water down its middle all the way, in a bed well under it; the ground either side of the bed above it.
+    for (let x = -880; x <= 880; x += 8) {
+      const z = riverZ(x);
+      expect(waterAt(x, z), `water at x ${x}`).toBe(RIVER.water);
+      expect(groundHeight(x, z), `bed at x ${x}`).toBeLessThan(RIVER.water - 0.5);
+      // Square to its line.
+      const slope = (riverZ(x + 1) - riverZ(x - 1)) / 2;
+      const n = Math.hypot(1, slope);
+      for (const side of [-1, 1]) {
+        const off = side * (RIVER.half + 2);
+        expect(groundHeight(x - (slope / n) * off, z + off / n), `bank at x ${x}`).toBeGreaterThan(RIVER.water + 0.5);
+      }
+    }
+    // It keeps out of the village and off the road but at the bridge.
+    for (let s = 0; s < CONVOY_ROAD.length; s += 5) {
+      const p = CONVOY_ROAD.at(s);
+      if (onBridge(p.x, p.z) || Math.abs(p.z - RIVER.z) < ESCORT_BRIDGE.length / 2 + 2) continue;
+      expect(riverOffset(p.x, p.z), `road at ${s}`).toBeGreaterThan(RIVER.half);
+    }
+    expect(riverOffset(VILLAGE.x, VILLAGE.z)).toBeGreaterThan(VILLAGE.radius + 100);
   });
 
   it("gives the crewmate a way over the bridge and none across the water", () => {
     expect(pathBlocked(ESCORT_BRIDGE.x, RIVER.z)).toBe(false);
-    expect(pathBlocked(ESCORT_BRIDGE.x + 200, RIVER.z)).toBe(true);
+    expect(pathBlocked(ESCORT_BRIDGE.x + 200, riverZ(ESCORT_BRIDGE.x + 200))).toBe(true);
     const from = convoyPoint(CONVOY.bridgeD - 100);
     const to = convoyPoint(CONVOY.bridgeD + 100);
     const way = planPath(from.x, from.z, to.x, to.z);
@@ -156,10 +213,33 @@ describe('the convoy road (F5.16)', () => {
   });
 
   it('has woods no one sees through, and a village of houses along the road', () => {
-    expect(ESCORT_WOODS.every((w) => w.kind === 'wood' && OBSTACLES.includes(w))).toBe(true);
-    // Across Long Wood's west half at a turret's height.
-    const w = ESCORT_WOODS[0];
-    expect(obstaclesBlock([w.x - w.hx - 20, 3, w.z], [w.x + w.hx + 20, 3, w.z])).toBe(true);
+    expect(MAP_WOODS).toBe(ESCORT_WOODS);
+    for (const w of ESCORT_WOODS) {
+      // Natural outlines: no box, its radius from the middle wandering in and out round it.
+      const radii = w.outline.map(([x, z]) => Math.hypot(x - w.x, z - w.z));
+      expect(w.outline.length, w.name).toBeGreaterThanOrEqual(16);
+      expect(Math.max(...radii) / Math.min(...radii), w.name).toBeGreaterThan(1.25);
+      // Its strips stand where its trees do: 3 m in from the outline is in a strip or within 3 m of one,
+      // and 3 m out from it clear of every strip.
+      for (const [px, pz] of w.outline) {
+        const r = Math.hypot(px - w.x, pz - w.z);
+        const inX = w.x + ((px - w.x) * (r - 3)) / r;
+        const inZ = w.z + ((pz - w.z) * (r - 3)) / r;
+        expect(clearance(inX, inZ), `${w.name} at ${Math.round(px)}, ${Math.round(pz)}`).toBeLessThan(3);
+        expect(inWood(w, inX, inZ)).toBe(true);
+      }
+      // No one sees through it, across its middle, at a turret's height.
+      let west = Infinity;
+      let east = -Infinity;
+      for (const [x] of w.outline) {
+        west = Math.min(west, x);
+        east = Math.max(east, x);
+      }
+      expect(obstaclesBlock([west - 20, 3, w.z], [east + 20, 3, w.z]), w.name).toBe(true);
+    }
+    expect(OBSTACLES.filter((o) => o.kind === 'wood').length).toBeGreaterThan(50);
+    // Long Wood's two halves are cut straight along the road, leaving it clear.
+    for (let z = 500; z < 880; z += 10) expect(clearance(-560, z), `Long Wood at z ${z}`).toBeGreaterThan(12);
     const houses = OBSTACLES.filter((o) => o.kind === 'house' && Math.hypot(o.x - VILLAGE.x, o.z - VILLAGE.z) < VILLAGE.radius);
     expect(houses.length).toBeGreaterThanOrEqual(8);
     for (const h of houses) expect(offRoad(h.x, h.z)).toBeGreaterThan(ROAD_HALF + 6);
@@ -184,6 +264,7 @@ describe('the convoy road (F5.16)', () => {
     useMap(TRAINING);
     expect(MAP_BRIDGES).toHaveLength(0);
     expect(MAP_WATERS).toHaveLength(0);
+    expect(MAP_WOODS).toHaveLength(0);
     expect(OBSTACLES.some((o) => o.kind === 'wood')).toBe(false);
     useMap(ESCORT_MAP);
   });
