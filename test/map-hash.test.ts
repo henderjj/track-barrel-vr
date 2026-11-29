@@ -77,8 +77,10 @@ const of = (v: unknown) => hash(text(v));
  * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
  * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
  * place, the hill's report points; again when the hill's layout moved
- * south, John's second look), PATHS and DRAWN moved again. RANGE,
- * COURSE (its numbers), CREWMATE and SURFACES are still the hashes from
+ * south, John's second look), PATHS and DRAWN moved again. COMMANDER
+ * moved again in F5.16, when the escort's report points (one of the
+ * mission routes it hashes) moved to the convoy road. RANGE, COURSE
+ * (its numbers), CREWMATE and SURFACES are still the hashes from
  * 1a01527 (SURFACES from F5.13).
  */
 const BEFORE: Readonly<Record<string, string>> = {
@@ -92,7 +94,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   ENEMIES: '10c30d4689a0fd',
   LINES: '5bf1e910a12e5',
   FIELD_MAP: '134dd76da6bea5',
-  COMMANDER: '1ad26335192bf9',
+  COMMANDER: '468610ffa6b56',
   CREWMATE: '1021d4cd72580',
   PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',

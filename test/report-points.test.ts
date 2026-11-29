@@ -2,7 +2,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
-import { useMap } from '../src/sim/maps/active-map.js';
+import { activeMap, useMap } from '../src/sim/maps/active-map.js';
+import { CONVOY, convoyPoint, ESCORT_MAP } from '../src/sim/maps/escort.js';
 import { HILL_MAP } from '../src/sim/maps/hill.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
@@ -49,9 +50,9 @@ function driveTo(s: ReturnType<typeof createReportRun>, from: [number, number], 
 
 afterAll(() => useMap(DEFAULT_MAP));
 
-/** The map each mission marches on: Hold the hill on its own since F5.14. */
+/** The map each mission marches on: Hold the hill on its own since F5.14, the escort since F5.16. */
 function mapOf(m: RouteMission): MapDef {
-  return m === 'hill' ? HILL_MAP : TRAINING;
+  return m === 'hill' ? HILL_MAP : m === 'escort' ? ESCORT_MAP : TRAINING;
 }
 
 /** A mission's SP: its map's start. */
@@ -73,6 +74,7 @@ function march(m: RouteMission): { s: ReturnType<typeof createReportRun>; steps:
 describe('mission report points (F2.12b)', () => {
   it('puts every route on the map, on clear ground, with a way from SP through each point', () => {
     for (const m of ROUTE_MISSIONS) {
+      // Each on its mission's map: the escort's on the convoy road (F5.16).
       useMap(mapOf(m));
       const route = ROUTES[m];
       let [fx, fz] = spOf(m);
@@ -145,33 +147,39 @@ describe('mission report points (F2.12b)', () => {
     expect(s.next).toBe(0);
   });
 
-  it('runs the convoy\'s route without a position', () => {
+  it('runs the convoy\'s route along its road without a position (F5.16: out of Long Wood, the village, the bridge)', () => {
     const s = createReportRun();
     startReportRun(s, 'escort', true);
     expect(s.march).toBe(false);
     const steps: string[] = [];
-    driveTo(s, [0, 0], 0, -420, steps);
-    expect(steps).toEqual(['sl', 'rp', 'rp']);
+    let at: [number, number] = [ESCORT_MAP.start.x, ESCORT_MAP.start.z];
+    // Up the road in 20 m steps.
+    for (let d = 20; d <= CONVOY.bridgeD + 80; d += 20) {
+      const p = convoyPoint(d);
+      at = driveTo(s, at, p.x, p.z, steps);
+    }
+    expect(steps).toEqual(['sl', 'rp', 'rp', 'rp']);
     expect(reportNextLine(s)).toBe('');
-    expect(reportCall(s, 'rp')).toMatch(/^Passing RP2, /);
+    expect(reportCall(s, 'rp')).toMatch(/^Passing RP3, /);
   });
 
-  it('credits what a route began past (Escort → Ambush, 210 m up the road)', () => {
+  it('credits what a route began past (Escort → Ambush, out of Long Wood)', () => {
     const s = createReportRun();
     startReportRun(s, 'escort', false);
-    catchUpReportRun(s, -210);
+    const near = convoyPoint(CONVOY.woodEndD + 10);
+    catchUpReportRun(s, near.z);
     expect(s.slAt).toBe(0);
-    // RP1 (z −200) is within reach there: passed, and called, on the first step.
+    // RP1 (the end of Long Wood) is within reach there: passed, and called, on the first step.
     expect(s.next).toBe(0);
-    expect(stepReportRun(s, 0, -210, 0, -210, 0.1)).toBe('rp');
+    expect(stepReportRun(s, near.x, near.z, near.x, near.z, 0.1)).toBe('rp');
     expect(reportNextLine(s)).toMatch(/^Report: RP2 at \d{6}$/);
     const past = createReportRun();
     startReportRun(past, 'escort', false);
-    catchUpReportRun(past, -250);
+    catchUpReportRun(past, convoyPoint(CONVOY.ambushD).z);
     expect(past.next).toBe(1);
     const fresh = createReportRun();
     startReportRun(fresh, 'escort', false);
-    catchUpReportRun(fresh, 0);
+    catchUpReportRun(fresh, ESCORT_MAP.start.z);
     expect(fresh.slAt).toBe(-1);
     expect(reportNextLine(fresh)).toBe('Report: cross the SL');
   });

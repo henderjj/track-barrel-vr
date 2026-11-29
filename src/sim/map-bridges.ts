@@ -1,0 +1,82 @@
+/**
+ * A map's own bridges and water (F5.16, docs/escort-map.md): the stone
+ * bridges a map lists in `MapDef.bridges`, their decks the tracks ride on
+ * (src/sim/course.ts driveHeight), the parapets that keep a tank on them,
+ * and the still water (`MapWater`) of its rivers and ponds.
+ *
+ * Engine-free. World space as src/sim/terrain.ts: +X east, -Z north, m.
+ */
+
+import { activeMap, onMapChange } from './maps/active-map.js';
+import { block, type MapBridge, type MapWater, type Obstacle } from './maps/map-def.js';
+
+/** The active map's bridges and water (none on one without). Live: they follow the map. */
+export let MAP_BRIDGES: readonly MapBridge[] = activeMap().bridges ?? [];
+export let MAP_WATERS: readonly MapWater[] = activeMap().waters ?? [];
+onMapChange((map) => {
+  MAP_BRIDGES = map.bridges ?? [];
+  MAP_WATERS = map.waters ?? [];
+});
+
+/** A bridge's parapets: 0.4 m thick, standing this high over its deck, m. */
+export const PARAPET = { thick: 0.4, height: 0.9 } as const;
+
+/** (x, z) in bridge `b`'s own axes: [along, across], from its middle. */
+function local(b: MapBridge, x: number, z: number, out: [number, number]): [number, number] {
+  out[0] = b.alongZ ? z - b.z : x - b.x;
+  out[1] = b.alongZ ? x - b.x : z - b.z;
+  return out;
+}
+const p: [number, number] = [0, 0];
+
+/** The height of a bridge's deck at (x, z), m, or -Infinity where no bridge's deck is. */
+export function bridgeDeckHeight(x: number, z: number): number {
+  let h = -Infinity;
+  for (const b of MAP_BRIDGES) {
+    local(b, x, z, p);
+    if (Math.abs(p[0]) <= b.length / 2 && Math.abs(p[1]) <= b.half) h = Math.max(h, b.y);
+  }
+  return h;
+}
+
+/** Whether (x, z) is on a bridge's deck. */
+export function onBridge(x: number, z: number): boolean {
+  return bridgeDeckHeight(x, z) > -Infinity;
+}
+
+/**
+ * Whether (x, z) is on a bridge's deck or on its line up to `reach` m off
+ * either end: the way onto it, where the ends of its parapets are near but
+ * not in the way (src/sim/nav-path.ts).
+ */
+export function onBridgeWay(x: number, z: number, reach: number): boolean {
+  for (const b of MAP_BRIDGES) {
+    local(b, x, z, p);
+    if (Math.abs(p[0]) <= b.length / 2 + reach && Math.abs(p[1]) <= b.half) return true;
+  }
+  return false;
+}
+
+/**
+ * A bridge's two parapets as obstacles the tank stops against (drawn with
+ * the bridge, not by themselves): their inner faces at the deck's edges,
+ * each `ground` m (the ground under its middle) plus enough to stand
+ * PARAPET.height over the deck, so a sight line over the deck passes over
+ * them only above that.
+ */
+export function parapets(b: MapBridge, ground: number): Obstacle[] {
+  const half = PARAPET.thick / 2;
+  const off = b.half + half;
+  const height = b.y + PARAPET.height - ground;
+  const len = b.length / 2;
+  return b.alongZ
+    ? [block('edge', b.x - off, b.z, half, len, 0, height), block('edge', b.x + off, b.z, half, len, 0, height)]
+    : [block('edge', b.x, b.z - off, len, half, 0, height), block('edge', b.x, b.z + off, len, half, 0, height)];
+}
+
+/** The water's surface height at (x, z), m, or -Infinity where there is none. */
+export function waterAt(x: number, z: number): number {
+  let h = -Infinity;
+  for (const w of MAP_WATERS) if (x >= w.west && x <= w.east && z >= w.north && z <= w.south) h = Math.max(h, w.y);
+  return h;
+}
