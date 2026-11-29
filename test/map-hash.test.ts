@@ -63,23 +63,32 @@ function text(v: unknown): string {
 
 const of = (v: unknown) => hash(text(v));
 
-/** Each part's hash on main at 1a01527, before the map framework. */
+/**
+ * Each part's hash on main at 1a01527, before the map framework, except
+ * the parts F5.13 moved on purpose when it took the biathlon course
+ * (its field, ditch, stream, hill, firing lanes, bypass walls, boards,
+ * mud and nav places) off the training area onto the biathlon map:
+ * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
+ * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
+ * unchanged on its new map by test/biathlon-map.test.ts. RANGE, COURSE
+ * (its numbers), ENEMIES and CREWMATE are still the hashes from 1a01527.
+ */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: '833a42defeaab',
-  BETWEEN: '1c7f93119649d8',
-  OBSTACLES: '1675f9c0e57cf',
-  NEAREST: '1227bf4143577b',
-  TARGETS: '1924261afeb77e',
+  HEIGHTS: 'b8d82b7f6375e',
+  BETWEEN: '1bbef752cfa948',
+  OBSTACLES: '19c2e9c5568ad7',
+  NEAREST: 'e23d3b430d964',
+  TARGETS: '10e9d39e0ad700',
   RANGE: '19db6e599a543f',
   COURSE: '19d78355500c59',
   ENEMIES: '318f19badd3ef',
-  LINES: '15ed277112f6e8',
-  FIELD_MAP: '1e58b71de60727',
-  COMMANDER: '14e80255beb771',
+  LINES: '125a5dd00993ba',
+  FIELD_MAP: '17f34ceb0c93fa',
+  COMMANDER: '1d1809c8cd4515',
   CREWMATE: '1021d4cd72580',
-  PATHS: '36f27ad0ef1d3',
-  SURFACES: 'faee878035008',
-  DRAWN: '118d3cb0df381c',
+  PATHS: 'e92a7e42463eb',
+  SURFACES: '737424e138cec',
+  DRAWN: '151a45b55ff7d5',
 };
 
 function check(part: string, now: string): void {

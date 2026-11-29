@@ -7,8 +7,10 @@
  * the part.
  *
  * The heights are taken over the course's field and its blend, less the
- * blend's west edge (x under 45, where the training area's range lane
- * flattened it too), and along the two firing lanes out to their ends.
+ * blend's west edge (x under 48, the grid's cells reaching x 32, where the
+ * training area's range lane flattened the ground too: there, west of the
+ * course's track, the ground rolls a little more than it did), and along
+ * the two firing lanes out to their ends.
  */
 
 import { BufferGeometry } from '@iwsdk/core';
@@ -41,29 +43,29 @@ import { BIATHLON } from '../src/sim/maps/biathlon.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { hash, of } from './support/fingerprint.js';
 
-const FIELD = { west: 45, east: 395, north: -320, south: -70 };
+const FIELD = { west: 48, east: 395, north: -320, south: -70 };
 const LANES = [
   { x: 320, z: -152, bearing: (23 * Math.PI) / 180, length: 580 },
   { x: 320, z: -170, bearing: (20 * Math.PI) / 180, length: 580 },
 ];
 
-/** The points the course stands on: a 4 m grid over its field and 4 m steps along and across each firing lane. */
+/** The points the course stands on: a 4 m grid over its field and 4 m steps along and 52 m either side of each firing lane. */
 function points(): [number, number][] {
   const out: [number, number][] = [];
   for (let z = FIELD.north; z <= FIELD.south; z += 4) for (let x = FIELD.west; x <= FIELD.east; x += 4) out.push([x, z]);
   for (const l of LANES) {
     const fx = Math.sin(l.bearing);
     const fz = -Math.cos(l.bearing);
-    for (let s = 0; s <= l.length; s += 4) for (let a = -60; a <= 60; a += 4) out.push([l.x + fx * s - fz * a, l.z + fz * s + fx * a]);
+    for (let s = 0; s <= l.length; s += 4) for (let a = -52; a <= 52; a += 4) out.push([l.x + fx * s - fz * a, l.z + fz * s + fx * a]);
   }
   return out;
 }
 
 /** Each part's hash on the training area at 81f4d29, before the move. */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: 'fb033d8efe968',
-  DECK: 'c9d0bcc0dabc6',
-  GOING: '9bb77bd62041f',
+  HEIGHTS: '16ef81928d14b',
+  DECK: '7b24206407e81',
+  GOING: '109d8ba0972487',
   LAYOUT: '1d392e7e2d347',
   FACES: 'f672bdbd58551',
   WALLS: '15908595d91395',

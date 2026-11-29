@@ -136,7 +136,7 @@ export function courseRelief(x: number, z: number): number {
 export const BIATHLON_EDGE: MapEdge = { barrier: 72, woods: 60, beyond: 900 };
 
 /** The ground's rise to the edge and the hills beyond it. */
-const RIM: Relief = { kind: 'rim', half: HALF, inset: 96, height: 9, hills: 16, hillsOver: 400 };
+const RIM: Relief = { kind: 'rim', half: HALF, inset: 64, height: 9, hills: 16, hillsOver: 400 };
 
 /**
  * The line the tank can't drive past, 72 m inside the edge, all round: 40 m

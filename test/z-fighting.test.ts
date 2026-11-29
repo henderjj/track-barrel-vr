@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from '@iwsdk/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as cabin from '../src/scene-assets/cabin.scene-asset.js';
 import * as ride from '../src/scene-assets/ride.scene-asset.js';
 import * as loading from '../src/scene-assets/loading.scene-asset.js';
@@ -178,6 +178,7 @@ function addLoading(turret: Object3D, gun: Object3D, load: Loading): void {
 }
 
 describe('no faces that flicker through each other (z-fighting)', () => {
+  afterEach(() => useMap(DEFAULT_MAP));
   // Add every new model here: static scenery with what stands on it, and
   // each moving part in each of the poses it is drawn in.
   it('in the tank: hull, and the turret facing every way it turns', () => {
@@ -541,6 +542,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   });
 
   it('on the biathlon course (F5.3a): each gate, the start and finish, both firing boxes and every board on its own, and the tracks with them where they meet', async () => {
+    // On the biathlon ground, the course's own map (F5.13).
+    useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
     const { BOX_Z, COURSE_TARGETS, GATES, PENALTY_GATE } = await import('../src/sim/course.js');
     GATES.forEach((gate, i) => expectNone([mesh(mergeParts(course.gateParts(gate)), `Gate ${i}`)], WORLD_GAP));
@@ -553,6 +556,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   });
 
   it('on the biathlon\'s driving challenge (F5.3d): the bridge, the water, a slalom post standing and knocked over, and all of them on the course', async () => {
+    // On the biathlon ground, the course's own map (F5.13).
+    useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
     const { SLALOM_POSTS } = await import('../src/sim/course.js');
     const { groundHeight } = await import('../src/sim/terrain.js');

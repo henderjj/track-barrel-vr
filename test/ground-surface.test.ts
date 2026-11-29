@@ -17,6 +17,19 @@ import {
 } from '../src/sim/ground-surface.js';
 import { ROAD } from '../src/sim/range.js';
 import { TILE } from '../src/sim/terrain.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { TRAINING } from '../src/sim/maps/training.js';
+
+/** Run `check` on the biathlon ground, where the course is (F5.13), then back on the training area with its roads. */
+function onTheCourse(check: () => void): void {
+  useMap(BIATHLON);
+  try {
+    check();
+  } finally {
+    useMap(TRAINING);
+  }
+}
 
 const share = (f: { shares: number[] }, s: (typeof SURFACES)[number]) => f.shares[SURFACES.indexOf(s)];
 
@@ -29,24 +42,31 @@ describe('the surface at a place', () => {
     // Across the start.
     expect(surfaceAt(150, ROAD.crossHalfWidth - 0.1)).toBe('dirt');
     expect(surfaceAt(150, ROAD.crossHalfWidth + 0.1)).toBe('grass');
-    // The course's east side, to the gravel's edge (the samples along it leave 10 cm of doubt).
-    expect(surfaceAt(COURSE.east, -150)).toBe('gravel');
-    expect(surfaceAt(COURSE.east + COURSE.halfWidth - 0.2, -150)).toBe('gravel');
-    expect(surfaceAt(COURSE.east + COURSE.halfWidth + 0.2, -150)).toBe('grass');
-    expect(surfaceAt(COURSE_START.x, COURSE_START.z)).toBe('gravel');
-    // The infield and the open ground.
-    expect(surfaceAt((COURSE.west + COURSE.east) / 2, (COURSE.north + COURSE.south) / 2)).toBe('grass');
     expect(surfaceAt(-200, -200)).toBe('grass');
+    // Where the course stood before it had its own map, grass.
+    expect(surfaceAt(COURSE.east, -150)).toBe('grass');
+    onTheCourse(() => {
+      // The course's east side, to the gravel's edge (the samples along it leave 10 cm of doubt).
+      expect(surfaceAt(COURSE.east, -150)).toBe('gravel');
+      expect(surfaceAt(COURSE.east + COURSE.halfWidth - 0.2, -150)).toBe('gravel');
+      expect(surfaceAt(COURSE.east + COURSE.halfWidth + 0.2, -150)).toBe('grass');
+      expect(surfaceAt(COURSE_START.x, COURSE_START.z)).toBe('gravel');
+      // The infield and the open ground, and no roads.
+      expect(surfaceAt((COURSE.west + COURSE.east) / 2, (COURSE.north + COURSE.south) / 2)).toBe('grass');
+      expect(surfaceAt(0, 0)).toBe('grass');
+    });
   });
 
   it("follows the penalty loop's own, narrower gravel", () => {
-    // Half way round the loop, well away from the course's own track.
-    const p = PENALTY_PATH.at(PENALTY_PATH.length * 0.4);
-    const lx = -Math.cos(p.heading);
-    const lz = Math.sin(p.heading);
-    expect(surfaceAt(p.x, p.z)).toBe('gravel');
-    expect(surfaceAt(p.x + lx * (PENALTY.halfWidth - 0.3), p.z + lz * (PENALTY.halfWidth - 0.3))).toBe('gravel');
-    expect(surfaceAt(p.x + lx * (PENALTY.halfWidth + 0.3), p.z + lz * (PENALTY.halfWidth + 0.3))).toBe('grass');
+    onTheCourse(() => {
+      // Half way round the loop, well away from the course's own track.
+      const p = PENALTY_PATH.at(PENALTY_PATH.length * 0.4);
+      const lx = -Math.cos(p.heading);
+      const lz = Math.sin(p.heading);
+      expect(surfaceAt(p.x, p.z)).toBe('gravel');
+      expect(surfaceAt(p.x + lx * (PENALTY.halfWidth - 0.3), p.z + lz * (PENALTY.halfWidth - 0.3))).toBe('gravel');
+      expect(surfaceAt(p.x + lx * (PENALTY.halfWidth + 0.3), p.z + lz * (PENALTY.halfWidth + 0.3))).toBe('grass');
+    });
   });
 
   it('is the gravel as drawn, not the wider strip that scatter keeps off', () => {
@@ -55,9 +75,10 @@ describe('the surface at a place', () => {
     expect(onGravel(x, -150)).toBe(false);
   });
 
-  it('repeats with the ground, a tile on', () => {
+  it('repeats with the ground, a tile on, on a map that repeats', () => {
     expect(surfaceAt(TILE, -300)).toBe('dirt');
-    expect(surfaceAt(COURSE.east + TILE, -150 - TILE)).toBe('gravel');
+    // The biathlon ground doesn't repeat.
+    onTheCourse(() => expect(surfaceAt(COURSE.east + 800, -150 - 800)).toBe('grass'));
   });
 });
 
@@ -164,12 +185,14 @@ describe("a track's footing", () => {
   });
 
   it('is gravel on the course, with the inner track on the grass when the tank runs wide of it', () => {
-    // The east side is driven north (heading 0); the infield is to the west, on the driver's left.
-    expect(footingUnder(COURSE.east, -150, 0, -1, createFooting()).surface).toBe('gravel');
-    expect(footingUnder(COURSE.east, -150, 0, 1, createFooting()).surface).toBe('gravel');
-    const wide = COURSE.east + COURSE.halfWidth;
-    expect(footingUnder(wide, -150, 0, -1, createFooting()).surface).toBe('gravel');
-    expect(footingUnder(wide, -150, 0, 1, createFooting()).surface).toBe('grass');
+    onTheCourse(() => {
+      // The east side is driven north (heading 0); the infield is to the west, on the driver's left.
+      expect(footingUnder(COURSE.east, -150, 0, -1, createFooting()).surface).toBe('gravel');
+      expect(footingUnder(COURSE.east, -150, 0, 1, createFooting()).surface).toBe('gravel');
+      const wide = COURSE.east + COURSE.halfWidth;
+      expect(footingUnder(wide, -150, 0, -1, createFooting()).surface).toBe('gravel');
+      expect(footingUnder(wide, -150, 0, 1, createFooting()).surface).toBe('grass');
+    });
   });
 });
 
@@ -199,8 +222,10 @@ describe("a tank's footing", () => {
       if (seen[seen.length - 1] !== now) seen.push(now);
     }
     expect(seen).toEqual(['dirt', 'dirt (left) and grass (right)', 'grass']);
-    // Placed somewhere else altogether (Practice): judged again.
-    expect(f.update(COURSE_START.x, COURSE_START.z, COURSE_START.heading)).toBe(true);
-    expect(groundLine(f.left.surface, f.right.surface)).toBe('gravel');
+    // Placed somewhere else altogether (Practice, on the biathlon ground): judged again.
+    onTheCourse(() => {
+      expect(f.update(COURSE_START.x, COURSE_START.z, COURSE_START.heading)).toBe(true);
+      expect(groundLine(f.left.surface, f.right.surface)).toBe('gravel');
+    });
   });
 });

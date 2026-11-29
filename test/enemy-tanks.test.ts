@@ -38,7 +38,7 @@ import { ENEMY_TANK, ENEMY_TANKS, routeLength, routePose, wrapRoute } from '../s
 import { FOG } from '../src/sim/range.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
 import { groundHeight, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
-import { COURSE_FIELD, LANE_HALF, outsideCourseField } from '../src/sim/maps/training.js';
+import { LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */
@@ -78,14 +78,13 @@ function tanksAt(i: number, d: number): EnemyBattery {
 }
 
 describe('enemy tanks on fixed routes (F3.3)', () => {
-  it('drive on open ground well off the lane, clear of the obstacles, the biathlon field and the guns', () => {
+  it('drive on open ground well off the lane, clear of the obstacles and the guns', () => {
     ENEMY_TANKS.forEach((r, j) => {
       expect(routeLength(r), r.name).toBeGreaterThan(100);
       for (const p of along(j)) {
         expect(Math.abs(p.x), r.name).toBeGreaterThan(LANE_HALF + 60);
         expect(Math.abs(p.x)).toBeLessThan(TILE / 2);
         expect(Math.abs(p.z)).toBeLessThan(TILE / 2);
-        expect(outsideCourseField(p.x, p.z), `${r.name} by the course`).toBeGreaterThan(COURSE_FIELD.blend + 20);
         for (const o of OBSTACLES) {
           expect(Math.hypot(wrapTile(o.x - p.x), wrapTile(o.z - p.z)) - o.r, `${r.name} by an obstacle at ${p.d} m`).toBeGreaterThan(12);
         }

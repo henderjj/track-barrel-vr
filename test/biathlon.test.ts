@@ -23,6 +23,12 @@ import { COURSE, COURSE_START, COURSE_TARGETS, CourseProgress, distanceToTrack, 
 import { clockLines, type CourseFeed, createRunSnapshot, formatRunTime, LINE_RESET, MISS_LANDS, RangeRun, readRunEvent, RUN_COUNTDOWN, runEvent, runLine, runSign } from '../src/sim/range-run.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { TRAINING } from '../src/sim/maps/training.js';
+
+// The course is the biathlon ground's (F5.13): it has no range targets, so its boards are the first of the shells' targets.
+useMap(BIATHLON);
 
 const DT = 1 / 60;
 
@@ -42,7 +48,7 @@ function step(r: RangeRun, c: CourseFeed, seconds: number): void {
 const board = (j: number) => BOARD_FIRST + j;
 
 describe('biathlon race rules (F5.3b)', () => {
-  it('numbers the boards after the range targets, as the shells do', () => {
+  it('numbers the boards after any range targets the map has, as the shells do', () => {
     expect(BOARD_FIRST).toBe(COURSE_TARGET_FIRST);
     expect(BOARD_COUNT).toBe(6);
     // The enemy guns (F3.2) come after the boards.
@@ -390,6 +396,8 @@ describe('biathlon race rules (F5.3b)', () => {
 
   it('ends line practice if the tank never reaches its box, and keeps it out of the stats', async () => {
     const { RunRecorder } = await import('../src/sim/play-stats.js');
+    // A range run on the training area, with its targets.
+    useMap(TRAINING);
     const r = new RangeRun();
     const c = feed();
     const recorder = new RunRecorder();
@@ -397,7 +405,8 @@ describe('biathlon race rules (F5.3b)', () => {
     recorder.watch(r.s);
     step(r, c, RUN_COUNTDOWN + 1);
     recorder.watch(r.s);
-    // Line practice ends a range run on as restarted, and is no run itself.
+    // Line practice (on the biathlon ground) ends a range run on as restarted, and is no run itself.
+    useMap(BIATHLON);
     r.start('line', undefined, 0);
     expect(recorder.watch(r.s)?.result).toBe('restarted');
     expect(recorder.counting).toBe(false);

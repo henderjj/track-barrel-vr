@@ -237,7 +237,7 @@ const COLUMN_ROUTE: EnemyTankRoute = {
  */
 const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the 400 m marker', x: 13, z: -400 },
-  { name: 'the lane wall at 275 m', x: -30, z: -275 },
+  { name: 'the 200 m marker', x: 13, z: -200 },
   { name: 'the hold hill crest', x: 192, z: -496 },
   { name: 'the house by the range road', x: 50, z: -320 },
   { name: 'the house in the west', x: -300, z: -257 },
