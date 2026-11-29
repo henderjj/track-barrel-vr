@@ -45,6 +45,19 @@ export function onBridge(x: number, z: number): boolean {
 }
 
 /**
+ * Whether (x, z) is on a bridge's deck or on its line up to `reach` m off
+ * either end: the way onto it, where the ends of its parapets are near but
+ * not in the way (src/sim/nav-path.ts).
+ */
+export function onBridgeWay(x: number, z: number, reach: number): boolean {
+  for (const b of MAP_BRIDGES) {
+    local(b, x, z, p);
+    if (Math.abs(p[0]) <= b.length / 2 + reach && Math.abs(p[1]) <= b.half) return true;
+  }
+  return false;
+}
+
+/**
  * A bridge's two parapets as obstacles the tank stops against (drawn with
  * the bridge, not by themselves): their inner faces at the deck's edges,
  * each `ground` m (the ground under its middle) plus enough to stand

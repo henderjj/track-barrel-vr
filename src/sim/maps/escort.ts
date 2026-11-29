@@ -84,11 +84,13 @@ export function offRoad(x: number, z: number): number {
 
 /**
  * The river: east and west across the map at z, its bed a V `depth` m deep
- * and `half` m either side, its water at `water` m (about 10 m wide), too
+ * and `half` m either side, its water at `water` m (about 35 m wide), too
  * deep to ford: the tank stops at its banks. The bridge carries the road
- * over it.
+ * over it. The ground is drawn on a 16 m grid, so the V is wide enough that
+ * the rows of the grid either side of its middle (z ± 16) are under the
+ * water too, and the water's edges run straight.
  */
-export const RIVER = { z: -304, half: 16, depth: 2.6, water: -1.5 } as const;
+export const RIVER = { z: -304, half: 28, depth: 3.2, water: -1.2 } as const;
 /** The river's water reaches this far from its middle, m: where the bed's V drops below the water. */
 const WATER_HALF = RIVER.half * (1 + RIVER.water / RIVER.depth);
 const RIVER_BED: Relief = { kind: 'groove', across: 'z', at: RIVER.z, half: RIVER.half, depth: RIVER.depth, from: -HALF - 200, to: HALF + 200, fade: 16 };

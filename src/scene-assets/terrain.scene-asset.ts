@@ -306,22 +306,29 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
       }
     }
     // The woods' mass behind them: crowns from 12 m behind the line to the edge, in 10 m steps along.
+    // Each step's heights are shared with the next, so no gap opens between them for the sky to show through.
     const from = line + 12;
     const to = half;
     const step = 10;
+    let face = 8 + random() * 4;
+    let top = 9 + random() * 3;
     for (let along = -half; along < half; along += step) {
+      const nextFace = 8 + random() * 4;
+      const nextTop = 9 + random() * 3;
       const corners: [number, number, number][] = [];
       for (const [a, d, lift] of [
         [along, from, 0],
-        [along, from + 4, 8 + random() * 4],
-        [along, to, 9 + random() * 3],
+        [along, from + 4, face],
+        [along, to, top],
         [along + step, from, 0],
-        [along + step, from + 4, 8 + random() * 4],
-        [along + step, to, 9 + random() * 3],
+        [along + step, from + 4, nextFace],
+        [along + step, to, nextTop],
       ] as const) {
         const [x, z] = onSide(side, d, a);
         corners.push([x, groundHeight(x, z) + lift - (lift === 0 ? 0.5 : 0), z]);
       }
+      face = nextFace;
+      top = nextTop;
       const positions = new Float32Array(corners.flat());
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new BufferAttribute(positions, 3));
