@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { HILL_MAP } from '../src/sim/maps/hill.js';
+import type { MapDef } from '../src/sim/maps/map-def.js';
+import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 import { pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
 import {
   applyReport,
@@ -42,12 +47,25 @@ function driveTo(s: ReturnType<typeof createReportRun>, from: [number, number], 
   return [x, z];
 }
 
+afterAll(() => useMap(DEFAULT_MAP));
+
+/** The map each mission marches on: Hold the hill on its own since F5.14. */
+function mapOf(m: RouteMission): MapDef {
+  return m === 'hill' ? HILL_MAP : TRAINING;
+}
+
+/** A mission's SP: its map's start. */
+function spOf(m: RouteMission): [number, number] {
+  const { x, z } = mapOf(m).start;
+  return [x, z];
+}
+
 /** March a route from SP, straight from point to point. */
 function march(m: RouteMission): { s: ReturnType<typeof createReportRun>; steps: string[] } {
   const s = createReportRun();
   startReportRun(s, m, true);
   const steps: string[] = [];
-  let at: [number, number] = [0, 0];
+  let at: [number, number] = spOf(m);
   for (const p of ROUTES[m].points) at = driveTo(s, at, p.x, p.z, steps);
   return { s, steps };
 }
@@ -55,9 +73,9 @@ function march(m: RouteMission): { s: ReturnType<typeof createReportRun>; steps:
 describe('mission report points (F2.12b)', () => {
   it('puts every route on the map, on clear ground, with a way from SP through each point', () => {
     for (const m of ROUTE_MISSIONS) {
+      useMap(mapOf(m));
       const route = ROUTES[m];
-      let fx = 0;
-      let fz = 0;
+      let [fx, fz] = spOf(m);
       for (const p of route.points) {
         expect(p.x).toBeGreaterThan(FIELD_MAP.west);
         expect(p.x).toBeLessThan(FIELD_MAP.east);
@@ -71,13 +89,16 @@ describe('mission report points (F2.12b)', () => {
         fx = p.x;
         fz = p.z;
       }
-      for (const x of [route.start.a[0], 0, route.start.b[0]]) expect(pathBlocked(x, route.start.a[1])).toBe(false);
+      for (const x of [route.start.a[0], (route.start.a[0] + route.start.b[0]) / 2, route.start.b[0]]) expect(pathBlocked(x, route.start.a[1])).toBe(false);
+      // The start line lies across the way north from SP, 30 m ahead.
+      expect(route.start.a[1] - spOf(m)[1]).toBe(-30);
     }
+    useMap(DEFAULT_MAP);
   });
 
   it('ends the marches on the missions\' own start points', () => {
     const hill = ROUTES.hill.points[ROUTES.hill.points.length - 1];
-    expect([hill.x, hill.z]).toEqual([HILL.startX, HILL.startZ]);
+    expect([hill.x, hill.z]).toEqual([HILL.startX, HILL.reverseZ]);
     expect(hill.r).toBe(POSITION_REACH);
     const ambush = ROUTES.ambush.points[ROUTES.ambush.points.length - 1];
     expect([ambush.x, ambush.z]).toEqual([AMBUSH.x, AMBUSH.z]);
@@ -87,15 +108,18 @@ describe('mission report points (F2.12b)', () => {
   it('counts the start line crossed going north only', () => {
     const s = createReportRun();
     startReportRun(s, 'hill', true);
+    // Relative to the hill's SP (its own map since F5.14).
+    const [ox, oz] = spOf('hill');
     // Southward across it: nothing.
-    expect(stepReportRun(s, 0, -40, 0, -20, 0.1)).toBeNull();
+    expect(stepReportRun(s, ox, oz - 40, ox, oz - 20, 0.1)).toBeNull();
     // Beside it, past its end: nothing.
-    expect(stepReportRun(s, 30, -20, 30, -40, 0.1)).toBeNull();
+    expect(stepReportRun(s, ox + 30, oz - 20, ox + 30, oz - 40, 0.1)).toBeNull();
     expect(s.slAt).toBe(-1);
     // An RP reached before the line doesn't count.
-    expect(stepReportRun(s, 0, -240, 0, -250, 0.1)).toBeNull();
+    const rp1 = ROUTES.hill.points[0];
+    expect(stepReportRun(s, rp1.x, rp1.z + 5, rp1.x, rp1.z - 5, 0.1)).toBeNull();
     expect(s.next).toBe(0);
-    expect(stepReportRun(s, 5, -25, 5, -35, 0.1)).toBe('sl');
+    expect(stepReportRun(s, ox + 5, oz - 25, ox + 5, oz - 35, 0.1)).toBe('sl');
     expect(s.slAt).toBeCloseTo(0.4);
     expect(reportCall(s, 'sl')).toBe('Crossed the start line, 0:00');
   });
@@ -155,19 +179,23 @@ describe('mission report points (F2.12b)', () => {
   it('gives the board its lines and the sign its briefing', () => {
     const s = createReportRun();
     expect(reportTasks(s)).toEqual([]);
+    // Grid references are read on each mission's own map.
+    useMap(mapOf('hill'));
     startReportRun(s, 'hill', true);
     const lines = reportTasks(s);
     expect(lines).toHaveLength(3);
     expect(lines[0]).toBe('Next: cross the SL');
     expect(lines[1]).toMatch(/^Then: RP1 at \d{6}$/);
     expect(lines[2]).toBe('Reports: SL not crossed, 0 of 3 RPs');
-    stepReportRun(s, 0, -20, 0, -40, 0.1);
-    stepReportRun(s, 0, -240, 0, -250, 0.1);
-    stepReportRun(s, 110, -350, 110, -360, 0.1);
+    const [ox, oz] = spOf('hill');
+    stepReportRun(s, ox, oz - 20, ox, oz - 40, 0.1);
+    for (const p of ROUTES.hill.points.slice(0, 2)) stepReportRun(s, p.x, p.z + 5, p.x, p.z - 5, 0.1);
     expect(reportTasks(s)[0]).toMatch(/^Next: RP3 \(position\) at \d{6}$/);
+    useMap(mapOf('ambush'));
     const [title, line] = marchBriefing('ambush');
     expect(title).toBe('Approach march: Ambush a column');
     expect(line).toMatch(/^Cross the SL, report RP1, RP2, take up position at RP3 \(\d{6}\)$/);
+    useMap(DEFAULT_MAP);
   });
 
   it('sends the run whole, and a guest takes only newer ones', () => {

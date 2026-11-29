@@ -25,7 +25,7 @@ import { ESCORT } from './escort.js';
 import { MARKER_RANGES, markerFoot, RANGE_TARGETS, ROAD, targetFoot } from './range.js';
 import { groundHeight, OBSTACLES, TILE } from './terrain.js';
 import { HILL } from './maps/biathlon.js';
-import { HOLD_HILL } from './maps/training.js';
+import { crestAt, farCrestAt, foldAt, HILL_MAP, RIDGE, valleyAt } from './maps/hill.js';
 
 /**
  * The ground the map shows, world m: the active map's (src/sim/maps/; on
@@ -274,11 +274,25 @@ export function mapFeatures(): MapFeature[] {
     out.push({ kind: 'name', x: (MUD.from + MUD.to) / 2, z: COURSE.south + 22, text: 'Mud', size: 'small' });
     out.push({ kind: 'name', x: 290, z: -60, text: 'Ford', size: 'small' });
   }
+  if (activeMap().id === HILL_MAP.id) {
+    // The hill ridge (F5.14): the ridge to hold, the valley, the fold and the far ridge, and the march's start.
+    const spot = (x: number, z: number) => out.push({ kind: 'spot', x, z, height: Math.round(groundHeight(x, z)) });
+    spot(0, crestAt(0));
+    spot(-300, farCrestAt(-300));
+    spot(-336, foldAt(-336));
+    out.push({ kind: 'name', x: 120, z: crestAt(120) + 22, text: 'Ridge', size: 'large' });
+    out.push({ kind: 'name', x: 360, z: valleyAt(360) + 4, text: 'Valley', size: 'small' });
+    out.push({ kind: 'name', x: -240, z: foldAt(-240) + 20, text: 'Fold', size: 'small' });
+    out.push({ kind: 'name', x: 120, z: farCrestAt(120) + 14, text: 'Far ridge', size: 'small' });
+    out.push({ kind: 'name', x: -170, z: 352, text: 'Farm', size: 'small' });
+    out.push({ kind: 'objective-point', x: HILL_MAP.start.x, z: HILL_MAP.start.z, text: 'SP' });
+    // The crest winds (John, 2026-11-29): HOLD follows it.
+    const hold: [number, number][] = [];
+    for (let x = RIDGE.west; x <= RIDGE.east; x += 32) hold.push([x, crestAt(x)]);
+    out.push({ kind: 'objective-line', points: hold, text: 'HOLD', arrow: false, dashed: false });
+    out.push({ kind: 'objective-line', points: [[0, farCrestAt(0) + 20], [0, crestAt(0) - 120]], text: 'Enemy tanks expected', arrow: true, dashed: true });
+  }
   if (!range) return out;
-
-  // The hold hill's crest.
-  const hx = (HOLD_HILL.west + HOLD_HILL.east) / 2;
-  out.push({ kind: 'spot', x: hx, z: HOLD_HILL.crest, height: Math.round(groundHeight(hx, HOLD_HILL.crest)) });
 
   // Names.
   out.push({ kind: 'name', x: 14, z: -330, text: 'Range road', size: 'small' });
@@ -289,7 +303,6 @@ export function mapFeatures(): MapFeature[] {
   // The objectives, in red pencil.
   out.push({ kind: 'objective-point', x: 0, z: 0, text: 'SP' });
   out.push({ kind: 'objective-line', points: [[-64, SCENARIO.objectiveZ], [24, SCENARIO.objectiveZ]], text: 'OBJ', arrow: false, dashed: false });
-  out.push({ kind: 'objective-line', points: [[HOLD_HILL.west, HOLD_HILL.crest], [HOLD_HILL.east, HOLD_HILL.crest]], text: 'HOLD', arrow: false, dashed: false });
   const [rx, rz] = markerFoot(ESCORT.end);
   out.push({ kind: 'objective-point', x: rx, z: rz, text: 'Convoy RP' });
   out.push({ kind: 'objective-point', x: AMBUSH.x, z: AMBUSH.z, text: 'Ambush' });

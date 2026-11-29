@@ -71,25 +71,32 @@ const of = (v: unknown) => hash(text(v));
  * the biathlon map:
  * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
- * unchanged on its new map by test/biathlon-map.test.ts. RANGE, COURSE
- * (its numbers), ENEMIES and CREWMATE are still the hashes from 1a01527.
+ * unchanged on its new map by test/biathlon-map.test.ts. Then F5.14
+ * (docs/hill-map.md) took the hold hill's ridge and its four attackers
+ * off it onto the hill ridge (the obstacles taken out for the hill stay
+ * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
+ * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
+ * place, the hill's report points; again when the hill's layout moved
+ * south, John's second look), PATHS and DRAWN moved again. RANGE,
+ * COURSE (its numbers), CREWMATE and SURFACES are still the hashes from
+ * 1a01527 (SURFACES from F5.13).
  */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: 'b8d82b7f6375e',
-  BETWEEN: '1bbef752cfa948',
+  HEIGHTS: 'c7c586a24a881',
+  BETWEEN: '8e47b92c0cf02',
   OBSTACLES: '19c2e9c5568ad7',
   NEAREST: 'e23d3b430d964',
-  TARGETS: '10e9d39e0ad700',
+  TARGETS: '7458988a30372',
   RANGE: '19db6e599a543f',
   COURSE: '19d78355500c59',
-  ENEMIES: '318f19badd3ef',
-  LINES: '125a5dd00993ba',
-  FIELD_MAP: '17f34ceb0c93fa',
-  COMMANDER: '1d1809c8cd4515',
+  ENEMIES: '10c30d4689a0fd',
+  LINES: '5bf1e910a12e5',
+  FIELD_MAP: '134dd76da6bea5',
+  COMMANDER: '1ad26335192bf9',
   CREWMATE: '1021d4cd72580',
-  PATHS: '12056c3b412a00',
+  PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',
-  DRAWN: '151a45b55ff7d5',
+  DRAWN: '11a680009a0bd6',
 };
 
 function check(part: string, now: string): void {

@@ -4502,14 +4502,16 @@ async function theConvoyEscort() {
 
 /**
  * 6zd. Hold the hill (F5.9, docs/hold-the-hill.md): Missions → Hold the
- *      hill → Start puts the tank on the hill's reverse slope, mended,
+ *      hill → Start goes to the hill ridge (its own map since F5.14,
+ *      docs/hill-map.md) and puts the tank well back behind the ridge, mended,
  *      with nothing in yet and the briefing on the sign; Hull down parks it
  *      behind the crest, and halted there the commander's call says only
  *      the turret shows (screenshot from the gunner's sight line over the
  *      crest); the first wave comes (two tanks, seeing only the turret);
  *      knocking them out brings the second at once, and knocking those out
  *      wins, the debrief on the sign. Restarted, an attacker at the end of
- *      its route takes the hill. Stop takes the enemy away.
+ *      its route takes the hill. Stop takes the enemy away, and the step
+ *      goes back to the training area.
  */
 async function holdTheHill() {
   const hill = () => evalInApp('window.__hill.state()');
@@ -4521,14 +4523,20 @@ async function holdTheHill() {
   evalInApp("(window.__damage.repair(), window.__seats.ask('gunner'), true)");
   await openMenu();
   await menuClick('menu-hill-start');
+  // Hold the hill is on its own map (F5.14, docs/hill-map.md): Start goes there first, and starts once it is built.
+  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.drawn === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
+    .catch(() => evalInApp('window.__map.state()'));
   const started = await waitFor('the hill on, nothing in yet', () => {
     const h = hill();
     const t = evalInApp('window.__drive.state()');
-    return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x - 192) < 1 && Math.abs(t.z + 432) < 1 && h;
+    return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x) < 1 && Math.abs(t.z - 460) < 1 && h;
   }, 10000).catch(() => hill());
+  check('Missions → Hold the hill → Start goes to the hill ridge first: its four attackers and nothing else',
+    onHill.id === 'hill' && onHill.phase === 'shown' && attackers().length === 4 && enemy().guns.length === 4,
+    `map ${JSON.stringify(onHill)}, enemies ${enemy().guns.length}`);
   const briefing = await waitFor('the briefing on the sign', () => /^Hold the hill/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'), 5000)
     .catch(() => evalInApp('window.__hill.sign'));
-  check('Missions → Hold the hill → Start: the tank on the reverse slope with nothing in yet, and the briefing on the sign',
+  check('Missions → Hold the hill → Start: the tank well back behind the ridge with nothing in yet, and the briefing on the sign',
     started.phase === 'on' && started.wave === 0 && /^Hold the hill: take up a hull-down position/.test(briefing),
     `phase ${started.phase}, wave ${started.wave}, tank ${JSON.stringify(evalInApp('window.__drive.state()')).slice(0, 60)}, sign "${briefing}"`);
 
@@ -4541,6 +4549,9 @@ async function holdTheHill() {
 
   // The first wave may have come already while the slow page took its screenshot.
   evalInApp('(window.__hill.state().wave === 0 && window.__hill.nextWave(), true)');
+  // They come in behind the far ridge, out of sight: put each where it sees the crest (tank C over the fold, tank D down the open side).
+  const entered = await waitFor('the first wave entered', () => { const a = attackers(); return a[0].present && a[1].present && a; }, 10000).catch(() => attackers());
+  evalInApp(`(window.__enemy.place(${entered[0].i}, 720), window.__enemy.place(${entered[1].i}, 480), true)`);
   const first = await waitFor('the first wave in', () => { const a = attackers(); return a[0].present && a[1].present && !a[2].present && a.slice(0, 2).every((g) => g.view === 'turret') && a; }, 10000).catch(() => attackers());
   check('The first wave comes: two tanks, each seeing only the turret over the crest',
     first[0].present && first[1].present && !first[2].present && first[0].view === 'turret' && first[1].view === 'turret' && hill().wave === 1,
@@ -4575,6 +4586,8 @@ async function holdTheHill() {
   const stopped = await waitFor('the enemy gone', () => { const e = enemy(); return !e.on && hill().phase === 'off' && e; }, 5000).catch(() => enemy());
   check('Missions → Hold the hill → Stop takes the enemy away', !stopped.on && hill().phase === 'off', `on ${stopped.on}, phase ${hill().phase}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  // Back to the training area for the steps after.
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
 }
 
@@ -5099,7 +5112,7 @@ async function theMapCourse() {
 
 /**
  * 6zj. Mission report points (F2.12b, docs/report-points.md): Missions →
- * Hold the hill → March puts the tank at SP with the briefing, the route
+ * Hold the hill → March goes to the hill ridge (F5.14) and puts the tank at SP with the briefing, the route
  * in blue on the map and the board's next reports; the start line counts
  * crossed going north, each RP in turn as the tank gets there, and the
  * last, the position, begins the hill. Stop rubs the route off the map.
@@ -5112,12 +5125,15 @@ async function theApproachMarch() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-hill-march');
+  // The march is on the hill ridge (F5.14): March goes there first, SP its start.
+  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
+    .catch(() => evalInApp('window.__map.state()'));
   const started = await waitFor('the march begun', () => { const s = state(); return s.mission === 'hill' && s.march && s.lastSign.startsWith('Approach march') && s; }, 8000).catch(() => state());
-  const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z]; })()');
+  const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z - 560]; })()');
   const first = await waitFor('the board on the march', () => { const b = board(); return b.objective === 'Approach march: Hold the hill' && b; }, 8000, 250).catch(() => board());
   const drawn = await waitFor('the route on the map', () => { const r = route(); return r && r.points.length === 3 && r; }, 8000, 200).catch(() => route());
-  check('Missions → Hold the hill → March: the tank at SP, the briefing, the board\'s next reports, the SL and three RPs on the map',
-    started.march && Math.hypot(at[0], at[1]) < 5 && evalInApp('window.__hill.state().phase') === 'off'
+  check('Missions → Hold the hill → March: on the hill ridge, the tank at SP, the briefing, the board\'s next reports, the SL and three RPs on the map',
+    onHill.id === 'hill' && started.march && Math.hypot(at[0], at[1]) < 5 && evalInApp('window.__hill.state().phase') === 'off'
       && first.tasks[0]?.text === 'Next: cross the SL' && /^Then: RP1 at \d{6}$/.test(first.tasks[1]?.text ?? '')
       && drawn?.sl.crossed === false && drawn.points.every((p, k) => p.label === `RP${k + 1}` && !p.done),
     `tank ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}, board ${JSON.stringify(first.tasks)}, map ${JSON.stringify(drawn)}`);
@@ -5158,6 +5174,7 @@ async function theApproachMarch() {
   check('Missions → Hold the hill → Stop ends the hill and rubs the route off the map', rubbed && evalInApp('window.__hill.state().phase') === 'off',
     `route ${JSON.stringify(route())}, ${JSON.stringify(state())}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }

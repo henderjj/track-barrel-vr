@@ -155,6 +155,8 @@ Built: [map-switching.md](map-switching.md).
 
 ### F5.14 to F5.16 Mission maps (M each)
 
+Built: Hold the hill, [hill-map.md](hill-map.md) (F5.14).
+
 Each mission moves to its own map, as the biathlon did: its ground, its enemies, its commander's map, its report points and the crewmate's routes. With the room a map of its own gives:
 
 - **Hold the hill**: a real ridge line with a valley in front for the attackers to cross, dead ground they can use, and the reverse slope deep enough to retire to.
