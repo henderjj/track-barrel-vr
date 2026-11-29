@@ -108,11 +108,18 @@ describe('field map (F2.10)', () => {
     }
   });
 
-  it('samples the real ground over the whole map, finds water at the ford and contours inside the map', () => {
+  it('samples the real ground over the whole map, finds water only where the ford is, and contours inside the map', () => {
     const field = sampleGround(20);
     expect(field.cols).toBe(Math.floor(MAP_WIDTH / 20) + 1);
     expect(field.heights[0]).toBeCloseTo(groundHeight(FIELD_MAP.west, FIELD_MAP.north), 4);
-    expect(field.water.some((w) => w === 1)).toBe(true);
+    // The ford went with the course to the biathlon ground (F5.13).
+    expect(field.water.some((w) => w === 1)).toBe(false);
+    useMap(BIATHLON);
+    try {
+      expect(sampleGround(20).water.some((w) => w === 1)).toBe(true);
+    } finally {
+      useMap(TRAINING);
+    }
     const segs = contours(field);
     expect(segs.length).toBeGreaterThan(100);
     for (const s of segs) {

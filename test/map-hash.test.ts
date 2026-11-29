@@ -67,7 +67,8 @@ const of = (v: unknown) => hash(text(v));
  * Each part's hash on main at 1a01527, before the map framework, except
  * the parts F5.13 moved on purpose when it took the biathlon course
  * (its field, ditch, stream, hill, firing lanes, bypass walls, boards,
- * mud and nav places) off the training area onto the biathlon map:
+ * mud, ford water and bridge, and nav places) off the training area onto
+ * the biathlon map:
  * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
  * unchanged on its new map by test/biathlon-map.test.ts. RANGE, COURSE
@@ -86,7 +87,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   FIELD_MAP: '17f34ceb0c93fa',
   COMMANDER: '1d1809c8cd4515',
   CREWMATE: '1021d4cd72580',
-  PATHS: 'e92a7e42463eb',
+  PATHS: '12056c3b412a00',
   SURFACES: '737424e138cec',
   DRAWN: '151a45b55ff7d5',
 };

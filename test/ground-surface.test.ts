@@ -71,8 +71,14 @@ describe('the surface at a place', () => {
 
   it('is the gravel as drawn, not the wider strip that scatter keeps off', () => {
     const x = COURSE.east + COURSE.halfWidth + 1;
-    expect(onCourse(x, -150)).toBe(true);
-    expect(onGravel(x, -150)).toBe(false);
+    onTheCourse(() => {
+      expect(onCourse(x, -150)).toBe(true);
+      expect(onGravel(x, -150)).toBe(false);
+      expect(onGravel(COURSE.east, -150)).toBe(true);
+    });
+    // On the training area the course isn't there at all (F5.13).
+    expect(onCourse(x, -150)).toBe(false);
+    expect(onGravel(COURSE.east, -150)).toBe(false);
   });
 
   it('repeats with the ground, a tile on, on a map that repeats', () => {

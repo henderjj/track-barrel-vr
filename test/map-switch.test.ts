@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { BRIDGE, COURSE, deckHeight, goingAt, onGravel, onMud, waterDepth } from '../src/sim/course.js';
 import { MAP_CASE, MAP_SCALE } from '../src/sim/map-case.js';
 import {
   BUILD_BUDGET_MS,
@@ -18,10 +19,11 @@ import {
   staleEvent,
 } from '../src/sim/map-switch.js';
 import { useMap } from '../src/sim/maps/active-map.js';
-import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { BIATHLON, STREAM } from '../src/sim/maps/biathlon.js';
 import { SUMMER_DAY } from '../src/sim/maps/looks.js';
 import { DEFAULT_MAP, MAPS } from '../src/sim/maps/map-list.js';
 import { TRAINING } from '../src/sim/maps/training.js';
+import { MUD } from '../src/sim/mud-bypass.js';
 import { pathBlocked } from '../src/sim/nav-path.js';
 import { needMap } from '../src/systems/map-need.js';
 
@@ -196,5 +198,22 @@ describe('switching maps (F5.13)', () => {
     // Each field map fills the case's sheet: the biathlon ground's is smaller, so drawn larger.
     expect(biathlonScale).toBeGreaterThan(MAP_SCALE);
     expect(MAP_CASE.sheet).toBeGreaterThan(0);
+  });
+
+  it("takes the course's mud, ford, bridge and gravel with it: none is left, unseen, on the training area", () => {
+    const mud = [(MUD.from + MUD.to) / 2, COURSE.south] as const;
+    const ford = [STREAM.x, (STREAM.from + STREAM.to) / 2] as const;
+    useMap(BIATHLON);
+    expect(onMud(...mud)).toBe(true);
+    expect(waterDepth(...ford)).toBeGreaterThan(0.3);
+    expect(goingAt(...ford)).toBe(2);
+    expect(deckHeight(BRIDGE.x, BRIDGE.z)).toBe(BRIDGE.height);
+    expect(onGravel(COURSE.east, -150)).toBe(true);
+    useMap(TRAINING);
+    expect(onMud(...mud)).toBe(false);
+    expect(waterDepth(...ford)).toBe(0);
+    expect(goingAt(...ford)).toBe(0);
+    expect(deckHeight(BRIDGE.x, BRIDGE.z)).toBe(-Infinity);
+    expect(onGravel(COURSE.east, -150)).toBe(false);
   });
 });

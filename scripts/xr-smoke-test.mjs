@@ -2476,7 +2476,7 @@ async function tankSounds() {
       + `final drives ${driving.finalDrive.toFixed(2)}, rumble ${driving.rumble.toFixed(2)}, links ${driving.leftHz.toFixed(1)} and ${driving.rightHz.toFixed(1)} a second`);
 
   // What each track is on (docs/audio.md, "What the tracks run on"): the tank put on the road up the range, astride
-  // its east edge, on the grass beside it and on the course's gravel, facing north each time.
+  // its east edge, on the grass beside it and on the course's gravel (on the biathlon ground since F5.13), facing north each time.
   const groundAt = async (x, z, want) => {
     evalInApp(`(window.__drive.place(${x}, ${z}, 0), true)`);
     return waitFor(`the tracks on ${want}`, () => { const a = audio(); return `${a.ground.left}/${a.ground.right}` === want && a; }, 5000).catch(() => audio());
@@ -2484,6 +2484,7 @@ async function tankSounds() {
   const onRoad = await groundAt(0, -100, 'dirt/dirt');
   const astride = await groundAt(4, -100, 'dirt/grass');
   const onGrass = await groundAt(30, -100, 'grass/grass');
+  await toMap('biathlon');
   const onGravel = await groundAt(320, -150, 'gravel/gravel');
   const grounds = [onRoad, astride, onGrass, onGravel].map((a) => `${a.ground.left}/${a.ground.right}`);
   check('Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
@@ -2495,7 +2496,9 @@ async function tankSounds() {
   // Driving up the course's east side: the gravel crunches under both tracks.
   evalInApp('(window.__drive.set({ left: 1, right: 1, gear: 1, throttle: 0 }), true)');
   const crunching = await waitFor('the gravel to crunch', () => { const a = audio(); return a.grit.left > 0.1 && a.grit.right > 0.1 && a; }, 8000).catch(() => audio());
-  evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
+  evalInApp('(window.__drive.set(null), true)');
+  await toMap('training');
+  evalInApp('(window.__drive.reset(), true)');
   check("Driving on the gravel, the ground's own noise comes in under both tracks",
     crunching.ground.left === 'gravel' && crunching.ground.right === 'gravel' && crunching.grit.left > 0.1 && crunching.grit.right > 0.1 && onGravel.grit.left === 0,
     `standing ${onGravel.grit.left.toFixed(2)}, driving ${crunching.grit.left.toFixed(2)} and ${crunching.grit.right.toFixed(2)} on ${crunching.ground.left}`);
@@ -4368,7 +4371,7 @@ async function switchingMaps() {
     before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
       there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
     `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
-      `${Math.round(there.triangles)} triangles; seen black at fade ${black.fade} with "${black.sign}"; switch ${there.gen}`);
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} with "${black.sign}"` : 'over between two looks'}; switch ${there.gen}`);
   check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
     Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
     `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
