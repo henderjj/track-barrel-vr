@@ -12,11 +12,13 @@ import {
 } from '@iwsdk/core';
 import { goingAt, inDitch, onCourse } from '../sim/course.js';
 import { activeMap } from '../sim/maps/active-map.js';
+import { onMapRoad } from '../sim/map-roads.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
+import { mapRoadParts } from './map-road.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
 /**
@@ -346,6 +348,9 @@ export function* terrainSteps(): Generator<void, Group, void> {
   };
   // The range's roads, laid up the lane and across the start.
   if (range) for (const { part, x, z } of roadParts(edge)) chunkAt(x, z).push(part);
+  // The map's own roads (F5.15).
+  for (const { part, x, z } of mapRoadParts()) chunkAt(x, z).push(part);
+  yield;
   const random = rng(map.scatter.seed);
   const scatter: [x: number, z: number, size: number, stone: boolean][] = [];
   for (let i = 0; i < map.scatter.count; i++) {
@@ -384,7 +389,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
         const color = stone ? shade(STONE, 0.8 + random() * 0.3) : shade(LEAVES, 0.85 + random() * 0.3);
         if (Math.abs(x) > near || Math.abs(z) > near) continue;
         // A road or the course's track is swept: nothing scattered on its surface, nor in the ford's water or the ditch.
-        if ((range && onRoad(x, z)) || (course && (onCourse(x, z) || goingAt(x, z) === 2 || inDitch(x, z)))) continue;
+        if ((range && onRoad(x, z)) || onMapRoad(x, z) || (course && (onCourse(x, z) || goingAt(x, z) === 2 || inDitch(x, z)))) continue;
         chunkAt(x, z).push({
           geometry,
           color,

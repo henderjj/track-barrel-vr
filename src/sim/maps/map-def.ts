@@ -59,6 +59,22 @@ export function block(kind: 'wall' | 'house' | 'edge', x: number, z: number, hx:
   return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
 }
 
+/**
+ * A finite map's edge line (F5.13; as the biathlon ground's, made a helper
+ * in F5.15): invisible 'edge' obstacles 40 m long and 6 m deep all round,
+ * their inner faces `barrier` m inside the border of a map of side `size`,
+ * drawn as the woods' first trees rather than by themselves.
+ */
+export function edgeLine(size: number, barrier: number): Obstacle[] {
+  const out: Obstacle[] = [];
+  const at = size / 2 - barrier + 3;
+  for (let s = -at + 20; s < at + 20; s += 40) {
+    out.push(block('edge', s, -at, 20, 3, 0, 12), block('edge', s, at, 20, 3, 0, 12));
+    out.push(block('edge', -at, s, 20, 3, Math.PI / 2, 12), block('edge', at, s, 20, 3, Math.PI / 2, 12));
+  }
+  return out;
+}
+
 /** A rolling wave of the ground: its amplitude, m, and how many waves fit across the map in x and in z. */
 export type Wave = readonly [amplitude: number, kx: number, kz: number];
 
@@ -141,6 +157,20 @@ export interface MapObstacles {
   placeable: (o: Obstacle) => boolean;
   keep: (o: Obstacle) => boolean;
   fixed: readonly Obstacle[];
+}
+
+/**
+ * A dirt road of a map's own (F5.15, docs/ambush-map.md): a straight
+ * stretch from `from` to `to` (world x, z), `half` m either side of its
+ * middle. Each end is drawn `half` m on, so stretches meeting at a corner
+ * join without a notch. The map lays it on flat ground of its own (a
+ * 'lines' flat area, src/sim/map-roads.ts roadFlat); drawn as a ribbon on
+ * the ground, dirt underfoot, swept of scatter and drawn on the field map.
+ */
+export interface MapRoad {
+  from: readonly [number, number];
+  to: readonly [number, number];
+  half: number;
 }
 
 /** What is drawn on a map's ground beside its obstacles: the test range (roads, targets, markers) and the biathlon course. */
@@ -232,6 +262,8 @@ export interface MapDef {
   /** Small stones and bushes scattered on the drawn ground near the tank: their seed and how many a tile. */
   scatter: { seed: number; count: number };
   fixtures: readonly MapFixture[];
+  /** Its own dirt roads (F5.15), beside the range's (a fixture); none if left out. */
+  roads?: readonly MapRoad[];
   /** The range's static targets (F1.7), first in the shells' target list. */
   targets: readonly RangeTarget[];
   enemies: MapEnemies;
