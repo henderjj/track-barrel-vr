@@ -25,6 +25,8 @@ import { phaseCue } from '../sim/commander-voice.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** The host sends the scenario again this often while it runs, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -53,12 +55,14 @@ export function tuningStatus(): string {
 
 /** Battle → Advance to contact → Start (or Restart). The host does it; a guest asks. */
 export function startScenario(): void {
-  if (!netLink.isHost) {
-    const event = { t: 'combat-ask', start: true };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.start();
+  needMap(TRAINING.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: 'combat-ask', start: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.start();
+  });
 }
 
 /** Battle → Advance to contact → Stop: the enemy goes. */

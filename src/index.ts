@@ -2,9 +2,9 @@ import { PhysicsSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { preferHighPerformanceGpu } from './gpu-preference.js';
 import { settings } from './settings.js';
-import { activeMap, useMap } from './sim/maps/active-map.js';
-import { DEFAULT_MAP, MAPS, mapById } from './sim/maps/map-list.js';
-import { OBSTACLES } from './sim/terrain.js';
+import { useMap } from './sim/maps/active-map.js';
+import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
+import { MapSystem } from './systems/map-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
 import { CalloutCardSystem } from './systems/callout-card-system.js';
@@ -59,16 +59,9 @@ import { TurretSystem } from './systems/turret-system.js';
 // On a two-GPU PC, start on the graphics card Link uses (src/gpu-preference.ts).
 preferHighPerformanceGpu();
 
-// The map to start on (F5.12, docs/map-framework.md; `?map=`). Only the training area so far, whose ground the
-// `ground` asset already holds; F5.13's map system builds any other map's ground when it is chosen.
+// The map to start on (F5.12, docs/map-framework.md; `?map=`). The `ground` asset holds the default map's ground; on
+// another, MapSystem builds its ground behind the black before the first view (F5.13, docs/map-switching.md).
 useMap(mapById(settings.map) ?? DEFAULT_MAP);
-// Test hook: the map the crew is on, and every map there is.
-(window as unknown as { __map: { state: () => unknown } }).__map = {
-  state: () => {
-    const map = activeMap();
-    return { id: map.id, name: map.name, size: map.size, repeats: map.repeats, fixtures: [...map.fixtures], obstacles: OBSTACLES.length, maps: MAPS.map((m) => m.id) };
-  },
-};
 
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,
@@ -86,6 +79,9 @@ World.create(
   // After it (it reads both grips); the eye height it takes moves the player from the next frame.
   world.registerSystem(CalibrationSystem, { priority: -4 });
   world.registerSystem(NetSystem);
+  // Switching maps (F5.13): right after NetSystem, so a joining guest hears the map before any mode's word, and before
+  // DriveSystem, which places the ground for the map the switch has just made active.
+  world.registerSystem(MapSystem);
   // After NetSystem, which says who is host: the host drives the tank, a guest draws the host's. It moves the ground, not the cabin.
   world.registerSystem(DriveSystem);
   // Spike S2: before anything draws the hands on the moved rig. The seat system stands aside while it rides.

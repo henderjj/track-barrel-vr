@@ -15,6 +15,7 @@
 
 import { HULL, SEATS, TURRET } from './cabin.js';
 import { FIELD_MAP, MAP_WIDTH } from './field-map.js';
+import { onMapChange } from './maps/active-map.js';
 
 type Vec3 = [number, number, number];
 
@@ -36,7 +37,11 @@ export const MAP_CASE = {
 export const MAP_PX = 2048;
 export const MAP_LEFT = 96;
 export const MAP_TOP = 170;
-export const MAP_SCALE = (MAP_PX - 2 * MAP_LEFT) / MAP_WIDTH;
+export let MAP_SCALE = (MAP_PX - 2 * MAP_LEFT) / MAP_WIDTH;
+// Each map's field map is its own size (F5.13): field-map.ts has rebuilt it first, as it loaded first.
+onMapChange(() => {
+  MAP_SCALE = (MAP_PX - 2 * MAP_LEFT) / MAP_WIDTH;
+});
 
 /** A world x's place across the sheet, px. */
 export function mapPx(x: number): number {

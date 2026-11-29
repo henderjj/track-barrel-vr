@@ -25,6 +25,7 @@ import {
   type Vec3,
 } from '../sim/ballistics.js';
 import { wrapTile } from '../sim/terrain.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { commander, missCue } from '../sim/commander-voice.js';
 import { settings } from '../settings.js';
 import { barrelDirection, muzzlePoint } from '../sim/turret.js';
@@ -235,6 +236,9 @@ export class FiringSystem extends createSystem({}) {
       });
     }
 
+    // A new map has its own targets (F5.13): the faces and their kinds afresh, and nothing of the old map's still flying.
+    this.cleanupFuncs.push(onMapChange(() => this.remap()));
+
     netLink.events.set('shot', (e) => this.onShot(e));
     netLink.events.set('shot-hit', (e) => this.onShotHit(e));
     this.cleanupFuncs.push(
@@ -275,6 +279,20 @@ export class FiringSystem extends createSystem({}) {
       get sent() { return self.sent; },
       get received() { return self.received; },
     };
+  }
+
+  /** The active map's targets in place of the old map's (F5.13); every shell and burst put away. */
+  private remap(): void {
+    this.faces.splice(0, this.faces.length, ...targetFaces());
+    this.hits.splice(0, this.hits.length, ...this.faces.map(() => 0));
+    this.soft = softTargets();
+    this.armoured = armouredTargets();
+    this.boardsSeen = -1;
+    for (const shot of this.shots) {
+      shot.id = -1;
+      shot.landed = true;
+      for (const mesh of [shot.tracer, shot.burst, shot.hitBurst, shot.heBurst]) mesh.visible = false;
+    }
   }
 
   /** The gun fires on this page, round `ammo`: from the muzzle as drawn, along the bore. */

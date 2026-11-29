@@ -14,6 +14,7 @@ import { seatAs } from '../sim/convoy-seat.js';
 import { createSeatedBody, solveSeatedBody } from '../sim/seated-body.js';
 import { copyCurls, createFingerCurls, type FingerCurls, setCurls } from '../sim/hand-pose.js';
 import { settings } from '../settings.js';
+import { mapGeneration, staleEvent } from '../sim/map-switch.js';
 import { crewPresence } from '../net/crew-presence.js';
 import { handCurls, handUse } from './grip-system.js';
 import { controlHoldKinds, HoldKind, LOCAL_HOLD_KINDS, LockedHand } from './hand-lock.js';
@@ -320,6 +321,11 @@ export class NetSystem extends createSystem({}) {
       onEvent: (event) => {
         const e = event as Record<string, unknown>;
         if (typeof e?.t === 'string') {
+          // An event about an older map than this page's is dropped (F5.13, src/sim/map-switch.ts).
+          if (staleEvent(e, mapGeneration.value)) {
+            console.info(`[Net] dropped ${e.t} from an older map`);
+            return;
+          }
           netLink.events.get(e.t)?.(e);
         }
       },
@@ -329,7 +335,8 @@ export class NetSystem extends createSystem({}) {
     this.createRemoteAvatar();
     netLink.remote = this.remote;
     netLink.send = (buffer, length) => this.session.sendUnreliable(buffer, length);
-    netLink.sendEvent = (event) => this.session.sendEvent(event);
+    // Every event carries this page's map generation, so the other page can drop one from an older map (F5.13).
+    netLink.sendEvent = (event) => this.session.sendEvent({ ...event, g: mapGeneration.value });
     netLink.toLocal = (peerMs) => this.session.clock.toLocal(peerMs);
     netLink.micLevel = () => this.voice.micLevel();
     netLink.crewLevel = () => this.voice.remoteLevel();

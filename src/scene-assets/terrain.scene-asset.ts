@@ -15,7 +15,7 @@ import { activeMap } from '../sim/maps/active-map.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
-import { jitter, mergeParts, type Part, rng, shade } from './lowpoly.js';
+import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
@@ -57,6 +57,10 @@ const TRUNK = 0x5a4632;
 const HILLS = 0x4c6a3c;
 /** The far squares of hills are drawn on this coarser grid, m: the edge's woods hide their join with the ground. */
 const HILL_CELL = 50;
+/** How many obstacles, and how many scattered stones, the map system's build takes before it yields (F5.13): each a fraction of a millisecond. */
+const OBSTACLES_A_STEP = 16;
+const SCATTER_A_STEP = 64;
+const TREES_A_STEP = 40;
 /** A finite map's ground is drawn in squares about this big, m. */
 const FINITE_CHUNK = 400;
 
@@ -186,12 +190,13 @@ function onSide(side: number, d: number, along: number): [number, number] {
  * the tank stops on, so it meets their trunks, and behind them the woods'
  * mass, a ribbon of dark crowns 8 to 12 m high, out to the edge.
  */
-function edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => void): void {
+function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => void): Generator<void, void, void> {
   const edge = map.edge;
   if (edge == null) return;
   const half = map.size / 2;
   const random = rng(map.scatter.seed + 7);
   const line = half - edge.barrier;
+  let trees = 0;
   for (let side = 0; side < 4; side++) {
     // The rows of trees, the first 3 m behind the line (so the tank's nose stops short of their crowns), the second 5 m further and half a step along.
     for (let row = 0; row < 2; row++) {
@@ -200,6 +205,7 @@ function edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => v
         const d = line + 3 + row * 5 + random() * 1.5;
         const [x, z] = onSide(side, d, along + (random() - 0.5) * 2);
         push(x, z, treeParts(x, groundHeight(x, z), z, 9 + random() * 4, random));
+        if (++trees % TREES_A_STEP === 0) yield;
       }
     }
     // The woods' mass behind them: crowns from 12 m behind the line to the edge, in 10 m steps along.
@@ -227,6 +233,7 @@ function edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => v
       const [mx, mz] = onSide(side, from, along + step / 2);
       push(mx, mz, [{ geometry, color: shade(PINE, 0.75 + random() * 0.2) }]);
     }
+    yield;
   }
 }
 
@@ -327,9 +334,9 @@ export function* terrainSteps(): Generator<void, Group, void> {
       const ix0 = -halfCells + r * chunkCells;
       const iz0 = -halfCells + c * chunkCells;
       parts.push([{ geometry: groundGeometry(ix0, iz0, chunkCells), color: (_, p) => shade(GRASS, patch(p.x, p.z)) }]);
+      yield;
     }
   }
-  yield;
   const edge = halfCells * CELL;
   /** The parts of the chunk that (x, z) is in. */
   const chunkAt = (x: number, z: number) => {
@@ -348,10 +355,12 @@ export function* terrainSteps(): Generator<void, Group, void> {
   const near = TILE / 2 + SCATTER_MARGIN;
   for (let tx = -copies; tx <= copies; tx++) {
     for (let tz = -copies; tz <= copies; tz++) {
-      for (const o of OBSTACLES) {
+      for (let k = 0; k < OBSTACLES.length; k++) {
+        const o = OBSTACLES[k];
         const x = o.x + tx * TILE;
         const z = o.z + tz * TILE;
         chunkAt(x, z).push(...obstacleParts(o, x, z, random));
+        if (k % OBSTACLES_A_STEP === OBSTACLES_A_STEP - 1) yield;
       }
       // The range's targets and markers: a copy per tile, like the obstacles.
       if (range) {
@@ -361,9 +370,13 @@ export function* terrainSteps(): Generator<void, Group, void> {
       // The biathlon course (F5.3a): its tracks, gates, firing boxes and boards, a copy per tile too.
       if (course) {
         for (const { part, x, z } of trackParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(part);
+        yield;
         for (const { parts, x, z } of courseFixtureParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+        yield;
       }
-      for (const [sx, sz, size, stone] of scatter) {
+      for (let k = 0; k < scatter.length; k++) {
+        if (k % SCATTER_A_STEP === SCATTER_A_STEP - 1) yield;
+        const [sx, sz, size, stone] = scatter[k];
         const x = sx + tx * TILE;
         const z = sz + tz * TILE;
         // Random numbers are drawn for every copy, so the near ones look the same whatever the margin.
@@ -383,21 +396,22 @@ export function* terrainSteps(): Generator<void, Group, void> {
     }
   }
   // A finite map's woods, filed into the squares along its edge.
-  edgeParts(map, (x, z, list) => chunkAt(x, z).push(...list));
-  yield;
+  yield* edgeParts(map, (x, z, list) => chunkAt(x, z).push(...list));
   const group = new Group();
   group.name = 'Ground';
   group.userData.map = map.id;
   for (let k = 0; k < parts.length; k++) {
-    const mesh = new Mesh(mergeParts(parts[k]), material);
+    const mesh = new Mesh(yield* mergePartsSteps(parts[k]), material);
     mesh.name = `Ground ${k % chunks},${Math.floor(k / chunks)}`;
     group.add(mesh);
     yield;
   }
-  hillGeometries(map).forEach((geometry, k) => {
-    const mesh = new Mesh(mergeParts([{ geometry, color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]), material);
+  const hills = hillGeometries(map);
+  yield;
+  for (let k = 0; k < hills.length; k++) {
+    const mesh = new Mesh(yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]), material);
     mesh.name = `Ground hills ${k}`;
     group.add(mesh);
-  });
+  }
   return group;
 }

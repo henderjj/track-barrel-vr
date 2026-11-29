@@ -1,4 +1,5 @@
 import { createSystem, type Mesh } from '@iwsdk/core';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { createSmokeCloud } from '../scene-assets/smoke.scene-asset.js';
 import { SMOKE, SMOKE_WIND_DIR, smokeBlocks, type SmokeCloud, smokeCentre, smokeHalfLength, smokeRadius } from '../sim/ammo.js';
 import type { Vec3 } from '../sim/ballistics.js';
@@ -61,6 +62,10 @@ export class SmokeSystem extends createSystem({}) {
     landedListeners.add(onLanded);
     this.cleanupFuncs.push(
       () => landedListeners.delete(onLanded),
+      // The old map's smoke doesn't hang over the new one (F5.13).
+      onMapChange(() => {
+        this.clouds.length = 0;
+      }),
       () => {
         if (active === this) active = null;
       },

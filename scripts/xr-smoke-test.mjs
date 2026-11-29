@@ -1736,8 +1736,9 @@ async function theTestRange() {
     `targets ${laid.targets.map((t) => `${t.kind} at ${t.range} m`).join(', ')}; nearest ${Math.round(laid.tank.distance)} m away; markers ${laid.markers.join(', ')} m`);
   // The map framework (F5.12, docs/map-framework.md): the page starts on the training area, today's world.
   const map = evalInApp('window.__map.state()');
-  check('The crew is on the training area, the repeating map with the range and the biathlon course',
-    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range,course' && map.obstacles > 50 && map.maps.includes('training'),
+  check('The crew is on the training area, the repeating map with the range (the biathlon has its own map since F5.13)',
+    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range' && map.obstacles > 50 && map.maps.includes('training') &&
+      map.maps.includes('biathlon'),
     `${map.name} (${map.id}), ${map.size} m ${map.repeats ? 'repeating' : 'finite'}, ${map.fixtures.join(' and ')}, ${map.obstacles} obstacles; maps ${map.maps.join(', ')}`);
   check('The fog is on, thick enough to hide the ground\'s drawn edge and thin enough to leave the 500 m target clear',
     laid.fog.on && laid.fog.at500 < 0.25 && laid.fog.far < 800 && laid.fog.limit > 650 && laid.fog.limit < 750,
@@ -3000,7 +3001,9 @@ async function partOne() {
   if (EXTRAS) await ridingTheTank();
 
   // 6r. The biathlon race (F5.3b).
+  await toMap('biathlon');
   await theBiathlonRace();
+  await toMap('training');
 
   // 6s. Ammunition types (F3.1).
   await theAmmunition();
@@ -3792,7 +3795,9 @@ async function partFour() {
   await thePeriscopes();
 
   // 6x. The biathlon's driving challenge (F5.3d).
+  await toMap('biathlon');
   await theDrivingChallenge();
+  await toMap('training');
 
   // 6zf. The map case (F2.10).
   await theMapCase();
@@ -4269,6 +4274,9 @@ async function partFive() {
   // 6h. The test range (F1.7).
   await theTestRange();
 
+  // 6zf. Switching maps (F5.13).
+  await switchingMaps();
+
   // 6i. The gunsight (F1.9).
   await layingWithTheSight();
 
@@ -4299,7 +4307,9 @@ async function partSix() {
   await theCompasses();
 
   // 6q. The biathlon course (F5.3a).
+  await toMap('biathlon');
   await theBiathlonCourse();
+  await toMap('training');
 
   // 6zb. Escort a convoy (F5.8).
   await theConvoyEscort();
@@ -4309,6 +4319,91 @@ async function partSix() {
 
   // 6zd. Hold the hill (F5.9).
   await holdTheHill();
+}
+
+/**
+ * Go to map `id` (F5.13) as the Practice tab's Maps row does, and wait for
+ * its ground to be drawn and the view clear again. The biathlon's steps go
+ * to its map first and back to the training area after, so the steps
+ * round them play where they always did.
+ */
+async function toMap(id) {
+  evalInApp(`(window.__map.go('${id}'), true)`);
+  const state = await waitFor(`the ${id} map`, () => {
+    const s = evalInApp('window.__map.state()');
+    return s.id === id && s.drawn === id && s.phase === 'shown' && s;
+  }, 240000, 500);
+  return state;
+}
+
+/**
+ * 6zf. Switching maps (F5.13, docs/map-switching.md): Practice → Map →
+ *      Biathlon ground fades the view to black round the tank (the cabin
+ *      still drawn), says it is loading the map, builds the biathlon
+ *      ground's own finite square (no range, no enemies, the course's
+ *      boards), puts the tank at its start and fades back; the tank stops
+ *      against the edge of its woods; a range run started there goes back
+ *      to the training area first and starts once it is built.
+ */
+async function switchingMaps() {
+  const map = () => evalInApp('window.__map.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp("(window.__seats.ask('driver'), true)");
+  const before = map();
+  await menuButtonPress();
+  await menuClick('row-map-1');
+  await menuButtonPress();
+  const black = await waitFor('the view black, loading the map', () => {
+    const s = map();
+    return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
+  }, 30000, 100).catch(() => map());
+  if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
+  const there = await waitFor('the biathlon ground drawn', () => {
+    const s = map();
+    return s.drawn === 'biathlon' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const tank = evalInApp('window.__drive.state()');
+  const enemies = evalInApp('window.__enemy.state().guns.length');
+  check('Practice → Map → Biathlon ground fades to black, says it is loading, and builds the biathlon ground in place of the training area',
+    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
+      there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
+    `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
+      `${Math.round(there.triangles)} triangles; seen black at fade ${black.fade} with "${black.sign}"; switch ${there.gen}`);
+  check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
+    Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
+    `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
+
+  // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.
+  const line = there.size / 2 - 72;
+  evalInApp(`(window.__drive.place(0, ${-(line - 25)}, 0), window.__drive.engine('start'), true)`);
+  await sleep(300);
+  evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
+  const stopped = await waitFor('the tank against the edge', () => {
+    const t = evalInApp('window.__drive.state()');
+    return t.z < -(line - 12) && Math.abs(t.speed) < 0.3 && t;
+  }, 60000, 300).catch(() => evalInApp('window.__drive.state()'));
+  evalInApp('(window.__drive.set(null), true)');
+  check("The tank can't drive out of the biathlon ground: it stops against the edge's woods",
+    stopped.z > -line && stopped.z < -(line - 12) && Math.abs(stopped.speed) < 0.3,
+    `stopped at z ${stopped.z.toFixed(1)}, the edge's line at ${(-line).toFixed(0)}, ${stopped.speed.toFixed(2)} m/s`);
+
+  // The mode picks its map: a range run started on the biathlon ground goes back to the training area, then starts.
+  evalInApp('(window.__drive.reset(), true)');
+  await menuButtonPress();
+  await menuClick('menu-run-start');
+  const home = await waitFor('the training area drawn again', () => {
+    const s = map();
+    return s.drawn === 'training' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const run = await waitFor('the range run counting down', () => { const r = evalInApp('window.__rangeRun.state()'); return r.phase === 'running' && r; }, 30000, 300)
+    .catch(() => evalInApp('window.__rangeRun.state()'));
+  const atStart = evalInApp('window.__drive.state()');
+  check("Practice → Range run → Start on the biathlon ground goes back to the training area first, then the run starts at the range's start",
+    home.id === 'training' && home.repeats && home.gen === there.gen + 1 && run.phase === 'running' && Math.hypot(atStart.x, atStart.z) < 1,
+    `${home.id}, switch ${home.gen}; run ${run.phase}; tank at (${atStart.x.toFixed(1)}, ${atStart.z.toFixed(1)})`);
+  evalInApp('(window.__rangeRun.stop(), window.__drive.reset(), true)');
 }
 
 /**

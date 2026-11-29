@@ -647,6 +647,14 @@
       </div>
       <div id="page-practice" class="page" style="display: none">
         <div class="section">
+          <div id="row-map" class="setting">
+            <div id="row-map-label" class="label">Map</div>
+            <div id="row-map-choices" class="choices">
+              <Button id="row-map-0" class="choice" size="sm" variant="secondary">Training area</Button>
+              <Button id="row-map-1" class="choice" size="sm" variant="secondary">Biathlon ground</Button>
+            </div>
+          </div>
+          <div id="menu-map-status" class="hint">Map</div>
           <div id="row-seat" class="setting">
             <div id="row-seat-label" class="label">Sit in</div>
             <div id="row-seat-choices" class="choices">

@@ -1,6 +1,7 @@
 import { CanvasTexture, createSystem, InputComponent, type Entity, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
 import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
 import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { contours, FIELD_MAP, gridLines, gridRef, type MapFeature, mapFeatures, MAP_HEIGHT, MAP_WIDTH, sampleGround } from '../sim/field-map.js';
 import { canGrab, CASE_CLIPPED, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
 import type { MapMark } from '../sim/map-marks.js';
@@ -211,6 +212,13 @@ export class MapCaseSystem extends createSystem({}) {
     this.world.createTransformEntity(this.sign.mesh);
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('pointerdown', this.pointerDown);
+    // Each map has its own field map (F5.13): painted afresh, its marks over it.
+    this.cleanupFuncs.push(
+      onMapChange(() => {
+        this.base = paintFieldMap();
+        this.paintedMarks = -1;
+      }),
+    );
     this.cleanupFuncs.push(() => {
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('pointerdown', this.pointerDown);

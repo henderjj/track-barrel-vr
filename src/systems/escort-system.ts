@@ -38,6 +38,8 @@ import {
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
 const RESYNC_SECONDS = 2;
@@ -64,12 +66,14 @@ export function escortStatus(): string {
 
 /** Missions → Escort a convoy → Start (or Restart). The host does it; a guest asks. */
 export function startEscort(): void {
-  if (!netLink.isHost) {
-    const event = { t: 'escort-ask', start: true };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.start();
+  needMap(TRAINING.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: 'escort-ask', start: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.start();
+  });
 }
 
 /** Missions → Escort a convoy → Stop: the convoy and the enemy go. */
@@ -84,12 +88,14 @@ export function stopEscort(): void {
 
 /** Missions → Escort a convoy → Ambush: started, the tank 210 m up the road with the convoy closed up behind, gun A laid on the trucks. */
 export function escortAmbush(): void {
-  if (!netLink.isHost) {
-    const event = { t: 'escort-ask', ambush: true };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.ambush();
+  needMap(TRAINING.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: 'escort-ask', ambush: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.ambush();
+  });
 }
 
 interface EscortDebug {
