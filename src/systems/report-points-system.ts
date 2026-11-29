@@ -147,7 +147,8 @@ export class ReportPointsSystem extends createSystem({}) {
     const self = this;
     (window as unknown as { __report: ReportDebug }).__report = {
       state: () => ({ ...self.shown, times: [...self.shown.times], lastSign: self.signText }),
-      march: (m) => self.march(m),
+      // As Missions → March does: on the mission's own map (F5.15).
+      march: (m) => startMarch(m),
       stop: () => self.stopMarch(),
       at: (k) => {
         const m = self.shown.mission;
@@ -310,7 +311,7 @@ export class ReportPointsSystem extends createSystem({}) {
   private sayMarch(mission: RouteMission): void {
     const [title, line] = marchBriefing(mission);
     const sl = ROUTES[mission].start;
-    this.say(title, line, `SL across the road at ${gridRef((sl.a[0] + sl.b[0]) / 2, (sl.a[1] + sl.b[1]) / 2, 6)}: the map has the route in blue`);
+    this.say(title, line, `SL at ${gridRef((sl.a[0] + sl.b[0]) / 2, (sl.a[1] + sl.b[1]) / 2, 6)}: the map has the route in blue`);
     crewLog.post(title, 'info');
   }
 
