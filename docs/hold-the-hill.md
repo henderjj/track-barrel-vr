@@ -1,6 +1,8 @@
 # Hold the hill (F5.9)
 
-The roadmap's "Scenario: hold a hill hull-down" (concept §7.3). The crew drives up behind the crest of a hill, halts where only the turret shows over it (hull down), and holds the hill against four enemy tanks coming at it from the north in two waves.
+The roadmap's "Scenario: hold a hill hull-down" (concept §7.3).
+
+**Since F5.14 it is fought on its own map, the hill ridge ([hill-map.md](hill-map.md)):** a longer, higher ridge over a valley with dead ground and a far ridge. The rules below are unchanged; the ground's numbers (the hill, the band, the routes, the start) and the balance table are the old hill's on the training area, and hill-map.md gives the new ones. The crew drives up behind the crest of a hill, halts where only the turret shows over it (hull down), and holds the hill against four enemy tanks coming at it from the north in two waves.
 
 Hull down is how a tank defends: halted behind a crest with only its turret above it, the enemy sees a third of the target and takes far longer to spot it, while the gun still clears the crest. Too far forward and the hull shows; too far back and the gun is masked by the crest. The scenario is about finding that spot and holding it.
 

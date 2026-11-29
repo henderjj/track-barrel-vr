@@ -21,7 +21,7 @@ Source files:
   - The board's third line, which was "Lead them in", shows the next report ("Report: RP1 at 040043") until both are passed.
   - Ambush starts the tank 210 m up the road. The SL counts as crossed, and RP1 is called as soon as it starts.
 - **Hold the hill and Ambush a column: March.** The Missions tab has a new **March** button next to each mission's Start.
-  - March puts the tank at SP, mended, engine warm and facing north, with the mission's rack. A sign gives the briefing: "Approach march: Hold the hill. Cross the SL, report RP1, RP2, take up position at RP3 (059063)".
+  - March puts the tank at SP, mended, engine warm and facing north, with the mission's rack. A sign gives the briefing: "Approach march: Hold the hill. Cross the SL, report RP1, RP2, take up position at RP3 (059063)" (on the training area, where the hill was until F5.14).
   - The board shows "Approach march: Hold the hill", what to cross or pass next and after that, and the tally ("Reports: SL, 1 of 3 RPs"). Its clock runs from SP.
   - The crew drives up the road, over the SL and past each RP in turn. The commander works out where each one is from the map and the compass.
   - The last RP is the mission's own starting position. Reaching it, within 15 m, begins the mission where the tank stands: the enemy comes in, and the mission's briefing goes on the sign. The tank isn't moved or reset.
@@ -38,7 +38,7 @@ Source files:
 | A report point counts within | 20 m of its middle | The map course's arrival distance: a crew finding it by map can be that far out |
 | The position counts within | 15 m | The tank has to be where the mission expects it, on the hill's reverse slope or behind the ambush wall |
 | Escort | RP1 at the 200 m marker, RP2 at the 400 m marker | On the convoy's road, short of the 600 m destination |
-| Hold the hill | RP1 (0, −250) on the road, RP2 (110, −360) in the field, RP3 the hill's start (192, −432) | Leaves the road where the hill's reverse slope is open going |
+| Hold the hill | On the hill ridge since F5.14 ([hill-map.md](hill-map.md)): SL 30 m north of its SP (0, 340), RP1 (−60, 200), RP2 (−20, 40) by the farm, RP3 the hill's start (0, −60) | Open going up to the reverse slope, clear of the farm and the low hollows |
 | Ambush a column | RP1 (0, −300), RP2 (−90, −470), RP3 the ambush's start (−160, −560) | Comes up to the wall from the south, away from the column's road |
 
 Every point is on open ground, with a way to it from the previous one (unit-tested with the crewmate's path planner, `src/sim/nav-path.ts`).

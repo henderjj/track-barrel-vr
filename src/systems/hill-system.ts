@@ -28,7 +28,7 @@ import { beginAttack, bringEnemy, enemyArrived, enemyShared, enemyShotsFired, en
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
-import { TRAINING } from '../sim/maps/training.js';
+import { HILL_MAP } from '../sim/maps/hill.js';
 import { needMap } from './map-need.js';
 
 /** The host sends the run again this often while it runs, s, in case a guest missed it. */
@@ -51,7 +51,7 @@ export function hillStatus(): string {
 
 /** Missions → Hold the hill → Start (or Restart). The host does it; a guest asks. */
 export function startHill(): void {
-  needMap(TRAINING.id, () => {
+  needMap(HILL_MAP.id, () => {
     if (!netLink.isHost) {
       const event = { t: 'hill-ask', start: true };
       netLink.sendEvent(event);
@@ -78,7 +78,7 @@ export function stopHill(): void {
 
 /** Missions → Hold the hill → Hull down: the tank parked at the hull-down spot behind the crest, facing north (a headset check's shortcut). */
 export function hullDownPractice(): void {
-  needMap(TRAINING.id, () => {
+  needMap(HILL_MAP.id, () => {
     placeTank(HILL.startX, HILL.hullDownZ, 0);
   });
 }
