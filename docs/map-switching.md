@@ -49,6 +49,7 @@ Each of these rebuilds on `onMapChange` (taking the listener off in its `cleanup
 | `MapMarksSystem` | its seeing clocks and what it last saw (the book rubs out marks of enemies no longer there) |
 | `MapCaseSystem` | the field map painted afresh; `MAP_SCALE` (`src/sim/map-case.ts`) follows each map's field map |
 | `SmokeSystem` | the old map's clouds gone |
+| `course.ts`, `ground-surface.ts` | the course's going (its mud, the ford's water, the ditch, the bridge deck and the gravel) is underfoot only on a map with the course, so none is left unseen on the training area |
 | `nav-path.ts` | on a finite map, nothing past its barrier's line is open, so no way leads round the edge |
 | `PlayStatsSystem` | each row of the stats CSV says which map it was on (a `map` column, last) |
 
