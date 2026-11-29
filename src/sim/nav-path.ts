@@ -12,6 +12,7 @@
  * way comes back in the tank's own copy, to the goal's copy nearest it.
  */
 
+import { pastEdgeLine } from './maps/map-areas.js';
 import { COURSE, waterDepth } from './course.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { onBridgeWay } from './map-bridges.js';
@@ -72,7 +73,7 @@ function cellNear(i: number, nearX: number, nearZ: number, out: [number, number]
 export function pathBlocked(x: number, z: number): boolean {
   // A finite map's edge (F5.13): nothing past the line of its barrier, so no way leads out of the map or round it.
   const map = activeMap();
-  if (!map.repeats && Math.max(Math.abs(x), Math.abs(z)) > map.size / 2 - (map.edge?.barrier ?? 0)) return true;
+  if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
   // A map's own bridge's deck (F5.16) is open between its parapets, over the river's bed, and so is the way onto it past their ends.
   if (onBridgeWay(x, z, PATH_CLEAR)) return false;
   const normal: [number, number] = [0, 0];

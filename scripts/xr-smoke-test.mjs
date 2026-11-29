@@ -4604,7 +4604,9 @@ async function holdTheHill() {
 
 /**
  * 6zc. The mission (F5.10, docs/ambush.md). Missions → Ambush a column
- *      → Start puts the tank behind
+ *      → Start on the training area goes to the ambush ground first
+ *      (F5.15, docs/ambush-map.md: the column the only enemy there, its
+ *      own road drawn) and puts the tank behind
  *      the ambush wall with the column in and the briefing; the column
  *      moved up the road is drawn there, the lead seeing only the turret
  *      over the wall (screenshot from the gunner's sight line); three
@@ -4625,13 +4627,22 @@ async function theMissions() {
   evalInApp('(window.__damage.repair(), true)');
 
   await menuFreshOpen();
+  const spot = evalInApp('window.__ambush.spot');
+  const t0 = Date.now();
   await menuClick('menu-ambush-start');
-  const waiting = await waitFor('the ambush on, the column in, the tank behind the wall', () => {
+  // The ambush ground (F5.15): its only enemies are the column's four, from index 0.
+  const waiting = await waitFor('the ambush ground built, the ambush on, the column in, the tank behind the wall', () => {
     const a = ambush();
     const e = enemy();
     const t = tank();
-    return a.phase === 'on' && e.present.slice(5, 9).every(Boolean) && !e.present[0] && Math.hypot(t.x + 160, t.z + 560) < 1 && a;
-  }, 10000).catch(() => ambush());
+    const m = evalInApp('window.__map.state()');
+    return m.id === 'ambush' && m.drawn === 'ambush' && a.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) && Math.hypot(t.x - spot.x, t.z - spot.z) < 1 && a;
+  }, 240000, 500).catch(() => ambush());
+  const ground = evalInApp('window.__map.state()');
+  console.log(`  (the ambush ground's switch took ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  check('Missions → Ambush a column → Start goes to the ambush ground first, with its own road and the column its only enemy',
+    ground.id === 'ambush' && !ground.repeats && waiting.phase === 'on' && evalInApp('window.__enemy.state()').present.length === 4,
+    `map ${JSON.stringify(ground)}, phase ${waiting.phase}`);
   const brief = await waitFor('the ambush briefing', () => /^Ambush: a column/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'), 5000)
     .catch(() => evalInApp('window.__ambush.sign'));
   check('Missions → Ambush a column → Start: the tank behind the ambush wall, the column in, and the briefing on the sign',
@@ -4641,17 +4652,17 @@ async function theMissions() {
   evalInApp('(window.__enemy.placeColumn(340), window.__turret.aim(-13, 0), true)');
   const inView = await waitFor('the column drawn on the road, the lead seeing the turret', () => {
     const e = enemy();
-    const lead = e.guns[5];
-    return lead.drawn && e.guns[6].drawn && lead.view === 'turret' && e;
+    const lead = e.guns[0];
+    return lead.drawn && e.guns[1].drawn && lead.view === 'turret' && e;
   }, 10000).catch(() => enemy());
   await sleep(1500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-ambush-column.png'], {});
   check('The column drawn on the road ahead, the lead tank seeing only the turret over the wall (hull down)',
-    inView.guns[5].drawn && inView.guns[6].drawn && inView.guns[5].view === 'turret',
-    `drawn ${inView.guns.slice(5).map((g) => g.drawn).join('/')}, lead view ${inView.guns[5].view}, along ${inView.guns[5].along}`);
+    inView.guns[0].drawn && inView.guns[1].drawn && inView.guns[0].view === 'turret',
+    `drawn ${inView.guns.map((g) => g.drawn).join('/')}, lead view ${inView.guns[0].view}, along ${inView.guns[0].along}`);
 
   // Three knocked out, the last away off the road's end: won.
-  evalInApp('(window.__enemy.kill(5), window.__enemy.kill(6), window.__enemy.kill(7), true)');
+  evalInApp('(window.__enemy.kill(0), window.__enemy.kill(1), window.__enemy.kill(2), true)');
   await sleep(1000);
   evalInApp('(window.__enemy.placeColumn(1200), true)');
   const won = await waitFor('the ambush won', () => { const a = ambush(); return a.phase === 'won' && a; }, 10000).catch(() => ambush());
@@ -4666,6 +4677,8 @@ async function theMissions() {
   const stopped = await waitFor('the column gone', () => { const e = enemy(); return !e.on && ambush().phase === 'off' && e; }, 5000).catch(() => enemy());
   check('Missions → Ambush a column → Stop takes the column away', !stopped.on && ambush().phase === 'off', `on ${stopped.on}, phase ${ambush().phase}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  // Back to the training area for the steps after.
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__turret.aim(0, 0), window.__drive.place(0, 0, 0), true)');
 }
 

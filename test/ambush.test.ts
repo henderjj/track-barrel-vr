@@ -34,8 +34,14 @@ import {
 } from '../src/sim/enemy-guns.js';
 import type { RoutePose } from '../src/sim/enemy-tanks.js';
 import { FOG } from '../src/sim/range.js';
-import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
-import { AMBUSH_WALL, CROSS_HALF } from '../src/sim/maps/training.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
+import { onMapRoad } from '../src/sim/map-roads.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { AMBUSH_GROUND, AMBUSH_WALL, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
+
+// The ambush is fought on its own map (F5.15).
+useMap(AMBUSH_GROUND);
 
 const seeAll = () => true;
 const LEAD = FIRST_COLUMN;
@@ -60,13 +66,14 @@ function step(list: ColumnState[], seconds: number, sprung = false, dt = 0.05): 
 }
 
 describe('the enemy column (F5.10)', () => {
-  it('is a tank, two lorries and a tank, after the guns and the patrolling tanks among the enemies and the shells\' targets', () => {
+  it('is a tank, two lorries and a tank, the only enemies on its own map, and the shells\' targets', () => {
     expect(COLUMN_VEHICLES.map((v) => v.kind)).toEqual(['tank', 'truck', 'truck', 'tank']);
-    // The hill's attackers (F5.9) come after it.
+    // The ambush ground has no guns, patrolling tanks or hill: the column is the battery.
+    expect(FIRST_COLUMN).toBe(0);
     expect(FIRST_HILL).toBe(FIRST_COLUMN + 4);
-    expect(groupOf(FIRST_HILL)).toBe('hill');
+    expect(ENEMY_COUNT).toBe(4);
     expect(groupOf(LEAD)).toBe('column');
-    expect(groupOf(FIRST_COLUMN - 1)).toBe('tanks');
+    expect(groupOf(REAR)).toBe('column');
     expect(enemyName(LEAD)).toBe('Lead tank');
     expect(enemyName(LORRY_1)).toBe('Lorry 1');
     expect(isTank(LEAD) && !isTank(LORRY_1) && isTank(REAR)).toBe(true);
@@ -80,21 +87,29 @@ describe('the enemy column (F5.10)', () => {
     expect(softTargets()[ENEMY_TARGET_FIRST + REAR]).toBe(false);
   });
 
-  it('drives a road that stays within 400 m of the ambush either way, its ends in the fog, along the cross road past it', () => {
+  it('drives its own road past the ambush, 240 m off, its ends in the fog and inside the woods', () => {
     const p: RoutePose = { x: 0, z: 0, heading: 0 };
+    const edge = AMBUSH_GROUND.edge;
     for (let d = 0; d <= COLUMN_LENGTH; d += 5) {
       columnPose(d, 0, p);
-      // The copy drawn is always this one.
-      expect(Math.abs(p.x - AMBUSH.x)).toBeLessThanOrEqual(TILE / 2 - 5);
-      expect(Math.abs(p.z - AMBUSH.z)).toBeLessThanOrEqual(TILE / 2 - 5);
+      // Always on the drawn road, never past the woods' winding line (nor within 10 m of it).
+      expect(onMapRoad(p.x, p.z), `${d} m along`).toBe(true);
+      expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, p.x, p.z, 10), `${d} m along`).toBe(false);
     }
+    // The vehicles waiting behind its start are inside the woods too.
+    expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, COLUMN_ROUTE.points[0][0] + 3 * COLUMN.gap, ROAD_Z, 10)).toBe(false);
+    // Its escape up the farm road is 240 m long (John, 2026-11-29: longer than first drawn).
+    const [, turn, end] = COLUMN_ROUTE.points;
+    expect(turn[1] - end[1]).toBe(240);
     for (const d of [0, COLUMN_LENGTH]) {
       columnPose(d, 0, p);
       expect(Math.hypot(p.x - AMBUSH.x, p.z - AMBUSH.z)).toBeGreaterThan(FOG.near);
     }
-    // The long leg runs along the cross road's flat corridor (z ≡ 0), 240 m off.
+    // The vehicles waiting behind its start wait on the road too.
+    expect(onMapRoad(COLUMN_ROUTE.points[0][0] + 3 * COLUMN.gap, ROAD_Z)).toBe(true);
+    // The long leg runs along the road, 240 m off.
     const [a, b] = COLUMN_ROUTE.points;
-    expect(Math.abs(wrapTile(a[1]))).toBeLessThan(CROSS_HALF);
+    expect(a[1]).toBe(ROAD_Z);
     expect(a[1]).toBe(b[1]);
     expect(AMBUSH.z - a[1]).toBe(240);
   });
@@ -193,25 +208,36 @@ describe('the column in the battery (F5.10)', () => {
     expect(b.sprung).toBe(false);
   });
 
-  it('meets the crew hull down behind the ambush wall: the column sees only its turret, the crew sees the road', () => {
+  it('meets the crew hull down behind the ambush wall: the column sees only its turret, the crew sees the road once it is round the spur', () => {
     const b = new EnemyBattery();
     b.start(undefined, 'column');
     const tank = inAmbush();
     let turret = 0;
     let seen = 0;
+    let crewSees = 0;
+    let hidden = 0;
+    let behind = 0;
     const leg = COLUMN_ROUTE.points[0][0] - COLUMN_ROUTE.points[1][0];
     const eye: [number, number, number] = [AMBUSH.x, tank.ground + TANK_SILHOUETTE.height - 0.3, AMBUSH.z];
-    let crewSees = 0;
     for (let d = 0; d <= leg; d += 20) {
       b.guns[LEAD].d = d;
       const view = b.viewOf(LEAD, tank, seeAll);
       expect(view, `lead ${d} m along`).not.toBe('full');
-      if (view === 'turret') turret++;
       const at = gunNear(LEAD, tank.x, tank.z, [0, 0], d);
       const top: [number, number, number] = [at[0], groundHeight(at[0], at[1]) + 2, at[1]];
-      if (!groundBlocks(eye, top) && !obstaclesBlock(eye, top)) crewSees++;
+      const crew = !groundBlocks(eye, top) && !obstaclesBlock(eye, top);
+      if (at[0] > SPUR.at + SPUR.half) {
+        // Behind the spur: out of sight both ways.
+        behind++;
+        if (view === 'none' && !crew) hidden++;
+        continue;
+      }
+      if (at[0] > SPUR.at) continue;
+      if (view === 'turret') turret++;
+      if (crew) crewSees++;
       seen++;
     }
+    expect(hidden / behind).toBeGreaterThan(0.8);
     // Mostly the turret shows; elsewhere a rise or a rock hides it all.
     expect(turret / seen).toBeGreaterThan(0.6);
     expect(crewSees / seen).toBeGreaterThan(0.9);

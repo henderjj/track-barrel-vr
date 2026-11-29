@@ -951,8 +951,9 @@ async function escortChecks(host, guest, label) {
 }
 
 /**
- * The mission (F5.10): the guest's Ambush a column → Start puts the host's column on both
- * pages; the host's column moved up the road is drawn within a few metres
+ * The mission (F5.10): the guest's Ambush a column → Start takes both
+ * pages to the ambush ground (F5.15) and puts the host's column on both
+ * pages (the column's four the only enemies there, from index 0); the host's column moved up the road is drawn within a few metres
  * of it on the guest's page; a lorry the host knocks out shows as out in
  * both pages' ambush; the guest's Stop ends it and takes the column away.
  */
@@ -963,21 +964,22 @@ async function missionChecks(host, guest, label) {
   const on = await waitFor('the ambush on both pages', async () => {
     const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
     const e = await enemy(guest);
-    return h.phase === 'on' && g.phase === 'on' && e.present.slice(5, 9).every(Boolean) ? g : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Ambush a column → Start runs it on the host, the column in on both pages (${label})`, on !== null,
+    const [mh, mg] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+    return mh.id === 'ambush' && mg.id === 'ambush' && h.phase === 'on' && g.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) ? g : null;
+  }, 60000).catch(() => null);
+  check(`The guest's Ambush a column → Start takes both pages to the ambush ground and runs it on the host, the column in on both pages (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(ambush))));
 
   await host.page.evaluate(() => window.__enemy.placeColumn(340));
   const near = await waitFor('the column drawn where the host has it', async () => {
     const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    const apart = Math.hypot(h.guns[5].x - g.guns[5].x, h.guns[5].z - g.guns[5].z);
-    return g.guns[5].drawn && apart < 6 ? { apart, h: h.guns[5], g: g.guns[5] } : null;
+    const apart = Math.hypot(h.guns[0].x - g.guns[0].x, h.guns[0].z - g.guns[0].z);
+    return g.guns[0].drawn && apart < 6 ? { apart, h: h.guns[0], g: g.guns[0] } : null;
   }, 8000).catch(() => null);
   check(`The host's column up the road is drawn within a few metres of it on the guest's page (${label})`, near !== null,
-    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[5])));
+    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[0])));
 
-  await host.page.evaluate(() => window.__enemy.kill(6));
+  await host.page.evaluate(() => window.__enemy.kill(1));
   const out = await waitFor('the lorry out on both pages', async () => {
     const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
     return h.out[1] && g.out[1] ? g : null;
@@ -990,6 +992,8 @@ async function missionChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !(await enemy(guest)).on ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the ambush on both pages and takes the column away (${label})`, off !== null);
+  // Back to the training area for the checks after.
+  await bothOn(host, guest, 'training').catch(() => null);
 }
 
 /**
@@ -1249,8 +1253,9 @@ async function navChecks(host, guest, label) {
 }
 
 /**
- * Mission report points (F2.12b): the guest's March starts the host's
- * approach march to the ambush; the host's tank over the SL and on each RP
+ * Mission report points (F2.12b): the guest's March takes both pages to
+ * the ambush ground (F5.15) and starts the host's
+ * approach march to the ambush there; the host's tank over the SL and on each RP
  * reports them on both pages, the guest's map ticking them; the position
  * begins the ambush on both; the guest's Stop ends it and the route goes.
  */
@@ -1262,7 +1267,7 @@ async function reportChecks(host, guest, label) {
     const [h, g] = await Promise.all([host, guest].map(report));
     const b = await guest.page.evaluate(() => window.__crewBoard.text());
     return h.mission === 'ambush' && h.march && g.mission === 'ambush' && g.march && g.lastSign.startsWith('Approach march') && b.objective === 'Approach march: Ambush a column' ? { h, g } : null;
-  }, 8000).catch(() => null);
+  }, 60000).catch(() => null);
   check(`The guest's March starts the host's approach march: the briefing and the board on the guest's page (${label})`, started !== null,
     JSON.stringify(started ?? (await Promise.all([host, guest].map(report)))));
   const [, slZ] = await host.page.evaluate(() => window.__report.sl());
@@ -1299,6 +1304,8 @@ async function reportChecks(host, guest, label) {
     return h.mission === '' && g.mission === '' ? { h, g } : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the ambush and the route goes from both pages (${label})`, stopped !== null);
+  // Back to the training area for the checks after.
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate(() => {
     window.__damage?.repair?.();
     window.__drive.place(0, 0, 0);
@@ -2190,7 +2197,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2234,6 +2241,12 @@ async function main() {
       }
       if (process.env.ONLY_REPORT) {
         // Quick loop for F2.12b: the approach march's report points shared (ONLY_REPORT=lag at about 150 ms RTT).
+        await reportChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
+      if (process.env.ONLY_MISSION) {
+        // Quick loop for F5.10/F5.15: the ambush on its own map, shared (ONLY_MISSION=lag at about 150 ms RTT).
+        await missionChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         await reportChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }

@@ -11,6 +11,7 @@ import {
   OctahedronGeometry,
 } from '@iwsdk/core';
 import { goingAt, inDitch, onCourse } from '../sim/course.js';
+import { edgeInset, onSide, pastEdgeLine } from '../sim/maps/map-areas.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { onMapRoad } from '../sim/map-roads.js';
 import { MAP_WOODS } from '../sim/map-woods.js';
@@ -289,20 +290,6 @@ function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<
   parts.push({ geometry, color: (_, p) => shade(PINE, 0.7 + 0.2 * patch(p.x * 7, p.z * 7) - 0.15) });
 }
 
-/** A point `d` m out from the middle on side `side` (0 north, 1 east, 2 south, 3 west), `along` m along it (clockwise). */
-function onSide(side: number, d: number, along: number): [number, number] {
-  switch (side) {
-    case 0:
-      return [along, -d];
-    case 1:
-      return [d, along];
-    case 2:
-      return [-along, d];
-    default:
-      return [-d, -along];
-  }
-}
-
 /**
  * A finite map's woods (MapEdge): two rows of trees just behind the line
  * the tank stops on, so it meets their trunks, and behind them the woods'
@@ -314,21 +301,28 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
   const half = map.size / 2;
   const random = rng(map.scatter.seed + 7);
   const line = half - edge.barrier;
+  // A winding edge (F5.15) comes in from the straight line by edgeInset, and each side's trees run on into the corners.
+  const wiggle = edge.wiggle;
+  const lineAt = (side: number, along: number) => line - edgeInset(wiggle, line, side, along);
+  const reach = line + 2 * (wiggle?.amplitude ?? 0);
   let trees = 0;
   for (let side = 0; side < 4; side++) {
     // The rows of trees, the first 3 m behind the line (so the tank's nose stops short of their crowns), the second 5 m further and half a step along.
     for (let row = 0; row < 2; row++) {
       const step = 6.5;
-      for (let along = -line + row * step * 0.5; along < line; along += step) {
-        const d = line + 3 + row * 5 + random() * 1.5;
-        const [x, z] = onSide(side, d, along + (random() - 0.5) * 2);
-        push(x, z, treeParts(x, groundHeight(x, z), z, 9 + random() * 4, random));
+      for (let along = -reach + row * step * 0.5; along < reach; along += step) {
+        const back = 3 + row * 5 + random() * 1.5;
+        const at = along + (random() - 0.5) * 2;
+        const [x, z] = onSide(side, lineAt(side, at) + back, at);
+        const height = 9 + random() * 4;
+        // A road of the map's own runs on into the woods between the trees, and round a winding edge's corner a side's rows stop once deep in the next side's woods (F5.15).
+        if (onMapRoad(x, z, 3) || (wiggle !== undefined && pastEdgeLine(half, edge.barrier, wiggle, x, z, -20))) continue;
+        push(x, z, treeParts(x, groundHeight(x, z), z, height, random));
         if (++trees % TREES_A_STEP === 0) yield;
       }
     }
     // The woods' mass behind them: crowns from 12 m behind the line to the edge, in 10 m steps along.
     // Each step's heights are shared with the next, so no gap opens between them for the sky to show through.
-    const from = line + 12;
     const to = half;
     const step = 10;
     let face = 8 + random() * 4;
@@ -336,13 +330,15 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
     for (let along = -half; along < half; along += step) {
       const nextFace = 8 + random() * 4;
       const nextTop = 9 + random() * 3;
+      const from0 = lineAt(side, along) + 12;
+      const from1 = lineAt(side, along + step) + 12;
       const corners: [number, number, number][] = [];
       for (const [a, d, lift] of [
-        [along, from, 0],
-        [along, from + 4, face],
+        [along, from0, 0],
+        [along, from0 + 4, face],
         [along, to, top],
-        [along + step, from, 0],
-        [along + step, from + 4, nextFace],
+        [along + step, from1, 0],
+        [along + step, from1 + 4, nextFace],
         [along + step, to, nextTop],
       ] as const) {
         const [x, z] = onSide(side, d, a);
@@ -355,7 +351,7 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
       geometry.setAttribute('position', new BufferAttribute(positions, 3));
       // The face towards the map (0 1 4 3) and the top (1 2 5 4), each as two triangles facing in and up.
       geometry.setIndex([0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5]);
-      const [mx, mz] = onSide(side, from, along + step / 2);
+      const [mx, mz] = onSide(side, (from0 + from1) / 2, along + step / 2);
       push(mx, mz, [{ geometry, color: shade(PINE, 0.75 + random() * 0.2) }]);
     }
     yield;

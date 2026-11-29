@@ -81,20 +81,24 @@ const of = (v: unknown) => hash(text(v));
  * moved again in F5.16, when the escort's report points (one of the
  * mission routes it hashes) moved to the convoy road. RANGE, COURSE
  * (its numbers), CREWMATE and SURFACES are still the hashes from
- * 1a01527 (SURFACES from F5.13).
+ * 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
+ * the ambush's column (its road, the battery's numbering and the shells'
+ * targets after it), its red pencil on the field map and its march off
+ * onto the ambush ground, and renamed the map course's "ambush wall"
+ * (the wall stays): TARGETS, ENEMIES, FIELD_MAP and COMMANDER moved again.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
   BETWEEN: '8e47b92c0cf02',
   OBSTACLES: '19c2e9c5568ad7',
   NEAREST: 'e23d3b430d964',
-  TARGETS: '7458988a30372',
+  TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
   COURSE: '19d78355500c59',
-  ENEMIES: '10c30d4689a0fd',
+  ENEMIES: '18604798039c30',
   LINES: '5bf1e910a12e5',
-  FIELD_MAP: '134dd76da6bea5',
-  COMMANDER: '468610ffa6b56',
+  FIELD_MAP: '1c31a35b7882c6',
+  COMMANDER: '1df122f50d377e',
   CREWMATE: '1021d4cd72580',
   PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',

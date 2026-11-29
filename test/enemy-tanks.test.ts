@@ -226,8 +226,8 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
     const armoured = armouredTargets();
     expect(soft[ENEMY_TARGET_FIRST + TANK_A]).toBe(false);
     expect(armoured[ENEMY_TARGET_FIRST + TANK_A]).toBe(true);
-    // These two, the ambush column's two tanks (F5.10) and the hill's four attackers (F5.9).
-    expect(armoured.filter(Boolean)).toHaveLength(4 + ENEMY_COUNT - FIRST_HILL);
+    // These two and the hill's four attackers (F5.9); the ambush column is on its own map (F5.15).
+    expect(armoured.filter(Boolean)).toHaveLength(2 + ENEMY_COUNT - FIRST_HILL);
     expect(armoured[ENEMY_TARGET_FIRST]).toBe(false);
 
     // The crew parked where Meet A puts it, tank A halted at its meeting place, its face square to the crew.

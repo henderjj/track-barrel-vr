@@ -293,7 +293,8 @@ export class GameMenuSystem extends createSystem({}) {
     }
     for (const row of CHOICE_ROWS) {
       ui.setText(`row-${row.id}-label`, row.label);
-      for (let i = 0; i < MAX_OPTIONS; i++) {
+      // The map row has a button for each map (five since F5.16), in rows of three; the rest MAX_OPTIONS.
+      for (let i = 0; i < Math.max(MAX_OPTIONS, row.options.length); i++) {
         const option = row.options[i];
         ui.show(`row-${row.id}-${i}`, option !== undefined);
         if (option === undefined) {

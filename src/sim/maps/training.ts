@@ -3,8 +3,9 @@
  * mode played on before maps, moved here unchanged. An 800 m square of
  * rolling ground that repeats in every direction, so a drive of any length
  * never reaches an edge, holding the test range up the middle (F1.7), the
- * cover walls along the lane (F3.10) and the ambush's wall to the
- * north-west (F5.10).
+ * cover walls along the lane (F3.10) and the wall the ambush (F5.10) was
+ * fought from, to the north-west (the ambush has its own map since F5.15,
+ * and Hold the hill since F5.14).
  * test/map-hash.test.ts proves every height, obstacle, target, enemy and
  * route is where it was, but for the biathlon course east of the range
  * (F5.3a to F5.3d), which moved to its own map in F5.13
@@ -123,11 +124,11 @@ export const LANE_WALLS: readonly Obstacle[] = [
 ];
 
 /**
- * The ambush's wall (F5.10, docs/ambush.md): 30 m of dry stone wall,
- * 1.5 m high, running east and west 9 m in front of the ambush spot
- * (src/sim/ambush.ts AMBUSH), 240 m south of the column's road. A tank
- * halted behind it shows the column only its turret over it. Added after
- * the random obstacles, so those stay where they stood.
+ * Where the ambush's wall stood (F5.10): 30 m of dry stone wall, 1.5 m
+ * high. The ambush moved to its own map in F5.15 (src/sim/maps/ambush.ts,
+ * with a wall of its own); this one stays, a wall like any other, until
+ * F5.17 tidies the training area. Added after the random obstacles, so
+ * those stay where they stood.
  */
 export const AMBUSH_WALL: Obstacle = block('wall', -160, -569, 15, 0.35, 0, 1.5);
 
@@ -183,27 +184,6 @@ const ENEMY_TANKS: readonly EnemyTankRoute[] = [
 ];
 
 /**
- * The road the ambush's column takes (F5.10), one way: west along the cross road's copy at
- * z -800 (the range's second road, a tile north of the start) from x 235,
- * past the ambush, then away north at x -525. Every point lies within 400 m
- * of the ambush spot in x and in z, so the copy of the column drawn is
- * always this one (the ground repeats every 800 m). It comes onto the road
- * 460 m from the ambush, where the fog begins, and leaves it 520 m away.
- * North of the road east of x 100 is the biathlon course's copy, so it
- * can't come in from the north there.
- */
-const COLUMN_ROUTE: EnemyTankRoute = {
-  name: 'Column',
-  points: [
-    [235, -800],
-    [-525, -800],
-    [-525, -930],
-  ],
-  meetZ: -800,
-  meetD: 0,
-};
-
-/**
  * The map-reading course's places (F2.12), from what the commander's map
  * draws (src/sim/field-map.ts mapFeatures): each a little off its feature,
  * clear of houses, walls and water.
@@ -214,7 +194,7 @@ const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the house by the range road', x: 50, z: -320 },
   { name: 'the house in the west', x: -300, z: -257 },
   { name: 'the cross roads in the north', x: 0, z: -800 },
-  { name: 'the ambush wall', x: -160, z: -530 },
+  { name: 'the field wall in the north-west', x: -160, z: -530 },
   { name: 'the house east of the range', x: 230, z: -402 },
   { name: 'the house in the north-west', x: -80, z: -680 },
   { name: 'the 600 m marker', x: 13, z: -600 },
@@ -268,9 +248,9 @@ export const TRAINING: MapDef = {
   scatter: { seed: 91, count: 160 },
   fixtures: ['range'],
   targets: RANGE_TARGETS,
-  enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, column: COLUMN_ROUTE, hill: [] },
+  enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, hill: [] },
   commander: {
-    // The range, the ambush wall and the column's road (and the ground where the course and the hold hill were).
+    // The range and the cross road's copy to the north (and the ground where the course, the hold hill and the column's road were).
     fieldMap: { west: -360, east: 660, north: -860, south: 100 },
     gridOrigin: { x: -400, z: 200 },
     navPlaces: NAV_PLACES,

@@ -1,6 +1,6 @@
 # World map
 
-The game has four maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)) and the convoy road (F5.16, [escort-map.md](escort-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has five maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)), the convoy road (F5.16, [escort-map.md](escort-map.md)) and the ambush ground (F5.15, [ambush-map.md](ambush-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
@@ -43,6 +43,16 @@ What it shows:
 - **The river**: across the whole map, winding either side of the bridge, too deep to ford.
 - **Woods**: Long Wood round the start, and five more, each with its own natural outline; the tank stops at their trees and no one sees through them.
 - **The enemies**: gun A west of the road out of Long Wood, gun B by the village, gun C beyond the bridge, each with its barrel's direction, and the two tanks' routes. The red tick on the road is where the lead truck brings the tanks up.
+
+## The ambush ground
+
+![Top-down map of the ambush ground: a 1.4 km square with winding woods round its edge, the road across the north with the farm road turning north at the farm, the field wall line with the ambush spot behind its middle, the spur to the north-east, and the march from the start in the south](images/world-map-ambush.png)
+
+**The ambush ground is finite** ([ambush-map.md](ambush-map.md)): a 1.4 km square with woods round its edge. Its woods wind in bays and points and round the corners off; the dark line is where they stop the tank.
+
+- **The road**: across the north from woods to woods, and the farm road north from the farm into the woods. The red dashes are the column's way: in from the east, past the ambush, up the farm road to get away.
+- **The ambush** ([ambush.md](ambush.md)): the field wall line, its middle stretch the ambush wall with the spot behind it (purple), on a low rise; the flat, clear field in front of it down to the road; the spur to the north-east that hides the column until it is about 300 m off.
+- **The march** ([report-points.md](report-points.md)): blue dashes from the start (SP) through RP1 and RP2 to the ambush spot.
 
 ## Redrawing it
 

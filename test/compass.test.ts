@@ -218,7 +218,7 @@ describe("the driver's compass (F2.9)", () => {
         }
       }
     }
-  });
+  }, 20000); // Ray casts against the whole hull: over 5 s on a busy CI runner.
 
   it("has its course crank beside it, the knob's circle clear of the box, in reach from the seat and clear of the periscope's crank", () => {
     const hub = COURSE_CRANK_HUB;
@@ -305,7 +305,7 @@ describe("the gunner's compass (F2.9)", () => {
         }
       }
     }
-  });
+  }, 20000);
 
   it('has both compasses named in COMPASSES by seat', () => {
     expect(COMPASSES.driver.frame).toBe('hull');

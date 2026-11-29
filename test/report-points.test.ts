@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
+import { AMBUSH_GROUND } from '../src/sim/maps/ambush.js';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
@@ -7,7 +8,6 @@ import { CONVOY, convoyPoint, ESCORT_MAP } from '../src/sim/maps/escort.js';
 import { HILL_MAP } from '../src/sim/maps/hill.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
-import { TRAINING } from '../src/sim/maps/training.js';
 import { pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
 import {
   applyReport,
@@ -50,9 +50,9 @@ function driveTo(s: ReturnType<typeof createReportRun>, from: [number, number], 
 
 afterAll(() => useMap(DEFAULT_MAP));
 
-/** The map each mission marches on: Hold the hill on its own since F5.14, the escort since F5.16. */
+/** The map each mission marches on: Hold the hill on its own since F5.14, the ambush since F5.15, the escort since F5.16. */
 function mapOf(m: RouteMission): MapDef {
-  return m === 'hill' ? HILL_MAP : m === 'escort' ? ESCORT_MAP : TRAINING;
+  return m === 'hill' ? HILL_MAP : m === 'escort' ? ESCORT_MAP : AMBUSH_GROUND;
 }
 
 /** A mission's SP: its map's start. */
@@ -142,8 +142,11 @@ describe('mission report points (F2.12b)', () => {
     // Skipping RP1 for RP2 doesn't count RP2.
     const s = createReportRun();
     startReportRun(s, 'ambush', true);
-    stepReportRun(s, 0, -20, 0, -40, 0.1);
-    expect(stepReportRun(s, -90, -460, -90, -470, 0.1)).toBeNull();
+    const [spx, spz] = spOf('ambush');
+    stepReportRun(s, spx, spz - 20, spx, spz - 40, 0.1);
+    expect(s.slAt).toBeGreaterThanOrEqual(0);
+    const rp2 = ROUTES.ambush.points[1];
+    expect(stepReportRun(s, rp2.x, rp2.z + 10, rp2.x, rp2.z, 0.1)).toBeNull();
     expect(s.next).toBe(0);
   });
 
