@@ -18,6 +18,7 @@ import { AMBUSH } from './ambush.js';
 import { gridRef } from './field-map.js';
 import { HILL } from './hill.js';
 import { CONVOY, convoyPoint } from './maps/escort.js';
+import { HILL_MAP } from './maps/hill.js';
 
 export type RouteMission = 'escort' | 'hill' | 'ambush';
 export const ROUTE_MISSIONS: readonly RouteMission[] = ['escort', 'hill', 'ambush'];
@@ -42,7 +43,7 @@ export interface ReportRoute {
 export const RP_REACH = 20;
 export const POSITION_REACH = 15;
 
-/** The start line every route shares: across the range road 30 m north of SP, 40 m wide. */
+/** The start line on the training area: across the range road 30 m north of SP, 40 m wide. */
 const SL = { a: [-20, -30] as [number, number], b: [20, -30] as [number, number] };
 
 /** A point `d` m up the convoy road, rounded to the metre. */
@@ -69,12 +70,13 @@ export const ROUTES: Readonly<Record<RouteMission, ReportRoute>> = {
     position: false,
   },
   hill: {
+    // On the hill ridge (F5.14, src/sim/maps/hill.ts): from SP 480 m behind the crest, up between the hollows, to the reverse slope.
     name: 'Hold the hill',
-    start: SL,
+    start: { a: [HILL_MAP.start.x - 20, HILL_MAP.start.z - 30], b: [HILL_MAP.start.x + 20, HILL_MAP.start.z - 30] },
     points: [
-      { label: 'RP1', x: 0, z: -250, r: RP_REACH },
-      { label: 'RP2', x: 110, z: -360, r: RP_REACH },
-      { label: 'RP3', x: HILL.startX, z: HILL.startZ, r: POSITION_REACH },
+      { label: 'RP1', x: 30, z: 400, r: RP_REACH },
+      { label: 'RP2', x: 40, z: 290, r: RP_REACH },
+      { label: 'RP3', x: HILL.startX, z: HILL.reverseZ, r: POSITION_REACH },
     ],
     position: true,
   },

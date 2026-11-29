@@ -22,7 +22,8 @@ import { BRIDGE } from '../src/sim/course.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { BIATHLON } from '../src/sim/maps/biathlon.js';
-import { HOLD_HILL, TRAINING } from '../src/sim/maps/training.js';
+import { HILL_MAP, RIDGE } from '../src/sim/maps/hill.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 import { SCENARIO } from '../src/sim/combat.js';
 
 describe('field map (F2.10)', () => {
@@ -45,7 +46,12 @@ describe('field map (F2.10)', () => {
     const inside = (x: number, z: number) => x >= FIELD_MAP.west && x <= FIELD_MAP.east && z >= FIELD_MAP.north && z <= FIELD_MAP.south;
     expect(inside(0, 0)).toBe(true);
     expect(inside(0, SCENARIO.objectiveZ)).toBe(true);
-    expect(inside(HOLD_HILL.west, HOLD_HILL.crest) && inside(HOLD_HILL.east, HOLD_HILL.crest)).toBe(true);
+    useMap(HILL_MAP);
+    try {
+      expect(inside(RIDGE.west, RIDGE.crest) && inside(RIDGE.east, RIDGE.crest)).toBe(true);
+    } finally {
+      useMap(TRAINING);
+    }
     expect(inside(AMBUSH.x, AMBUSH.z)).toBe(true);
     expect(inside(BRIDGE.x, BRIDGE.z)).toBe(true);
   });
@@ -137,8 +143,20 @@ describe('field map (F2.10)', () => {
     expect(mapFeatures.length).toBe(0);
     const features = mapFeatures();
     const kinds = new Set(features.map((f) => f.kind));
-    for (const k of ['road', 'building', 'wall', 'marker', 'target', 'spot', 'name', 'objective-line', 'objective-point']) {
+    for (const k of ['road', 'building', 'wall', 'marker', 'target', 'name', 'objective-line', 'objective-point']) {
       expect(kinds.has(k as never), k).toBe(true);
+    }
+    // The hold hill and its spot height are on its own map (F5.14), and so is its map: the ridge to hold, the enemy's expected way, SP.
+    expect(kinds.has('spot')).toBe(false);
+    useMap(HILL_MAP);
+    try {
+      const hill = mapFeatures();
+      const hillKinds = new Set(hill.map((f) => f.kind));
+      for (const k of ['spot', 'name', 'building', 'wall', 'objective-line', 'objective-point']) expect(hillKinds.has(k as never), k).toBe(true);
+      for (const k of ['road', 'marker', 'target', 'track']) expect(hillKinds.has(k as never), k).toBe(false);
+      expect(hill.some((f) => f.kind === 'objective-line' && f.text === 'HOLD')).toBe(true);
+    } finally {
+      useMap(TRAINING);
     }
     // The biathlon course is on its own map (F5.13), and so is its map.
     for (const k of ['track', 'mud', 'bridge', 'box']) expect(kinds.has(k as never), k).toBe(false);
@@ -151,7 +169,7 @@ describe('field map (F2.10)', () => {
       useMap(TRAINING);
     }
     const red = features.flatMap((f) => (f.kind === 'objective-line' || f.kind === 'objective-point' ? [f.text] : []));
-    expect(red.sort()).toEqual(['Ambush', 'Convoy RP', 'Enemy column expected', 'HOLD', 'OBJ', 'SP'].sort());
+    expect(red.sort()).toEqual(['Ambush', 'Convoy RP', 'Enemy column expected', 'OBJ', 'SP'].sort());
     const sp = features.find((f) => f.kind === 'objective-point' && f.text === 'SP');
     expect(sp && 'x' in sp ? [sp.x, sp.z] : null).toEqual([0, 0]);
     // Only the briefed road the column is expected on is red and enemy; it is a dashed line with an arrow, not a place.

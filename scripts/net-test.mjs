@@ -993,7 +993,7 @@ async function missionChecks(host, guest, label) {
 }
 
 /**
- * Hold the hill (F5.9): the guest's Start asks the host, and both pages
+ * Hold the hill (F5.9, on its own map since F5.14): the guest's Start asks the host, and both pages
  * show it running with the tank on the hill; the host's first wave reaches
  * the guest's page, drawn there; the attackers knocked out bring the
  * second wave and then the win on both pages; the guest's Stop ends it on
@@ -1002,13 +1002,15 @@ async function missionChecks(host, guest, label) {
 async function hillChecks(host, guest, label) {
   const hill = (p) => p.page.evaluate(() => window.__hill.state());
   const attackers = (p) => p.page.evaluate(() => window.__enemy.state().guns.map((g, i) => ({ ...g, i })).filter((g) => g.group === 'hill'));
+  // Hold the hill is on its own map (F5.14): the guest's Start asks the host to switch, both build the hill ridge, then it starts.
   await guest.page.evaluate(() => window.__hill.start());
   const on = await waitFor('the hill on both pages', async () => {
     const [h, g] = await Promise.all([hill(host), hill(guest)]);
+    const [hm, gm] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
     const t = await guest.page.evaluate(() => window.__drive.state());
-    return h.phase === 'on' && g.phase === 'on' && Math.abs(t.x - 192) < 2 ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Missions → Hold the hill → Start runs it on the host, both pages showing it with the tank on the hill (${label})`, on !== null,
+    return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z - 460) < 2 ? { h, g } : null;
+  }, 30000).catch(() => null);
+  check(`The guest's Missions → Hold the hill → Start takes both pages to the hill ridge and runs it on the host, both showing it with the tank on the ridge (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))));
 
   await host.page.evaluate(() => window.__hill.state().wave === 0 && window.__hill.nextWave());
@@ -1034,6 +1036,7 @@ async function hillChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the hill on both pages and takes the enemy away (${label})`, off !== null);
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
 }
 

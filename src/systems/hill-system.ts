@@ -28,7 +28,7 @@ import { beginAttack, bringEnemy, enemyArrived, enemyShared, enemyShotsFired, en
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
-import { TRAINING } from '../sim/maps/training.js';
+import { HILL_MAP } from '../sim/maps/hill.js';
 import { needMap } from './map-need.js';
 
 /** The host sends the run again this often while it runs, s, in case a guest missed it. */
@@ -51,7 +51,7 @@ export function hillStatus(): string {
 
 /** Missions → Hold the hill → Start (or Restart). The host does it; a guest asks. */
 export function startHill(): void {
-  needMap(TRAINING.id, () => {
+  needMap(HILL_MAP.id, () => {
     if (!netLink.isHost) {
       const event = { t: 'hill-ask', start: true };
       netLink.sendEvent(event);
@@ -78,7 +78,7 @@ export function stopHill(): void {
 
 /** Missions → Hold the hill → Hull down: the tank parked at the hull-down spot behind the crest, facing north (a headset check's shortcut). */
 export function hullDownPractice(): void {
-  needMap(TRAINING.id, () => {
+  needMap(HILL_MAP.id, () => {
     placeTank(HILL.startX, HILL.hullDownZ, 0);
   });
 }
@@ -97,7 +97,7 @@ interface HillDebug {
 
 /**
  * "Hold the hill" (F5.9, docs/hold-the-hill.md). The host runs it: the tank
- * on the hill's reverse slope, mended and warm with a rack of AP, the
+ * well back behind the hill, mended and warm with a rack of AP, the
  * battery begun afresh with the scenario's seed, each wave's attackers
  * brought in when it is due, and the run judged each frame (every attacker
  * knocked out, the tank knocked out, or an attacker at the hill's foot).
@@ -181,8 +181,8 @@ export class HillSystem extends createSystem({}) {
   }
 
   /**
-   * Host: start the run afresh: the advance to contact stopped, the tank on
-   * the reverse slope, the battery begun with nothing in yet. `inPlace`: the
+   * Host: start the run afresh: the advance to contact stopped, the tank
+   * well back behind the ridge, the battery begun with nothing in yet. `inPlace`: the
    * crew marched there (F2.12b): the tank stays as it came, running.
    */
   start(inPlace = false): void {

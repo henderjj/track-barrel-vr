@@ -1,10 +1,10 @@
 # World map
 
-The game has had more than one map since F5.13 ([map-switching.md](map-switching.md)): the training area, the biathlon ground and, since F5.16, the convoy road. Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has four maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)) and the convoy road (F5.16, [escort-map.md](escort-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
-![Top-down map of the training area: the range road and its targets up the middle, the cross road at the start, the hold hill to the north-east, the enemy guns and tank routes, and the obstacles](images/world-map.png)
+![Top-down map of the training area: the range road and its targets up the middle, the cross road at the start, the enemy guns and tank routes, and the obstacles](images/world-map.png)
 
 **The training area repeats.** The ground is one 800 m square tile (dashed) repeated in every direction, so a drive of any length stays on it. The map shows a little more than one tile so the range reads whole; things beyond the tile's edge are its copies, drawn faded. That is why tank B's route and gun A appear on both sides.
 
@@ -12,7 +12,6 @@ What it shows:
 
 - **The range** ([range.md](range.md)): the start at the crossing of the two dirt roads, the road up the range (north) with its markers every 100 m, and the three targets at 100, 250 and 500 m. The darker walls either side of the road are the Battle scenario's cover ([combat-scenario.md](combat-scenario.md)), and the purple line its objective.
 - **The enemies** ([enemy-guns.md](enemy-guns.md), [enemy-tanks.md](enemy-tanks.md)): the three anti-tank guns left of the range, each with its barrel's direction, and the two enemy tanks' routes.
-- **The hold hill** ([hold-the-hill.md](hold-the-hill.md)): its crest, the hull-down band behind it and the attackers' routes.
 - **The ground**: lighter slopes face north-west; the flat fields (the start and the roads' corridors) are smooth. Rocks, walls and houses are the random obstacles, the same on every page.
 
 ## The biathlon ground
@@ -24,6 +23,15 @@ What it shows:
 - **The biathlon course** ([biathlon-course.md](biathlon-course.md), [biathlon-driving.md](biathlon-driving.md)): the loop driven anticlockwise, with the finish line, gates, slalom, hill, bridge, mud and bypass, ford, and the penalty loop by the firing boxes on the east side. Small squares are its road signs ([biathlon-signs.md](biathlon-signs.md)).
 - **The firing lanes** ([biathlon-race.md](biathlon-race.md#lanes-at-1-oclock)): from each firing box to the right front at about 1 o'clock, flat and kept clear of obstacles, with the stretch where a race stands that line's boards and the boards where they stand before any race (400 and 500 m). The dashed line is the line of fire out to 700 m, where a shell over the boards goes.
 - **No range and no enemies**: only the course, the rolling ground and its scattered rocks, walls and houses.
+
+## The hill ridge
+
+![Top-down map of the hill ridge: the winding crest to hold below the middle with the hull-down band behind it, the valley with the winding fold and dry stream bed in its western half, the winding far ridge, the four attackers' routes from the map's far side, and woods round the edge](images/world-map-hill.png)
+
+**The hill ridge is finite** too, with the biathlon ground's edge. It is "Hold the hill"'s own ground ([hill-map.md](hill-map.md), [hold-the-hill.md](hold-the-hill.md)).
+
+- **The crest to hold**, winding across a little south of the middle, with the hull-down band 28 to 36 m behind it, and the scenario's start well back behind that, so the crew drives up to take it. SP, where the approach march starts, is behind that near the map's start; the farm stands west of the way up.
+- **The valley** in front: the fold and the dry stream bed behind it winding across its western half (the dead ground), the far ridge's crest beyond it, and the four attackers' routes from the map's far side, nearly 800 m off, to the foot of the forward slope.
 
 ## The convoy road
 
