@@ -45,7 +45,8 @@ import {
   westSideAt,
 } from './course.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
-import { HILL, STREAM } from './maps/training.js';
+import type { MapDef } from './maps/map-def.js';
+import { HILL, STREAM } from './maps/biathlon.js';
 import { wrapTile } from './terrain.js';
 
 const DEG = Math.PI / 180;
@@ -214,12 +215,11 @@ export interface RouteLeg {
 /**
  * The practice route, the active map's (src/sim/maps/; on the training
  * area up the range road with three firing halts and back to the start,
- * round and round). Live: it follows the map.
+ * round and round; on the biathlon ground round the course). Live: it
+ * follows the map (set below, once the course's route is built).
  */
-export let ROUTE: readonly RouteLeg[] = activeMap().crewRoute;
-onMapChange((map) => {
-  ROUTE = map.crewRoute;
-});
+export let ROUTE: readonly RouteLeg[] = [];
+
 
 /** Course legs are this far apart, m, and a through leg is passed this far short of being level with it (so the tank always aims a few metres ahead). */
 const COURSE_STEP = 10;
@@ -413,6 +413,15 @@ export const RACE_ROUTE: readonly RouteLeg[] = (() => {
 
 /** Where the race route's penalty loop legs start. */
 export const RACE_LOOP_FIRST = RACE_ROUTE.findIndex((leg) => leg.lap === -1);
+
+/** A map's practice route: its own legs, or round the biathlon course ('course'). */
+function routeOf(map: MapDef): readonly RouteLeg[] {
+  return map.crewRoute === 'course' ? COURSE_ROUTE : map.crewRoute;
+}
+ROUTE = routeOf(activeMap());
+onMapChange((map) => {
+  ROUTE = routeOf(map);
+});
 
 /** What the race tells the crewmate driver (F5.3b), set each frame by its system. */
 export interface RaceOrders {

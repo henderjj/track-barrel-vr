@@ -3,10 +3,11 @@
  * in src/sim/maps/ and one line here. Engine-free.
  */
 
+import { BIATHLON } from './biathlon.js';
 import type { MapDef } from './map-def.js';
 import { TRAINING } from './training.js';
 
-export const MAPS: readonly MapDef[] = [TRAINING];
+export const MAPS: readonly MapDef[] = [TRAINING, BIATHLON];
 
 /** The map a page starts on, and the one the editor and a page's first frame draw. */
 export const DEFAULT_MAP: MapDef = TRAINING;

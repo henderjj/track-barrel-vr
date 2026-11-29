@@ -26,7 +26,12 @@ import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
 
-export type ObstacleKind = 'rock' | 'wall' | 'house';
+/**
+ * What an obstacle is: a rock, a wall or a house, drawn as one; or the edge
+ * of a finite map (F5.13), a stretch of the line along its woods that the
+ * tank can't drive past, drawn as the woods and not by itself.
+ */
+export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge';
 
 /**
  * Something the tank can't drive through. A rock collides as a circle of
@@ -50,7 +55,7 @@ export function rock(x: number, z: number, r: number): Obstacle {
   return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };
 }
 
-export function block(kind: 'wall' | 'house', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
+export function block(kind: 'wall' | 'house' | 'edge', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
   return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
 }
 
@@ -95,10 +100,17 @@ export type FlatArea =
  *   are smoothed away over it and `blend` m round it, so its crest is one
  *   clean line.
  *
+ * - rim: a finite map's natural edge (F5.13): the ground rising `height` m
+ *   over the last `inset` m inside the square of side 2 × `half` (a
+ *   smoothstep, the rolling waves dying away as it rises), and beyond the
+ *   edge low hills up to `hills` m higher, growing over `hillsOver` m, in
+ *   the fog.
+ *
  * Numbers where the ground folds should be multiples of the map's cell, so
  * the folds lie on the grid's lines.
  */
 export type Relief =
+  | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number }
   | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number }
   | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number }
   | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number };
@@ -140,8 +152,8 @@ export interface MapEnemies {
   guns: readonly EnemyGunSpot[];
   /** Tanks patrolling there and back (F3.3). */
   tanks: readonly EnemyTankRoute[];
-  /** The ambush's column's road, one way (F5.10). */
-  column: EnemyTankRoute;
+  /** The ambush's column's road, one way (F5.10), on a map with the ambush. */
+  column?: EnemyTankRoute;
   /** The hold hill's attackers, one way each (F5.9). */
   hill: readonly EnemyTankRoute[];
 }
@@ -164,6 +176,39 @@ export interface MapCommander {
   navPlaces: readonly NavPlace[];
 }
 
+/** Where the tank starts on a map, and where Back to start and a switch to the map park it: world m, and its heading, rad (0 faces north, -z; positive turns left). */
+export interface MapStart {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+/** A colour as the sky's gradients take it: red, green, blue, alpha, 0 to 1. */
+export type Rgba = readonly [number, number, number, number];
+
+/** How a map looks (docs/map-switching.md): its sky dome, the light from the sky, and its fog. */
+export interface MapLook {
+  /** The sky drawn round the world (the level's DomeGradient). */
+  dome: { sky: Rgba; equator: Rgba; ground: Rgba };
+  /** The light the sky casts (the level's IBLGradient). */
+  light: { sky: Rgba; equator: Rgba; ground: Rgba };
+  /** The fog: its colour (0xrrggbb), where it starts and where it hides everything, m. */
+  fog: { color: number; near: number; far: number };
+}
+
+/**
+ * A finite map's natural edge (docs/maps-plan.md, "Edges"; F5.13): the
+ * tank stops `barrier` m inside the edge against the first trees of a belt
+ * of woods (an 'edge' obstacle all round), the woods `woods` m deep behind
+ * it, on ground that rises to the edge (the map's 'rim' relief) and rolls
+ * on beyond it as low hills to `beyond` m out, under the fog.
+ */
+export interface MapEdge {
+  barrier: number;
+  woods: number;
+  beyond: number;
+}
+
 export interface MapDef {
   /** As the URL (`?map=`) and the network name it. */
   id: string;
@@ -177,6 +222,11 @@ export interface MapDef {
    * finite, its edge at ±size/2 (docs/maps-plan.md, "Edges"; F5.13).
    */
   repeats: boolean;
+  /** A finite map's edge; none on a map that repeats. */
+  edge?: MapEdge;
+  /** Where the tank starts on it. */
+  start: MapStart;
+  look: MapLook;
   ground: MapGround;
   obstacles: MapObstacles;
   /** Small stones and bushes scattered on the drawn ground near the tank: their seed and how many a tile. */
@@ -186,8 +236,8 @@ export interface MapDef {
   targets: readonly RangeTarget[];
   enemies: MapEnemies;
   commander: MapCommander;
-  /** The practice crewmate's route when it drives on its own (F1.13): up the range and back. */
-  crewRoute: readonly RouteLeg[];
+  /** The practice crewmate's route when it drives on its own (F1.13): on the training area up the range and back; 'course' round the biathlon course (its course route, src/sim/crew-bot.ts). */
+  crewRoute: readonly RouteLeg[] | 'course';
 }
 
 /**

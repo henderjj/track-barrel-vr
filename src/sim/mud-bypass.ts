@@ -15,7 +15,7 @@
  * the walls' ends.
  *
  * Engine-free numbers and pure geometry, shared by src/sim/course.ts (the
- * bypass's middle line), src/sim/maps/training.ts (the walls among the world's
+ * bypass's middle line), src/sim/maps/biathlon.ts (the walls among the biathlon ground's
  * obstacles) and the course model. It imports nothing at run time, so
  * either can import it.
  */

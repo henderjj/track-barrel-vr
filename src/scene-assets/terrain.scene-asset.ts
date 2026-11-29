@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   ConeGeometry,
+  CylinderGeometry,
   DodecahedronGeometry,
   Group,
   Mesh,
@@ -12,7 +13,8 @@ import {
 import { goingAt, inDitch, onCourse } from '../sim/course.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { onRoad } from '../sim/range.js';
-import { CELL, cornerHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
+import type { MapDef } from '../sim/maps/map-def.js';
+import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergeParts, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
@@ -32,6 +34,11 @@ import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.j
  * squares out of view or past the camera's far plane: most of the ground
  * is behind the tank or beyond 1.2 km at any moment.
  *
+ * A finite map (F5.13, docs/map-switching.md) is drawn once, in squares of
+ * about 400 m, with its natural edge: the belt of woods the tank stops
+ * against, and low hills beyond it out past the fog, drawn on a coarser
+ * grid.
+ *
  * World space, the ground at the start at y = 0: the scene places the mesh
  * GROUND_Y under the hull floor, and the drive system then moves it by the
  * inverse of the tank's pose.
@@ -44,6 +51,14 @@ const LEAVES = 0x3f6b35;
 const WALL = 0x8c8170;
 const PLASTER = 0xd8cdb4;
 const ROOF = 0x8a4b36;
+const PINE = 0x2f5230;
+const TRUNK = 0x5a4632;
+/** The wooded hills beyond a finite map's edge. */
+const HILLS = 0x4c6a3c;
+/** The far squares of hills are drawn on this coarser grid, m: the edge's woods hide their join with the ground. */
+const HILL_CELL = 50;
+/** A finite map's ground is drawn in squares about this big, m. */
+const FINITE_CHUNK = 400;
 
 const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
 
@@ -111,6 +126,8 @@ function lowestUnder(x: number, z: number, hx: number, hz: number, yaw: number):
 /** One obstacle's parts, standing at (x, z) (a copy of it in some tile). */
 function obstacleParts(o: Obstacle, x: number, z: number, random: () => number): Part[] {
   const ground = groundHeight(x, z);
+  // A finite map's edge is drawn as its woods (edgeParts), not by itself.
+  if (o.kind === 'edge') return [];
   if (o.kind === 'rock') {
     const geometry = jitter(new DodecahedronGeometry(o.r, 0), o.r * 0.25, random);
     return [{ geometry, color: shade(ROCK, 0.85 + random() * 0.3), position: [x, ground + o.r * 0.35, z], scale: [1, o.height / (2 * o.r), 1], rotation: [0, random() * Math.PI, 0] }];
@@ -134,20 +151,172 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
 }
 
 /**
+ * A conifer, its foot on the ground at (x, ground, z): a trunk and two
+ * cones, `height` m tall overall.
+ */
+function treeParts(x: number, ground: number, z: number, height: number, random: () => number): Part[] {
+  const r = height * 0.24;
+  const leaves = shade(PINE, 0.85 + random() * 0.3);
+  const lower = new ConeGeometry(r, height * 0.55, 6, 1, true);
+  const upper = new ConeGeometry(r * 0.7, height * 0.45, 6, 1, true);
+  const turn = random() * Math.PI;
+  return [
+    { geometry: new CylinderGeometry(height * 0.025, height * 0.035, height * 0.3, 4, 1, true), color: TRUNK, position: [x, ground + height * 0.12, z] },
+    { geometry: lower, color: leaves, position: [x, ground + height * 0.2 + height * 0.275, z], rotation: [0, turn, 0] },
+    { geometry: upper, color: shade(leaves, 1.08), position: [x, ground + height * 0.55 + height * 0.225, z], rotation: [0, turn + 0.4, 0] },
+  ];
+}
+
+/** A point `d` m out from the middle on side `side` (0 north, 1 east, 2 south, 3 west), `along` m along it (clockwise). */
+function onSide(side: number, d: number, along: number): [number, number] {
+  switch (side) {
+    case 0:
+      return [along, -d];
+    case 1:
+      return [d, along];
+    case 2:
+      return [-along, d];
+    default:
+      return [-d, -along];
+  }
+}
+
+/**
+ * A finite map's woods (MapEdge): two rows of trees just behind the line
+ * the tank stops on, so it meets their trunks, and behind them the woods'
+ * mass, a ribbon of dark crowns 8 to 12 m high, out to the edge.
+ */
+function edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => void): void {
+  const edge = map.edge;
+  if (edge == null) return;
+  const half = map.size / 2;
+  const random = rng(map.scatter.seed + 7);
+  const line = half - edge.barrier;
+  for (let side = 0; side < 4; side++) {
+    // The rows of trees, the first 3 m behind the line (so the tank's nose stops short of their crowns), the second 5 m further and half a step along.
+    for (let row = 0; row < 2; row++) {
+      const step = 6.5;
+      for (let along = -line + row * step * 0.5; along < line; along += step) {
+        const d = line + 3 + row * 5 + random() * 1.5;
+        const [x, z] = onSide(side, d, along + (random() - 0.5) * 2);
+        push(x, z, treeParts(x, groundHeight(x, z), z, 9 + random() * 4, random));
+      }
+    }
+    // The woods' mass behind them: crowns from 12 m behind the line to the edge, in 10 m steps along.
+    const from = line + 12;
+    const to = half;
+    const step = 10;
+    for (let along = -half; along < half; along += step) {
+      const corners: [number, number, number][] = [];
+      for (const [a, d, lift] of [
+        [along, from, 0],
+        [along, from + 4, 8 + random() * 4],
+        [along, to, 9 + random() * 3],
+        [along + step, from, 0],
+        [along + step, from + 4, 8 + random() * 4],
+        [along + step, to, 9 + random() * 3],
+      ] as const) {
+        const [x, z] = onSide(side, d, a);
+        corners.push([x, groundHeight(x, z) + lift - (lift === 0 ? 0.5 : 0), z]);
+      }
+      const positions = new Float32Array(corners.flat());
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new BufferAttribute(positions, 3));
+      // The face towards the map (0 1 4 3) and the top (1 2 5 4), each as two triangles facing in and up.
+      geometry.setIndex([0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5]);
+      const [mx, mz] = onSide(side, from, along + step / 2);
+      push(mx, mz, [{ geometry, color: shade(PINE, 0.75 + random() * 0.2) }]);
+    }
+  }
+}
+
+/**
+ * The low hills beyond a finite map's edge, out `edge.beyond` m past it on
+ * the HILL_CELL grid: twelve meshes round the map's square, so the renderer
+ * skips those out of view.
+ */
+function hillGeometries(map: MapDef): BufferGeometry[] {
+  const edge = map.edge;
+  if (edge == null) return [];
+  const half = map.size / 2;
+  const far = half + edge.beyond;
+  const out: BufferGeometry[] = [];
+  /** The hills over the rectangle x0..x1, z0..z1 (multiples of HILL_CELL), facing up. */
+  const piece = (x0: number, x1: number, z0: number, z1: number) => {
+    const nx = Math.round((x1 - x0) / HILL_CELL);
+    const nz = Math.round((z1 - z0) / HILL_CELL);
+    const positions = new Float32Array((nx + 1) * (nz + 1) * 3);
+    for (let j = 0; j <= nz; j++) {
+      for (let i = 0; i <= nx; i++) {
+        const x = x0 + i * HILL_CELL;
+        const z = z0 + j * HILL_CELL;
+        const k = (j * (nx + 1) + i) * 3;
+        positions[k] = x;
+        positions[k + 1] = fieldHeight(x, z);
+        positions[k + 2] = z;
+      }
+    }
+    const index: number[] = [];
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const a = j * (nx + 1) + i;
+        const b = a + 1;
+        const d = a + nx + 1;
+        const c = d + 1;
+        index.push(a, c, b, a, d, c);
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(positions, 3));
+    geometry.setIndex(index);
+    out.push(geometry);
+  };
+  const snap = (v: number) => Math.round(v / HILL_CELL) * HILL_CELL;
+  const outer = snap(far);
+  const inner = snap(half);
+  // North and south strips in four pieces each, the whole width; east and west in two, between them.
+  for (let k = 0; k < 4; k++) {
+    const x0 = -outer + (k * 2 * outer) / 4;
+    const x1 = -outer + ((k + 1) * 2 * outer) / 4;
+    piece(snap(x0), snap(x1), -outer, -inner);
+    piece(snap(x0), snap(x1), inner, outer);
+  }
+  for (const [x0, x1] of [[-outer, -inner], [inner, outer]]) {
+    piece(x0, x1, -inner, 0);
+    piece(x0, x1, 0, inner);
+  }
+  return out;
+}
+
+/**
  * The active map's ground (src/sim/maps/active-map.ts) with its obstacles,
  * its fixtures and scatter, one mesh per chunk: three tiles across on a map
- * that repeats, its own square once on a finite map. Small stones and bushes
- * (the map's `scatter` a tile), low enough to pass under the hull, give
- * something near to see the ground go by.
+ * that repeats, its own square once on a finite map, with its edge. Small
+ * stones and bushes (the map's `scatter` a tile), low enough to pass under
+ * the hull, give something near to see the ground go by.
  */
 export function createTerrain(): Group {
+  const steps = terrainSteps();
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/**
+ * createTerrain a piece at a time (F5.13): it yields after gathering the
+ * parts and after merging each chunk, so the map system builds a map behind
+ * the fade a few pieces a frame and no frame runs long in the headset.
+ * Built from the active map, which must stay active until it is done.
+ */
+export function* terrainSteps(): Generator<void, Group, void> {
   const map = activeMap();
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
   /** How many cells the drawn ground spans each way from its middle: three tiles across, or the finite map's square. */
   const halfCells = Math.round(((map.repeats ? 1.5 : 0.5) * TILE) / CELL);
-  /** The side of each separately drawn square of ground, m: half a tile, so 6 × 6 squares on the training area. */
-  const chunk = TILE / 2;
+  /** The side of each separately drawn square of ground, m: half a tile, so 6 × 6 squares on the training area; about 400 m on a finite map. */
+  const chunk = map.repeats ? TILE / 2 : TILE / Math.max(1, Math.round(TILE / FINITE_CHUNK));
   const chunkCells = chunk / CELL;
   /** The tiles drawn round the middle one: one each way on a map that repeats, none on a finite one. */
   const copies = map.repeats ? 1 : 0;
@@ -160,6 +329,7 @@ export function createTerrain(): Group {
       parts.push([{ geometry: groundGeometry(ix0, iz0, chunkCells), color: (_, p) => shade(GRASS, patch(p.x, p.z)) }]);
     }
   }
+  yield;
   const edge = halfCells * CELL;
   /** The parts of the chunk that (x, z) is in. */
   const chunkAt = (x: number, z: number) => {
@@ -209,13 +379,24 @@ export function createTerrain(): Group {
           scale: [1, stone ? 0.55 : 0.8, 1],
         });
       }
+      yield;
     }
   }
+  // A finite map's woods, filed into the squares along its edge.
+  edgeParts(map, (x, z, list) => chunkAt(x, z).push(...list));
+  yield;
   const group = new Group();
   group.name = 'Ground';
-  parts.forEach((list, k) => {
-    const mesh = new Mesh(mergeParts(list), material);
+  group.userData.map = map.id;
+  for (let k = 0; k < parts.length; k++) {
+    const mesh = new Mesh(mergeParts(parts[k]), material);
     mesh.name = `Ground ${k % chunks},${Math.floor(k / chunks)}`;
+    group.add(mesh);
+    yield;
+  }
+  hillGeometries(map).forEach((geometry, k) => {
+    const mesh = new Mesh(mergeParts([{ geometry, color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]), material);
+    mesh.name = `Ground hills ${k}`;
     group.add(mesh);
   });
   return group;

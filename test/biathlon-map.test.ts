@@ -36,6 +36,8 @@ import { COURSE_ROUTE, RACE_ROUTE } from '../src/sim/crew-bot.js';
 import { groundBlocks, obstaclesBlock } from '../src/sim/enemy-guns.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { BYPASS_WALLS } from '../src/sim/mud-bypass.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { hash, of } from './support/fingerprint.js';
 
@@ -77,6 +79,8 @@ function check(part: string, value: string): void {
   if (BEFORE[part] === undefined) console.info(`[biathlon-map] ${part}: '${value}'`);
   else expect(value, part).toBe(BEFORE[part]);
 }
+
+useMap(BIATHLON);
 
 describe('the biathlon course, as it was on the training area', () => {
   it('stands on the same ground', () => {

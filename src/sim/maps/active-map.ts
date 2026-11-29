@@ -25,14 +25,22 @@ export function activeMap(): MapDef {
   return active;
 }
 
-/** Call `rebuild` with the new map whenever the map changes. For module-level tables only: there is no taking it off. */
-export function onMapChange(rebuild: (map: MapDef) => void): void {
+/**
+ * Call `rebuild` with the new map whenever the map changes. Returns the
+ * function that takes it off again, for a system to put in its
+ * cleanupFuncs; a module-level table never takes it off.
+ */
+export function onMapChange(rebuild: (map: MapDef) => void): () => void {
   listeners.push(rebuild);
+  return () => {
+    const i = listeners.indexOf(rebuild);
+    if (i >= 0) listeners.splice(i, 1);
+  };
 }
 
 /** Make `map` the active map, rebuilding everything that depends on it. Nothing happens if it already is. */
 export function useMap(map: MapDef): void {
   if (map === active) return;
   active = map;
-  for (const rebuild of listeners) rebuild(map);
+  for (const rebuild of [...listeners]) rebuild(map);
 }
