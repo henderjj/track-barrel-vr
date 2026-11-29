@@ -480,6 +480,7 @@ describe('practice crewmate: the biathlon race (F5.3b)', () => {
     return { run, bot, progress, widest, fired, tank, thrown };
   }
 
+  // Each drives three whole laps frame by frame: about 2 s here, over 5 s (vitest's default limit) on a slow CI runner.
   it('drives a clean race: three laps, halting in box 1 then box 2 while the gunner shoots, no loops, missing no gate', () => {
     const { run, bot, progress, widest, fired, tank, thrown } = race([0, 1, 2, 3, 4, 5], 8);
     expect(run.s.phase).toBe('done');
@@ -502,7 +503,7 @@ describe('practice crewmate: the biathlon race (F5.3b)', () => {
     expect(run.s.time).toBeLessThan(MEDAL_TIMES.silver);
     expect(run.s.time).toBeGreaterThan(10 * 60);
     expect(run.s.time).toBeLessThan(14 * 60);
-  });
+  }, 30_000);
 
   it('goes round the penalty loop once for each board left standing, before the finish', () => {
     // Line 1: one hit (two loops); line 2: two hits (one loop).
@@ -517,7 +518,7 @@ describe('practice crewmate: the biathlon race (F5.3b)', () => {
     console.info(`[biathlon] with three loops: ${formatRunTime(run.s.time)}`);
     expect(run.s.time).toBeLessThan(MEDAL_TIMES.bronze);
     expect(bot.describe()).toMatch(/^racing/);
-  });
+  }, 30_000);
 
   it('lays its route out lap by lap with the penalty loop last, and joins the race on the lap it is on', () => {
     expect(RACE_LOOP_FIRST).toBeGreaterThan(0);
