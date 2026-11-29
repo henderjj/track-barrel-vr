@@ -9,7 +9,7 @@
  * the same (test/map-hash.test.ts).
  */
 
-import { block, type EdgeWiggle, type FlatArea, type MapLine, type Obstacle, type Relief } from './map-def.js';
+import { block, type Bends, type EdgeWiggle, type FlatArea, type MapLine, type Obstacle, type Relief } from './map-def.js';
 
 /** A coordinate less whole tiles, in [-tile/2, tile/2]; unchanged on a finite map (tile null). */
 export function wrapBy(v: number, tile: number | null): number {
@@ -26,6 +26,35 @@ export function smooth(t: number): number {
 export function plateau(v: number, from: number, to: number, fade: number): number {
   const out = v < from ? from - v : v > to ? v - to : 0;
   return Math.max(0, 1 - out / fade);
+}
+
+/**
+ * A relief's bends or swell (map-def.ts, Bends) at `along`: a cubic
+ * (Catmull-Rom, its tangents from each point's neighbours, level at the
+ * ends) through the points, and the first or last point's value beyond
+ * them.
+ */
+export function bendAt(points: Bends, along: number): number {
+  const n = points.length;
+  if (along <= points[0][0]) return points[0][1];
+  if (along >= points[n - 1][0]) return points[n - 1][1];
+  let i = 1;
+  while (points[i][0] < along) i++;
+  const [a0, v0] = points[i - 1];
+  const [a1, v1] = points[i];
+  const span = a1 - a0;
+  const t = (along - a0) / span;
+  // Each point's slope (value per m) from its neighbours, level at the ends.
+  const m0 = i - 1 > 0 ? (v1 - points[i - 2][1]) / (a1 - points[i - 2][0]) : 0;
+  const m1 = i + 1 < n ? (points[i + 1][1] - v0) / (points[i + 1][0] - a0) : 0;
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * v0 + (t3 - 2 * t2 + t) * span * m0 + (-2 * t3 + 3 * t2) * v1 + (t3 - t2) * span * m1;
+}
+
+/** A ridge's crest's z at x (its `crest`, wound by its bends), the map's tile given for x. */
+export function crestOf(h: Extract<Relief, { kind: 'ridge' }>, x: number): number {
+  return h.bends ? h.crest + bendAt(h.bends, x) : h.crest;
 }
 
 /** Line `l`'s direction from its start, (x, z): `bearing` clockwise from north (-z). */
@@ -65,7 +94,12 @@ export function linesOffset(lines: readonly MapLine[], x: number, z: number, til
 /** How far (x, z) is outside a ridge's footprint (its slopes and fading ends), m (0 on it). */
 export function outsideRidge(h: Extract<Relief, { kind: 'ridge' }>, x: number, z: number, tile: number | null): number {
   const wx = wrapBy(x, tile);
-  const dz = wrapBy(z - h.crest, tile);
+  const dz = wrapBy(z - crestOf(h, wx), tile);
+  if (h.round) {
+    // Outside the rounded footprint, near enough: how far out it is in its own scale, times its shortest reach.
+    const u = Math.hypot(dz < 0 ? dz / h.ahead : dz / h.behind, Math.max(0, h.west - wx, wx - h.east) / h.fade);
+    return Math.max(0, u - 1) * Math.min(h.fade, dz < 0 ? h.ahead : h.behind);
+  }
   const ox = Math.max(0, h.west - h.fade - wx, wx - h.east - h.fade);
   const oz = Math.max(0, -dz - h.ahead, dz - h.behind);
   return Math.hypot(ox, oz);
@@ -230,20 +264,28 @@ export function reliefHeight(r: Relief, x: number, z: number, tile: number | nul
     return r.height + r.hills * grow * wave;
   }
   if (r.kind === 'ridge') {
-    const dz = wrapBy(z - r.crest, tile);
+    const wx = wrapBy(x, tile);
+    const dz = wrapBy(z - crestOf(r, wx), tile);
     // North of the crest (-z) is the forward slope.
-    const u = dz < 0 ? -dz / r.ahead : dz / r.behind;
+    const across = dz < 0 ? -dz / r.ahead : dz / r.behind;
+    // Rounded ends: the slope's share and the end's run together (an ellipse's quarter beyond each end).
+    const u = r.round ? Math.hypot(across, Math.max(0, r.west - wx, wx - r.east) / r.fade) : across;
     if (u >= 1) return 0;
-    const along = plateau(wrapBy(x, tile), r.west, r.east, r.fade);
+    const along = r.round ? 1 : plateau(wx, r.west, r.east, r.fade);
     if (along <= 0) return 0;
     const t = 1 - u;
-    return r.height * t * t * (3 - 2 * t) * along;
+    const swell = r.swell ? bendAt(r.swell, wx) : 1;
+    return r.height * swell * t * t * (3 - 2 * t) * along;
   }
   const wx = wrapBy(x, tile);
   const wz = wrapBy(z, tile);
-  const d = Math.abs((r.across === 'x' ? wx : wz) - r.at);
-  if (d >= r.half) return 0;
   const along = r.across === 'x' ? wz : wx;
-  if (r.kind === 'bump') return r.height * 0.5 * (1 + Math.cos((Math.PI * d) / r.half)) * plateau(along, r.from, r.to, r.fade);
-  return -(r.depth * (1 - d / r.half) * plateau(along, r.from, r.to, r.fade));
+  const off = Math.abs((r.across === 'x' ? wx : wz) - r.at - (r.bends ? bendAt(r.bends, along) : 0));
+  // Rounded ends: the cross-section and the end's run together, as a ridge's.
+  const d = r.round ? r.half * Math.hypot(off / r.half, Math.max(0, r.from - along, along - r.to) / r.fade) : off;
+  if (d >= r.half) return 0;
+  const swell = r.swell ? bendAt(r.swell, along) : 1;
+  const ends = r.round ? 1 : plateau(along, r.from, r.to, r.fade);
+  if (r.kind === 'bump') return r.height * swell * 0.5 * (1 + Math.cos((Math.PI * d) / r.half)) * ends;
+  return -(r.depth * swell * (1 - d / r.half) * ends);
 }

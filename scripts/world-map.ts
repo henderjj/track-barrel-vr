@@ -53,7 +53,9 @@ import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
 import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
-import { HOLD_HILL, LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
+import { crestAt, FAR_RIDGE, farCrestAt, FOLD, foldAt, GULLY, gullyAt, HILL_MAP, RIDGE } from '../src/sim/maps/hill.js';
+import { LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
+import { HILL as HOLD } from '../src/sim/hill.js';
 
 type Window = { west: number; east: number; north: number; south: number };
 
@@ -116,6 +118,10 @@ function relief(): { cols: number; rows: number; heights: number[]; water: numbe
   return { cols, rows, heights, water };
 }
 
+/** A tank seen from above at (x, z), facing north. */
+const tank = (x: number, z: number, color: string) =>
+  `<g transform="translate(${f1(x)} ${f1(z)})"><rect x="-3" y="-3.5" width="6" height="7" rx="1" fill="${color}" stroke="#111" stroke-width="0.8"/><line x1="0" y1="0" x2="0" y2="-9" stroke="#111" stroke-width="1.4"/></g>`;
+
 /** The map's overlay: everything that stands on the ground, in world m. */
 function overlay(): string {
   const out: string[] = [];
@@ -123,6 +129,7 @@ function overlay(): string {
   const map = activeMap();
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
+  const hill = map.id === HILL_MAP.id;
 
   if (map.repeats) {
     // The tile's own edge.
@@ -295,18 +302,35 @@ function overlay(): string {
     }
   });
 
-  // Hold the hill (F5.9): the crest, the hull-down band behind it, and the four attackers' routes to the foot of its forward slope.
-  if (range) {
-    const h = HOLD_HILL;
-    out.push(`<line x1="${h.west}" y1="${h.crest}" x2="${h.east}" y2="${h.crest}" stroke="#6b4a1f" stroke-width="2.4"/>`);
-    out.push(`<rect x="${h.west}" y="${h.crest + 22}" width="${h.east - h.west}" height="8" fill="#e0b84a" opacity="0.45"/>`);
-    out.push(label(h.east + 8, h.crest + 4, 'Hold hill crest', { size: 10, color: '#4f3613' }));
+  // Hold the hill (F5.9) on the hill ridge (F5.14): the crest, the hull-down band behind it, the far ridge's crest, the fold and its dry stream bed, and the four attackers' routes to the foot of the forward slope.
+  if (hill) {
+    // The lines wind (F5.14's second layout): each drawn through its points 8 m apart.
+    const along = (from: number, to: number, z: (x: number) => number, dz = 0): string[] => {
+      const pts: string[] = [];
+      for (let x = from; x <= to; x += 8) pts.push(`${f1(x)},${f1(z(x) + dz)}`);
+      return pts;
+    };
+    const h = RIDGE;
+    out.push(`<polyline points="${along(h.west, h.east, crestAt).join(' ')}" fill="none" stroke="#6b4a1f" stroke-width="2.4"/>`);
+    out.push(`<polygon points="${[...along(h.west, h.east, crestAt, 28), ...along(h.west, h.east, crestAt, 36).reverse()].join(' ')}" fill="#e0b84a" opacity="0.45"/>`);
+    out.push(label(h.east + 8, crestAt(h.east) + 4, 'Crest to hold', { size: 11, color: '#4f3613' }));
+    const f = FAR_RIDGE;
+    out.push(`<polyline points="${along(f.west, f.east, farCrestAt).join(' ')}" fill="none" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>`);
+    out.push(label(f.east + 8, farCrestAt(f.east) + 4, 'Far ridge', { size: 11, color: '#4f3613' }));
+    out.push(`<polyline points="${along(FOLD.from, FOLD.to, foldAt).join(' ')}" fill="none" stroke="#8a6a2f" stroke-width="1.4"/>`);
+    out.push(label(FOLD.from - 8, foldAt(FOLD.from) + 4, 'Fold', { size: 10, anchor: 'end', color: '#4f3613' }));
+    out.push(`<polyline points="${along(GULLY.from, GULLY.to, gullyAt).join(' ')}" fill="none" stroke="#5a7da0" stroke-width="1.2" stroke-dasharray="3 3"/>`);
+    out.push(label(GULLY.from - 8, gullyAt(GULLY.from) + 4, 'Dry stream bed (dead ground)', { size: 10, anchor: 'end', color: '#2f4f6f' }));
     HILL_TANKS.forEach((t) => {
       const pts = t.points.map(([x, z]) => `${f1(x)},${f1(z)}`).join(' ');
       out.push(`<polyline points="${pts}" fill="none" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>`);
       const [ex, ez] = t.points[t.points.length - 1];
       out.push(`<circle cx="${f1(ex)}" cy="${f1(ez)}" r="2.6" fill="#e0662b"/>`);
+      const [sx, sz] = t.points[0];
+      out.push(label(sx, sz - 8, t.name, { size: 10, anchor: 'middle', color: '#8c3a10' }));
     });
+    out.push(tank(HOLD.startX, HOLD.startZ, '#5f7a3a'));
+    out.push(label(HOLD.startX + 8, HOLD.startZ + 14, 'Hold the hill starts here', { size: 10 }));
   }
 
   // Ambush a column (F5.15, its own map): the column's way along its road and up the farm road, the ambush spot behind the wall, and the march from SP.
@@ -336,8 +360,6 @@ function overlay(): string {
   }
 
   // The tank's start and the course's start, each facing north.
-  const tank = (x: number, z: number, color: string) =>
-    `<g transform="translate(${f1(x)} ${f1(z)})"><rect x="-3" y="-3.5" width="6" height="7" rx="1" fill="${color}" stroke="#111" stroke-width="0.8"/><line x1="0" y1="0" x2="0" y2="-9" stroke="#111" stroke-width="1.4"/></g>`;
   out.push(tank(map.start.x, map.start.z, '#5f7a3a'));
   out.push(label(map.start.x + 8, map.start.z + 14, 'Start', { size: 11 }));
   if (course && (COURSE_START.x !== map.start.x || COURSE_START.z !== map.start.z)) out.push(tank(COURSE_START.x, COURSE_START.z, '#5f7a3a'));
@@ -364,7 +386,8 @@ function legend(): string {
   const map = activeMap();
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
-  const all: [string, string, 'range' | 'course' | 'tile' | 'edge' | ''][] = [
+  const hill = map.id === HILL_MAP.id;
+  const all: [string, string, 'range' | 'course' | 'hill' | 'tile' | 'edge' | ''][] = [
     ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads', 'range'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass', 'course'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#6b4f2e"/>', 'Mud', 'course'],
@@ -380,9 +403,10 @@ function legend(): string {
     ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns', 'range'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'range'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective', 'range'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Hold hill crest', 'range'],
-    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it', 'range'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Hill attackers' routes", 'range'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Crest to hold', 'hill'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it (28 to 36 m)', 'hill'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>', 'Far ridge crest', 'hill'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Attackers' routes (one way, to the foot)", 'hill'],
     ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks', ''],
     ['<rect x="0" y="-3" width="18" height="4" fill="#6f6a62"/>', 'Walls (cover walls darker)', ''],
     ['<rect x="4" y="-6" width="10" height="9" fill="#a0583a"/>', 'Houses', ''],
@@ -390,7 +414,7 @@ function legend(): string {
     ['<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>', 'One 800 m tile (it repeats)', 'tile'],
     ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.55"/>', 'Woods at the edge (the tank stops at their line)', 'edge'],
   ];
-  const rows = all.filter(([, , on]) => on === '' || (on === 'range' && range) || (on === 'course' && course) || (on === 'tile' && map.repeats) || (on === 'edge' && map.edge != null));
+  const rows = all.filter(([, , on]) => on === '' || (on === 'range' && range) || (on === 'course' && course) || (on === 'hill' && hill) || (on === 'tile' && map.repeats) || (on === 'edge' && map.edge != null));
   const body = rows.map(([mark, text], i) => `<g transform="translate(0 ${i * 21})">${mark}<text x="28" y="3" font-size="12" fill="#1d2318">${esc(text)}</text></g>`).join('');
   return `<g transform="translate(18 40)">
     <text x="0" y="0" font-size="20" font-weight="700" fill="#1d2318">Track &amp; Barrel: ${esc(map.name.toLowerCase() === 'training area' ? 'the training area' : `the ${map.name.toLowerCase()}`)}</text>

@@ -34,6 +34,7 @@ import { shownNav, stopMapCourse } from './nav-course-system.js';
 import { netLink } from './net-system.js';
 import { shownRun, stopRun } from './range-run-system.js';
 import { AMBUSH_GROUND } from '../sim/maps/ambush.js';
+import { HILL_MAP } from '../sim/maps/hill.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
 
@@ -51,8 +52,8 @@ export function shownReport(): Readonly<ReportRun> {
 
 /** Missions → Hold the hill (or Ambush a column) → March: the crew at SP, to cross the SL and pass the RPs to the position. The host does it; a guest asks. */
 export function startMarch(mission: RouteMission): void {
-  // Each mission's march is on its own map (the ambush's since F5.15).
-  needMap(mission === 'ambush' ? AMBUSH_GROUND.id : TRAINING.id, () => {
+  // Each mission marches on its own map: Hold the hill on the hill ridge (F5.14), the ambush on the ambush ground (F5.15).
+  needMap(mission === 'hill' ? HILL_MAP.id : mission === 'ambush' ? AMBUSH_GROUND.id : TRAINING.id, () => {
     active?.march(mission);
   });
 }

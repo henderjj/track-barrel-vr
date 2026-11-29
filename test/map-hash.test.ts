@@ -71,30 +71,36 @@ const of = (v: unknown) => hash(text(v));
  * the biathlon map:
  * HEIGHTS, BETWEEN, OBSTACLES, NEAREST, TARGETS, LINES, FIELD_MAP,
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
- * unchanged on its new map by test/biathlon-map.test.ts. F5.15 took the
- * ambush's column (its road, the battery's numbering and the shells'
+ * unchanged on its new map by test/biathlon-map.test.ts. Then F5.14
+ * (docs/hill-map.md) took the hold hill's ridge and its four attackers
+ * off it onto the hill ridge (the obstacles taken out for the hill stay
+ * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
+ * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
+ * place, the hill's report points; again when the hill's layout moved
+ * south, John's second look), PATHS and DRAWN moved again. RANGE,
+ * COURSE (its numbers), CREWMATE and SURFACES are still the hashes from
+ * 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
+ * the ambush's column (its road, the battery's numbering and the shells'
  * targets after it), its red pencil on the field map and its march off
- * the training area onto the ambush ground, and renamed the map course's
- * "ambush wall" (the wall stays): TARGETS, ENEMIES, FIELD_MAP and
- * COMMANDER. RANGE, COURSE (its numbers) and CREWMATE are still the
- * hashes from 1a01527.
+ * onto the ambush ground, and renamed the map course's "ambush wall"
+ * (the wall stays): TARGETS, ENEMIES, FIELD_MAP and COMMANDER moved again.
  */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: 'b8d82b7f6375e',
-  BETWEEN: '1bbef752cfa948',
+  HEIGHTS: 'c7c586a24a881',
+  BETWEEN: '8e47b92c0cf02',
   OBSTACLES: '19c2e9c5568ad7',
   NEAREST: 'e23d3b430d964',
-  TARGETS: '197d6cbd3a4de3',
+  TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
   COURSE: '19d78355500c59',
-  ENEMIES: '526ef8bf72d8a',
-  LINES: '125a5dd00993ba',
-  FIELD_MAP: 'a9626784047b2',
-  COMMANDER: '1e1b533da1c5f4',
+  ENEMIES: '18604798039c30',
+  LINES: '5bf1e910a12e5',
+  FIELD_MAP: '1c31a35b7882c6',
+  COMMANDER: '94136bc48e460',
   CREWMATE: '1021d4cd72580',
-  PATHS: '12056c3b412a00',
+  PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',
-  DRAWN: '151a45b55ff7d5',
+  DRAWN: '11a680009a0bd6',
 };
 
 function check(part: string, now: string): void {

@@ -3,13 +3,14 @@
  * mode played on before maps, moved here unchanged. An 800 m square of
  * rolling ground that repeats in every direction, so a drive of any length
  * never reaches an edge, holding the test range up the middle (F1.7), the
- * cover walls along the lane (F3.10), the hold hill to the north-east
- * (F5.9) and the wall the ambush (F5.10) was fought from, to the
- * north-west (the ambush has its own map since F5.15).
+ * cover walls along the lane (F3.10) and the wall the ambush (F5.10) was
+ * fought from, to the north-west (the ambush has its own map since F5.15,
+ * and Hold the hill since F5.14).
  * test/map-hash.test.ts proves every height, obstacle, target, enemy and
  * route is where it was, but for the biathlon course east of the range
  * (F5.3a to F5.3d), which moved to its own map in F5.13
- * (src/sim/maps/biathlon.ts).
+ * (src/sim/maps/biathlon.ts), and the hold hill to the north-east (F5.9),
+ * which moved to its own in F5.14 (src/sim/maps/hill.ts).
  *
  * The plan (docs/maps-plan.md) moves the missions onto maps of their own
  * too (F5.14 to F5.16); each takes its ground out of here as it goes, and
@@ -28,7 +29,7 @@ import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
 import { COURSE_FIELD, FIRING_LANES } from './biathlon.js';
 import { SUMMER_DAY } from './looks.js';
-import { linesOffset, outsideRect, outsideRidge, reliefHeight } from './map-areas.js';
+import { linesOffset, outsideRect, outsideRidge } from './map-areas.js';
 import { block, type MapDef, type Obstacle, rock } from './map-def.js';
 
 /** The ground repeats every TRAINING_TILE metres in x and z. */
@@ -67,31 +68,21 @@ export const CROSS_HALF = 17;
 const CROSS_BLEND = 28;
 
 /**
- * The hill the "Hold the hill" scenario is fought from (F5.9,
- * docs/hold-the-hill.md): a long ridge east of the range road beyond the
- * 500 m board, its crest running east and west at z = `crest` (world; the
- * copy in the tile round the start), full height `height` m from x = `west`
- * to `east` and gone `fade` m beyond each end. Its forward slope falls to
- * the north (towards the enemy, -z) over `ahead` m, its reverse slope to
- * the south over `behind` m, each a smoothstep, so the top is rounded and
- * the reverse slope gentle (about 4° where a tank halts hull down, 25 to
- * 35 m behind the crest). The rolling waves are smoothed away over it and
- * `blend` m round it, so the crest is one clean line and the hull-down band
- * is the same all along it. Clear of the range's lane, tank A's route (36 m
- * south of the reverse slope's foot), the firing lanes and the course.
- * Numbers that fold the ground are multiples of CELL.
+ * Where the hill "Hold the hill" was fought from stood (F5.9,
+ * docs/hold-the-hill.md), before the scenario moved to a map of its own in
+ * F5.14 (src/sim/maps/hill.ts): a 6 m ridge east of the range road beyond
+ * the 500 m board, its crest at z = `crest` from x = `west` to `east`,
+ * fading `fade` m beyond each end, its slopes `ahead` m north and `behind`
+ * m south. The ridge itself is gone from the ground; the random obstacles
+ * that would have stood on it stay taken out until F5.17 tidies the
+ * training area, so every other one keeps its place.
  */
 export const HOLD_HILL = { crest: -496, west: 128, east: 256, fade: 48, height: 6, ahead: 64, behind: 80, blend: 32 } as const;
 const HOLD_RIDGE = { kind: 'ridge', ...HOLD_HILL } as const;
 
-/** How far (x, z) is outside the hold hill's footprint (its slopes and fading ends), m (0 on it). */
+/** How far (x, z) is outside where the hold hill's footprint was (its slopes and fading ends), m (0 on it). */
 export function outsideHoldHill(x: number, z: number): number {
   return outsideRidge(HOLD_RIDGE, x, z, T);
-}
-
-/** The hold hill's height at (x, z) (any copy), m. */
-export function holdHillRelief(x: number, z: number): number {
-  return reliefHeight(HOLD_RIDGE, x, z, T);
 }
 
 /**
@@ -113,7 +104,7 @@ const NEAR_START: readonly Obstacle[] = [
  * every other one keeps its place.
  */
 const COURSE_CLEAR = 4;
-/** Obstacles keep this far clear of the hold hill's slopes (F5.9), m, beyond their own size: nothing on it blocks the crew's gun or hides an attacker at its foot. */
+/** Obstacles keep this far clear of where the hold hill's slopes were (F5.9; its own map since F5.14), m, beyond their own size. */
 const HILL_CLEAR = 4;
 /** Nothing stands within this of a firing lane's middle line, m: the outer boards stand 6 m off it, so 8 m clear of them. */
 const LANE_CLEAR = 14;
@@ -193,24 +184,6 @@ const ENEMY_TANKS: readonly EnemyTankRoute[] = [
 ];
 
 /**
- * The attackers of "Hold the hill" (F5.9, docs/hold-the-hill.md): four
- * tanks that drive once from the cross road's copy north of the hill
- * (world z -800) to the foot of its forward slope, where they have taken
- * it. The first two come straight down from the north; the second two
- * come along the road from the east and the west and turn in at the
- * hill's flanks. Each keeps clear of the field's rocks, walls and houses
- * and of the mud bypass's walls (test/hill.test.ts). World coordinates,
- * the hill's copy north of the start (HOLD_HILL);
- * meetZ and meetD aren't used (they have no Meet button).
- */
-const HILL_TANKS: readonly EnemyTankRoute[] = [
-  { name: 'Tank C', points: [[160, -800], [150, -700], [165, -575]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank D', points: [[235, -800], [230, -700], [215, -578]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank E', points: [[400, -800], [300, -800], [275, -690], [245, -580]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank F', points: [[40, -800], [100, -740], [125, -680], [130, -584]], meetZ: 0, meetD: 0, oneWay: true },
-];
-
-/**
  * The map-reading course's places (F2.12), from what the commander's map
  * draws (src/sim/field-map.ts mapFeatures): each a little off its feature,
  * clear of houses, walls and water.
@@ -218,13 +191,11 @@ const HILL_TANKS: readonly EnemyTankRoute[] = [
 const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the 400 m marker', x: 13, z: -400 },
   { name: 'the 200 m marker', x: 13, z: -200 },
-  { name: 'the hold hill crest', x: 192, z: -496 },
   { name: 'the house by the range road', x: 50, z: -320 },
   { name: 'the house in the west', x: -300, z: -257 },
   { name: 'the cross roads in the north', x: 0, z: -800 },
   { name: 'the field wall in the north-west', x: -160, z: -530 },
   { name: 'the house east of the range', x: 230, z: -402 },
-  { name: 'the house behind the hold hill', x: 295, z: -528 },
   { name: 'the house in the north-west', x: -80, z: -680 },
   { name: 'the 600 m marker', x: 13, z: -600 },
   { name: 'the cross road 300 m east of the start', x: 300, z: 0 },
@@ -258,7 +229,7 @@ export const TRAINING: MapDef = {
       { kind: 'strip', axis: 'x', at: 0, half: LANE_HALF, blend: LANE_BLEND },
       { kind: 'strip', axis: 'z', at: 0, half: CROSS_HALF, blend: CROSS_BLEND },
     ],
-    reliefs: [HOLD_RIDGE],
+    reliefs: [],
   },
   obstacles: {
     seed: 4417,
@@ -269,7 +240,7 @@ export const TRAINING: MapDef = {
     first: NEAR_START,
     // Random ones keep off the start field and both roads' corridors.
     placeable: (o) => Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
-    // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or on the hold hill (F5.9) are taken out afterwards.
+    // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or the hold hill was (F5.9; its own map since F5.14) are taken out afterwards.
     keep: (o) =>
       outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR && linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR && outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
     fixed: [...LANE_WALLS, AMBUSH_WALL],
@@ -277,9 +248,9 @@ export const TRAINING: MapDef = {
   scatter: { seed: 91, count: 160 },
   fixtures: ['range'],
   targets: RANGE_TARGETS,
-  enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, hill: HILL_TANKS },
+  enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, hill: [] },
   commander: {
-    // The range, the hill and the cross road's copy to the north (and the ground where the course was).
+    // The range and the cross road's copy to the north (and the ground where the course, the hold hill and the column's road were).
     fieldMap: { west: -360, east: 660, north: -860, south: 100 },
     gridOrigin: { x: -400, z: 200 },
     navPlaces: NAV_PLACES,

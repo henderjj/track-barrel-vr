@@ -155,7 +155,7 @@ Built: [map-switching.md](map-switching.md).
 
 ### F5.14 to F5.16 Mission maps (M each)
 
-F5.15 built: [ambush-map.md](ambush-map.md).
+Built: Hold the hill, [hill-map.md](hill-map.md) (F5.14); Ambush a column, [ambush-map.md](ambush-map.md) (F5.15).
 
 Each mission moves to its own map, as the biathlon did: its ground, its enemies, its commander's map, its report points and the crewmate's routes. With the room a map of its own gives:
 

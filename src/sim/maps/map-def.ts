@@ -123,14 +123,33 @@ export type FlatArea =
  *   the fog. With a `wiggle` (F5.15) the rise comes in as far as the
  *   woods' winding line does.
  *
+ * A ridge, a bump or a groove may wind and swell along its length (`bends`
+ * and `swell`, below), and with `round` its ends are rounded off (its
+ * cross-section dying away over `fade` m beyond each end, like half an
+ * ellipse seen from above) instead of fading straight down along the
+ * whole width at once: the hill ridge's do (F5.14).
+ *
  * Numbers where the ground folds should be multiples of the map's cell, so
  * the folds lie on the grid's lines.
  */
 export type Relief =
   | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number; wiggle?: EdgeWiggle }
-  | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number }
-  | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number }
-  | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number };
+  | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
+  | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
+  | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number; bends?: Bends; swell?: Bends; round?: boolean };
+
+/**
+ * A smooth curve along a relief's line (F5.14), as points [along, value]
+ * in order of `along` (x for a ridge, the line's own direction for a bump
+ * or a groove), joined by a spline and level beyond its ends
+ * (bendAt in map-areas.ts). As a relief's `bends`, the value is how far
+ * its line stands off `crest` or `at` there, m (+ south or east), so a
+ * crest or a fold winds instead of running straight; as its `swell`, a
+ * share of its height or depth there, so a crest has knolls and saddles
+ * and a fold dies away unevenly. A relief without them is straight and
+ * even, as every relief was before.
+ */
+export type Bends = readonly (readonly [number, number])[];
 
 export interface MapGround {
   /** Spacing of the height field's samples, m. The drawn ground and groundHeight share it. */
