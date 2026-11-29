@@ -44,7 +44,8 @@ import {
   southSideAt,
   westSideAt,
 } from './course.js';
-import { HILL, STREAM } from './terrain.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import { HILL, STREAM } from './maps/training.js';
 import { wrapTile } from './terrain.js';
 
 const DEG = Math.PI / 180;
@@ -211,17 +212,14 @@ export interface RouteLeg {
 }
 
 /**
- * The practice route: up the range road at 11 km/h with three firing
- * halts (each with all three targets in front of the gunner, the nearest
- * 50 m off), then back to the start at 30 km/h, round and round. It
- * stays on the road's corridor, where the ground keeps no obstacles.
+ * The practice route, the active map's (src/sim/maps/; on the training
+ * area up the range road with three firing halts and back to the start,
+ * round and round). Live: it follows the map.
  */
-export const ROUTE: readonly RouteLeg[] = [
-  { x: 0, z: -50, kmh: 11, halt: 15 },
-  { x: 0, z: -180, kmh: 11, halt: 15 },
-  { x: 0, z: -300, kmh: 11, halt: 10 },
-  { x: 0, z: -20, kmh: 30, halt: 5 },
-];
+export let ROUTE: readonly RouteLeg[] = activeMap().crewRoute;
+onMapChange((map) => {
+  ROUTE = map.crewRoute;
+});
 
 /** Course legs are this far apart, m, and a through leg is passed this far short of being level with it (so the tank always aims a few metres ahead). */
 const COURSE_STEP = 10;

@@ -38,7 +38,7 @@ import {
   type Vec2,
 } from './course.js';
 import { FORD_SPEED } from './going.js';
-import { STREAM } from './terrain.js';
+import { STREAM } from './maps/training.js';
 
 export type CourseSignKind = 'ford' | 'mud' | 'penalty' | 'chevron' | 'slalom';
 

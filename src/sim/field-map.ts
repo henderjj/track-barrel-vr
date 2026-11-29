@@ -18,19 +18,32 @@
 import { AMBUSH } from './ambush.js';
 import { BOX_Z, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samplePath, waterDepth } from './course.js';
 import { COLUMN_ROUTE } from './column.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import type { MapRect } from './maps/map-def.js';
 import { SCENARIO } from './combat.js';
 import { ESCORT } from './escort.js';
 import { MARKER_RANGES, markerFoot, RANGE_TARGETS, ROAD, targetFoot } from './range.js';
-import { groundHeight, HILL, HOLD_HILL, OBSTACLES, TILE } from './terrain.js';
+import { groundHeight, OBSTACLES, TILE } from './terrain.js';
+import { HILL, HOLD_HILL } from './maps/training.js';
 
-/** The ground the map shows, world m: the range, the course, the hill, the ambush wall and the column's road. */
-export const FIELD_MAP = { west: -360, east: 660, north: -860, south: 100 } as const;
-export const MAP_WIDTH = FIELD_MAP.east - FIELD_MAP.west;
-export const MAP_HEIGHT = FIELD_MAP.south - FIELD_MAP.north;
+/**
+ * The ground the map shows, world m: the active map's (src/sim/maps/; on
+ * the training area the range, the course, the hill, the ambush wall and
+ * the column's road). Live: it follows the map, with its size.
+ */
+export let FIELD_MAP: Readonly<MapRect> = activeMap().commander.fieldMap;
+export let MAP_WIDTH = FIELD_MAP.east - FIELD_MAP.west;
+export let MAP_HEIGHT = FIELD_MAP.south - FIELD_MAP.north;
 
-/** The grid's squares, m, and its false origin: the world point whose easting and northing are 0 (south-west of the map). */
+/** The grid's squares, m, and its false origin: the world point whose easting and northing are 0 (south-west of the map), the active map's. */
 export const GRID = 100;
-export const GRID_ORIGIN = { x: -400, z: 200 } as const;
+export let GRID_ORIGIN: Readonly<{ x: number; z: number }> = activeMap().commander.gridOrigin;
+onMapChange((map) => {
+  FIELD_MAP = map.commander.fieldMap;
+  MAP_WIDTH = FIELD_MAP.east - FIELD_MAP.west;
+  MAP_HEIGHT = FIELD_MAP.south - FIELD_MAP.north;
+  GRID_ORIGIN = map.commander.gridOrigin;
+});
 
 /** The contours' interval, m, and every this many a thicker index contour, labelled. */
 export const CONTOUR = 1;

@@ -39,7 +39,8 @@ import { COURSE_SIGNS } from '../src/sim/course-signs.js';
 import { ENEMY_GUNS } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
 import { SCENARIO } from '../src/sim/combat.js';
-import { FIRING_LANES, groundHeight, HILL, HOLD_HILL, LANE_WALLS, laneDirection, OBSTACLES, TILE } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, TILE } from '../src/sim/terrain.js';
+import { FIRING_LANES, HILL, HOLD_HILL, LANE_WALLS, laneDirection } from '../src/sim/maps/training.js';
 
 /** The window the map shows, world m: a tile and a bit, placed so the range, the course and the lanes each read whole. */
 export const MAP_WINDOW = { west: -360, east: 660, north: -740, south: 100 } as const;

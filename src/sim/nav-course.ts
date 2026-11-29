@@ -12,6 +12,7 @@
  */
 
 import { gridRef } from './field-map.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
 import { rng } from './random.js';
 
 /** A place a checkpoint can be: on open ground beside something the map shows, so it can be found and driven to. */
@@ -23,23 +24,14 @@ export interface NavPlace {
 }
 
 /**
- * The places, from what the map draws (src/sim/field-map.ts mapFeatures):
- * each a little off its feature, clear of houses, walls and water.
+ * The places, the active map's (src/sim/maps/): each a little off
+ * something the commander's map draws (src/sim/field-map.ts mapFeatures),
+ * clear of houses, walls and water. Live: they follow the map.
  */
-export const NAV_PLACES: readonly NavPlace[] = [
-  { name: 'the south end of the bridge', x: 60, z: -166 },
-  { name: 'the spot height on the course hill', x: 144, z: -280 },
-  { name: 'the hold hill crest', x: 192, z: -496 },
-  { name: 'the house by the range road', x: 50, z: -320 },
-  { name: 'the house in the west', x: -300, z: -257 },
-  { name: 'the cross roads in the north', x: 0, z: -800 },
-  { name: 'the ambush wall', x: -160, z: -530 },
-  { name: 'the house east of the range', x: 230, z: -402 },
-  { name: 'the house behind the hold hill', x: 295, z: -528 },
-  { name: 'the house in the north-west', x: -80, z: -680 },
-  { name: 'the 600 m marker', x: 13, z: -600 },
-  { name: 'the biathlon firing boxes', x: 320, z: -160 },
-];
+export let NAV_PLACES: readonly NavPlace[] = activeMap().commander.navPlaces;
+onMapChange((map) => {
+  NAV_PLACES = map.commander.navPlaces;
+});
 
 export const NAV = {
   /** Checkpoints a run. */

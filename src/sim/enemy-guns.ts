@@ -16,6 +16,8 @@ import { COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepCol
 import { ENEMY_TANK, ENEMY_TANKS, type EnemyTankRoute, HILL_TANKS, type RoutePose, routeLength, routePose, wrapRoute } from './enemy-tanks.js';
 import { TRUCK } from './escort.js';
 import { rng } from './random.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import { obstaclesAlong } from './obstacle-grid.js';
 import { groundHeight, OBSTACLES, wrapTile } from './terrain.js';
 import { clockHour } from './turret-dial.js';
 
@@ -32,30 +34,12 @@ export interface EnemyGunSpot {
   meetZ: number;
 }
 
-/** The yaw that turns a model's +Z from (x, z) towards (tx, tz), as targetYaw does for the range's boards. */
-function facing(x: number, z: number, tx: number, tz: number): number {
-  return Math.atan2(tx - x, tz - z);
-}
-
-function spot(name: string, x: number, z: number, coverX: number, coverZ: number, meetZ: number): EnemyGunSpot {
-  return { name, x, z, yaw: facing(x, z, coverX, coverZ), meetZ };
-}
-
 /**
- * The three guns, in the order the tank driving up the lane from its start
- * comes into their sight, all dug in on the lane's left (the right is too
- * open to hide a gun from the start): A out at about 240 m, seeing the lane
- * from 80 m up it; B further up at about 230 m, from 160 m up; C close to
- * the lane, about 120 m off, from 240 m up. None sees the start; each stands
- * on open ground clear of the obstacles, with no rise between it and the
- * lane where it first sees the tank, so its whole shield is in the crew's
- * view (test/enemy-guns.test.ts).
+ * The active map's guns (src/sim/maps/; the training area's three, A, B
+ * and C, dug in on the lane's left, are described there), in the order the
+ * tank driving up the lane comes into their sight. Live: they follow the map.
  */
-export const ENEMY_GUNS: readonly EnemyGunSpot[] = [
-  spot('Gun A', -200, -220, 0, -120, -80),
-  spot('Gun B', -90, -370, 0, -220, -160),
-  spot('Gun C', -110, -280, 0, -260, -240),
-];
+export let ENEMY_GUNS: readonly EnemyGunSpot[] = activeMap().enemies.guns;
 
 /** The guns' numbers. */
 export const ENEMY_GUN = {
@@ -97,12 +81,25 @@ export const ENEMY_GUN = {
  * shots, and (after ENEMY_TARGET_FIRST) among the shells' targets.
  */
 /** Where the tanks start among the enemies. */
-export const FIRST_TANK = ENEMY_GUNS.length;
+export let FIRST_TANK = 0;
 /** Where the column starts among the enemies (F5.10). */
-export const FIRST_COLUMN = FIRST_TANK + ENEMY_TANKS.length;
+export let FIRST_COLUMN = 0;
 /** Where the hill's attackers start among the enemies (F5.9). */
-export const FIRST_HILL = FIRST_COLUMN + COLUMN_VEHICLES.length;
-export const ENEMY_COUNT = FIRST_HILL + HILL_TANKS.length;
+export let FIRST_HILL = 0;
+export let ENEMY_COUNT = 0;
+
+/** The battery's list from the map's (run after enemy-tanks.ts and column.ts have taken theirs: they load first). */
+function countEnemies(): void {
+  FIRST_TANK = ENEMY_GUNS.length;
+  FIRST_COLUMN = FIRST_TANK + ENEMY_TANKS.length;
+  FIRST_HILL = FIRST_COLUMN + COLUMN_VEHICLES.length;
+  ENEMY_COUNT = FIRST_HILL + HILL_TANKS.length;
+}
+countEnemies();
+onMapChange((map) => {
+  ENEMY_GUNS = map.enemies.guns;
+  countEnemies();
+});
 
 /** The kinds of enemy, started and stopped apart: Combat → Enemy guns, Combat → Enemy tanks, the ambush's column (F5.10) and the hill's attackers (F5.9). */
 export type EnemyGroup = 'guns' | 'tanks' | 'column' | 'hill';
@@ -329,7 +326,7 @@ export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const midX = (a[0] + b[0]) / 2;
   const midZ = (a[2] + b[2]) / 2;
   const half = Math.hypot(dx, dz) / 2;
-  for (const o of OBSTACLES) {
+  for (const o of obstaclesAlong(OBSTACLES, a[0], a[2], b[0], b[2])) {
     const ox = midX + wrapTile(o.x - midX);
     const oz = midZ + wrapTile(o.z - midZ);
     // Too far from the line's middle to touch it.

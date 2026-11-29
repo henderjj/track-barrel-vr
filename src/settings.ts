@@ -4,6 +4,7 @@ import { type Bumps, parseBumps, VIGNETTE_STRENGTHS } from './sim/comfort.js';
 import { type EngineStart, parseEngineStart } from './sim/engine.js';
 import { type GearboxMode, parseGearbox } from './sim/gearbox.js';
 import { type OpenHatches, parseHatches } from './sim/interior.js';
+import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 
 /**
  * Runtime settings, read once when the page loads: first the ones saved from
@@ -152,6 +153,13 @@ export interface Settings {
    * `scatter=0` fires every round exactly along the bore, for the tests.
    */
   scatter: boolean;
+  /**
+   * The map to start on (F5.12, docs/map-framework.md): `map=<id>`, for
+   * development and the browser tests; an id no map has starts on the
+   * training area. Only the training area so far: F5.13 builds any other
+   * map's ground when it is chosen.
+   */
+  map: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -193,6 +201,7 @@ export const DEFAULT_SETTINGS: Settings = {
   popups: false,
   boardRanges: true,
   scatter: true,
+  map: DEFAULT_MAP.id,
 };
 
 function num(params: URLSearchParams, key: string, fallback: number, min: number, max: number): number {
@@ -258,6 +267,7 @@ export function parseSettings(search: string): Settings {
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),
     scatter: bool(params, 'scatter', d.scatter),
+    map: mapById(params.get('map') ?? '')?.id ?? d.map,
   };
 }
 

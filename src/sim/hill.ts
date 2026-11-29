@@ -20,7 +20,8 @@ import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
 import { FIRST_HILL, groundBlocks, HULL_SIGHT, obstaclesBlock, TANK_SILHOUETTE } from './enemy-guns.js';
 import { ENEMY_TANK, HILL_TANKS } from './enemy-tanks.js';
-import { groundHeight, HOLD_HILL, outsideHoldHill } from './terrain.js';
+import { groundHeight } from './terrain.js';
+import { HOLD_HILL, outsideHoldHill } from './maps/training.js';
 
 /** The scenario's numbers. */
 export const HILL = {

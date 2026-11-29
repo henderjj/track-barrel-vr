@@ -19,7 +19,8 @@ import {
 } from '../src/sim/field-map.js';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { BRIDGE } from '../src/sim/course.js';
-import { HOLD_HILL, groundHeight } from '../src/sim/terrain.js';
+import { groundHeight } from '../src/sim/terrain.js';
+import { HOLD_HILL } from '../src/sim/maps/training.js';
 import { SCENARIO } from '../src/sim/combat.js';
 
 describe('field map (F2.10)', () => {

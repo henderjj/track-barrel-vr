@@ -38,7 +38,8 @@ import { INSTANT_SPOTTING } from '../src/sim/combat.js';
 import { rng } from '../src/sim/random.js';
 import { FOG } from '../src/sim/range.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
-import { COURSE_FIELD, groundHeight, LANE_HALF, OBSTACLES, outsideCourseField, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, wrapTile } from '../src/sim/terrain.js';
+import { COURSE_FIELD, LANE_HALF, outsideCourseField } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */

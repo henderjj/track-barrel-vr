@@ -12,7 +12,7 @@
 
 import { clock } from './combat.js';
 import { COLUMN_VEHICLES } from './column.js';
-import { AMBUSH_WALL } from './terrain.js';
+import { AMBUSH_WALL } from './maps/training.js';
 
 /** The column's size. */
 export const COLUMN_COUNT = COLUMN_VEHICLES.length;

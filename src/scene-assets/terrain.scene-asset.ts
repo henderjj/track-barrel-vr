@@ -10,6 +10,7 @@ import {
   OctahedronGeometry,
 } from '@iwsdk/core';
 import { goingAt, inDitch, onCourse } from '../sim/course.js';
+import { activeMap } from '../sim/maps/active-map.js';
 import { onRoad } from '../sim/range.js';
 import { CELL, cornerHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergeParts, type Part, rng, shade } from './lowpoly.js';
@@ -17,8 +18,9 @@ import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
 /**
- * The test range the tank drives on (F1.4 and F1.7, docs/range.md): the
- * height field of src/sim/terrain.ts three tiles across, with its two dirt
+ * The ground the tank drives on (F1.4 and F1.7, docs/range.md; the active
+ * map's since F5.12, docs/map-framework.md): the height field of
+ * src/sim/terrain.ts three tiles across, with its two dirt
  * roads, its three static targets and their range markers
  * (range.scene-asset.ts), the biathlon course east of the range
  * (course.scene-asset.ts, F5.3a), its rocks, walls and houses, and a scatter of
@@ -26,7 +28,7 @@ import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.j
  * every tile, so the drive system moves it by the tank's position less
  * whole tiles and a drive of any length never shows its edge.
  *
- * Merged into one mesh per CHUNK-metre square, so the renderer skips the
+ * Merged into one mesh per chunk (a square half a tile across), so the renderer skips the
  * squares out of view or past the camera's far plane: most of the ground
  * is behind the tank or beyond 1.2 km at any moment.
  *
@@ -45,11 +47,6 @@ const ROOF = 0x8a4b36;
 
 const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
 
-/** How many cells the drawn ground spans each way from its middle: three tiles across. */
-const HALF_CELLS = Math.round((1.5 * TILE) / CELL);
-/** The side of each separately drawn square of ground, m: half a tile, so 6 × 6 squares. */
-const CHUNK = TILE / 2;
-const CHUNK_CELLS = CHUNK / CELL;
 /**
  * Small scatter only matters near the tank, which is always in the middle
  * tile (the drive system moves the ground by whole tiles): it goes in the
@@ -136,49 +133,66 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   return [body, { geometry: roof, color: ROOF, position: [x, top - 0.05 + roofHeight / 2, z], rotation: [0, o.yaw, 0] }];
 }
 
-/** Small stones and bushes per tile, low enough to pass under the hull: something near to see the ground go by. */
-const SCATTER_PER_TILE = 160;
-
-/** The ground three tiles across with its obstacles and scatter, one mesh per chunk. */
+/**
+ * The active map's ground (src/sim/maps/active-map.ts) with its obstacles,
+ * its fixtures and scatter, one mesh per chunk: three tiles across on a map
+ * that repeats, its own square once on a finite map. Small stones and bushes
+ * (the map's `scatter` a tile), low enough to pass under the hull, give
+ * something near to see the ground go by.
+ */
 export function createTerrain(): Group {
-  const chunks = 2 * HALF_CELLS / CHUNK_CELLS;
+  const map = activeMap();
+  const range = map.fixtures.includes('range');
+  const course = map.fixtures.includes('course');
+  /** How many cells the drawn ground spans each way from its middle: three tiles across, or the finite map's square. */
+  const halfCells = Math.round(((map.repeats ? 1.5 : 0.5) * TILE) / CELL);
+  /** The side of each separately drawn square of ground, m: half a tile, so 6 × 6 squares on the training area. */
+  const chunk = TILE / 2;
+  const chunkCells = chunk / CELL;
+  /** The tiles drawn round the middle one: one each way on a map that repeats, none on a finite one. */
+  const copies = map.repeats ? 1 : 0;
+  const chunks = 2 * halfCells / chunkCells;
   const parts: Part[][] = [];
   for (let c = 0; c < chunks; c++) {
     for (let r = 0; r < chunks; r++) {
-      const ix0 = -HALF_CELLS + r * CHUNK_CELLS;
-      const iz0 = -HALF_CELLS + c * CHUNK_CELLS;
-      parts.push([{ geometry: groundGeometry(ix0, iz0, CHUNK_CELLS), color: (_, p) => shade(GRASS, patch(p.x, p.z)) }]);
+      const ix0 = -halfCells + r * chunkCells;
+      const iz0 = -halfCells + c * chunkCells;
+      parts.push([{ geometry: groundGeometry(ix0, iz0, chunkCells), color: (_, p) => shade(GRASS, patch(p.x, p.z)) }]);
     }
   }
-  const edge = HALF_CELLS * CELL;
+  const edge = halfCells * CELL;
   /** The parts of the chunk that (x, z) is in. */
   const chunkAt = (x: number, z: number) => {
-    const r = Math.min(chunks - 1, Math.max(0, Math.floor((x + edge) / CHUNK)));
-    const c = Math.min(chunks - 1, Math.max(0, Math.floor((z + edge) / CHUNK)));
+    const r = Math.min(chunks - 1, Math.max(0, Math.floor((x + edge) / chunk)));
+    const c = Math.min(chunks - 1, Math.max(0, Math.floor((z + edge) / chunk)));
     return parts[c * chunks + r];
   };
   // The range's roads, laid up the lane and across the start.
-  for (const { part, x, z } of roadParts(edge)) chunkAt(x, z).push(part);
-  const random = rng(91);
+  if (range) for (const { part, x, z } of roadParts(edge)) chunkAt(x, z).push(part);
+  const random = rng(map.scatter.seed);
   const scatter: [x: number, z: number, size: number, stone: boolean][] = [];
-  for (let i = 0; i < SCATTER_PER_TILE; i++) {
+  for (let i = 0; i < map.scatter.count; i++) {
     const stone = i % 3 !== 0;
     scatter.push([(random() - 0.5) * TILE, (random() - 0.5) * TILE, stone ? 0.12 + random() * 0.2 : 0.25 + random() * 0.2, stone]);
   }
   const near = TILE / 2 + SCATTER_MARGIN;
-  for (let tx = -1; tx <= 1; tx++) {
-    for (let tz = -1; tz <= 1; tz++) {
+  for (let tx = -copies; tx <= copies; tx++) {
+    for (let tz = -copies; tz <= copies; tz++) {
       for (const o of OBSTACLES) {
         const x = o.x + tx * TILE;
         const z = o.z + tz * TILE;
         chunkAt(x, z).push(...obstacleParts(o, x, z, random));
       }
       // The range's targets and markers: a copy per tile, like the obstacles.
-      for (const { parts, x, z } of allTargetParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
-      for (const { parts, x, z } of allMarkerParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+      if (range) {
+        for (const { parts, x, z } of allTargetParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+        for (const { parts, x, z } of allMarkerParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+      }
       // The biathlon course (F5.3a): its tracks, gates, firing boxes and boards, a copy per tile too.
-      for (const { part, x, z } of trackParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(part);
-      for (const { parts, x, z } of courseFixtureParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+      if (course) {
+        for (const { part, x, z } of trackParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(part);
+        for (const { parts, x, z } of courseFixtureParts(tx * TILE, tz * TILE)) chunkAt(x, z).push(...parts);
+      }
       for (const [sx, sz, size, stone] of scatter) {
         const x = sx + tx * TILE;
         const z = sz + tz * TILE;
@@ -187,7 +201,7 @@ export function createTerrain(): Group {
         const color = stone ? shade(STONE, 0.8 + random() * 0.3) : shade(LEAVES, 0.85 + random() * 0.3);
         if (Math.abs(x) > near || Math.abs(z) > near) continue;
         // A road or the course's track is swept: nothing scattered on its surface, nor in the ford's water or the ditch.
-        if (onRoad(x, z) || onCourse(x, z) || goingAt(x, z) === 2 || inDitch(x, z)) continue;
+        if ((range && onRoad(x, z)) || (course && (onCourse(x, z) || goingAt(x, z) === 2 || inDitch(x, z)))) continue;
         chunkAt(x, z).push({
           geometry,
           color,

@@ -67,7 +67,8 @@ import { RANGE_TARGETS, sightLimit, targetFoot } from '../src/sim/range.js';
 import { SIGHT_STAND, TRUE_HALF_FIELD } from '../src/sim/sight.js';
 import { MAX_YAW_RATE } from '../src/sim/comfort.js';
 import { createTankDrive, FOOTPRINT } from '../src/sim/tank-drive.js';
-import { CELL, COURSE_FIELD, CROSS_HALF, courseRelief, FIRING_LANES, laneDirection, groundHeight, HILL, LANE_HALF, obstacleDistance, OBSTACLES, outsideCourseField, outsideFiringLanes, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import { CELL, groundHeight, obstacleDistance, OBSTACLES, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import { COURSE_FIELD, CROSS_HALF, courseRelief, FIRING_LANES, laneDirection, HILL, LANE_HALF, outsideCourseField, outsideFiringLanes } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 const DEG = Math.PI / 180;

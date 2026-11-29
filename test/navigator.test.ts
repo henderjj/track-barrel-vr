@@ -5,7 +5,8 @@ import { MAP_CASE, sheetToWorld } from '../src/sim/map-case.js';
 import { NAV_PLACES, NAV } from '../src/sim/nav-course.js';
 import { lineClear, pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
 import { bearingWords, distanceWords, goOrder, headingOrder, parseGoto, spotFrom, turnWords } from '../src/sim/navigator.js';
-import { DITCH, OBSTACLES } from '../src/sim/terrain.js';
+import { OBSTACLES } from '../src/sim/terrain.js';
+import { DITCH } from '../src/sim/maps/training.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
 
 const spot = () => ({ bearing: 0, distance: 0, turn: 0 });

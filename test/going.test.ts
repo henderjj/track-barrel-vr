@@ -48,7 +48,8 @@ import { headingTo, steer } from '../src/sim/crew-bot.js';
 import { BARRIER, BYPASS_WALLS, SOUTH_Z } from '../src/sim/mud-bypass.js';
 import { type CourseFeed, formatRunTime, RangeRun, readRunEvent, runEvent, createRunSnapshot } from '../src/sim/range-run.js';
 import { coolantTarget, createControls, createTankDrive, FALL_BACK, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
-import { courseRelief, groundHeight, HILL, obstacleDistance, OBSTACLES, STREAM } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
+import { courseRelief, HILL, STREAM } from '../src/sim/maps/training.js';
 import { fastestLine } from './support/fastest-line.js';
 
 /**

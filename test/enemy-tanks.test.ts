@@ -37,7 +37,8 @@ import {
 import { ENEMY_TANK, ENEMY_TANKS, routeLength, routePose, wrapRoute } from '../src/sim/enemy-tanks.js';
 import { FOG } from '../src/sim/range.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
-import { COURSE_FIELD, groundHeight, LANE_HALF, OBSTACLES, outsideCourseField, TILE, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { COURSE_FIELD, LANE_HALF, outsideCourseField } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */

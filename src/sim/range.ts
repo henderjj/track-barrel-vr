@@ -24,8 +24,10 @@
  */
 
 import { GROUND_Y } from './cabin.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
 import { SIGHT_STAND } from './sight.js';
-import { CROSS_HALF, LANE_HALF, wrapTile } from './terrain.js';
+import { wrapTile } from './terrain.js';
+import { CROSS_HALF, LANE_HALF } from './maps/training.js';
 
 /** What a target looks like: a tank silhouette on a board, or an anti-tank gun's. */
 export type TargetKind = 'tank' | 'gun';
@@ -42,16 +44,13 @@ export interface RangeTarget {
 }
 
 /**
- * The three static targets (plan §4.7). Each is within the sight's field
- * (±6°) with the sight looking straight ahead, so the gunner sees all three
- * at once, and each is far enough off the road's middle for the tank to
- * drive past it without clipping it.
+ * The static targets (plan §4.7): the active map's (src/sim/maps/), the
+ * training area's three at 100, 250 and 500 m. Live: it follows the map.
  */
-export const RANGE_TARGETS: readonly RangeTarget[] = [
-  { range: 100, across: -7, kind: 'tank' },
-  { range: 250, across: 11, kind: 'gun' },
-  { range: 500, across: 7, kind: 'tank' },
-];
+export let RANGE_TARGETS: readonly RangeTarget[] = activeMap().targets;
+onMapChange((map) => {
+  RANGE_TARGETS = map.targets;
+});
 
 /** A target board per kind: the face's width and height, and how high its bottom edge stands above the ground, m. */
 export const TARGET_BOARDS: Record<TargetKind, { width: number; height: number; lift: number }> = {

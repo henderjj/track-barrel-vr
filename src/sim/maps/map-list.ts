@@ -1,0 +1,17 @@
+/**
+ * Every map in the game (F5.12, docs/maps-plan.md): a new map is one module
+ * in src/sim/maps/ and one line here. Engine-free.
+ */
+
+import type { MapDef } from './map-def.js';
+import { TRAINING } from './training.js';
+
+export const MAPS: readonly MapDef[] = [TRAINING];
+
+/** The map a page starts on, and the one the editor and a page's first frame draw. */
+export const DEFAULT_MAP: MapDef = TRAINING;
+
+/** The map with id `id`, or null if there is none. */
+export function mapById(id: string): MapDef | null {
+  return MAPS.find((m) => m.id === id) ?? null;
+}

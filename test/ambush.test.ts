@@ -34,7 +34,8 @@ import {
 } from '../src/sim/enemy-guns.js';
 import type { RoutePose } from '../src/sim/enemy-tanks.js';
 import { FOG } from '../src/sim/range.js';
-import { AMBUSH_WALL, CROSS_HALF, groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { AMBUSH_WALL, CROSS_HALF } from '../src/sim/maps/training.js';
 
 const seeAll = () => true;
 const LEAD = FIRST_COLUMN;

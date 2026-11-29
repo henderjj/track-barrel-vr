@@ -12,7 +12,9 @@
  */
 
 import { COURSE, waterDepth } from './course.js';
+import { onMapChange } from './maps/active-map.js';
 import { MUD } from './mud-bypass.js';
+import { obstaclesNear } from './obstacle-grid.js';
 import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from './terrain.js';
 
 /** The grid's squares, m. */
@@ -24,12 +26,18 @@ const LOW_GROUND = -0.4;
 /** Kept off the mud by this much beyond it, m. */
 const MUD_MARGIN = 4;
 
-/** Squares across one tile; the grid's first square starts at -TILE/2 in x and z. */
-const COLS = TILE / PATH_CELL;
-const ROWS = COLS;
-const ORIGIN = -TILE / 2;
+/** Squares across one tile; the grid's first square starts at -TILE/2 in x and z. The active map's: built afresh for a new map. */
+let COLS = TILE / PATH_CELL;
+let ROWS = COLS;
+let ORIGIN = -TILE / 2;
 
 let blockedGrid: Uint8Array | null = null;
+onMapChange(() => {
+  COLS = TILE / PATH_CELL;
+  ROWS = COLS;
+  ORIGIN = -TILE / 2;
+  blockedGrid = null;
+});
 
 function mod(v: number, n: number): number {
   return ((v % n) + n) % n;
@@ -61,7 +69,7 @@ function cellNear(i: number, nearX: number, nearZ: number, out: [number, number]
 /** Whether a point is somewhere the crewmate won't drive: by an obstacle, in the ditch, the water or the mud. */
 export function pathBlocked(x: number, z: number): boolean {
   const normal: [number, number] = [0, 0];
-  for (const o of OBSTACLES) if (obstacleDistance(o, x, z, normal) < PATH_CLEAR) return true;
+  for (const o of obstaclesNear(OBSTACLES, x, z, PATH_CLEAR)) if (obstacleDistance(o, x, z, normal) < PATH_CLEAR) return true;
   if (groundHeight(x, z) < LOW_GROUND || waterDepth(x, z) > 0) return true;
   if (x > MUD.from - MUD_MARGIN && x < MUD.to + MUD_MARGIN && Math.abs(z - COURSE.south) < MUD.half + MUD_MARGIN) return true;
   return false;
