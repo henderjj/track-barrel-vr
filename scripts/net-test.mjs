@@ -363,7 +363,8 @@ async function waitForPoses(pages, count = 30) {
  * cushion plus hipPoint's offset (src/sim/cabin.ts), the gunner's turned
  * with the turret (facing forward until F1.8) about its ring at z = 0.2.
  */
-const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.27, 0.16] };
+// The gunner's 4 cm higher since its seat sits up over the eye point (GUNNER_SIT_UP, 2026-11-28).
+const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.31, 0.16] };
 
 /**
  * Seats (F1.1): the host decides. The host keeps the seat they had

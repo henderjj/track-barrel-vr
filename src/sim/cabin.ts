@@ -150,10 +150,26 @@ export interface Seat {
   headUp: number;
   /** Middle of the seat cushion's top, in its frame, m. */
   cushion: readonly [number, number, number];
+  /**
+   * How far above the eye point the player's eyes rest, m: the seat raised
+   * under them while the eyepieces and controls built round the eye point
+   * stay where they are (the gunner's, John 2026-11-28). The cushion is
+   * already raised by it.
+   */
+  sitUp: number;
 }
 
 const DRIVER_FLOOR = 0;
 const GUNNER_FLOOR = TURRET.basketFloor;
+/**
+ * The gunner's seat sits this much higher than the eye point the turret's
+ * fittings are built round, m (John's headset note, 2026-11-28: raise it a
+ * little to use the periscope comfortably). The periscope's window is met
+ * that much lower, about as far up as the driver's; the gunsight's
+ * eyepiece, at the eye point, is that much down, which the lean in to it
+ * mostly covers (docs/crew-heights.md).
+ */
+export const GUNNER_SIT_UP = 0.04;
 /**
  * How close the eyes come to a wall, the hood or the roof before the view
  * starts to fade, m: black `HEAD_FADE_DEPTH` later, 5 cm from it, where the
@@ -192,6 +208,7 @@ export const SEATS: Readonly<Record<SeatId, Seat>> = {
     // Under the hull roof (the hatch above opens in F2.1).
     headUp: headUpUnder(HULL.roof, DRIVER_FLOOR + SEATED_EYE),
     cushion: [-0.5, DRIVER_FLOOR + CUSHION_HEIGHT, -1.45],
+    sitUp: 0,
   },
   gunner: {
     id: 'gunner',
@@ -202,7 +219,8 @@ export const SEATS: Readonly<Record<SeatId, Seat>> = {
     // Open to the left, over the breech, and behind; the turret's wall; the gunsight's eyecup 2 cm ahead of the eyes.
     headBox: [OPEN_LEAN, 0.58, 0.16, OPEN_LEAN],
     headUp: headUpUnder(TURRET.roof, GUNNER_FLOOR + SEATED_EYE),
-    cushion: [0.4, GUNNER_FLOOR + CUSHION_HEIGHT, -0.08],
+    cushion: [0.4, GUNNER_FLOOR + CUSHION_HEIGHT + GUNNER_SIT_UP, -0.08],
+    sitUp: GUNNER_SIT_UP,
   },
 };
 
