@@ -4315,8 +4315,10 @@ async function partSix() {
   await theBiathlonCourse();
   await toMap('training');
 
-  // 6zb. Escort a convoy (F5.8).
+  // 6zb. Escort a convoy (F5.8) on its own map, the convoy road (F5.16).
+  await toMap('escort');
   await theConvoyEscort();
+  await toMap('training');
 
   // 6zc. The mission: ambush a column (F5.10).
   await theMissions();
@@ -4411,19 +4413,25 @@ async function switchingMaps() {
 }
 
 /**
- * 6zb. Escort a convoy (F5.8, docs/escort.md): Missions → Escort a convoy
- *      → Start puts the tank at the start with the guns in, four trucks
+ * 6zb. Escort a convoy (F5.8, docs/escort.md) on the convoy road (F5.16,
+ *      docs/escort-map.md): Missions → Escort a convoy → Start puts the
+ *      tank at the road's start in Long Wood with the guns in, four trucks
  *      waiting on the road behind it and the briefing on the sign; driven
- *      up the road, the trucks follow; Ambush puts the tank where gun A
- *      sees the convoy closed up behind it, and a truck gun A hits is
- *      knocked out (drawn as a wreck on the verge, the sign naming it and
- *      the gun) while the tank takes no hit; with the tank past the 600 m
- *      marker the trucks drive in and the convoy is through, the debrief on
- *      the sign and the enemy holding its fire; Stop takes it all away.
+ *      up the road, the trucks follow; Ambush puts the tank just out of the
+ *      wood where gun A sees the convoy closed up behind it, and a truck
+ *      gun A hits is knocked out (drawn as a wreck on the verge, the sign
+ *      naming it and the gun) while the tank takes no hit; with the tank at
+ *      the farm the trucks drive in and the convoy is through, the debrief
+ *      on the sign and the enemy holding its fire; Stop takes it all away.
  */
 async function theConvoyEscort() {
   const escort = () => evalInApp('window.__escort.state()');
   const enemy = () => evalInApp('window.__enemy.state()');
+  const road = (d) => evalInApp(`window.__escort.road(${d})`);
+  const start = road(0);
+  const { ambushD, end } = start;
+  // How far the tank is from the road `d` m along.
+  const fromRoad = (t, d) => { const p = road(d); return Math.hypot(t.x - p.x, t.z - p.z); };
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp("(window.__damage.repair(), window.__seats.ask('driver'), true)");
   await menuButtonPress();
@@ -4439,16 +4447,17 @@ async function theConvoyEscort() {
     const e = enemy();
     const t = evalInApp('window.__drive.state()');
     const drawn = evalInApp('window.__escort.drawn()');
-    return s.phase === 'on' && e.present.slice(0, 3).every(Boolean) && Math.hypot(t.x, t.z) < 1 && drawn.every((d) => d.visible && !d.wreck && d.z > 40) && s;
+    return s.phase === 'on' && e.present.slice(0, 3).every(Boolean) && fromRoad(t, 0) < 1 && drawn.every((d) => d.visible && !d.wreck && d.z > start.z + 40) && s;
   }, 10000).catch(() => escort());
   const briefing = await waitFor('the briefing on the sign', () => /^Escort a convoy/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
     .catch(() => evalInApp('window.__escort.sign'));
   check('Missions → Escort a convoy → Start: the tank at the start with the guns in, four trucks waiting behind it, and the briefing on the sign',
-    started.phase === 'on' && started.alive.every(Boolean) && /^Escort a convoy: four trucks to the 600 m marker/.test(briefing),
+    started.phase === 'on' && started.alive.every(Boolean) && /^Escort a convoy: four trucks to the farm/.test(briefing),
     `phase ${started.phase}, trucks ${started.d.map((d) => d.toFixed(0)).join('/')}, sign "${briefing}"`);
 
   // Up the road, the trucks follow.
-  evalInApp('(window.__drive.place(0, -150, 0), true)');
+  const up = road(150);
+  evalInApp(`(window.__drive.place(${up.x}, ${up.z}, ${up.heading}), true)`);
   const following = await waitFor('the trucks to follow', () => { const s = escort(); return s.d[0] > -30 && s.speed[0] > 0.5 && s; }, 12000).catch(() => escort());
   check('With the tank up the road, the trucks follow it', following.d[0] > -30 && following.speed[0] > 0.5,
     `lead at ${following.d[0].toFixed(1)} m, ${following.speed[0].toFixed(1)} m/s`);
@@ -4456,13 +4465,13 @@ async function theConvoyEscort() {
   // The ambush: gun A on the trucks.
   await menuButtonPress();
   await menuClick('menu-escort-ambush');
-  const ambush = await waitFor('the convoy closed up behind the tank 210 m up the road', () => {
+  const ambush = await waitFor(`the convoy closed up behind the tank ${ambushD} m up the road`, () => {
     const s = escort();
     const t = evalInApp('window.__drive.state()');
-    return s.phase === 'on' && Math.abs(t.z + 210) < 1 && Math.abs(s.d[0] - 160) < 3 && enemy().guns[0].convoySpot >= 1 && s;
+    return s.phase === 'on' && fromRoad(t, ambushD) < 1 && Math.abs(s.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1 && s;
   }, 10000).catch(() => escort());
-  check('Missions → Escort a convoy → Ambush: the tank 210 m up the road, the convoy closed up behind it, gun A laid on it',
-    ambush.phase === 'on' && Math.abs(ambush.d[0] - 160) < 3 && enemy().guns[0].convoySpot >= 1, `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`);
+  check(`Missions → Escort a convoy → Ambush: the tank ${ambushD} m up the road, out of Long Wood, the convoy closed up behind it, gun A laid on it`,
+    ambush.phase === 'on' && Math.abs(ambush.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1, `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`);
   // Gun A fires on the trucks until one is hit (each shot its layer corrects).
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
@@ -4474,22 +4483,24 @@ async function theConvoyEscort() {
     .catch(() => evalInApp('window.__escort.sign'));
   const drawn = evalInApp('window.__escort.drawn()');
   check('A truck gun A hits is knocked out: drawn as a wreck on the verge, the sign naming it and the gun, and no hit on the tank',
-    k >= 0 && drawn[k].wreck && drawn[k].x > 5 && /^Truck \d knocked out by Gun A/.test(sign) && evalInApp('window.__damage.state().hits') === 0 && enemy().shots >= 0,
+    k >= 0 && drawn[k].wreck && fromRoad(drawn[k], lost.d[k]) > 4 && /^Truck \d knocked out by Gun A/.test(sign) && evalInApp('window.__damage.state().hits') === 0 && enemy().shots >= 0,
     `lost ${k}, drawn ${JSON.stringify(drawn[k] ?? null)}, sign "${sign}", tank hits ${evalInApp('window.__damage.state().hits')}`);
 
-  // Past the 600 m marker: the trucks drive in, and the convoy is through.
-  evalInApp('(window.__drive.place(0, -700, 0), window.__escort.closeUp(700), true)');
+  // At the farm: the trucks drive in, and the convoy is through.
+  const farm = road(end + 100);
+  evalInApp(`(window.__drive.place(${farm.x}, ${farm.z}, ${farm.heading}), window.__escort.closeUp(${end + 100}), true)`);
   const won = await waitFor('the convoy through', () => { const s = escort(); return s.phase === 'won' && s; }, 40000).catch(() => escort());
   const debrief = await waitFor('the debrief on the sign', () => /^Convoy through/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
     .catch(() => evalInApp('window.__escort.sign'));
   const shots = enemy().shots;
   await sleep(3000);
-  check('Past the 600 m marker the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
+  check('At the farm the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
     won.phase === 'won' && won.released && /^Convoy through in \d+:\d\d: [234] of 4 trucks\. \d of \d enemies out/.test(debrief) && enemy().shots === shots,
     `phase ${won.phase}, trucks ${won.d.map((d) => d.toFixed(0)).join('/')}, sign "${debrief}", "${evalInApp("window.__gameMenu.text('menu-escort-status')")}"`);
 
-  // The trucks through, seen from the road behind them (screenshot: the convoy and the wreck on the verge).
-  evalInApp('(window.__drive.place(0, -560, 0), true)');
+  // The trucks through, seen from the road behind them (screenshot: the convoy in the farmyard).
+  const behind = road(end - 140);
+  evalInApp(`(window.__drive.place(${behind.x}, ${behind.z}, ${behind.heading}), true)`);
   await sleep(1500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-escort-through.png'], {});
 

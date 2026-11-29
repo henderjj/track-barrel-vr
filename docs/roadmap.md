@@ -144,7 +144,7 @@ The indicators the crew read most, and a game mode that needs no enemies, so the
 | F5.13 | Switching maps, and the biathlon on its own ground | Headset check | F5.12 | #154 | [map-switching.md](map-switching.md), from [maps-plan.md](maps-plan.md): Practice → Map, and each mode picks its map; fade to black, the ground built 4 ms a frame, the host waits for the guest; `map`/`map-ready`/`map-ask` events, older maps' mode events dropped (`MAP_EVENTS`); the biathlon ground is a finite 1.6 km square with woods at its edge, the course on it unchanged (#150's mud included) |
 | F5.14 | Hold the hill on its own map | Planned | F5.13, F5.9 | | [maps-plan.md](maps-plan.md): a ridge with a valley in front and dead ground |
 | F5.15 | Ambush a column on its own map | Planned | F5.13, F5.10 | | [maps-plan.md](maps-plan.md): the column on its own road, a hedge or wall line to wait behind |
-| F5.16 | Escort a convoy on its own map | Planned | F5.13, F5.8 | | [maps-plan.md](maps-plan.md): a long road through a village, a bridge and woods |
+| F5.16 | Escort a convoy on its own map | In review | F5.13, F5.8 | | [escort-map.md](escort-map.md), from [maps-plan.md](maps-plan.md): the convoy road, 2 km from Long Wood through a village and over a river's one bridge to a farm, a gun at each; `RoadPath`, woods, water and bridges for any map |
 | F5.17 | Tidy the training area once the missions have moved | Planned | F5.14, F5.15, F5.16 | | [maps-plan.md](maps-plan.md) |
 | F5.18 | Biathlon redesign on its own ground | Planned | F5.13 | | [maps-plan.md](maps-plan.md): once John has played the moved course |
 

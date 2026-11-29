@@ -39,7 +39,7 @@ import {
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
-import { convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js';
+import { CONVOY, convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js';
 import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
 
@@ -111,6 +111,8 @@ interface EscortDebug {
   closeUp(tankD: number): void;
   /** Where this page draws each truck, world x and z, and whether it is drawn as a wreck. */
   drawn(): { x: number; z: number; visible: boolean; wreck: boolean }[];
+  /** The convoy road `d` m along from the tank's start (F5.16): where, which way, and the road's marks (tests). */
+  road(d: number): { x: number; z: number; heading: number; ambushD: number; end: number; bridgeD: number };
   readonly sign: string;
 }
 
@@ -205,6 +207,10 @@ export class EscortSystem extends createSystem({}) {
         self.publish();
       },
       drawn: () => self.drawnAt.map((d) => ({ ...d })),
+      road: (d) => {
+        const p = convoyPoint(d);
+        return { x: p.x, z: p.z, heading: p.heading, ambushD: ESCORT.ambushD, end: ESCORT.end, bridgeD: CONVOY.bridgeD };
+      },
       get sign() {
         return self.sign.visible ? self.signText : '';
       },

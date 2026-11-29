@@ -357,7 +357,7 @@ function legend(): string {
     ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt road', 'roads'],
     ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water', 'water'],
     ['<rect x="2" y="-5" width="14" height="8" fill="#a69c8a" stroke="#3b3630"/>', 'Stone bridge', 'water'],
-    ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.7"/>', 'Woods (the tank stops at their trees; no one sees through)', 'woods'],
+    ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.7"/>', 'Woods (no one sees through)', 'woods'],
     ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns', 'enemy'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'enemy'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective', 'range'],

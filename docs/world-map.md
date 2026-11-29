@@ -1,6 +1,6 @@
 # World map
 
-The game has two maps since F5.13 ([map-switching.md](map-switching.md)): the training area and the biathlon ground. Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has had more than one map since F5.13 ([map-switching.md](map-switching.md)): the training area, the biathlon ground and, since F5.16, the convoy road. Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
@@ -25,6 +25,17 @@ What it shows:
 - **The firing lanes** ([biathlon-race.md](biathlon-race.md#lanes-at-1-oclock)): from each firing box to the right front at about 1 o'clock, flat and kept clear of obstacles, with the stretch where a race stands that line's boards and the boards where they stand before any race (400 and 500 m). The dashed line is the line of fire out to 700 m, where a shell over the boards goes.
 - **No range and no enemies**: only the course, the rolling ground and its scattered rocks, walls and houses.
 
+## The convoy road
+
+![Top-down map of the convoy road: the road from Long Wood at the bottom left, north-east through the village, north over the river's one bridge, and north-east to the farm; three guns, two tank routes, woods](images/world-map-escort.png)
+
+**The convoy road is finite** ([escort-map.md](escort-map.md), F5.16): a 1.9 km square with woods round its edge, and the escort's own map.
+
+- **The road**: 2 km of dirt from the start in Long Wood (bottom left) north-east through the village, north over the river by the one stone bridge, and north-east to the farm, the convoy's destination. The white bar behind the start is where the trucks form up.
+- **The river**: across the whole map, too deep to ford.
+- **Woods**: Long Wood round the start, and five more; the tank stops at their trees and no one sees through them.
+- **The enemies**: gun A west of the road out of Long Wood, gun B by the village, gun C beyond the bridge, each with its barrel's direction, and the two tanks' routes. The red tick on the road is where the lead truck brings the tanks up.
+
 ## Redrawing it
 
 After moving anything on the ground, run
@@ -33,4 +44,4 @@ After moving anything on the ground, run
 node scripts/draw-map.mjs
 ```
 
-and commit the new pictures in `docs/images/` with the change: `world-map.png` for the training area and `world-map-<id>.png` for each other map. It bundles `scripts/world-map.ts` (which builds each map's page from the simulation) and renders it in headless Chromium: the training area at twice the size, 2,740 × 1,680 px, a finite map whole at one pixel a metre. If Playwright's own Chromium isn't installed, `CHROMIUM_PATH=/path/to/chromium` uses another. `test/world-map.test.ts` keeps the page building as the game's numbers change.
+and commit the new pictures in `docs/images/` with the change: `world-map.png` for the training area and `world-map-<id>.png` for each other map (`world-map-biathlon.png`, `world-map-escort.png`). It bundles `scripts/world-map.ts` (which builds each map's page from the simulation) and renders it in headless Chromium: the training area at twice the size, 2,740 × 1,680 px, a finite map whole at one pixel a metre. If Playwright's own Chromium isn't installed, `CHROMIUM_PATH=/path/to/chromium` uses another. `test/world-map.test.ts` keeps the page building as the game's numbers change.
