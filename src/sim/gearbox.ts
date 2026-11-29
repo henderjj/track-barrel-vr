@@ -440,6 +440,27 @@ export function pullRate(s: GearboxState, c: GearboxControls, enginePull: number
 }
 
 /**
+ * The governor's band, rpm: the engine's pull fades over its last this many
+ * rpm below where it heads (the governor at full throttle, or the revs the
+ * accelerator and the hand throttle ask for), so the revs ease into the top
+ * as a real governor's do rather than stopping dead (John's choice,
+ * 28 November 2026: a low gear at full throttle reached the top abruptly).
+ */
+export const GOVERNOR_BAND = 150;
+
+/**
+ * How much of its pull the engine keeps with the hull at `speed` heading
+ * for `target` (m/s) in the gear engaged, 0 to 1: all of it until the gap
+ * is within GOVERNOR_BAND rpm, then fading as the square root of the gap,
+ * so the revs slow smoothly and still arrive. 1 in neutral.
+ */
+export function governorShare(gear: Gear, speed: number, target: number): number {
+  if (gear === NEUTRAL) return 1;
+  const gap = ((Math.abs(target) - Math.abs(speed)) / GEARS[gear].top) * MAX_RPM;
+  return gap >= GOVERNOR_BAND ? 1 : Math.sqrt(Math.max(0, gap) / GOVERNOR_BAND);
+}
+
+/**
  * The most the speed may fall per second towards a lower target, m/s²:
  * coasting at COAST_DECEL out of gear, more with the engine engaged (it
  * holds the tank back: with the automatic box at the full comfort cap, as

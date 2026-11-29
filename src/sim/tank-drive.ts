@@ -32,6 +32,7 @@ import {
   engineSpeed,
   gearCap,
   GEARS,
+  governorShare,
   IDLE_PULL,
   IDLE_RPM,
   MAX_RPM,
@@ -416,7 +417,8 @@ export function stepDrive(
   const against = drive === 0 ? 0 : Math.max(0, -gravity * drive + drag);
   s.against = against;
   s.load = driving && demand > 0.2 ? loadStrain(against, s.gear) : 0;
-  const rise = speeding ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) : 0;
+  // The governor eases the revs into where the engine heads (GOVERNOR_BAND).
+  const rise = speeding ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) * governorShare(s.gear, s.speed, speedTarget) : 0;
   let speed = rise > 0
     ? approach(s.speed, speedTarget, rise * dt)
     : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
