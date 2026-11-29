@@ -265,7 +265,9 @@ export class MapSystem extends createSystem({}) {
 
   /** The host's word on the map. */
   private onMap(e: Record<string, unknown>): void {
-    if (netLink.isHost) return;
+    // Only the host sends `map`. Not `netLink.isHost` alone: that reads true until this page's next frame marks it
+    // connected, and the host's word on joining can land before then (a rejoining guest kept its old switch's number).
+    if (netLink.isHost && netLink.connected) return;
     const read = readMapEvent(e);
     if (read == null || read.gen < mapGeneration.value) return;
     if (read.map == null || !read.same) {

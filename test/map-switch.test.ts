@@ -131,13 +131,13 @@ describe('switching maps (F5.13)', () => {
     expect(staleEvent({ t: 'course', g: 3 }, 2)).toBe(false);
     expect(staleEvent({ t: 'course' }, 2)).toBe(false);
     // The crew's own: kept whatever their map.
-    for (const t of ['look', 'seats', 'seat-ask', 'presence', 'comfort', 'map', 'map-ready', 'map-ask']) expect(staleEvent({ t, g: 0 }, 5)).toBe(false);
+    for (const t of ['look', 'convoy', 'seats', 'seat-ask', 'presence', 'comfort', 'map', 'map-ready', 'map-ask']) expect(staleEvent({ t, g: 0 }, 5)).toBe(false);
   });
 
   it('names every event the game has as about the map or about the crew', () => {
     // A new event must be put in MAP_EVENTS (dropped from an older map) or here (never dropped).
     const CREW_EVENTS = new Set([
-      'bot-status', 'claim', 'comfort', 'crew-call', 'engine-heat', 'engine-start', 'look', 'map', 'map-ask', 'map-ready', 'own',
+      'bot-status', 'claim', 'comfort', 'convoy', 'crew-call', 'engine-heat', 'engine-start', 'look', 'map', 'map-ask', 'map-ready', 'own',
       'platform', 'presence', 'rack', 'run-stats', 'seat-ask', 'seat-offer', 'seats', 'seats-please', 'sight-lay', 'turret-forward',
     ]);
     const names = new Set<string>();
