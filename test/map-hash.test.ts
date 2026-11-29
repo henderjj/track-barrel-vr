@@ -76,7 +76,8 @@ const of = (v: unknown) => hash(text(v));
  * off it onto the hill ridge (the obstacles taken out for the hill stay
  * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
  * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
- * place, the hill's report points), PATHS and DRAWN moved again. RANGE,
+ * place, the hill's report points; again when the hill's layout moved
+ * south, John's second look), PATHS and DRAWN moved again. RANGE,
  * COURSE (its numbers), CREWMATE and SURFACES are still the hashes from
  * 1a01527 (SURFACES from F5.13).
  */
@@ -91,7 +92,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   ENEMIES: '10c30d4689a0fd',
   LINES: '5bf1e910a12e5',
   FIELD_MAP: '134dd76da6bea5',
-  COMMANDER: '1f0613fcbb6a4d',
+  COMMANDER: '1ad26335192bf9',
   CREWMATE: '1021d4cd72580',
   PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',

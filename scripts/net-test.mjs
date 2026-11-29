@@ -1001,7 +1001,7 @@ async function hillChecks(host, guest, label) {
     const [h, g] = await Promise.all([hill(host), hill(guest)]);
     const [hm, gm] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
     const t = await guest.page.evaluate(() => window.__drive.state());
-    return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z + 60) < 2 ? { h, g } : null;
+    return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z - 460) < 2 ? { h, g } : null;
   }, 30000).catch(() => null);
   check(`The guest's Missions → Hold the hill → Start takes both pages to the hill ridge and runs it on the host, both showing it with the tank on the ridge (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))));

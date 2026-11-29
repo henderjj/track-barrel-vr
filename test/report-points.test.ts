@@ -98,7 +98,7 @@ describe('mission report points (F2.12b)', () => {
 
   it('ends the marches on the missions\' own start points', () => {
     const hill = ROUTES.hill.points[ROUTES.hill.points.length - 1];
-    expect([hill.x, hill.z]).toEqual([HILL.startX, HILL.startZ]);
+    expect([hill.x, hill.z]).toEqual([HILL.startX, HILL.reverseZ]);
     expect(hill.r).toBe(POSITION_REACH);
     const ambush = ROUTES.ambush.points[ROUTES.ambush.points.length - 1];
     expect([ambush.x, ambush.z]).toEqual([AMBUSH.x, AMBUSH.z]);
@@ -179,6 +179,8 @@ describe('mission report points (F2.12b)', () => {
   it('gives the board its lines and the sign its briefing', () => {
     const s = createReportRun();
     expect(reportTasks(s)).toEqual([]);
+    // Grid references are read on each mission's own map.
+    useMap(mapOf('hill'));
     startReportRun(s, 'hill', true);
     const lines = reportTasks(s);
     expect(lines).toHaveLength(3);
@@ -189,9 +191,11 @@ describe('mission report points (F2.12b)', () => {
     stepReportRun(s, ox, oz - 20, ox, oz - 40, 0.1);
     for (const p of ROUTES.hill.points.slice(0, 2)) stepReportRun(s, p.x, p.z + 5, p.x, p.z - 5, 0.1);
     expect(reportTasks(s)[0]).toMatch(/^Next: RP3 \(position\) at \d{6}$/);
+    useMap(mapOf('ambush'));
     const [title, line] = marchBriefing('ambush');
     expect(title).toBe('Approach march: Ambush a column');
     expect(line).toMatch(/^Cross the SL, report RP1, RP2, take up position at RP3 \(\d{6}\)$/);
+    useMap(DEFAULT_MAP);
   });
 
   it('sends the run whole, and a guest takes only newer ones', () => {

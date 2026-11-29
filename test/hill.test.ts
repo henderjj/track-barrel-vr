@@ -23,7 +23,8 @@ import {
 import { rng } from '../src/sim/random.js';
 import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
 import { activeMap, useMap } from '../src/sim/maps/active-map.js';
-import { FAR_RIDGE, FOLD, GULLY, HILL_MAP, outsideRidgeFootprint, RIDGE, VALLEY } from '../src/sim/maps/hill.js';
+import { crestAt, FAR_RIDGE, farCrestAt, FOLD, foldAt, GULLY, gullyAt, HILL_MAP, outsideRidgeFootprint, RIDGE, valleyAt } from '../src/sim/maps/hill.js';
+import { bendAt } from '../src/sim/maps/map-areas.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
 import { TRAINING } from '../src/sim/maps/training.js';
 
@@ -64,6 +65,11 @@ function crewSees(x: number, tx: number, tz: number): boolean {
   return !groundBlocks(eye, at);
 }
 
+/** s as the debrief and the board write it, m:ss. */
+function clockOf(s: number): string {
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+
 function input(patch: Partial<HillInput> = {}): HillInput {
   return { out: false, spotted: false, killed: 0, arrived: false, seen: 'none', shots: 0, hits: 0, through: 0, view: 'off', halted: false, ...patch };
 }
@@ -84,40 +90,69 @@ describe('hold the hill (F5.14): its own map', () => {
 });
 
 describe('hold the hill (F5.9, F5.14): the ridge', () => {
-  it('rises 8 m to a crest running east and west, gentle and deep behind and steeper in front', () => {
+  it('rises 8 m to a crest running east and west, winding, highest in the middle with a saddle west of it, gentle and deep behind and steeper in front', () => {
     const h = RIDGE;
-    for (const x of [h.west, 0, h.east]) expect(groundHeight(x, h.crest)).toBeCloseTo(h.height, 6);
-    // Its feet are back on the level, and a fading end is lower.
-    expect(Math.abs(groundHeight(0, h.crest + h.behind + 8))).toBeLessThan(0.8);
-    expect(Math.abs(groundHeight(0, h.crest - h.ahead - 8))).toBeLessThan(0.8);
-    expect(groundHeight(h.west - h.fade / 2, h.crest)).toBeLessThan(h.height * 0.6);
+    // (Its winding line lies across the ground's 16 m grid, which cuts its very top off by up to 0.3 m.)
+    expect(Math.abs(groundHeight(0, crestAt(0)) - h.height)).toBeLessThan(0.3);
+    for (const x of [h.west, -176, 16, h.east]) expect(Math.abs(groundHeight(x, crestAt(x)) - h.height * bendAt(h.swell, x))).toBeLessThan(0.3);
+    // Not a straight line, nor even: it winds 20 m or more, and its knoll stands over 1 m above its saddle.
+    let north = Infinity;
+    let south = -Infinity;
+    for (let x = h.west; x <= h.east; x += 8) {
+      north = Math.min(north, crestAt(x));
+      south = Math.max(south, crestAt(x));
+      // The crest is the top: the ground falls away either side of it.
+      expect(groundHeight(x, crestAt(x) - 16)).toBeLessThan(groundHeight(x, crestAt(x)));
+      expect(groundHeight(x, crestAt(x) + 16)).toBeLessThan(groundHeight(x, crestAt(x)));
+    }
+    expect(south - north).toBeGreaterThan(20);
+    expect(groundHeight(16, crestAt(16)) - groundHeight(-176, crestAt(-176))).toBeGreaterThan(0.3);
+    // Its feet are back on the level, and a rounded end is lower.
+    expect(Math.abs(groundHeight(0, crestAt(0) + h.behind + 8))).toBeLessThan(0.8);
+    expect(Math.abs(groundHeight(0, crestAt(0) - h.ahead - 8))).toBeLessThan(0.8);
+    expect(groundHeight(h.west - h.fade / 2, crestAt(h.west - h.fade / 2))).toBeLessThan(h.height * 0.6);
     // The reverse slope where a tank halts hull down is gentle: under 6°; the forward slope at its steepest under 8°.
     const slope = (groundHeight(0, HILL.hullDownZ - 3) - groundHeight(0, HILL.hullDownZ + 3)) / 6;
     expect(Math.atan(slope)).toBeGreaterThan(0);
     expect(Math.atan(slope)).toBeLessThan((6 * Math.PI) / 180);
-    const front = (groundHeight(0, h.crest - h.ahead / 2 + 3) - groundHeight(0, h.crest - h.ahead / 2 - 3)) / 6;
+    const front = (groundHeight(0, crestAt(0) - h.ahead / 2 + 3) - groundHeight(0, crestAt(0) - h.ahead / 2 - 3)) / 6;
     expect(Math.atan(front)).toBeLessThan((8 * Math.PI) / 180);
     // The reverse slope is deep: 60 m behind the crest a tank is out of sight of the whole valley.
-    for (let x = h.west; x <= h.east; x += 40) expect(holdView({ x, z: h.crest + 60, heading: 0 }, ...HILL.lookFrom)).toBe('masked');
+    for (let x = h.west; x <= h.east; x += 40) expect(holdView({ x, z: crestAt(x) + 60, heading: 0 }, ...HILL.lookFrom)).toBe('masked');
   });
 
   it('looks over a valley to a lower far ridge, beyond the 400 m an enemy tank spots at', () => {
-    expect(groundHeight(0, FAR_RIDGE.crest)).toBeCloseTo(FAR_RIDGE.height, 6);
+    // The waves roll on over it: its crest stands its own height give or take theirs (2 m at most).
+    expect(Math.abs(groundHeight(0, farCrestAt(0)) - FAR_RIDGE.height * bendAt(FAR_RIDGE.swell, 0))).toBeLessThan(2.1);
     expect(FAR_RIDGE.height).toBeLessThan(RIDGE.height);
-    expect(HILL.hullDownZ - FAR_RIDGE.crest).toBeGreaterThan(ENEMY_TANK.spotRange);
-    // The valley's floor is level where the fold doesn't stand: the waves smoothed away.
-    for (let x = 160; x <= 400; x += 16) for (let z = VALLEY.north + 16; z <= VALLEY.south - 16; z += 16) expect(Math.abs(groundHeight(x, z))).toBeLessThan(0.3);
+    // Every point of its crest is beyond an enemy tank's spot range of every point of the hull-down band.
+    for (let x = RIDGE.west; x <= RIDGE.east; x += 16) {
+      for (let fx = FAR_RIDGE.west; fx <= FAR_RIDGE.east; fx += 16) expect(Math.hypot(fx - x, farCrestAt(fx) - crestAt(x) - 26)).toBeGreaterThan(ENEMY_TANK.spotRange + 10);
+    }
+    // The valley's floor is level where the fold doesn't stand: the waves smoothed away along its winding middle.
+    for (let x = 160; x <= 480; x += 16) expect(Math.abs(groundHeight(x, valleyAt(x)))).toBeLessThan(0.3);
     // The far ridge's crest shows from the hull-down band all along the crest.
-    for (let x = RIDGE.west; x <= RIDGE.east; x += 40) expect(crewSees(x, x, FAR_RIDGE.crest)).toBe(true);
+    for (let x = RIDGE.west; x <= RIDGE.east; x += 40) expect(crewSees(x, x, farCrestAt(x))).toBe(true);
   });
 
   it('has dead ground behind the fold: a tank in the dry stream bed is hidden from the crest, one on the open side of the valley is not', () => {
+    // The fold winds and rises and falls, so here and there it lets a sight line through: along the stretch the attackers use (its west end to x -96) most of the stream bed is hidden from each spot, and none of it from all of them. Its east end, where the fold dies away, is open to the band's east.
+    const seenFromAll = new Map<number, number>();
     for (let x = -100; x <= 100; x += 50) {
-      for (let tx = GULLY.from + 40; tx <= GULLY.to - 40; tx += 40) expect(crewSees(x, tx, GULLY.at), `from ${x}, the stream bed at ${tx}`).toBe(false);
+      let hidden = 0;
+      let all = 0;
+      for (let tx = GULLY.from + 40; tx <= -96; tx += 8) {
+        all++;
+        if (crewSees(x, tx, gullyAt(tx))) seenFromAll.set(tx, (seenFromAll.get(tx) ?? 0) + 1);
+        else hidden++;
+      }
+      expect(hidden / all, `from ${x}`).toBeGreaterThan(0.85);
       // On the fold's top, and the valley floor east of it, in sight.
-      expect(crewSees(x, (FOLD.from + FOLD.to) / 2, FOLD.at)).toBe(true);
+      const mid = (FOLD.from + FOLD.to) / 2;
+      expect(crewSees(x, mid, foldAt(mid))).toBe(true);
       expect(crewSees(x, 300, GULLY.at)).toBe(true);
     }
+    for (const [tx, n] of seenFromAll) expect(n, `the stream bed at ${tx}`).toBeLessThan(5);
   });
 
   it('nothing stands on the ridge or in an attacker\'s way', () => {
@@ -129,20 +164,22 @@ describe('hold the hill (F5.9, F5.14): the ridge', () => {
 });
 
 describe('hold the hill (F5.9, F5.14): hull down', () => {
-  it('a band 26 to 38 m behind the crest shows only the turret to the valley, the gun clearing the crest, all along it', () => {
+  it('a band 28 to 36 m behind the winding crest shows only the turret to the valley, the gun clearing the crest, all along it', () => {
     const [fx, fz] = HILL.lookFrom;
     for (let x = RIDGE.west; x <= RIDGE.east; x += 8) {
-      for (const b of [26, 28, 32, 36, 38]) expect(holdView({ x, z: RIDGE.crest + b, heading: 0 }, fx, fz), `${b} m behind at ${x}`).toBe('hull-down');
+      for (const b of [28, 30, 32, 34, 36]) expect(holdView({ x, z: crestAt(x) + b, heading: 0 }, fx, fz), `${b} m behind at ${x}`).toBe('hull-down');
       // Nearer the crest the hull shows; further back the tank is below it.
-      expect(holdView({ x, z: RIDGE.crest + 14, heading: 0 }, fx, fz)).toBe('exposed');
-      expect(holdView({ x, z: RIDGE.crest + 44, heading: 0 }, fx, fz)).toBe('masked');
+      expect(holdView({ x, z: crestAt(x) + 14, heading: 0 }, fx, fz)).toBe('exposed');
+      expect(holdView({ x, z: crestAt(x) + 50, heading: 0 }, fx, fz)).toBe('masked');
     }
-    expect(HILL.hullDownZ - RIDGE.crest).toBe(32);
+    expect(HILL.hullDownZ - crestAt(0)).toBe(32);
     expect(holdView({ x: 0, z: 300, heading: 0 }, fx, fz)).toBe('off');
-    expect(holdView({ x: HILL.startX, z: HILL.startZ, heading: 0 }, fx, fz)).toBe('masked');
+    // The march ends on the reverse slope, out of sight; the run starts further back, off the hill.
+    expect(holdView({ x: HILL.startX, z: HILL.reverseZ, heading: 0 }, fx, fz)).toBe('masked');
+    expect(holdView({ x: HILL.startX, z: HILL.startZ, heading: 0 }, fx, fz)).toBe('off');
   });
 
-  it('at the hull-down spot, never shows the hull to an attacker anywhere on its route, and is hull down to most of those that see it', () => {
+  it('at the hull-down spot, never shows the hull to an attacker anywhere on its route, and is hull down to most of those that see it within 500 m', () => {
     const t = { x: HILL.startX, z: HILL.hullDownZ, heading: 0 };
     let seen = 0;
     let hullDown = 0;
@@ -150,7 +187,8 @@ describe('hold the hill (F5.9, F5.14): hull down', () => {
       for (const [x, z] of routePoints(k)) {
         const v = holdView(t, x, z);
         expect(v, `${HILL_TANKS[k].name} at (${x.toFixed(0)}, ${z.toFixed(0)})`).not.toBe('exposed');
-        if (v === 'masked') continue;
+        // Far off, beyond the far ridge, the turret only just shows and the gun's laid level, not at them: the fight is within 500 m.
+        if (v === 'masked' || Math.hypot(x - t.x, z - t.z) > 500) continue;
         seen++;
         if (v === 'hull-down') hullDown++;
       }
@@ -162,15 +200,15 @@ describe('hold the hill (F5.9, F5.14): hull down', () => {
     const b = new EnemyBattery(3, INSTANT_SPOTTING);
     b.begin(3);
     b.enter(hillEnemy(1));
-    b.placeTank(hillEnemy(1), 200);
+    b.placeTank(hillEnemy(1), 480);
     const there = tankAt(HILL.startX, HILL.hullDownZ);
     expect(b.viewOf(hillEnemy(1), there, () => true)).toBe('turret');
     // Tank C over the fold, out of the dead ground (where the XR test puts it).
     b.enter(hillEnemy(0));
-    b.placeTank(hillEnemy(0), 390);
+    b.placeTank(hillEnemy(0), 720);
     expect(b.viewOf(hillEnemy(0), there, () => true)).toBe('turret');
-    expect(b.viewOf(hillEnemy(1), tankAt(HILL.startX, RIDGE.crest + 12), () => true)).toBe('full');
-    expect(b.viewOf(hillEnemy(1), tankAt(HILL.startX, RIDGE.crest + 50), () => true)).toBe('none');
+    expect(b.viewOf(hillEnemy(1), tankAt(HILL.startX, crestAt(0) + 12), () => true)).toBe('full');
+    expect(b.viewOf(hillEnemy(1), tankAt(HILL.startX, crestAt(0) + 50), () => true)).toBe('none');
   });
 });
 
@@ -202,8 +240,8 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
       // They start out of a tank's spot range of the whole hull-down band.
       for (let x = RIDGE.west; x <= RIDGE.east; x += 20) expect(Math.hypot(start[0] - x, start[1] - HILL.hullDownZ)).toBeGreaterThan(ENEMY_TANK.spotRange + 30);
       // They end at the forward slope's foot, in front of the crest, on the ridge's length.
-      expect(RIDGE.crest - end[1]).toBeGreaterThan(RIDGE.ahead);
-      expect(RIDGE.crest - end[1]).toBeLessThan(RIDGE.ahead + 30);
+      expect(crestAt(end[0]) - end[1]).toBeGreaterThan(RIDGE.ahead);
+      expect(crestAt(end[0]) - end[1]).toBeLessThan(RIDGE.ahead + 30);
       expect(end[0]).toBeGreaterThan(RIDGE.west);
       expect(end[0]).toBeLessThan(RIDGE.east);
       for (const [x, z] of routePoints(k, 2)) {
@@ -218,12 +256,30 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
     }
   });
 
+  it('start far enough off that a crew driving up from the start gets hull down first, with most of a minute to spare', () => {
+    // A crew at 15 km/h across country, straight from the start to the hull-down spot.
+    const drive = Math.hypot(HILL.startX, HILL.startZ - HILL.hullDownZ) / (15 / 3.6);
+    const there = { x: HILL.startX, z: HILL.hullDownZ, heading: 0 };
+    let soonest = Infinity;
+    HILL.waves.forEach((wave, w) => {
+      for (const k of wave) {
+        // When it could first see the turret there, within its spot range: its wave's time and its drive so far.
+        const pts = routePoints(k, 2);
+        const at = pts.findIndex(([x, z]) => Math.hypot(x - there.x, z - there.z) <= ENEMY_TANK.spotRange && holdView(there, x, z) !== 'masked');
+        expect(at, HILL_TANKS[k].name).toBeGreaterThan(0);
+        soonest = Math.min(soonest, (w === 0 ? HILL.firstWave : HILL.secondWave) + (at * 2) / ENEMY_TANK.speed);
+      }
+    });
+    if (process.env.HILL_SEEDS) console.log(`crew there at ${drive.toFixed(0)} s; first attacker could see it at ${soonest.toFixed(0)} s`);
+    expect(soonest - drive).toBeGreaterThan(45);
+  });
+
   it('come over the far ridge in sight, and two of them use the dead ground: out of sight of the crest for a stretch before they top the fold', () => {
     const hiddenFor = (k: number): number => {
       let seenOnce = false;
       let hidden = 0;
       for (const [x, z] of routePoints(k, 5)) {
-        if (z > FOLD.at) break;
+        if (z > foldAt(x)) break;
         const sees = crewSees(0, x, z);
         if (sees) seenOnce = true;
         else if (seenOnce) hidden += 5;
@@ -248,7 +304,7 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
     expect(b.groupOn('hill')).toBe(true);
     expect(b.alive('hill')).toBe(1);
     // The tank far away behind the ridge, out of their sight: they drive the whole way.
-    const hidden = tankAt(HILL.startX, RIDGE.crest + 70);
+    const hidden = tankAt(HILL.startX, crestAt(0) + 70);
     const out: EnemyShot[] = [];
     const length = routeLength(HILL_TANKS[0]);
     for (let t = 0; t < length / 4 - 1; t += 0.1) b.step(0.1, hidden, () => true, out);
@@ -267,10 +323,10 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
     b.begin(4);
     const i = hillEnemy(1);
     b.enter(i);
-    const exposed = tankAt(HILL.startX, RIDGE.crest + 12);
+    const exposed = tankAt(HILL.startX, crestAt(0) + 12);
     const out: EnemyShot[] = [];
     const shots: EnemyShot[] = [];
-    for (let t = 0; t < 50; t += 0.1) {
+    for (let t = 0; t < 200; t += 0.1) {
       b.step(0.1, exposed, () => true, out);
       shots.push(...out);
     }
@@ -278,7 +334,7 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
     expect(b.guns[i].moving).toBe(false);
     expect(shots.length).toBeGreaterThan(0);
     const d = b.guns[i].d;
-    const below = tankAt(HILL.startX, RIDGE.crest + 70);
+    const below = tankAt(HILL.startX, crestAt(0) + 70);
     for (let t = 0; t < 10; t += 0.1) b.step(0.1, below, () => true, out);
     expect(b.guns[i].tracking).toBe(false);
     expect(b.guns[i].d).toBeGreaterThan(d);
@@ -312,7 +368,7 @@ describe('hold the hill (F5.9): the run', () => {
     expect(won.step(1, input({ killed: 3 })).ended).toBe(false);
     expect(won.step(1, input({ killed: 4 })).ended).toBe(true);
     expect(won.snap.phase).toBe('won');
-    expect(hillDebrief(won.snap)[0]).toBe('Hill held: all 4 tanks knocked out in 1:43');
+    expect(hillDebrief(won.snap)[0]).toBe(`Hill held: all 4 tanks knocked out in ${clockOf(HILL.secondWave + 3)}`);
     // All four out of the first two waves... only once both waves have come.
     const early = new HillRun();
     early.start();
@@ -375,7 +431,7 @@ describe('hold the hill (F5.9): the run', () => {
     expect(parseHill({ phase: 'on', time: 3, v: 2 })).toEqual({ ...noHill(), phase: 'on', time: 3, v: 2 });
     expect(parseHill({ phase: 'maybe', time: 3, v: 2 })).toBeNull();
     expect(parseHill({ ...sent, view: 'sideways', loss: 'never' })?.view).toBe('off');
-    expect(hillLine(run.snap)).toMatch(/^Holding the hill, 0:17\. 0 of 4 tanks out/);
+    expect(hillLine(run.snap)).toMatch(new RegExp(`^Holding the hill, ${clockOf(HILL.firstWave + 2)}\\. 0 of 4 tanks out`));
     run.stop();
     expect(run.snap.phase).toBe('off');
     expect(hillLine(run.snap)).toMatch(/^Hold the hill: off\. /);
@@ -395,7 +451,7 @@ describe('hold the hill (F5.9): how it plays', () => {
     battery.begin(seed);
     const run = new HillRun();
     run.start();
-    const tank = tankAt(HILL.startX, RIDGE.crest + b);
+    const tank = tankAt(HILL.startX, crestAt(HILL.startX) + b);
     const dice = rng(seed * 7 + 1);
     const damageDice = rng(seed + 99);
     const out: EnemyShot[] = [];

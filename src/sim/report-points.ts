@@ -55,13 +55,13 @@ export const ROUTES: Readonly<Record<RouteMission, ReportRoute>> = {
     position: false,
   },
   hill: {
-    // On the hill ridge (F5.14, src/sim/maps/hill.ts): from SP 500 m behind the crest, by the farm, to the reverse slope.
+    // On the hill ridge (F5.14, src/sim/maps/hill.ts): from SP 480 m behind the crest, up between the hollows, to the reverse slope.
     name: 'Hold the hill',
     start: { a: [HILL_MAP.start.x - 20, HILL_MAP.start.z - 30], b: [HILL_MAP.start.x + 20, HILL_MAP.start.z - 30] },
     points: [
-      { label: 'RP1', x: -60, z: 200, r: RP_REACH },
-      { label: 'RP2', x: -20, z: 40, r: RP_REACH },
-      { label: 'RP3', x: HILL.startX, z: HILL.startZ, r: POSITION_REACH },
+      { label: 'RP1', x: 30, z: 400, r: RP_REACH },
+      { label: 'RP2', x: 40, z: 290, r: RP_REACH },
+      { label: 'RP3', x: HILL.startX, z: HILL.reverseZ, r: POSITION_REACH },
     ],
     position: true,
   },

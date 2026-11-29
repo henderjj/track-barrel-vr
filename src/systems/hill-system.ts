@@ -97,7 +97,7 @@ interface HillDebug {
 
 /**
  * "Hold the hill" (F5.9, docs/hold-the-hill.md). The host runs it: the tank
- * on the hill's reverse slope, mended and warm with a rack of AP, the
+ * well back behind the hill, mended and warm with a rack of AP, the
  * battery begun afresh with the scenario's seed, each wave's attackers
  * brought in when it is due, and the run judged each frame (every attacker
  * knocked out, the tank knocked out, or an attacker at the hill's foot).
@@ -181,8 +181,8 @@ export class HillSystem extends createSystem({}) {
   }
 
   /**
-   * Host: start the run afresh: the advance to contact stopped, the tank on
-   * the reverse slope, the battery begun with nothing in yet. `inPlace`: the
+   * Host: start the run afresh: the advance to contact stopped, the tank
+   * well back behind the ridge, the battery begun with nothing in yet. `inPlace`: the
    * crew marched there (F2.12b): the tank stays as it came, running.
    */
   start(inPlace = false): void {

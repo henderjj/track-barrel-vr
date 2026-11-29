@@ -21,8 +21,8 @@ import type { RouteLeg } from '../crew-bot.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import { SUMMER_DAY } from './looks.js';
-import { outsideRidge, plateau } from './map-areas.js';
-import { block, type MapDef, type MapEdge, type Obstacle, type Relief } from './map-def.js';
+import { bendAt, crestOf, outsideRidge, plateau } from './map-areas.js';
+import { block, type MapDef, type MapEdge, type MapLine, type Obstacle, type Relief } from './map-def.js';
 
 /** The map's side, m: the ridge, the valley and the far ridge with room round them, as the biathlon ground. */
 export const HILL_MAP_SIZE = 1600;
@@ -40,55 +40,163 @@ const WAVES = [
 
 /**
  * The ridge the crew holds: its crest runs east and west at z = `crest`,
- * full height `height` m from x = `west` to `east` (480 m) and gone `fade`
- * m beyond each end. Its forward slope falls to the valley (north, -z) over
+ * full height `height` m from x = `west` to `east` (510 m) and gone `fade`
+ * m beyond each end (rounded off). Its forward slope falls to the valley (north, -z) over
  * `ahead` m; its reverse slope to the south over `behind` m, gentle and
  * deep, so a tank backed down from the crest is out of the enemy's sight
  * and can drive along behind it to come up somewhere else. The rolling
  * waves are smoothed away over it and `blend` m round it, so the crest is
  * one clean line and the hull-down band (HILL.hullDown in src/sim/hill.ts)
- * is the same all along it. 8 m high, as a Normandy ridge of the sort a
- * troop of Shermans held; its steepest slope is the forward one's, about
- * 7°. Numbers that fold the ground are multiples of CELL.
+ * lies behind it all along it (28 to 36 m everywhere, wider in places as it
+ * winds). 8 m high in the middle, as
+ * a Normandy ridge of the sort a troop of Shermans held; its steepest slope
+ * is the forward one's, about 7°.
+ *
+ * It isn't straight (John, 2026-11-29: "a more natural looking crest"): the
+ * crest winds (`bends`, m south of `crest`), pushing a low spur forward
+ * east of the middle and curling back at both ends, so the ridge is a
+ * shallow crescent; and its height rises and falls along it (`swell`): a
+ * knoll east of the middle, a saddle west of it, and lower, longer ends.
+ * Read the crest's line with crestAt. Numbers that fold the ground are
+ * multiples of CELL.
  */
-export const RIDGE = { crest: -160, west: -240, east: 240, fade: 64, height: 8, ahead: 96, behind: 128, blend: 32 } as const;
+export const RIDGE = {
+  crest: 80,
+  west: -256,
+  east: 256,
+  fade: 96,
+  height: 8,
+  ahead: 96,
+  behind: 128,
+  blend: 48,
+  round: true,
+  bends: [[-352, 72], [-256, 30], [-176, 12], [-96, 16], [0, -10], [80, -4], [160, 10], [240, 34], [352, 76]],
+  swell: [[-352, 0.7], [-256, 0.95], [-176, 0.93], [-64, 0.99], [16, 1], [112, 0.96], [192, 0.97], [272, 0.88], [352, 0.7]],
+} as const;
 const RIDGE_RELIEF = { kind: 'ridge', ...RIDGE } as const;
+
+/** The crew's ridge's crest's z at x: where it winds to. */
+export function crestAt(x: number): number {
+  return crestOf(RIDGE_RELIEF, x);
+}
 
 /**
  * The valley's far side: a lower, longer ridge 400 m north of the crew's,
  * that the attackers come over. Its slope down to the valley (south,
  * towards the crew) is `behind` m long, its back `ahead` m. From the
- * hull-down band its crest is 430 m away: beyond the 400 m an enemy tank
- * spots at, so an attacker coming over it hasn't seen the crew yet.
+ * hull-down band its crest is 420 m away or more: beyond the 400 m an
+ * enemy tank spots at, so an attacker coming over it hasn't seen the crew
+ * yet. It winds and swells as the crew's ridge does, more gently.
  */
-export const FAR_RIDGE = { crest: -560, west: -480, east: 480, fade: 112, height: 6, ahead: 64, behind: 144, blend: 32 } as const;
+export const FAR_RIDGE = {
+  crest: -320,
+  west: -480,
+  east: 480,
+  fade: 112,
+  height: 6,
+  ahead: 64,
+  behind: 144,
+  // The waves roll on over it: no smoothing, so its slopes are as uneven as the country round it.
+  blend: 0,
+  round: true,
+  bends: [[-592, 40], [-448, -14], [-288, 18], [-128, -4], [32, -26], [208, 8], [400, -34], [592, 10]],
+  swell: [[-592, 0.8], [-320, 1.1], [-96, 0.92], [96, 1], [320, 1.15], [592, 0.8]],
+} as const;
 const FAR_RELIEF = { kind: 'ridge', ...FAR_RIDGE } as const;
 
-/**
- * The fold: a low rise across the valley's western half, `height` m high at
- * z = `at`, gone `half` m either side (a raised cosine), full height from
- * x = `from` to `to` and gone `fade` m beyond. The ground just north of it,
- * where the dry stream bed (GULLY) runs, is dead ground: from the crest a
- * tank down there is out of sight, and an attacker that comes that way
- * shows only when it tops the fold, 190 m from the crest. East of it the
- * valley is open all the way across.
- */
-export const FOLD = { at: -320, half: 48, height: 4, from: -400, to: 64, fade: 64 } as const;
-
-/** A dry stream bed along the fold's north foot, `depth` m deep at z = `at`, `half` m wide each side, from x = `from` to `to` and gone `fade` beyond. */
-export const GULLY = { at: -384, half: 16, depth: 1.5, from: -416, to: 48, fade: 48 } as const;
+/** The far ridge's crest's z at x. */
+export function farCrestAt(x: number): number {
+  return crestOf(FAR_RELIEF, x);
+}
 
 /**
- * The valley's floor, between the two ridges' slopes, where the rolling
- * waves are smoothed flat (`blend` m to rolling fully), so the fold hides
- * the same ground all along it and the waves neither fill its dead ground
- * nor open it up.
+ * The fold: a low rise winding across the valley's western half, `height`
+ * m high (times its swell) on its line, z = `at` wound by its bends, gone
+ * `half` m either side (a raised cosine), from x = `from` to `to` and
+ * rounded off over `fade` m beyond. The ground just north of it, where the
+ * dry stream bed (GULLY) runs, is dead ground: from the hull-down band most
+ * of it is out of sight (where the fold dips, a sight line gets through
+ * here and there), and an attacker that comes that way shows only when it
+ * tops the fold, about 150 m from the crest. East of it the valley is open.
  */
-export const VALLEY = { west: -640, east: 640, north: -432, south: -256, blend: 32 } as const;
+export const FOLD = {
+  at: -80,
+  half: 48,
+  height: 4.5,
+  from: -400,
+  to: 64,
+  fade: 64,
+  round: true,
+  // It winds across the valley, its east end curling towards the crest, and rises and falls along it.
+  bends: [[-464, -64], [-352, -20], [-224, 18], [-112, -10], [0, 8], [64, 34], [128, 64]],
+  swell: [[-480, 0.85], [-400, 1.2], [-288, 1.1], [-192, 1.06], [-64, 1], [64, 0.75]],
+} as const;
+
+/** A dry stream bed along the fold's north foot, `depth` m deep at z = `at`, `half` m wide each side, from x = `from` to `to` and gone `fade` beyond; it winds with the fold, a little more. */
+export const GULLY = {
+  at: -144,
+  half: 16,
+  depth: 1.5,
+  from: -416,
+  to: 48,
+  fade: 48,
+  round: true,
+  bends: [[-480, -76], [-368, -30], [-240, 12], [-128, -18], [-16, 2], [48, 28], [112, 54]],
+  swell: [[-480, 0.6], [-320, 1.1], [-160, 0.9], [0, 1]],
+} as const;
+
+/** The fold's line's z at x. */
+export function foldAt(x: number): number {
+  return FOLD.at + bendAt(FOLD.bends, x);
+}
+
+/** The stream bed's line's z at x. */
+export function gullyAt(x: number): number {
+  return GULLY.at + bendAt(GULLY.bends, x);
+}
+
+/**
+ * The valley's floor, between the foot of the crew's forward slope and the
+ * foot of the far ridge, where the rolling waves are smoothed flat (`blend`
+ * m to rolling fully), so the fold hides the same ground all along it and
+ * the waves neither fill its dead ground nor open it up, and the ground in
+ * front of the crest is as open as it looks. It follows the two ridges'
+ * winding feet (`lines` down its middle, `westHalf` or `eastHalf` m either side, from `west`
+ * to `east`), so its edges wind too instead of running straight.
+ */
+export const VALLEY = {
+  west: -640,
+  east: 640,
+  /** West of this the floor is wider, round the fold and the stream bed; east of it narrower, between the ridges' feet. */
+  split: 32,
+  step: 64,
+  westHalf: 88,
+  eastHalf: 60,
+  blend: 40,
+  // Its middle's z: along the fold and the stream bed in the west, between the two ridges' feet in the east.
+  bends: [[-640, -150], [-480, -160], [-352, -138], [-224, -96], [-96, -120], [32, -96], [160, -84], [320, -124], [480, -140], [640, -110]],
+} as const;
+
+/** The valley's middle's z at x. */
+export function valleyAt(x: number): number {
+  return bendAt(VALLEY.bends, x);
+}
+
+/** The valley's middle from `from` to `to`, as a flat's lines: a short line from each step along it to the next. */
+function valleyLines(from: number, to: number): MapLine[] {
+  const out: MapLine[] = [];
+  for (let x = from; x < to; x += VALLEY.step) {
+    const x2 = Math.min(to, x + VALLEY.step);
+    const dx = x2 - x;
+    const dz = valleyAt(x2) - valleyAt(x);
+    out.push({ x, z: valleyAt(x), bearing: Math.atan2(dx, -dz), length: Math.hypot(dx, dz) });
+  }
+  return out;
+}
 
 const VALLEY_RELIEFS = [
-  { kind: 'bump', across: 'z', at: FOLD.at, half: FOLD.half, height: FOLD.height, from: FOLD.from, to: FOLD.to, fade: FOLD.fade },
-  { kind: 'groove', across: 'z', at: GULLY.at, half: GULLY.half, depth: GULLY.depth, from: GULLY.from, to: GULLY.to, fade: GULLY.fade },
+  { kind: 'bump', across: 'z', at: FOLD.at, half: FOLD.half, height: FOLD.height, from: FOLD.from, to: FOLD.to, fade: FOLD.fade, bends: FOLD.bends, swell: FOLD.swell, round: true },
+  { kind: 'groove', across: 'z', at: GULLY.at, half: GULLY.half, depth: GULLY.depth, from: GULLY.from, to: GULLY.to, fade: GULLY.fade, bends: GULLY.bends, swell: GULLY.swell, round: true },
 ] as const;
 
 /** How far (x, z) is outside the crew's ridge's footprint (its slopes and fading ends), m (0 on it). */
@@ -96,9 +204,9 @@ export function outsideRidgeFootprint(x: number, z: number): number {
   return outsideRidge(RIDGE_RELIEF, x, z, null);
 }
 
-/** How much of the fold's height stands at (x, z), 0 to 1. */
+/** How much of the fold's full height stands at (x, z), 0 to 1 (its swell aside). */
 export function foldShare(x: number, z: number): number {
-  const d = Math.abs(z - FOLD.at);
+  const d = Math.abs(z - foldAt(x));
   if (d >= FOLD.half) return 0;
   return 0.5 * (1 + Math.cos((Math.PI * d) / FOLD.half)) * plateau(x, FOLD.from, FOLD.to, FOLD.fade);
 }
@@ -122,27 +230,32 @@ const EDGE_LINE: readonly Obstacle[] = (() => {
 
 /**
  * The attackers (F5.9's four, on their new ground), one way each, from
- * behind the far ridge, out of sight of the crest, to the foot of the
- * crew's forward slope, where they have taken the hill:
+ * far back behind the far ridge (or beyond its ends), out of sight of the
+ * crest and far enough off that a crew driving up from the start gets to
+ * the hill first (John, 2026-11-29), to the foot of the crew's forward
+ * slope, where they have taken the hill:
  *
  * - Tank C comes over the far ridge west of the middle, down into the dead
  *   ground behind the fold, along the dry stream bed, and over the fold
- *   190 m from the crest.
+ *   about 150 m from the crest.
  * - Tank D comes straight down the open eastern half of the valley.
  * - Tank E (the second wave) comes along the valley from the east and
  *   turns in at the ridge's eastern end.
  * - Tank F comes from the west along the dead ground and turns in at the
  *   ridge's western end.
  *
- * Each starts 490 to 640 m from the middle of the hull-down band, and 430 m or more from any of it, and keeps
+ * Each starts 750 m or more from the middle of the hull-down band, and keeps
  * clear of every rock, wall and house (test/hill.test.ts); meetZ and meetD
  * aren't used (they have no Meet button).
  */
+/** Where each attacker's route ends, m in front of the crest: just beyond the forward slope's foot. */
+const FOOT = RIDGE.ahead + 14;
+
 export const HILL_ATTACKERS: readonly EnemyTankRoute[] = [
-  { name: 'Tank C', points: [[-90, -610], [-110, -470], [-200, -400], [-140, -380], [-60, -330], [-40, -262]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank D', points: [[110, -610], [130, -470], [120, -360], [60, -262]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank E', points: [[520, -500], [330, -400], [240, -330], [170, -262]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank F', points: [[-480, -500], [-360, -400], [-250, -350], [-160, -262]], meetZ: 0, meetD: 0, oneWay: true },
+  { name: 'Tank C', points: [[-60, -680], [-90, -440], [-110, -230], [-200, -150], [-140, -140], [-60, -84], [-40, crestAt(-40) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
+  { name: 'Tank D', points: [[110, -680], [130, -440], [130, -220], [110, -110], [60, crestAt(60) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
+  { name: 'Tank E', points: [[640, -640], [610, -400], [540, -190], [380, -110], [240, -60], [170, crestAt(170) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
+  { name: 'Tank F', points: [[-640, -640], [-610, -400], [-500, -200], [-360, -164], [-250, -112], [-160, crestAt(-160) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
 ];
 
 /** Obstacles keep this far clear of the crew's ridge's footprint, m, beyond their own size: nothing on it blocks the gun or the crew's drive along behind the crest. */
@@ -174,19 +287,19 @@ export function attackerRouteOffset(x: number, z: number): number {
  * Placed by hand, clear of the ridge and the routes.
  */
 const FARM: readonly Obstacle[] = [
-  block('house', -150, 40, 5, 4, 0.15, 3.4),
-  block('house', -132, 58, 3, 2.5, 0.15, 2.8),
-  block('wall', -150, 70, 22, 0.35, 0.15, 1.3),
-  block('house', 300, -250, 4, 7, 0.4, 3.6),
+  block('house', -170, 300, 5, 4, 0.15, 3.4),
+  block('house', -152, 318, 3, 2.5, 0.15, 2.8),
+  block('wall', -170, 330, 22, 0.35, 0.15, 1.3),
+  block('house', 330, -60, 4, 7, 0.4, 3.6),
 ];
 
 /** The places a map-reading course could pick, and the commander's map names. */
 const NAV_PLACES: readonly NavPlace[] = [
-  { name: 'the middle of the crest', x: 0, z: RIDGE.crest },
-  { name: 'the farm behind the ridge', x: -150, z: 20 },
-  { name: 'the barn in the valley', x: 300, z: -275 },
-  { name: 'the top of the fold', x: -160, z: FOLD.at },
-  { name: 'the far ridge', x: 0, z: FAR_RIDGE.crest },
+  { name: 'the middle of the crest', x: 0, z: crestAt(0) },
+  { name: 'the farm behind the ridge', x: -170, z: 280 },
+  { name: 'the barn in the valley', x: 330, z: -85 },
+  { name: 'the top of the fold', x: -160, z: foldAt(-160) },
+  { name: 'the far ridge', x: 0, z: farCrestAt(0) },
 ];
 
 /**
@@ -196,13 +309,13 @@ const NAV_PLACES: readonly NavPlace[] = [
  * and back. It keeps to the open ground behind the ridge.
  */
 const CREW_ROUTE: readonly RouteLeg[] = [
-  { x: 0, z: 40, kmh: 18, halt: 3 },
-  { x: 0, z: RIDGE.crest + 32, kmh: 8, halt: 25 },
-  { x: 0, z: RIDGE.crest + 90, kmh: 8, halt: 2 },
-  { x: 140, z: RIDGE.crest + 90, kmh: 14, halt: 2 },
-  { x: 140, z: RIDGE.crest + 32, kmh: 8, halt: 25 },
-  { x: 140, z: RIDGE.crest + 90, kmh: 8, halt: 2 },
-  { x: 0, z: 40, kmh: 18, halt: 5 },
+  { x: 0, z: 300, kmh: 18, halt: 3 },
+  { x: 0, z: crestAt(0) + 32, kmh: 8, halt: 25 },
+  { x: 0, z: crestAt(0) + 90, kmh: 8, halt: 2 },
+  { x: 140, z: crestAt(140) + 90, kmh: 14, halt: 2 },
+  { x: 140, z: crestAt(140) + 32, kmh: 8, halt: 25 },
+  { x: 140, z: crestAt(140) + 90, kmh: 8, halt: 2 },
+  { x: 0, z: 300, kmh: 18, halt: 5 },
 ];
 
 export const HILL_MAP: MapDef = {
@@ -211,16 +324,18 @@ export const HILL_MAP: MapDef = {
   size: HILL_MAP_SIZE,
   repeats: false,
   edge: HILL_MAP_EDGE,
-  // The approach march's start point, SP (src/sim/report-points.ts), 500 m behind the crest, facing it.
-  start: { x: 0, z: 340, heading: 0 },
+  // The approach march's start point, SP (src/sim/report-points.ts), 480 m behind the crest, facing it.
+  start: { x: 0, z: 560, heading: 0 },
   look: SUMMER_DAY,
   ground: {
     cell: CELL,
     waves: WAVES,
-    // The valley's floor, and a level field round SP as the training area has round its start.
+    // The dead ground's floor, and level fields round SP and where Hold the hill starts, as the training area has round its start.
     flats: [
-      { kind: 'rect', ...VALLEY },
-      { kind: 'circle', x: 0, z: 340, radius: 40, blend: 35 },
+      { kind: 'lines', lines: valleyLines(VALLEY.west, VALLEY.split), half: VALLEY.westHalf, blend: VALLEY.blend },
+      { kind: 'lines', lines: valleyLines(VALLEY.split, VALLEY.east), half: VALLEY.eastHalf, blend: VALLEY.blend },
+      { kind: 'circle', x: 0, z: 560, radius: 40, blend: 35 },
+      { kind: 'circle', x: 0, z: 460, radius: 30, blend: 35 },
     ],
     reliefs: [RIDGE_RELIEF, FAR_RELIEF, ...VALLEY_RELIEFS, RIM],
   },
@@ -243,8 +358,8 @@ export const HILL_MAP: MapDef = {
   enemies: { guns: [], tanks: [], hill: HILL_ATTACKERS },
   commander: {
     // The ridge, the valley and the far ridge, and the ground behind back to SP.
-    fieldMap: { west: -560, east: 560, north: -700, south: 400 },
-    gridOrigin: { x: -600, z: 500 },
+    fieldMap: { west: -660, east: 660, north: -720, south: 600 },
+    gridOrigin: { x: -700, z: 700 },
     navPlaces: NAV_PLACES,
   },
   crewRoute: CREW_ROUTE,

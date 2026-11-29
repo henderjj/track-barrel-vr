@@ -38,7 +38,7 @@ Source files:
 | A report point counts within | 20 m of its middle | The map course's arrival distance: a crew finding it by map can be that far out |
 | The position counts within | 15 m | The tank has to be where the mission expects it, on the hill's reverse slope or behind the ambush wall |
 | Escort | RP1 at the 200 m marker, RP2 at the 400 m marker | On the convoy's road, short of the 600 m destination |
-| Hold the hill | On the hill ridge since F5.14 ([hill-map.md](hill-map.md)): SL 30 m north of its SP (0, 340), RP1 (−60, 200), RP2 (−20, 40) by the farm, RP3 the hill's start (0, −60) | Open going up to the reverse slope, clear of the farm and the low hollows |
+| Hold the hill | On the hill ridge since F5.14 ([hill-map.md](hill-map.md)): SL 30 m north of its SP (0, 560), RP1 (30, 400), RP2 (40, 290) up between the hollows, RP3 on the reverse slope 100 m behind the crest's middle (0, 170) (the scenario's own Start is further back, at (0, 460)) | Open going up to the reverse slope, clear of the farm and the low hollows |
 | Ambush a column | RP1 (0, −300), RP2 (−90, −470), RP3 the ambush's start (−160, −560) | Comes up to the wall from the south, away from the column's road |
 
 Every point is on open ground, with a way to it from the previous one (unit-tested with the crewmate's path planner, `src/sim/nav-path.ts`).

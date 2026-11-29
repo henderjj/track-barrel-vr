@@ -26,12 +26,12 @@ What it shows:
 
 ## The hill ridge
 
-![Top-down map of the hill ridge: the crest to hold across the middle with the hull-down band behind it, the valley with the fold and the dry stream bed in its western half, the far ridge, the four attackers' routes, and woods round the edge](images/world-map-hill.png)
+![Top-down map of the hill ridge: the winding crest to hold below the middle with the hull-down band behind it, the valley with the winding fold and dry stream bed in its western half, the winding far ridge, the four attackers' routes from the map's far side, and woods round the edge](images/world-map-hill.png)
 
 **The hill ridge is finite** too, with the biathlon ground's edge. It is "Hold the hill"'s own ground ([hill-map.md](hill-map.md), [hold-the-hill.md](hold-the-hill.md)).
 
-- **The crest to hold** across the middle, with the hull-down band 26 to 38 m behind it, and the scenario's start on the reverse slope behind that. SP, where the approach march starts, is far behind it near the map's start; the farm stands at the reverse slope's foot.
-- **The valley** in front: the fold and the dry stream bed behind it across its western half (the dead ground), the far ridge's crest beyond it, and the four attackers' routes from behind the far ridge and the valley's ends to the foot of the forward slope.
+- **The crest to hold**, winding across a little south of the middle, with the hull-down band 28 to 36 m behind it, and the scenario's start well back behind that, so the crew drives up to take it. SP, where the approach march starts, is behind that near the map's start; the farm stands west of the way up.
+- **The valley** in front: the fold and the dry stream bed behind it winding across its western half (the dead ground), the far ridge's crest beyond it, and the four attackers' routes from the map's far side, nearly 800 m off, to the foot of the forward slope.
 
 ## Redrawing it
 

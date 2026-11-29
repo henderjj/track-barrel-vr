@@ -47,7 +47,7 @@ import { activeMap, useMap } from '../src/sim/maps/active-map.js';
 import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
-import { FAR_RIDGE, FOLD, GULLY, HILL_MAP, RIDGE } from '../src/sim/maps/hill.js';
+import { crestAt, FAR_RIDGE, farCrestAt, FOLD, foldAt, GULLY, gullyAt, HILL_MAP, RIDGE } from '../src/sim/maps/hill.js';
 import { LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
 import { HILL as HOLD } from '../src/sim/hill.js';
 
@@ -268,17 +268,23 @@ function overlay(): string {
 
   // Hold the hill (F5.9) on the hill ridge (F5.14): the crest, the hull-down band behind it, the far ridge's crest, the fold and its dry stream bed, and the four attackers' routes to the foot of the forward slope.
   if (hill) {
+    // The lines wind (F5.14's second layout): each drawn through its points 8 m apart.
+    const along = (from: number, to: number, z: (x: number) => number, dz = 0): string[] => {
+      const pts: string[] = [];
+      for (let x = from; x <= to; x += 8) pts.push(`${f1(x)},${f1(z(x) + dz)}`);
+      return pts;
+    };
     const h = RIDGE;
-    out.push(`<line x1="${h.west}" y1="${h.crest}" x2="${h.east}" y2="${h.crest}" stroke="#6b4a1f" stroke-width="2.4"/>`);
-    out.push(`<rect x="${h.west}" y="${h.crest + 26}" width="${h.east - h.west}" height="12" fill="#e0b84a" opacity="0.45"/>`);
-    out.push(label(h.east + 8, h.crest + 4, 'Crest to hold', { size: 11, color: '#4f3613' }));
+    out.push(`<polyline points="${along(h.west, h.east, crestAt).join(' ')}" fill="none" stroke="#6b4a1f" stroke-width="2.4"/>`);
+    out.push(`<polygon points="${[...along(h.west, h.east, crestAt, 28), ...along(h.west, h.east, crestAt, 36).reverse()].join(' ')}" fill="#e0b84a" opacity="0.45"/>`);
+    out.push(label(h.east + 8, crestAt(h.east) + 4, 'Crest to hold', { size: 11, color: '#4f3613' }));
     const f = FAR_RIDGE;
-    out.push(`<line x1="${f.west}" y1="${f.crest}" x2="${f.east}" y2="${f.crest}" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>`);
-    out.push(label(f.east + 8, f.crest + 4, 'Far ridge', { size: 11, color: '#4f3613' }));
-    out.push(`<line x1="${FOLD.from}" y1="${FOLD.at}" x2="${FOLD.to}" y2="${FOLD.at}" stroke="#8a6a2f" stroke-width="1.4"/>`);
-    out.push(label(FOLD.from - 8, FOLD.at + 4, 'Fold', { size: 10, anchor: 'end', color: '#4f3613' }));
-    out.push(`<line x1="${GULLY.from}" y1="${GULLY.at}" x2="${GULLY.to}" y2="${GULLY.at}" stroke="#5a7da0" stroke-width="1.2" stroke-dasharray="3 3"/>`);
-    out.push(label(GULLY.from - 8, GULLY.at + 4, 'Dry stream bed (dead ground)', { size: 10, anchor: 'end', color: '#2f4f6f' }));
+    out.push(`<polyline points="${along(f.west, f.east, farCrestAt).join(' ')}" fill="none" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>`);
+    out.push(label(f.east + 8, farCrestAt(f.east) + 4, 'Far ridge', { size: 11, color: '#4f3613' }));
+    out.push(`<polyline points="${along(FOLD.from, FOLD.to, foldAt).join(' ')}" fill="none" stroke="#8a6a2f" stroke-width="1.4"/>`);
+    out.push(label(FOLD.from - 8, foldAt(FOLD.from) + 4, 'Fold', { size: 10, anchor: 'end', color: '#4f3613' }));
+    out.push(`<polyline points="${along(GULLY.from, GULLY.to, gullyAt).join(' ')}" fill="none" stroke="#5a7da0" stroke-width="1.2" stroke-dasharray="3 3"/>`);
+    out.push(label(GULLY.from - 8, gullyAt(GULLY.from) + 4, 'Dry stream bed (dead ground)', { size: 10, anchor: 'end', color: '#2f4f6f' }));
     HILL_TANKS.forEach((t) => {
       const pts = t.points.map(([x, z]) => `${f1(x)},${f1(z)}`).join(' ');
       out.push(`<polyline points="${pts}" fill="none" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>`);
@@ -343,7 +349,7 @@ function legend(): string {
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'range'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective', 'range'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Crest to hold', 'hill'],
-    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it (26 to 38 m)', 'hill'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it (28 to 36 m)', 'hill'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>', 'Far ridge crest', 'hill'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Attackers' routes (one way, to the foot)", 'hill'],
     ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks', ''],

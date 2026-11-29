@@ -23,28 +23,35 @@ import { FIRST_HILL, groundBlocks, HULL_SIGHT, obstaclesBlock, TANK_SILHOUETTE }
 import { ENEMY_TANK, HILL_TANKS } from './enemy-tanks.js';
 import { groundHeight } from './terrain.js';
 import { activeMap } from './maps/active-map.js';
-import { HILL_MAP, outsideRidgeFootprint, RIDGE } from './maps/hill.js';
+import { crestAt, HILL_MAP, outsideRidgeFootprint } from './maps/hill.js';
 
 /** The scenario's numbers. */
 export const HILL = {
   /** The battery's seed, so every run meets the same fall of shot for the same play. */
   seed: 5150,
-  /** Where the tank starts: on the reverse slope, below the crest's sight, in the middle of the crest's length, facing north up the slope. World x, z. */
+  /**
+   * Where the tank starts: well back behind the ridge, out of sight of the
+   * valley, facing north towards the crest's middle 350 m off, so the crew
+   * drives up to take the hill before the enemy gets there (John,
+   * 2026-11-29). World x, z.
+   */
   startX: 0,
-  startZ: RIDGE.crest + 100,
-  /** A hull-down spot behind the crest's middle (the Hull down button parks there), world z: 32 m behind the crest, the middle of the band (26 to 38 m) where only the turret shows to the whole approach and the gun clears the crest. */
-  hullDownZ: RIDGE.crest + 32,
-  /** The first wave comes over the skyline this long after the start, s: time to drive up to the crest. */
-  firstWave: 15,
-  /** The second wave comes this long after the start, or once the first is all knocked out, s. */
-  secondWave: 100,
+  startZ: 460,
+  /** The reverse slope below the crest's middle, out of its sight, where the approach march ends (RP3, src/sim/report-points.ts), world z. */
+  reverseZ: crestAt(0) + 100,
+  /** A hull-down spot behind the crest's middle (the Hull down button parks there), world z: 32 m behind the crest, in the band (28 to 36 m, wider in places as the crest winds) where only the turret shows to the whole approach and the gun clears the crest. */
+  hullDownZ: crestAt(0) + 32,
+  /** The first wave sets off this long after the start, s, from far back: it comes over the far ridge about a minute and a half later, nearly a minute after a crew driving up at 15 km/h is hull down. */
+  firstWave: 40,
+  /** The second wave sets off this long after the start, or once the first is all knocked out, s. */
+  secondWave: 80,
   /** Which of HILL_TANKS come in each wave: two from the north, then one each from the east and the west. */
   waves: [
     [0, 1],
     [2, 3],
   ] as readonly (readonly number[])[],
   /** Before any attacker is in, the commander judges the crest from here, world x, z: the valley 300 m north of the crest. */
-  lookFrom: [0, RIDGE.crest - 300] as readonly [number, number],
+  lookFrom: [0, crestAt(0) - 300] as readonly [number, number],
   /** The tank is halted below this speed, m/s, for this long, s, before the commander judges where it stands. */
   still: 0.4,
   stillFor: 1.5,
@@ -254,7 +261,7 @@ export function hullDownShare(s: Readonly<HillSnapshot>): number {
 }
 
 /** The briefing, on the sign as the scenario starts. */
-export const HILL_BRIEFING = ['Hold the hill: take up a hull-down position on the crest', 'Four enemy tanks coming from the north. Knock them out before they reach the hill'] as const;
+export const HILL_BRIEFING = ['Hold the hill: take up a hull-down position on the crest', 'Four enemy tanks coming from the north. Get there first, and knock them out before they reach the hill'] as const;
 
 /** The debrief: the result, then the counts. */
 export function hillDebrief(s: Readonly<HillSnapshot>): [string, string] {
