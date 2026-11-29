@@ -1,16 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_SIZE, MAP_WINDOW, worldMapPage } from '../scripts/world-map.js';
-import { TILE } from '../src/sim/terrain.js';
+import { MAP_WINDOW, mapSize, mapWindow, worldMapPage } from '../scripts/world-map.js';
+import { activeMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 
-// The docs' world map (docs/world-map.md) is drawn from the game's own numbers by scripts/draw-map.mjs: this keeps its page building as they change.
+// The docs' maps (docs/world-map.md) are drawn from the game's own numbers by scripts/draw-map.mjs: this keeps their pages building as they change.
 describe('world map', () => {
-  it('builds a page showing the range, the course, the firing lines and the enemies over a little more than one tile', () => {
-    const page = worldMapPage();
-    for (const words of ['Start', '100 m tank', '500 m tank', 'Biathlon course', 'Penalty loop', 'Line 1 boards, 350–450 m', 'Line 2 boards, 450–550 m', 'Gun A', "Tank B's route", 'Battle objective']) {
+  it("builds the training area's page: the range, the enemies and the hill over a little more than one tile", () => {
+    const page = worldMapPage(TRAINING);
+    for (const words of ['Start', '100 m tank', '500 m tank', 'Gun A', "Tank B's route", 'Battle objective', 'Hold hill crest', 'One 800 m tile']) {
       expect(page).toContain(words);
     }
-    expect(MAP_WINDOW.east - MAP_WINDOW.west).toBeGreaterThan(TILE);
-    expect(MAP_WINDOW.south - MAP_WINDOW.north).toBeGreaterThan(TILE);
-    expect(MAP_SIZE.width).toBeGreaterThan(MAP_WINDOW.east - MAP_WINDOW.west);
+    // The biathlon is on its own map (F5.13).
+    for (const words of ['Biathlon course', 'Penalty loop', 'Line 1 boards']) expect(page).not.toContain(words);
+    expect(MAP_WINDOW.east - MAP_WINDOW.west).toBeGreaterThan(TRAINING.size);
+    expect(MAP_WINDOW.south - MAP_WINDOW.north).toBeGreaterThan(TRAINING.size);
+    expect(mapSize(TRAINING).width).toBeGreaterThan(MAP_WINDOW.east - MAP_WINDOW.west);
+  });
+
+  it("builds the biathlon ground's page whole: the course, its lanes and boards and the woods at its edge, and no range", () => {
+    const page = worldMapPage(BIATHLON);
+    for (const words of ['Start', 'Biathlon course', 'Penalty loop', 'Line 1 boards, 350–450 m', 'Line 2 boards, 450–550 m', 'Woods at the edge']) {
+      expect(page).toContain(words);
+    }
+    for (const words of ['100 m tank', 'Gun A', 'Battle objective', 'One 800 m tile']) expect(page).not.toContain(words);
+    const w = mapWindow(BIATHLON);
+    expect(w.east - w.west).toBeGreaterThan(BIATHLON.size);
+    // It leaves the active map as it was.
+    expect(activeMap()).toBe(TRAINING);
   });
 });

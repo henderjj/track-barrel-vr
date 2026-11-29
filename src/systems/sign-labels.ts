@@ -1,6 +1,7 @@
 import { CanvasTexture, Mesh, MeshStandardMaterial, SRGBColorSpace } from '@iwsdk/core';
 import { cssColor, LABEL_ATLAS, signLabelAtlas, signLabelGeometry, signLabels } from '../scene-assets/course.scene-asset.js';
 import { TILE } from '../sim/terrain.js';
+import { activeMap } from '../sim/maps/active-map.js';
 
 /** The road-sign typeface (Overpass, OFL, after the US highway signs' letters) and where it is. */
 const FAMILY = 'Overpass';
@@ -8,8 +9,15 @@ const FILE = 'fonts/Overpass-ExtraBold.woff2';
 const WEIGHT = '800';
 const FONT = `${WEIGHT} {px}px '${FAMILY}', 'Arial Narrow', Arial, sans-serif`;
 
-/** Each copy of the ground's tiles the course is drawn on (terrain.scene-asset.ts: three by three). */
-const COPIES: readonly (readonly [number, number])[] = [-1, 0, 1].flatMap((tx) => [-1, 0, 1].map((tz) => [tx * TILE, tz * TILE] as const));
+/**
+ * Each copy of the active map's ground the course is drawn on
+ * (terrain.scene-asset.ts): three by three tiles on a map that repeats, its
+ * own square once on a finite map (F5.13).
+ */
+export function labelCopies(): (readonly [number, number])[] {
+  const copies = activeMap().repeats ? [-1, 0, 1] : [0];
+  return copies.flatMap((tx) => copies.map((tz) => [tx * TILE, tz * TILE] as const));
+}
 
 /**
  * The words on the biathlon course's signs (docs/biathlon-signs.md): one
@@ -28,7 +36,7 @@ export function createSignLabels(): Mesh {
   texture.anisotropy = 8;
   // Lit as the signs' faces are (the ground's material); only the letters show, the face round them its own.
   const material = new MeshStandardMaterial({ map: texture, roughness: 1, metalness: 0, flatShading: true, transparent: true, depthWrite: false });
-  const mesh = new Mesh(signLabelGeometry(COPIES), material);
+  const mesh = new Mesh(signLabelGeometry(labelCopies()), material);
   mesh.name = 'Sign Labels';
   const draw = () => {
     drawLabels(ctx);

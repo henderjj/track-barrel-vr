@@ -7,7 +7,9 @@ import {
   createShotResult,
   decideShot,
   boardMissCall,
+  COURSE_TARGET_FIRST,
   describeRound,
+  ENEMY_TARGET_FIRST,
   flyShell,
   SCATTER,
   scatterDir,
@@ -25,6 +27,7 @@ import {
   type Vec3,
 } from '../sim/ballistics.js';
 import { wrapTile } from '../sim/terrain.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { commander, missCue } from '../sim/commander-voice.js';
 import { settings } from '../settings.js';
 import { barrelDirection, muzzlePoint } from '../sim/turret.js';
@@ -158,7 +161,10 @@ interface FiringDebug {
   fire(ammo?: AmmoKind): void;
   /** Where a shell (AP unless `ammo` says) from the muzzle as laid now would land, world space, and what it would hit. */
   predict(ammo?: AmmoKind): ShotRecord;
-  /** Lay the gun on target `i` (the range's three, then the course's six) from where the tank stands (tests; the page that owns the turret), for round `ammo` (AP unless said); `aboveBy` m higher or `rightBy` m right of its middle. */
+  /** The first course board's and the first enemy's index among the targets, on the map the crew is on (F5.13: the training area has no boards, the biathlon ground no range targets). */
+  readonly boardFirst: number;
+  readonly enemyFirst: number;
+  /** Lay the gun on target `i` (the map's range targets, then its course's boards, then its enemies) from where the tank stands (tests; the page that owns the turret), for round `ammo` (AP unless said); `aboveBy` m higher or `rightBy` m right of its middle. */
   aimAt(i: number, ammo?: AmmoKind, rightBy?: number, aboveBy?: number): { yaw: number; elevation: number };
   /** Turn the gun's scatter on or off on this page (the tests load with `scatter=0`); returns whether it is on. */
   scatter(on?: boolean): boolean;
@@ -235,6 +241,9 @@ export class FiringSystem extends createSystem({}) {
       });
     }
 
+    // A new map has its own targets (F5.13): the faces and their kinds afresh, and nothing of the old map's still flying.
+    this.cleanupFuncs.push(onMapChange(() => this.remap()));
+
     netLink.events.set('shot', (e) => this.onShot(e));
     netLink.events.set('shot-hit', (e) => this.onShotHit(e));
     this.cleanupFuncs.push(
@@ -251,6 +260,12 @@ export class FiringSystem extends createSystem({}) {
       hits: () => [...self.hits],
       flying: () => self.shots.filter((s) => s.id >= 0 && !s.landed).length,
       missCall: () => self.missCall,
+      get boardFirst() {
+        return COURSE_TARGET_FIRST;
+      },
+      get enemyFirst() {
+        return ENEMY_TARGET_FIRST;
+      },
       fire: (ammo = 'ap') => self.fire(ammo),
       predict: (ammo = 'ap') => {
         const origin: Vec3 = [0, 0, 0];
@@ -275,6 +290,20 @@ export class FiringSystem extends createSystem({}) {
       get sent() { return self.sent; },
       get received() { return self.received; },
     };
+  }
+
+  /** The active map's targets in place of the old map's (F5.13); every shell and burst put away. */
+  private remap(): void {
+    this.faces.splice(0, this.faces.length, ...targetFaces());
+    this.hits.splice(0, this.hits.length, ...this.faces.map(() => 0));
+    this.soft = softTargets();
+    this.armoured = armouredTargets();
+    this.boardsSeen = -1;
+    for (const shot of this.shots) {
+      shot.id = -1;
+      shot.landed = true;
+      for (const mesh of [shot.tracer, shot.burst, shot.hitBurst, shot.heBurst]) mesh.visible = false;
+    }
   }
 
   /** The gun fires on this page, round `ammo`: from the muzzle as drawn, along the bore. */

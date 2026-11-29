@@ -23,7 +23,7 @@
  */
 
 import { activeMap, onMapChange } from './maps/active-map.js';
-import { outsideFlat, outsideRidge, reliefHeight, smooth, wrapBy } from './maps/map-areas.js';
+import { outsideFlat, outsideRidge, reliefHeight, rimRise, smooth, wrapBy } from './maps/map-areas.js';
 import type { FlatArea, MapDef, Obstacle, Relief, Wave } from './maps/map-def.js';
 import { block, rock } from './maps/map-def.js';
 import { rng } from './random.js';
@@ -42,6 +42,8 @@ let flats: readonly FlatArea[] = [];
 let reliefs: readonly Relief[] = [];
 /** The reliefs the waves are smoothed round (a ridge's `blend`). */
 let smoothed: readonly Extract<Relief, { kind: 'ridge' }>[] = [];
+/** A finite map's edge (F5.13): the waves die away as its ground rises. */
+let rims: readonly Extract<Relief, { kind: 'rim' }>[] = [];
 let waveStep = 0;
 
 /** A world coordinate less whole tiles, in [-TILE/2, TILE/2] on a map that repeats; unchanged on a finite map. */
@@ -54,6 +56,7 @@ export function roughness(x: number, z: number): number {
   let r = 1;
   for (const f of flats) r *= smooth(outsideFlat(f, x, z, tile) / f.blend);
   for (const h of smoothed) r *= smooth(outsideRidge(h, x, z, tile) / h.blend);
+  for (const e of rims) r *= 1 - rimRise(e, x, z);
   return r;
 }
 
@@ -82,8 +85,16 @@ export function cornerHeight(ix: number, iz: number): number {
 }
 
 function workOutCorner(ix: number, iz: number): number {
-  const x = ix * CELL;
-  const z = iz * CELL;
+  return fieldHeight(ix * CELL, iz * CELL);
+}
+
+/**
+ * The height field's own height at any point (x, z), m, not joined into
+ * the grid's triangles: at a grid corner it is cornerHeight. The low
+ * hills drawn beyond a finite map's edge (F5.13) are sampled from it on a
+ * coarser grid of their own.
+ */
+export function fieldHeight(x: number, z: number): number {
   let h = 0;
   for (const [a, kx, kz] of waves) {
     h += a * Math.sin(waveStep * (kx * x + kz * z));
@@ -158,6 +169,7 @@ function build(map: MapDef): void {
   flats = map.ground.flats;
   reliefs = map.ground.reliefs;
   smoothed = reliefs.filter((r): r is Extract<Relief, { kind: 'ridge' }> => r.kind === 'ridge' && r.blend > 0);
+  rims = reliefs.filter((r): r is Extract<Relief, { kind: 'rim' }> => r.kind === 'rim');
   // Two and a half tiles each way on a map that repeats (the drawn ground is one and a half), the map and a margin on a finite one.
   cacheHalf = Math.ceil(((map.repeats ? 2.5 : 0.75) * map.size) / map.ground.cell);
   cacheSide = 2 * cacheHalf + 1;

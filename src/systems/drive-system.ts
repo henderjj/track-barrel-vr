@@ -64,6 +64,7 @@ import {
   twinStickControls,
 } from '../sim/tank-drive.js';
 import { wrapTile } from '../sim/terrain.js';
+import { activeMap } from '../sim/maps/active-map.js';
 import { createVignette } from './comfort-vignette.js';
 import { crewLog } from '../sim/crew-board.js';
 import { signCue } from '../sim/commander-voice.js';
@@ -147,6 +148,18 @@ function copyControls(from: DriverControls, to: DriverControls): void {
   to.siren = from.siren;
   to.start = from.start;
   to.parkingBrake = from.parkingBrake;
+}
+
+/**
+ * The tank at rest at the active map's start (F5.13): the training area's
+ * is the origin facing north, as it always was; another map's is its own,
+ * settled on the ground there.
+ */
+function startOfMap(): TankDrive {
+  const { x, z, heading } = activeMap().start;
+  const tank = createTankDrive(x, z, heading);
+  if (x !== 0 || z !== 0 || heading !== 0) settle(tank);
+  return tank;
 }
 
 /** What Back to start, a Practice shortcut or a run does with the engine: stop it (cold), leave it as it is, or start it warm. */
@@ -378,7 +391,8 @@ interface DriveDebug {
  */
 export class DriveSystem extends createSystem({}) {
   /** The host's simulation. */
-  private sim = createTankDrive();
+  /** The tank where the map starts it (the training area's start, or another map's: F5.13). */
+  private sim = startOfMap();
   /** What is drawn: the simulation on the host, the host's states on a guest. */
   readonly shown = createTankDrive();
   private controls = createControls();
@@ -600,7 +614,7 @@ export class DriveSystem extends createSystem({}) {
       return;
     }
     const was = copyTankDrive(this.sim, this.spare);
-    Object.assign(this.sim, createTankDrive(), { gear: was.gear });
+    Object.assign(this.sim, startOfMap(), { gear: was.gear });
     if (engine === 'keep') copyEngine(was, this.sim);
     else if (engine === 'warm') this.sim.coolant = COOLANT_IDLE;
     else if (this.shownControls.start !== 'running') this.stopCold(this.sim);

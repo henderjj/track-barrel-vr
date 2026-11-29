@@ -85,8 +85,23 @@ export function outsideFlat(f: FlatArea, x: number, z: number, tile: number | nu
   }
 }
 
+/** How far up a rim (a finite map's edge, F5.13) (x, z) is: 0 inside it, rising to 1 at the map's edge and beyond. */
+export function rimRise(r: Extract<Relief, { kind: 'rim' }>, x: number, z: number): number {
+  const d = Math.max(Math.abs(x), Math.abs(z));
+  return smooth((d - (r.half - r.inset)) / r.inset);
+}
+
 /** How high relief `r` stands at (x, z), m (negative for a groove). */
 export function reliefHeight(r: Relief, x: number, z: number, tile: number | null): number {
+  if (r.kind === 'rim') {
+    const d = Math.max(Math.abs(x), Math.abs(z));
+    if (d <= r.half - r.inset) return 0;
+    if (d <= r.half) return r.height * smooth((d - (r.half - r.inset)) / r.inset);
+    // Beyond the edge: low hills, two crossed waves, growing from nothing at the edge.
+    const grow = smooth((d - r.half) / r.hillsOver);
+    const wave = 0.5 + 0.25 * Math.sin(x / 83) + 0.25 * Math.sin(z / 61 + x / 197);
+    return r.height + r.hills * grow * wave;
+  }
   if (r.kind === 'ridge') {
     const dz = wrapBy(z - r.crest, tile);
     // North of the crest (-z) is the forward slope.

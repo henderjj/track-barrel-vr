@@ -21,11 +21,13 @@ import { surfaceAt } from '../src/sim/ground-surface.js';
 import { activeMap, useMap } from '../src/sim/maps/active-map.js';
 import { block, GROUND_TRIANGLE_BUDGET, type MapDef } from '../src/sim/maps/map-def.js';
 import { DEFAULT_MAP, mapById, MAPS } from '../src/sim/maps/map-list.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
 import { TRAINING } from '../src/sim/maps/training.js';
 import { NAV_PLACES } from '../src/sim/nav-course.js';
 import { obstaclesAlong, obstaclesNear } from '../src/sim/obstacle-grid.js';
 import { RANGE_TARGETS } from '../src/sim/range.js';
 import { rng } from '../src/sim/random.js';
+import { SUMMER_DAY } from '../src/sim/maps/looks.js';
 import { CELL, cornerHeight, groundHeight, type Obstacle, obstacleDistance, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
 
 /** A small finite map: a flat start, one bump, a few obstacles, one target and one gun, nothing drawn on it. */
@@ -34,6 +36,8 @@ const FIELD: MapDef = {
   name: 'Test field',
   size: 384,
   repeats: false,
+  start: { x: 0, z: 0, heading: 0 },
+  look: SUMMER_DAY,
   ground: {
     cell: 16,
     waves: [[0.5, 2, 1]],
@@ -217,7 +221,8 @@ describe('switching the active map', () => {
   it('draws only its own square, once', () => {
     useMap(FIELD);
     const { meshes } = drawn();
-    expect(meshes).toHaveLength(4);
+    // In squares of about 400 m: this one is a single square.
+    expect(meshes).toHaveLength(1);
     for (const m of meshes) {
       m.geometry.computeBoundingBox();
       const box = m.geometry.boundingBox!;
@@ -228,6 +233,31 @@ describe('switching the active map', () => {
     }
   });
 
+  it('draws a finite map with an edge in 400 m squares, its woods inside its edge and its hills beyond (F5.13)', () => {
+    useMap(BIATHLON);
+    const { meshes } = drawn();
+    const squares = meshes.filter((m) => !m.name.includes('hills'));
+    const hills = meshes.filter((m) => m.name.includes('hills'));
+    expect(squares).toHaveLength(16);
+    expect(hills).toHaveLength(12);
+    const half = BIATHLON.size / 2;
+    for (const m of squares) {
+      m.geometry.computeBoundingBox();
+      const box = m.geometry.boundingBox!;
+      expect(box.max.x - box.min.x).toBeLessThan(420);
+      expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z)).toBeLessThanOrEqual(half + 6);
+    }
+    for (const m of hills) {
+      m.geometry.computeBoundingBox();
+      const box = m.geometry.boundingBox!;
+      // Each lies beyond the edge on one side, and reaches out past the fog.
+      const out = Math.max(-box.max.x, box.min.x, -box.max.z, box.min.z);
+      expect(out).toBeGreaterThanOrEqual(half - 1e-6);
+      expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z)).toBeGreaterThan(half + 800);
+    }
+    useMap(TRAINING);
+  });
+
   it('puts everything back on switching back to the training area', () => {
     useMap(FIELD);
     useMap(TRAINING);
@@ -235,8 +265,9 @@ describe('switching the active map', () => {
     expect(TARGET_NAMES).toEqual(before.names);
     expect(Array.from({ length: 200 }, (_, i) => groundHeight(i * 7.3 - 700, i * -5.1 + 300))).toEqual(before.heights);
     expect(JSON.stringify(targetFaces())).toBe(before.faces);
+    // The course is the biathlon ground's (F5.13): the enemies follow the range's three targets.
     expect(COURSE_TARGET_FIRST).toBe(3);
-    expect(ENEMY_TARGET_FIRST).toBe(3 + COURSE_TARGETS.length);
+    expect(ENEMY_TARGET_FIRST).toBe(3);
     expect(surfaceAt(0, -50)).toBe('dirt');
   });
 });

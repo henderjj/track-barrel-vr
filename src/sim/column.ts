@@ -37,12 +37,17 @@ export const COLUMN_VEHICLES: readonly ColumnVehicle[] = [
   { name: 'Rear tank', kind: 'tank' },
 ];
 
+/** A map without the ambush has no road for it. */
+const NO_ROAD: EnemyTankRoute = { name: 'Column', points: [], meetZ: 0, meetD: 0, oneWay: true };
+
 /**
  * The road the column takes, one way: the active map's (src/sim/maps/;
  * the training area's runs west along the cross road's copy a tile north
  * of the start). Live: it follows the map, with its length.
  */
-export let COLUMN_ROUTE: EnemyTankRoute = activeMap().enemies.column;
+export let COLUMN_ROUTE: EnemyTankRoute = activeMap().enemies.column ?? NO_ROAD;
+/** How many of the column's vehicles the active map has: all of them on a map with the ambush, none on one without (the biathlon ground). Live. */
+export let COLUMN_SIZE = activeMap().enemies.column ? COLUMN_VEHICLES.length : 0;
 
 /** The column's numbers. */
 export const COLUMN = {
@@ -68,7 +73,8 @@ export const COLUMN_TRUCK = { length: 6.1, width: 2.3, height: 2.9, eye: 2.0 } a
 /** The road's length, m. */
 export let COLUMN_LENGTH = routeLength(COLUMN_ROUTE);
 onMapChange((map) => {
-  COLUMN_ROUTE = map.enemies.column;
+  COLUMN_ROUTE = map.enemies.column ?? NO_ROAD;
+  COLUMN_SIZE = map.enemies.column ? COLUMN_VEHICLES.length : 0;
   COLUMN_LENGTH = routeLength(COLUMN_ROUTE);
 });
 

@@ -37,6 +37,7 @@ import {
 import type { SeatId } from '../sim/cabin.js';
 import { RANGE_TARGETS } from '../sim/range.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
+import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { muzzlePoint } from '../sim/turret.js';
 import { createTankDrive } from '../sim/tank-drive.js';
 import { goToFiringLine, shownCourse } from './course-system.js';
@@ -49,6 +50,9 @@ import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { settings } from '../settings.js';
 import { aimTurret, turretForward } from './turret-system.js';
+import { BIATHLON } from '../sim/maps/biathlon.js';
+import { needMap } from './map-need.js';
+import { TRAINING } from '../sim/maps/training.js';
 
 /** Ready to fire waits this long for the tank to reach the start before laying the gun, s. */
 const READY_WAIT = 5;
@@ -73,7 +77,9 @@ let active: RangeRunSystem | null = null;
 
 /** Practice → Range run → Start (or Restart): the tank back at the start, a countdown, then the clock runs until all three targets are hit. The host does it; a guest asks. */
 export function startRun(): void {
-  active?.ask('start');
+  needMap(TRAINING.id, () => {
+    active?.ask('start');
+  });
 }
 
 /** Practice → Range run → Stop: no time, the clock and the flags go. */
@@ -88,7 +94,9 @@ export function stopRun(): void {
  * guest asks.
  */
 export function startRace(): void {
-  active?.ask('start', 'biathlon');
+  needMap(BIATHLON.id, () => {
+    active?.ask('start', 'biathlon');
+  });
 }
 
 /**
@@ -99,7 +107,9 @@ export function startRace(): void {
  * line practice there.
  */
 export function readyAtLine(k: number): void {
-  active?.readyLine(k);
+  needMap(BIATHLON.id, () => {
+    active?.readyLine(k);
+  });
 }
 
 /**
@@ -110,9 +120,11 @@ export function readyAtLine(k: number): void {
  * asks.
  */
 export function practiseLine(k: number): void {
-  if (!(k >= 0 && k < BOX_Z.length)) return;
-  goToFiringLine(k);
-  if (!raceOn()) active?.ask('start', 'line', k);
+  needMap(BIATHLON.id, () => {
+    if (!(k >= 0 && k < BOX_Z.length)) return;
+    goToFiringLine(k);
+    if (!raceOn()) active?.ask('start', 'line', k);
+  });
 }
 
 /** Whether a biathlon race is running, as this page shows it (line practice doesn't take its place). */
@@ -131,7 +143,9 @@ function raceOn(): boolean {
  * loads that round, laid for its speed; else the rack's first.
  */
 export function readyToFire(i: number, seat: SeatId = 'gunner', ammo: AmmoKind | null = null): void {
-  active?.ready(i, seat, ammo);
+  needMap(TRAINING.id, () => {
+    active?.ready(i, seat, ammo);
+  });
 }
 
 /** One line for the game menu's Range run row. */
@@ -267,7 +281,9 @@ export class RangeRunSystem extends createSystem({}) {
   private noteUntil = 0;
   private start = createTankDrive();
   private flags: Mesh[] = [];
+  private flagEntities: Entity[] = [];
   private flagY: number[] = [];
+  private ground: Entity | null = null;
   private clocks: RunClock[] = [];
   /** What the clocks were last drawn from: phase, tenths on the clock, targets, shots, paused, assisted, best. */
   private clockKey: number[] = [-1, 0, 0, 0, 0, 0, 0];
@@ -298,15 +314,19 @@ export class RangeRunSystem extends createSystem({}) {
     active = this;
     const ground = this.world.getSceneEntity('ground') ?? null;
     if (ground == null) console.warn('[RangeRun] no ground in the scene');
-    RANGE_TARGETS.forEach((_, i) => {
-      const flag = createHitFlag();
-      flag.visible = false;
-      flag.rotation.y = hitFlagYaw(i);
-      this.flags.push(flag);
-      const [x, z] = hitFlagFoot(i);
-      this.flagY.push(groundHeight(x, z));
-      if (ground) this.world.createTransformEntity(flag, { parent: ground });
-    });
+    this.ground = ground;
+    this.makeFlags();
+    // A new map (F5.13): its own range targets' flags, the course's boards only where the course is, the faces afresh.
+    this.cleanupFuncs.push(
+      onMapChange(() => {
+        this.faces = targetFaces();
+        this.boardsSeen = -1;
+        this.pendingTarget = -1;
+        this.makeFlags();
+        this.showBoards();
+        this.followBoards();
+      }),
+    );
     COURSE_TARGETS.forEach((t) => {
       const board = createCourseBoard(t.line);
       this.boards.push(board);
@@ -323,6 +343,7 @@ export class RangeRunSystem extends createSystem({}) {
       this.boardFlagShown.push('none');
       if (ground) this.world.createTransformEntity(flag, { parent: ground });
     });
+    this.showBoards();
     this.followBoards();
     const turret = this.world.getSceneEntity('turret') ?? null;
     this.clocks.push(this.createClock(RUN_CLOCKS.driver, null, 'Run Clock Driver'));
@@ -580,6 +601,36 @@ export class RangeRunSystem extends createSystem({}) {
     } else if (Number.isFinite(have)) {
       this.roundsId = -1;
       limitRounds(Number.POSITIVE_INFINITY);
+    }
+  }
+
+  /** A hit flag beside each of the active map's range targets, in place of the last map's (disposed). */
+  private makeFlags(): void {
+    for (const entity of this.flagEntities) entity.dispose();
+    this.flagEntities.length = 0;
+    this.flags.length = 0;
+    this.flagY.length = 0;
+    RANGE_TARGETS.forEach((_, i) => {
+      const flag = createHitFlag();
+      flag.visible = false;
+      flag.rotation.y = hitFlagYaw(i);
+      this.flags.push(flag);
+      const [x, z] = hitFlagFoot(i);
+      this.flagY.push(groundHeight(x, z));
+      if (this.ground) this.flagEntities.push(this.world.createTransformEntity(flag, { parent: this.ground }));
+    });
+  }
+
+  /** The course's boards stand only on a map with the course (F5.13). */
+  private showBoards(): void {
+    const on = activeMap().fixtures.includes('course');
+    for (const board of this.boards) board.visible = on;
+    if (!on) {
+      for (const cover of this.covers) cover.visible = false;
+      for (let j = 0; j < this.boardFlags.length; j++) {
+        this.boardFlags[j].visible = false;
+        this.boardFlagShown[j] = 'none';
+      }
     }
   }
 

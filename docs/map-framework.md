@@ -57,11 +57,11 @@ The drawn ground (`createTerrain` in `src/scene-assets/terrain.scene-asset.ts`) 
 
 ### `?map=`
 
-`settings.map` reads `?map=<id>`; `src/index.ts` makes that map active before the world starts and sets the hook `window.__map.state()` (id, name, size, whether it repeats, fixtures, how many obstacles, every map's id). It isn't saved between visits. Only the training area exists, and its ground is already the `ground` asset; F5.13's map system will build another map's ground when it is chosen.
+`settings.map` reads `?map=<id>`; `src/index.ts` makes that map active before the world starts and sets the hook `window.__map.state()` (id, name, size, whether it repeats, fixtures, how many obstacles, every map's id). It isn't saved between visits. The training area's ground is the `ground` asset; since F5.13 the map system ([map-switching.md](map-switching.md)) builds another map's ground in its place when the page opens on it or a switch chooses it, and `window.__map` moved there.
 
 ## Both players
 
-Nothing changes on the network. Both pages build the same map from the same code, as they built the one world. F5.13 adds the `map`, `map-ready` and `map-ask` events, with the map's version, when there is more than one map to agree on.
+Nothing changes on the network. Both pages build the same map from the same code, as they built the one world. F5.13 added the `map`, `map-ready` and `map-ask` events, with the map's version, to agree on which map ([map-switching.md](map-switching.md#both-players)).
 
 ## Tests
 
@@ -72,7 +72,7 @@ Nothing changes on the network. Both pages build the same map from the same code
 
 ## For F5.13
 
-Some tables are copied at load into other modules or a system's fields and don't follow a switch yet; F5.13's map system rebuilds or re-reads them: `sign-labels.ts` (`COPIES`, from `TILE`), `biathlon.ts` (`BOARD_FIRST`, from the range's target count), the drawn ground and its scene entity, and systems that size arrays by `ENEMY_COUNT` or hold `targetFaces()` from their `init()`. `MapEnemies.column` is required; a map without the ambush will need it optional. The crewmate's path grid still wraps as on a repeating map.
+F5.13 ([map-switching.md](map-switching.md)) made the tables copied at load follow a switch: the course's sign labels (`labelCopies()`), the drawn ground (rebuilt in steps behind the fade), and the systems that held `targetFaces()` or sized arrays by the enemy count (each re-reads them in its own `onMapChange`). The crewmate's path grid stops at a finite map's edge.
 
 ## Headset check
 

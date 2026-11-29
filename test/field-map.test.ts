@@ -20,7 +20,9 @@ import {
 import { AMBUSH } from '../src/sim/ambush.js';
 import { BRIDGE } from '../src/sim/course.js';
 import { groundHeight } from '../src/sim/terrain.js';
-import { HOLD_HILL } from '../src/sim/maps/training.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { HOLD_HILL, TRAINING } from '../src/sim/maps/training.js';
 import { SCENARIO } from '../src/sim/combat.js';
 
 describe('field map (F2.10)', () => {
@@ -106,11 +108,18 @@ describe('field map (F2.10)', () => {
     }
   });
 
-  it('samples the real ground over the whole map, finds water at the ford and contours inside the map', () => {
+  it('samples the real ground over the whole map, finds water only where the ford is, and contours inside the map', () => {
     const field = sampleGround(20);
     expect(field.cols).toBe(Math.floor(MAP_WIDTH / 20) + 1);
     expect(field.heights[0]).toBeCloseTo(groundHeight(FIELD_MAP.west, FIELD_MAP.north), 4);
-    expect(field.water.some((w) => w === 1)).toBe(true);
+    // The ford went with the course to the biathlon ground (F5.13).
+    expect(field.water.some((w) => w === 1)).toBe(false);
+    useMap(BIATHLON);
+    try {
+      expect(sampleGround(20).water.some((w) => w === 1)).toBe(true);
+    } finally {
+      useMap(TRAINING);
+    }
     const segs = contours(field);
     expect(segs.length).toBeGreaterThan(100);
     for (const s of segs) {
@@ -128,8 +137,18 @@ describe('field map (F2.10)', () => {
     expect(mapFeatures.length).toBe(0);
     const features = mapFeatures();
     const kinds = new Set(features.map((f) => f.kind));
-    for (const k of ['road', 'track', 'building', 'wall', 'mud', 'bridge', 'marker', 'target', 'box', 'spot', 'name', 'objective-line', 'objective-point']) {
+    for (const k of ['road', 'building', 'wall', 'marker', 'target', 'spot', 'name', 'objective-line', 'objective-point']) {
       expect(kinds.has(k as never), k).toBe(true);
+    }
+    // The biathlon course is on its own map (F5.13), and so is its map.
+    for (const k of ['track', 'mud', 'bridge', 'box']) expect(kinds.has(k as never), k).toBe(false);
+    useMap(BIATHLON);
+    try {
+      const course = new Set(mapFeatures().map((f) => f.kind));
+      for (const k of ['track', 'mud', 'bridge', 'box', 'spot', 'name', 'wall']) expect(course.has(k as never), k).toBe(true);
+      for (const k of ['road', 'marker', 'target', 'objective-line', 'objective-point']) expect(course.has(k as never), k).toBe(false);
+    } finally {
+      useMap(TRAINING);
     }
     const red = features.flatMap((f) => (f.kind === 'objective-line' || f.kind === 'objective-point' ? [f.text] : []));
     expect(red.sort()).toEqual(['Ambush', 'Convoy RP', 'Enemy column expected', 'HOLD', 'OBJ', 'SP'].sort());

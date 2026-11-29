@@ -12,22 +12,28 @@ import {
   viewFrom,
 } from '../sim/range.js';
 import { onSettingChange } from '../live-settings.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { settings } from '../settings.js';
 import { placeTank } from './drive-system.js';
 import { ride } from './ride-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 let active: RangeSystem | null = null;
 
 /** Practice → Up the range: the tank parked on the road short of the middle target, facing it. */
 export function goUpTheRange(): void {
-  const [x, z, heading] = viewFrom(PRACTICE_VIEW.target, PRACTICE_VIEW.distance);
-  placeTank(x, z, heading);
+  needMap(TRAINING.id, () => {
+    const [x, z, heading] = viewFrom(PRACTICE_VIEW.target, PRACTICE_VIEW.distance);
+    placeTank(x, z, heading);
+  });
 }
 
 /** One line on the range for the game menu: the nearest target and how the fog is set. */
 export function rangeStatus(): string {
   const at = active?.tankAt();
-  if (at == null) return '';
+  // A map without the range (the biathlon ground, F5.13) has no targets to be near.
+  if (at == null || RANGE_TARGETS.length === 0) return '';
   const { index, distance } = nearestTarget(at[0], at[1]);
   const target = RANGE_TARGETS[index];
   const fog = settings.fog ? `fog to about ${Math.round(sightLimit() / 10) * 10} m` : 'fog off';
@@ -76,6 +82,12 @@ export class RangeSystem extends createSystem({}) {
       onSettingChange((key) => {
         if (key === 'fog') this.applyFog();
       }),
+      // Each map's own fog (F5.13): range.ts has taken it from the new map first.
+      onMapChange(() => {
+        this.fog.color.set(FOG.color);
+        this.fog.near = FOG.near;
+        this.fog.far = FOG.far;
+      }),
       () => {
         if (active === this) active = null;
         if (this.scene.fog === this.fog) this.scene.fog = null;
@@ -93,6 +105,7 @@ export class RangeSystem extends createSystem({}) {
       fog: () => ({ on: settings.fog, near: FOG.near, far: FOG.far, limit: sightLimit(), at500: fogAmount(500) }),
       tank: () => {
         const [x, z] = self.tankAt();
+        if (RANGE_TARGETS.length === 0) return { x, z, nearest: -1, distance: Number.NaN };
         const { index, distance } = nearestTarget(x, z);
         return { x, z, nearest: index, distance };
       },

@@ -12,7 +12,7 @@
 import type { HitFace, Vec3 } from './ballistics.js';
 import { type CombatTuning, DEFAULT_TUNING, SPOTTING, spotRate, type TankView } from './combat.js';
 import { DAMAGE, type DamageHit, parseHit } from './damage.js';
-import { COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepColumn } from './column.js';
+import { COLUMN_SIZE, COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepColumn } from './column.js';
 import { ENEMY_TANK, ENEMY_TANKS, type EnemyTankRoute, HILL_TANKS, type RoutePose, routeLength, routePose, wrapRoute } from './enemy-tanks.js';
 import { TRUCK } from './escort.js';
 import { rng } from './random.js';
@@ -92,7 +92,7 @@ export let ENEMY_COUNT = 0;
 function countEnemies(): void {
   FIRST_TANK = ENEMY_GUNS.length;
   FIRST_COLUMN = FIRST_TANK + ENEMY_TANKS.length;
-  FIRST_HILL = FIRST_COLUMN + COLUMN_VEHICLES.length;
+  FIRST_HILL = FIRST_COLUMN + COLUMN_SIZE;
   ENEMY_COUNT = FIRST_HILL + HILL_TANKS.length;
 }
 countEnemies();
@@ -292,7 +292,7 @@ export function enemyTankFaces(): HitFace[] {
 
 /** The column's vehicles as faces for the shells (F5.10), at the road's start (EnemySystem moves them each frame). */
 export function enemyColumnFaces(): HitFace[] {
-  return COLUMN_VEHICLES.map((_, k) => tankFace(FIRST_COLUMN + k, 0, 0, 0, 0, { x: 0, y: 0, z: 0, halfWidth: 0, halfHeight: 0, yaw: 0 }));
+  return COLUMN_VEHICLES.slice(0, COLUMN_SIZE).map((_, k) => tankFace(FIRST_COLUMN + k, 0, 0, 0, 0, { x: 0, y: 0, z: 0, halfWidth: 0, halfHeight: 0, yaw: 0 }));
 }
 
 /** The hill's attackers as faces for the shells (F5.9), at their routes' starts (EnemySystem turns them each frame). */
@@ -850,7 +850,7 @@ export class EnemyBattery {
     for (let i = FIRST_COLUMN; i < FIRST_HILL; i++) if (this.guns[i].alive && this.guns[i].tracking) this.spring();
     const list = this.column;
     list.length = 0;
-    for (let i = FIRST_COLUMN; i < FIRST_COLUMN + COLUMN_VEHICLES.length; i++) list.push(this.guns[i]);
+    for (let i = FIRST_COLUMN; i < FIRST_HILL; i++) list.push(this.guns[i]);
     if (stepColumn(list, dt, this.sprung)) this.version++;
   }
 

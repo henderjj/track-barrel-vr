@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { useMap } from '../src/sim/maps/active-map.js';
 import { decodeTankState, encodeTankState, TANK_STATE_BYTES, TANK_STATE_V4_BYTES, TANK_STATE_V5_BYTES } from '../src/net/tank-codec.js';
 import { penaltySeconds, raceClockLines, raceLine } from '../src/sim/biathlon.js';
 import {
@@ -49,8 +50,11 @@ import { BARRIER, BYPASS_WALLS, SOUTH_Z } from '../src/sim/mud-bypass.js';
 import { type CourseFeed, formatRunTime, RangeRun, readRunEvent, runEvent, createRunSnapshot } from '../src/sim/range-run.js';
 import { coolantTarget, createControls, createTankDrive, FALL_BACK, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
 import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
-import { courseRelief, HILL, STREAM } from '../src/sim/maps/training.js';
+import { BIATHLON, courseRelief, HILL, STREAM } from '../src/sim/maps/biathlon.js';
 import { fastestLine } from './support/fastest-line.js';
+
+// The course is the biathlon ground's (F5.13).
+useMap(BIATHLON);
 
 /**
  * The biathlon's driving challenge (F5.3d, docs/biathlon-driving.md): the

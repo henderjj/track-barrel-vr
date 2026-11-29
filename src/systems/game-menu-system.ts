@@ -41,6 +41,8 @@ import { audioStatus, playEachSound, playSoundTour } from './tank-audio-system.j
 import { hideLeverTest, showLeverTest } from './lever-system.js';
 import { hideMechanismBench, showMechanismBench } from './mechanism-bench-system.js';
 import { startScreen } from './start-screen-system.js';
+import { goToMap, mapShown, mapStatus } from './map-system.js';
+import { MAPS } from '../sim/maps/map-list.js';
 import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
@@ -163,6 +165,17 @@ const CHOICE_ROWS: readonly ChoiceRow[] = [
       choose: (value) => changeSetting(item, value),
     }),
   ),
+  {
+    // Practice → Maps (F5.13): drive any map freely, the tank at its start; a mode's own buttons go to its map themselves.
+    id: 'map',
+    label: 'Map',
+    options: MAPS.map((m) => [m.id, m.name] as const),
+    current: () => mapShown(),
+    choose: (value) => {
+      stopRide();
+      goToMap(value);
+    },
+  },
   {
     // Practice: straight into either seat, to check it (in a crew, the host swaps both players).
     id: 'seat',
@@ -756,6 +769,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.renderTuning();
       this.ui?.setText('menu-ambush-status', marchStatus('ambush') || ambushStatus());
       this.ui?.setText('menu-run-status', runStatus());
+      this.ui?.setText('menu-map-status', mapStatus());
       this.ui?.setText('menu-course-status', courseStatus());
       this.ui?.setText('menu-race-status', raceStatus());
       this.ui?.setText('menu-stats-status', statsStatus());
@@ -857,6 +871,7 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-ambush-status', marchStatus('ambush') || ambushStatus());
     ui.setText('menu-ambush-start', shownAmbush().phase === 'on' ? 'Restart' : 'Start');
     ui.setText('menu-run-status', runStatus());
+    ui.setText('menu-map-status', mapStatus());
     const run = shownRun();
     ui.setText('menu-run-start', run.phase === 'running' && run.mode === 'range' ? 'Restart' : 'Start');
     ui.setText('menu-course-status', courseStatus());

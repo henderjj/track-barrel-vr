@@ -177,6 +177,8 @@ export class RangeRun {
     s.mode = mode;
     s.clock = mode === 'line' ? 0 : -RUN_COUNTDOWN;
     s.shots = 0;
+    // One a range target on the map it is started on (F5.13: the biathlon ground has none).
+    s.hitAt.length = RANGE_TARGETS.length;
     s.hitAt.fill(-1);
     s.time = -1;
     s.best = this.bests[mode];
@@ -444,6 +446,7 @@ export function copyRunSnapshot(from: RunSnapshot, to: RunSnapshot): RunSnapshot
   to.clock = from.clock;
   to.paused = from.paused;
   to.shots = from.shots;
+  if (to.hitAt.length !== from.hitAt.length) to.hitAt.length = from.hitAt.length;
   for (let i = 0; i < to.hitAt.length; i++) to.hitAt[i] = from.hitAt[i] ?? -1;
   to.time = from.time;
   to.best = from.best;
@@ -522,12 +525,14 @@ export function readRunEvent(e: Record<string, unknown>, out: RunSnapshot): { at
   const phase = RUN_PHASES.find((p) => p === e.phase);
   const hitAt = Array.isArray(e.hitAt) ? e.hitAt.map(num) : [];
   if (id === null || clock === null || shots === null || time === null || best === null || at === null || phase === undefined) return null;
-  if (hitAt.length !== out.hitAt.length || hitAt.some((v) => v === null)) return null;
+  // One a range target on the map both pages are on.
+  if (hitAt.length !== RANGE_TARGETS.length || hitAt.some((v) => v === null)) return null;
   out.id = id;
   out.phase = phase;
   out.clock = clock;
   out.paused = e.paused === true;
   out.shots = shots;
+  out.hitAt.length = hitAt.length;
   hitAt.forEach((v, i) => (out.hitAt[i] = v as number));
   out.time = time;
   out.best = best;

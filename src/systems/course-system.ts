@@ -24,11 +24,15 @@ import {
 } from '../sim/course.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
 import { placeTank, startEngine, tankState } from './drive-system.js';
-import { createSignLabels } from './sign-labels.js';
+import { createSignLabels, labelCopies } from './sign-labels.js';
+import { signLabelGeometry } from '../scene-assets/course.scene-asset.js';
+import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { crewLog } from '../sim/crew-board.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { BIATHLON } from '../sim/maps/biathlon.js';
+import { needMap } from './map-need.js';
 
 /** How long a note (a lap, a missed gate, a penalty loop, a halt in a box) stays on the sign, s. */
 const NOTE_SECONDS = 3;
@@ -42,8 +46,10 @@ let active: CourseSystem | null = null;
  * stay. The progress starts again (the tank jumped).
  */
 export function goToCourse(): void {
-  if (!netLink.connected) seating.ask('driver');
-  placeTank(COURSE_START.x, COURSE_START.z, COURSE_START.heading);
+  needMap(BIATHLON.id, () => {
+    if (!netLink.connected) seating.ask('driver');
+    placeTank(COURSE_START.x, COURSE_START.z, COURSE_START.heading);
+  });
 }
 
 /**
@@ -53,11 +59,13 @@ export function goToCourse(): void {
  * gunner's seat; in a crew the seats stay.
  */
 export function goToFiringLine(k: number): void {
-  if (!(k >= 0 && k < BOX_Z.length)) return;
-  if (!netLink.connected) seating.ask('gunner');
-  const [x, z, heading] = boxSpot(k);
-  placeTank(x, z, heading);
-  startEngine();
+  needMap(BIATHLON.id, () => {
+    if (!(k >= 0 && k < BOX_Z.length)) return;
+    if (!netLink.connected) seating.ask('gunner');
+    const [x, z, heading] = boxSpot(k);
+    placeTank(x, z, heading);
+    startEngine();
+  });
 }
 
 /**
@@ -67,11 +75,13 @@ export function goToFiringLine(k: number): void {
  * seats stay.
  */
 export function goToObstacle(name: ObstacleName): void {
-  const spot = OBSTACLE_SPOTS[name];
-  if (spot == null) return;
-  if (!netLink.connected) seating.ask('driver');
-  placeTank(spot.x, spot.z, spot.heading);
-  startEngine();
+  needMap(BIATHLON.id, () => {
+    const spot = OBSTACLE_SPOTS[name];
+    if (spot == null) return;
+    if (!netLink.connected) seating.ask('driver');
+    placeTank(spot.x, spot.z, spot.heading);
+    startEngine();
+  });
 }
 
 /** One line for the game menu. */
@@ -144,6 +154,9 @@ export class CourseSystem extends createSystem({}) {
   /** The slalom's posts (drawn here, since they fall when knocked) and the ground's height under each. */
   private readonly posts: Mesh[] = [];
   private readonly postY: number[] = [];
+  /** The signs' words, and whether the active map has the course (F5.13). */
+  private labels: Mesh | null = null;
+  private courseHere = true;
 
   init(): void {
     active = this;
@@ -166,7 +179,10 @@ export class CourseSystem extends createSystem({}) {
       if (ground) this.world.createTransformEntity(post, { parent: ground });
     }
     // The words on the course's signs, in a road-sign typeface (docs/biathlon-signs.md): the signs themselves are in the ground's chunks.
-    if (ground) this.world.createTransformEntity(createSignLabels(), { parent: ground });
+    this.labels = createSignLabels();
+    if (ground) this.world.createTransformEntity(this.labels, { parent: ground });
+    this.remap();
+    this.cleanupFuncs.push(onMapChange(() => this.remap()));
 
     const self = this;
     (window as unknown as { __course: CourseDebug }).__course = {
@@ -198,6 +214,24 @@ export class CourseSystem extends createSystem({}) {
     };
   }
 
+  /**
+   * The course is only on a map with it (F5.13, the biathlon ground): its
+   * posts and sign words show there, laid on each copy of the ground a
+   * repeating map draws, and the host follows the tank round it only there.
+   */
+  private remap(): void {
+    const on = activeMap().fixtures.includes('course');
+    this.courseHere = on;
+    for (const post of this.posts) post.visible = on;
+    for (const [i, [x, z]] of SLALOM_POSTS.entries()) this.postY[i] = groundHeight(x, z);
+    const labels = this.labels;
+    if (labels) {
+      labels.visible = on;
+      labels.geometry.dispose();
+      labels.geometry = signLabelGeometry(labelCopies());
+    }
+  }
+
   /** The host's word on the progress. */
   private onCourse(e: Record<string, unknown>): void {
     if (netLink.isHost) return;
@@ -217,7 +251,7 @@ export class CourseSystem extends createSystem({}) {
     if (netLink.isHost) {
       progress.setPaused(netLink.connected && crewPresence.paused);
       const tank = tankState();
-      progress.step(dt, tank.x, tank.z, tank.speed, tank.heading, tank.falls);
+      if (this.courseHere) progress.step(dt, tank.x, tank.z, tank.speed, tank.heading, tank.falls);
       const joined = netLink.connected && !this.wasConnected;
       if (netLink.connected && (joined || progress.version !== this.sentVersion)) {
         netLink.sendEvent(courseEvent(progress.s, performance.now()));
@@ -228,7 +262,7 @@ export class CourseSystem extends createSystem({}) {
       progress.follow(dt);
     }
     this.wasConnected = netLink.connected;
-    this.drawPosts();
+    if (this.courseHere) this.drawPosts();
     this.drawSign(delta);
   }
 

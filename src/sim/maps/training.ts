@@ -3,28 +3,31 @@
  * mode played on before maps, moved here unchanged. An 800 m square of
  * rolling ground that repeats in every direction, so a drive of any length
  * never reaches an edge, holding the test range up the middle (F1.7), the
- * biathlon course to its east (F5.3a to F5.3d), the cover walls along the
- * lane (F3.10), the hold hill to the north-east (F5.9) and the ambush's
- * wall to the north-west (F5.10). test/map-hash.test.ts proves every height,
- * obstacle, target, enemy and route is where it was.
+ * cover walls along the lane (F3.10), the hold hill to the north-east
+ * (F5.9) and the ambush's wall to the north-west (F5.10).
+ * test/map-hash.test.ts proves every height, obstacle, target, enemy and
+ * route is where it was, but for the biathlon course east of the range
+ * (F5.3a to F5.3d), which moved to its own map in F5.13
+ * (src/sim/maps/biathlon.ts).
  *
- * The plan (docs/maps-plan.md) moves the biathlon and the missions onto
- * maps of their own (F5.13 to F5.16); each takes its ground out of here as
- * it goes, and this module keeps free drive, the range, Battle and the map
- * course.
+ * The plan (docs/maps-plan.md) moves the missions onto maps of their own
+ * too (F5.14 to F5.16); each takes its ground out of here as it goes, and
+ * this module keeps free drive, the range, Battle and the map course.
  *
- * Engine-free. It imports only the map's types, its sums and the mud
- * bypass's walls (which import nothing at run time), so every mode can
- * import its numbers from here without a cycle.
+ * Engine-free. It imports only the map's types, its sums, its look and
+ * the biathlon ground's numbers (which import nothing at run time but the
+ * mud bypass's walls), so every mode can import its numbers from here
+ * without a cycle.
  */
 
-import { BYPASS_WALLS } from '../mud-bypass.js';
 import type { RouteLeg } from '../crew-bot.js';
 import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
-import { laneDirection, linesOffset, outsideRect, outsideRidge, reliefHeight } from './map-areas.js';
+import { COURSE_FIELD, FIRING_LANES } from './biathlon.js';
+import { SUMMER_DAY } from './looks.js';
+import { linesOffset, outsideRect, outsideRidge, reliefHeight } from './map-areas.js';
 import { block, type MapDef, type Obstacle, rock } from './map-def.js';
 
 /** The ground repeats every TRAINING_TILE metres in x and z. */
@@ -63,61 +66,6 @@ export const CROSS_HALF = 17;
 const CROSS_BLEND = 28;
 
 /**
- * The biathlon course's ground (F5.3a, docs/biathlon-course.md): a flat
- * field east of the range holding the course's loop, its infield where the
- * firing lines' boards stand, and the penalty loop, so the boxes and the
- * boards stand level and no crest hides a board from its firing box. A
- * rectangle (tile-local, m) flat inside, rolling fully `blend` m outside.
- * src/sim/course.ts lays the course inside it; obstacles keep off it.
- */
-export const COURSE_FIELD = { west: 45, east: 370, north: -295, south: -95, blend: 25 } as const;
-
-/** How far (x, z) is outside the course's field, m (0 inside). */
-export function outsideCourseField(x: number, z: number): number {
-  return outsideRect(COURSE_FIELD, x, z, T);
-}
-
-/**
- * The biathlon's firing lanes (docs/biathlon-race.md, "Judging the
- * range"): from each firing box on the course's east side (x, z), where
- * the tank halts facing north, out to the right front at about 1 o'clock,
- * `bearing` rad clockwise from north (the hull's heading in the box): line
- * 1's at 23° and line 2's, from the box 18 m further up and 7 m to the
- * left of line 1's, at 20°, so the two fan apart. Each misses the penalty
- * loop's gate posts and signs by 3 m or more, so none stands in the
- * gunner's view of the boards (at 25° to 31° line 1 runs into the gate's
- * post or a chevron), and the bearings are as far round to the right as
- * the enemy tanks' routes allow. Each is `length` m long. Due right (3 o'clock) has no room:
- * the ground repeats every tile, so 550 m east of the boxes is the range's
- * own lane and the course's west side; behind the tank (6 o'clock, where
- * they stood until John's note of 17 November 2026) is no longer wanted.
- * Each runs north-east over the penalty loop, between tank
- * A's route and tank B's, more than `half + blend` m from either (so the
- * flattening leaves the ground under both as it was), and on into the next tile's
- * open south-west corner, where the boards stand. The ground along each is
- * flat to `half` m either side of its line, rolling fully `blend` m
- * further out, and no obstacle stands within LANE_CLEAR of its line, so no
- * crest or wall hides a board from its box at any range a race picks
- * (src/sim/course.ts).
- */
-export const FIRING_LANES: readonly { x: number; z: number; bearing: number; length: number; half: number; blend: number }[] = [
-  { x: 320, z: -152, bearing: (23 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
-  { x: 320, z: -170, bearing: (20 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
-];
-
-export { laneDirection };
-
-/** How far (x, z) is outside the nearest firing lane's flat strip, m (0 inside). */
-export function outsideFiringLanes(x: number, z: number): number {
-  return Math.max(0, firingLaneOffset(x, z) - FIRING_LANES[0].half);
-}
-
-/** How far (x, z) is from the nearest firing lane's middle line (between its box and its far end), m. */
-export function firingLaneOffset(x: number, z: number): number {
-  return linesOffset(FIRING_LANES, x, z, T);
-}
-
-/**
  * The hill the "Hold the hill" scenario is fought from (F5.9,
  * docs/hold-the-hill.md): a long ridge east of the range road beyond the
  * 500 m board, its crest running east and west at z = `crest` (world; the
@@ -146,40 +94,6 @@ export function holdHillRelief(x: number, z: number): number {
 }
 
 /**
- * The biathlon course's own ground (the driving challenge, F5.3d,
- * docs/biathlon-driving.md), shaped into the flat field:
- *
- * - HILL: a ridge across the course's north side, `height` m at x =
- *   `crest`, falling to nothing `half` m either side (a raised cosine, so
- *   its middle third is steepest, about 12°: too steep for 3rd gear), full
- *   height for z within `full` of `z` and gone `fade` m further out.
- * - DITCH: a dry ditch across the west side that the treadway bridge spans
- *   (src/sim/course.ts), `depth` m deep at z, its banks `half` m wide, full
- *   depth for x within `from`..`to` and gone `fade` m beyond.
- * - STREAM: the ford's stream across the south side, `depth` m deep at x,
- *   the same way round, its water at WATER_Y (src/sim/course.ts).
- *
- * Every number is a multiple of CELL where the ground folds, so the folds
- * lie on the grid's lines and the course's ribbons can follow them.
- */
-export const HILL = { crest: 144, half: 48, height: 7, z: -280, full: 8, fade: 16 } as const;
-export const DITCH = { z: -192, half: 16, depth: 2.5, from: 32, to: 112, fade: 16 } as const;
-export const STREAM = { x: 272, half: 16, depth: 0.9, from: -144, to: -80, fade: 16 } as const;
-
-const COURSE_RELIEFS = [
-  { kind: 'bump', across: 'x', at: HILL.crest, half: HILL.half, height: HILL.height, from: HILL.z - HILL.full, to: HILL.z + HILL.full, fade: HILL.fade },
-  { kind: 'groove', across: 'z', at: DITCH.z, half: DITCH.half, depth: DITCH.depth, from: DITCH.from, to: DITCH.to, fade: DITCH.fade },
-  { kind: 'groove', across: 'x', at: STREAM.x, half: STREAM.half, depth: STREAM.depth, from: STREAM.from, to: STREAM.to, fade: STREAM.fade },
-] as const;
-
-/** The course's hill, ditch and stream at (x, z) (any copy), m. */
-export function courseRelief(x: number, z: number): number {
-  let h = 0;
-  for (const r of COURSE_RELIEFS) h += reliefHeight(r, x, z, T);
-  return h;
-}
-
-/**
  * Obstacles near the start, placed so a headset check reaches each in a
  * minute: a boulder left of the lane, a wall to its right and a house
  * further on. The lane itself stays clear.
@@ -190,7 +104,13 @@ const NEAR_START: readonly Obstacle[] = [
   block('house', -26, -110, 3, 4, -0.2, 3),
 ];
 
-/** Obstacles keep this far clear of the course's field, m, beyond their own size. */
+/**
+ * Random obstacles keep this far clear of where the biathlon course's field
+ * stood (F5.3a), m, beyond their own size: the course moved to its own map
+ * in F5.13, and the obstacles that would have stood on its field and its
+ * firing lanes stay taken out until F5.17 tidies the training area, so
+ * every other one keeps its place.
+ */
 const COURSE_CLEAR = 4;
 /** Obstacles keep this far clear of the hold hill's slopes (F5.9), m, beyond their own size: nothing on it blocks the crew's gun or hides an attacker at its foot. */
 const HILL_CLEAR = 4;
@@ -316,8 +236,8 @@ const COLUMN_ROUTE: EnemyTankRoute = {
  * clear of houses, walls and water.
  */
 const NAV_PLACES: readonly NavPlace[] = [
-  { name: 'the south end of the bridge', x: 60, z: -166 },
-  { name: 'the spot height on the course hill', x: 144, z: -280 },
+  { name: 'the 400 m marker', x: 13, z: -400 },
+  { name: 'the 200 m marker', x: 13, z: -200 },
   { name: 'the hold hill crest', x: 192, z: -496 },
   { name: 'the house by the range road', x: 50, z: -320 },
   { name: 'the house in the west', x: -300, z: -257 },
@@ -327,7 +247,7 @@ const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the house behind the hold hill', x: 295, z: -528 },
   { name: 'the house in the north-west', x: -80, z: -680 },
   { name: 'the 600 m marker', x: 13, z: -600 },
-  { name: 'the biathlon firing boxes', x: 320, z: -160 },
+  { name: 'the cross road 300 m east of the start', x: 300, z: 0 },
 ];
 
 /**
@@ -348,6 +268,8 @@ export const TRAINING: MapDef = {
   name: 'Training area',
   size: T,
   repeats: true,
+  start: { x: 0, z: 0, heading: 0 },
+  look: SUMMER_DAY,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -355,10 +277,8 @@ export const TRAINING: MapDef = {
       { kind: 'circle', x: 0, z: 0, radius: FLAT_RADIUS, blend: FLAT_BLEND },
       { kind: 'strip', axis: 'x', at: 0, half: LANE_HALF, blend: LANE_BLEND },
       { kind: 'strip', axis: 'z', at: 0, half: CROSS_HALF, blend: CROSS_BLEND },
-      { kind: 'rect', ...COURSE_FIELD },
-      { kind: 'lines', lines: FIRING_LANES, half: FIRING_LANES[0].half, blend: FIRING_LANES[0].blend },
     ],
-    reliefs: [...COURSE_RELIEFS, HOLD_RIDGE],
+    reliefs: [HOLD_RIDGE],
   },
   obstacles: {
     seed: 4417,
@@ -369,16 +289,17 @@ export const TRAINING: MapDef = {
     first: NEAR_START,
     // Random ones keep off the start field and both roads' corridors.
     placeable: (o) => Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
-    // Those that would stand on the biathlon course's field (F5.3a), its firing lanes or the hold hill (F5.9) are taken out afterwards.
-    keep: (o) => outsideCourseField(o.x, o.z) > o.r + COURSE_CLEAR && firingLaneOffset(o.x, o.z) > o.r + LANE_CLEAR && outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
-    fixed: [...LANE_WALLS, ...BYPASS_WALLS, AMBUSH_WALL],
+    // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or on the hold hill (F5.9) are taken out afterwards.
+    keep: (o) =>
+      outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR && linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR && outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
+    fixed: [...LANE_WALLS, AMBUSH_WALL],
   },
   scatter: { seed: 91, count: 160 },
-  fixtures: ['range', 'course'],
+  fixtures: ['range'],
   targets: RANGE_TARGETS,
   enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, column: COLUMN_ROUTE, hill: HILL_TANKS },
   commander: {
-    // The range, the course, the hill, the ambush wall and the column's road.
+    // The range, the hill, the ambush wall and the column's road (and the ground where the course was).
     fieldMap: { west: -360, east: 660, north: -860, south: 100 },
     gridOrigin: { x: -400, z: 200 },
     navPlaces: NAV_PLACES,

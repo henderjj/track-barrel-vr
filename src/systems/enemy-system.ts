@@ -1,5 +1,6 @@
-import { createSystem, type Mesh, Vector3, VisibilityState } from '@iwsdk/core';
+import { createSystem, type Entity, type Mesh, Vector3, VisibilityState } from '@iwsdk/core';
 import { crewPresence } from '../net/crew-presence.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { createEnemyGun, MUZZLE } from '../scene-assets/enemy-gun.scene-asset.js';
 import { createEnemyTank, createEnemyTankWreck, TANK_MUZZLE, TURRET_RING } from '../scene-assets/enemy-tank.scene-asset.js';
 import { createEnemyTruck } from '../scene-assets/enemy-truck.scene-asset.js';
@@ -54,6 +55,8 @@ import { seating } from './seating.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
 import { playTankSound } from './tank-audio-system.js';
 import { turretState } from './turret-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
 const SHELLS = 6;
@@ -244,18 +247,20 @@ export function startEnemies(on: boolean, group: EnemyGroup = 'guns'): void {
 
 /** Combat → Enemy guns → Meet gun A/B/C: the guns started if they aren't, the tank parked on the lane where that gun first sees it. */
 export function meetGun(i: number): void {
-  if (!ENEMY_GUNS[i]) return;
-  if (!sharedGroupOn(enemyShared(), 'guns')) startEnemies(true, 'guns');
-  placeTank(0, ENEMY_GUNS[i].meetZ, 0);
-  // The gun has the tank already (F3.10): Meet is for seeing it fire, not for waiting while it spots.
-  if (netLink.isHost) {
-    active?.battery.spotNow(i);
-    // A scenario that ended held the enemy's fire: a Meet fights on.
-    if (active) active.holdFire = false;
-  } else {
-    const event = { t: 'enemy-ask', spot: i };
-    netLink.sendEvent(event);
-  }
+  needMap(TRAINING.id, () => {
+    if (!ENEMY_GUNS[i]) return;
+    if (!sharedGroupOn(enemyShared(), 'guns')) startEnemies(true, 'guns');
+    placeTank(0, ENEMY_GUNS[i].meetZ, 0);
+    // The gun has the tank already (F3.10): Meet is for seeing it fire, not for waiting while it spots.
+    if (netLink.isHost) {
+      active?.battery.spotNow(i);
+      // A scenario that ended held the enemy's fire: a Meet fights on.
+      if (active) active.holdFire = false;
+    } else {
+      const event = { t: 'enemy-ask', spot: i };
+      netLink.sendEvent(event);
+    }
+  });
 }
 
 /**
@@ -265,13 +270,15 @@ export function meetGun(i: number): void {
  * host does it all; a guest asks.
  */
 export function meetTank(j: number): void {
-  if (!ENEMY_TANKS[j]) return;
-  if (!netLink.isHost) {
-    const event = { t: 'enemy-ask', on: true, group: 'tanks', meet: j };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.meet(j);
+  needMap(TRAINING.id, () => {
+    if (!ENEMY_TANKS[j]) return;
+    if (!netLink.isHost) {
+      const event = { t: 'enemy-ask', on: true, group: 'tanks', meet: j };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.meet(j);
+  });
 }
 
 /** An incoming shell as this page draws it. */
@@ -357,9 +364,9 @@ interface EnemyDebug {
  * them.
  */
 export class EnemySystem extends createSystem({}) {
-  readonly battery = new EnemyBattery();
-  readonly shared: EnemyShared = noEnemies();
-  readonly revealed: boolean[] = Array.from({ length: ENEMY_COUNT }, () => false);
+  battery = new EnemyBattery();
+  shared: EnemyShared = noEnemies();
+  revealed: boolean[] = Array.from({ length: ENEMY_COUNT }, () => false);
   /** How far along its route each tank is as this page draws it, m. */
   private along: number[] = Array.from({ length: ENEMY_COUNT }, () => 0);
   /** Each column vehicle's way off the road as drawn, m (F5.10). */
@@ -371,6 +378,9 @@ export class EnemySystem extends createSystem({}) {
   /** Where each is drawn, tile-local (tests). */
   private drawnAt: [number, number][] = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
   private time = 0;
+  /** Every enemy mesh's entity (turrets before their hulls), for a new map to dispose. */
+  private entities: Entity[] = [];
+  private ground: Entity | null = null;
   private whole: Mesh[] = [];
   private turrets: (Mesh | null)[] = [];
   private wrecks: Mesh[] = [];
@@ -420,44 +430,16 @@ export class EnemySystem extends createSystem({}) {
   init(): void {
     active = this;
     const ground = this.world.getSceneEntity('ground') ?? null;
+    this.ground = ground;
     const add = (mesh: Mesh) => {
       mesh.visible = false;
       mesh.frustumCulled = false;
       if (ground) this.world.createTransformEntity(mesh, { parent: ground });
       return mesh;
     };
-    for (let i = 0; i < ENEMY_COUNT; i++) {
-      if (i < FIRST_TANK) {
-        this.whole.push(add(createEnemyGun(i)));
-        this.turrets.push(null);
-        this.wrecks.push(add(createEnemyGun(i, true)));
-      } else if (!isTank(i)) {
-        // A column lorry (F5.10): one mesh, no turret.
-        const lorry = add(createEnemyTruck(i - FIRST_COLUMN));
-        lorry.rotation.order = 'YXZ';
-        this.whole.push(lorry);
-        this.turrets.push(null);
-        const wreck = add(createEnemyTruck(i - FIRST_COLUMN, true));
-        wreck.rotation.order = 'YXZ';
-        this.wrecks.push(wreck);
-      } else {
-        const { hull, turret } = createEnemyTank(i - FIRST_TANK);
-        hull.rotation.order = 'YXZ';
-        hull.visible = false;
-        hull.frustumCulled = false;
-        turret.frustumCulled = false;
-        // The turret a child of the hull, so it turns and tilts with it.
-        const hullEntity = ground ? this.world.createTransformEntity(hull, { parent: ground }) : null;
-        if (hullEntity) this.world.createTransformEntity(turret, { parent: hullEntity });
-        this.whole.push(hull);
-        this.turrets.push(turret);
-        const wreck = add(createEnemyTankWreck(i - FIRST_TANK));
-        wreck.rotation.order = 'YXZ';
-        this.wrecks.push(wreck);
-      }
-      this.flashes.push(add(createMuzzleFlash()));
-      this.dusts.push(add(createBurst(false)));
-    }
+    this.makeEnemies();
+    // A new map brings its own enemies (F5.13): the battery and every enemy's meshes afresh, the old map's disposed.
+    this.cleanupFuncs.push(onMapChange(() => this.remap()));
     for (let k = 0; k < SHELLS; k++) {
       this.incoming.push({ shot: null, firedAt: 0, tracer: add(createTracer()), dirt: add(createBurst(false)), hit: add(createBurst(true)), struck: true });
     }
@@ -601,6 +583,84 @@ export class EnemySystem extends createSystem({}) {
   restarted(): void {
     this.pendingKills.length = 0;
     this.afterChange();
+  }
+
+  /** Every enemy of the active map's battery drawn, hidden until its group starts. */
+  private makeEnemies(): void {
+    const add = (mesh: Mesh) => {
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      if (this.ground) this.entities.push(this.world.createTransformEntity(mesh, { parent: this.ground }));
+      return mesh;
+    };
+    for (let i = 0; i < ENEMY_COUNT; i++) {
+      if (i < FIRST_TANK) {
+        this.whole.push(add(createEnemyGun(i)));
+        this.turrets.push(null);
+        this.wrecks.push(add(createEnemyGun(i, true)));
+      } else if (!isTank(i)) {
+        // A column lorry (F5.10): one mesh, no turret.
+        const lorry = add(createEnemyTruck(i - FIRST_COLUMN));
+        lorry.rotation.order = 'YXZ';
+        this.whole.push(lorry);
+        this.turrets.push(null);
+        const wreck = add(createEnemyTruck(i - FIRST_COLUMN, true));
+        wreck.rotation.order = 'YXZ';
+        this.wrecks.push(wreck);
+      } else {
+        const { hull, turret } = createEnemyTank(i - FIRST_TANK);
+        hull.rotation.order = 'YXZ';
+        hull.visible = false;
+        hull.frustumCulled = false;
+        turret.frustumCulled = false;
+        // The turret a child of the hull, so it turns and tilts with it.
+        const hullEntity = this.ground ? this.world.createTransformEntity(hull, { parent: this.ground }) : null;
+        if (hullEntity) this.entities.push(this.world.createTransformEntity(turret, { parent: hullEntity }), hullEntity);
+        this.whole.push(hull);
+        this.turrets.push(turret);
+        const wreck = add(createEnemyTankWreck(i - FIRST_TANK));
+        wreck.rotation.order = 'YXZ';
+        this.wrecks.push(wreck);
+      }
+      this.flashes.push(add(createMuzzleFlash()));
+      this.dusts.push(add(createBurst(false)));
+    }
+  }
+
+  /**
+   * The active map's enemies in place of the last map's (F5.13): the old
+   * meshes disposed, the battery and what each page shows of it afresh (the
+   * host's switch stopped every fight first), and nothing still flying.
+   */
+  private remap(): void {
+    // A turret before the hull it hangs on (makeEnemies files them that way).
+    for (const entity of this.entities) entity.dispose();
+    this.entities.length = 0;
+    for (const list of [this.whole, this.turrets, this.wrecks, this.flashes, this.dusts]) list.length = 0;
+    this.battery = new EnemyBattery(undefined, this.battery.tuning);
+    this.shared = noEnemies();
+    this.revealed = Array.from({ length: ENEMY_COUNT }, () => false);
+    this.along = Array.from({ length: ENEMY_COUNT }, () => 0);
+    this.off = Array.from({ length: ENEMY_COUNT }, () => 0);
+    this.columnPlaces = COLUMN_VEHICLES.map(() => ({ present: false, alive: true, d: 0, moving: false, pass: false }));
+    this.turretYaw = Array.from({ length: ENEMY_COUNT }, () => 0);
+    this.drawnAt = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
+    this.firedAt = Array.from({ length: ENEMY_COUNT }, () => -100);
+    this.pendingKills.length = 0;
+    this.seen.length = 0;
+    this.fired.length = 0;
+    this.notes.length = 0;
+    this.noteGun = -1;
+    this.holdFire = false;
+    this.convoy = null;
+    this.sentVersion = -1;
+    for (const shell of this.incoming) {
+      shell.shot = null;
+      shell.struck = true;
+      shell.tracer.visible = shell.dirt.visible = shell.hit.visible = false;
+    }
+    this.makeEnemies();
+    this.applyFaces();
   }
 
   /** Host: start or stop a group. */

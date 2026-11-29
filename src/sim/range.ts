@@ -181,8 +181,13 @@ export function markerFoot(range: number): [number, number] {
  * (John's play test, 2026-11-07: from 150 m it hid the 500 m target). `far`
  * stays short of the ground's edge, 800 m away at the nearest, so the edge is
  * still never seen. Fog as a gameplay condition is F5.11's, on top of this.
+ * Each map has its own (its `look`, src/sim/maps/looks.ts; F5.13), so it is
+ * live and follows the map.
  */
-export const FOG = { color: 0xd9e0e6, near: 450, far: 780 } as const;
+export let FOG: Readonly<{ color: number; near: number; far: number }> = activeMap().look.fog;
+onMapChange((map) => {
+  FOG = map.look.fog;
+});
 
 /** How much of what is `distance` m away is fog, 0 to 1. */
 export function fogAmount(distance: number): number {

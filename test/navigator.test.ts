@@ -6,7 +6,9 @@ import { NAV_PLACES, NAV } from '../src/sim/nav-course.js';
 import { lineClear, pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
 import { bearingWords, distanceWords, goOrder, headingOrder, parseGoto, spotFrom, turnWords } from '../src/sim/navigator.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
-import { DITCH } from '../src/sim/maps/training.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON, DITCH } from '../src/sim/maps/biathlon.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
 
 const spot = () => ({ bearing: 0, distance: 0, turn: 0 });
@@ -71,8 +73,11 @@ describe('touching the map (F2.13)', () => {
 describe("the crewmate driver's way across country (F2.13)", () => {
   it('keeps off houses, walls, rocks, the ditch and the water', () => {
     for (const o of OBSTACLES.slice(0, 10)) expect(pathBlocked(o.x, o.z)).toBe(true);
-    expect(pathBlocked(DITCH.from + 20, DITCH.z)).toBe(true);
     expect(pathBlocked(0, -100)).toBe(false);
+    // The ditch is the biathlon ground's (F5.13).
+    useMap(BIATHLON);
+    expect(pathBlocked(DITCH.from + 20, DITCH.z)).toBe(true);
+    useMap(TRAINING);
   });
 
   it('drives straight when the way is clear', () => {
@@ -81,7 +86,8 @@ describe("the crewmate driver's way across country (F2.13)", () => {
   });
 
   it('goes round the ditch rather than through it, on clear legs', () => {
-    // From south of the ditch to north of it, straight across its middle.
+    // On the biathlon ground (F5.13): from south of the ditch to north of it, straight across its middle.
+    useMap(BIATHLON);
     const from: [number, number] = [70, -150];
     const to: [number, number] = [70, -240];
     expect(lineClear(from[0], from[1], to[0], to[1])).toBe(false);
@@ -96,6 +102,7 @@ describe("the crewmate driver's way across country (F2.13)", () => {
     }
     // Not a long way round.
     expect(pathLength(from[0], from[1], path)).toBeLessThan(260);
+    useMap(TRAINING);
   });
 
   it('finds a way from SP to every map course place', () => {

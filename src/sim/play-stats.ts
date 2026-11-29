@@ -323,6 +323,8 @@ export interface StatsRow {
   /** A run's mode ('range' or 'biathlon'; '' for a mark or the visit), and a race's own numbers (F5.3b). */
   mode: string;
   race: RaceResult | null;
+  /** The map it was on (F5.13): '' in a log kept from before maps. */
+  map?: string;
 }
 
 /** A row for a run that ended. */
@@ -333,7 +335,7 @@ export function runRow(end: RunEnd, context: RowContext): StatsRow {
     time: end.time, shots: end.shots, targets: end.targets, assisted: end.assisted, grinds: t.grinds, stalls: t.stalls, fumbles: [...t.fumbles],
     driver: t.driver, gunner: t.gunner, talk: t.talk, crewTalk: t.crewTalk, crew: null, queasy: t.queasy,
     vignette: context.vignette, bumps: context.bumps, speed: Number.NaN, turn: Number.NaN, label: context.label,
-    mode: end.race ? 'biathlon' : 'range', race: end.race ? { ...end.race } : null,
+    mode: end.race ? 'biathlon' : 'range', race: end.race ? { ...end.race } : null, map: context.map,
   };
 }
 
@@ -343,7 +345,7 @@ export function queasyRow(run: number, clock: number, speed: number, turnRate: n
     kind: 'queasy', run, at: context.at, seat: context.seat, crewmate: context.crewmate, result: '', time: clock,
     shots: 0, targets: 0, assisted: false, grinds: 0, stalls: 0, fumbles: FUMBLE_GROUPS.map(() => 0), driver: 0, gunner: 0, talk: 0,
     crewTalk: 0, crew: null, queasy: 1, vignette: context.vignette, bumps: context.bumps, speed: speed * 3.6,
-    turn: (turnRate * 180) / Math.PI, label: context.label, mode: '', race: null,
+    turn: (turnRate * 180) / Math.PI, label: context.label, mode: '', race: null, map: context.map,
   };
 }
 
@@ -353,7 +355,7 @@ export function visitRow(t: RunTally, seconds: number, context: RowContext): Sta
     kind: 'visit', run: 0, at: context.at, seat: context.seat, crewmate: context.crewmate, result: '', time: seconds,
     shots: 0, targets: 0, assisted: false, grinds: t.grinds, stalls: t.stalls, fumbles: [...t.fumbles], driver: t.driver, gunner: t.gunner,
     talk: t.talk, crewTalk: t.crewTalk, crew: null, queasy: t.queasy, vignette: context.vignette, bumps: context.bumps,
-    speed: Number.NaN, turn: Number.NaN, label: context.label, mode: '', race: null,
+    speed: Number.NaN, turn: Number.NaN, label: context.label, mode: '', race: null, map: context.map,
   };
 }
 
@@ -365,6 +367,8 @@ export interface RowContext {
   vignette: number;
   bumps: string;
   label: string;
+  /** The map the crew is on (F5.13). */
+  map: string;
 }
 
 /** A Date as "YYYY-MM-DD HH:MM:SS" in local time. */
@@ -380,6 +384,8 @@ export const STATS_CSV_HEADER = [
   'crew_most_fumbled', 'queasy', 'vignette', 'bumps', 'speed_kmh', 'turn_dps', 'label',
   // The biathlon race's (F5.3b), after the columns earlier CSVs had.
   'mode', 'laps', 'misses', 'penalty_loops', 'loops_skipped', 'medal',
+  // The map (F5.13), last for the same reason.
+  'map',
 ].join(',');
 
 const secs = (v: number) => (Number.isFinite(v) && v >= 0 ? v.toFixed(1) : '');
@@ -402,6 +408,7 @@ export function csvLine(r: StatsRow): string {
     r.queasy, r.vignette, r.bumps,
     Number.isFinite(r.speed) ? r.speed.toFixed(1) : '', Number.isFinite(r.turn) ? r.turn.toFixed(1) : '', plain(r.label),
     run ? r.mode : '', race ? race.laps : '', race ? race.misses : '', race ? race.loops : '', race ? race.skipped : '', race ? race.medal : '',
+    plain(r.map ?? ''),
   ].join(',');
 }
 
@@ -510,6 +517,8 @@ export function readRow(item: unknown): StatsRow | null {
     turn: num(r.turn, Number.NaN), label: str(r.label),
     // Rows kept from before the race (F5.3b) are range runs.
     mode: r.kind === 'run' ? (race ? 'biathlon' : 'range') : '', race,
+    // Rows kept from before maps (F5.13) say none.
+    map: str(r.map),
   };
 }
 

@@ -1106,10 +1106,11 @@ async function enemyChecks(host, guest, label) {
     const t = await guest.page.evaluate(() => window.__drive.state());
     return Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
   }, 8000).catch(() => null);
-  await guest.page.evaluate(() => {
+  const gunA = await guest.page.evaluate(() => window.__firing.enemyFirst);
+  await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
-    window.__firing.aimAt(9, 'ap');
-  });
+    window.__firing.aimAt(t, 'ap');
+  }, gunA);
   await waitFor('the host to draw the gun laid on gun A', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1121,7 +1122,7 @@ async function enemyChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on gun A's shield knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 && out.g.alive[1] && out.g.alive[2],
+    out !== null && record?.counted === gunA && out.g.alive[1] && out.g.alive[2],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop());
@@ -1333,7 +1334,7 @@ async function enemyTankChecks(host, guest, label) {
   await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
     window.__firing.aimAt(t, 'ap');
-  }, 9 + B);
+  }, (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B);
   await waitFor('the host to draw the gun laid on tank B', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1345,7 +1346,7 @@ async function enemyTankChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on tank B knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 + B && out.g.alive[A],
+    out !== null && record?.counted === (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B && out.g.alive[A],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop('tanks'));
@@ -1463,7 +1464,48 @@ async function runChecks(host, guest, label) {
  * bridge fades the guest's view out and in with the host's, and the guest
  * hears the +30 s penalty.
  */
+/**
+ * Both pages on map `id` (F5.13): `asker` chooses it (the host switches, a
+ * guest asks the host with `map-ask`) unless they are there already, and it
+ * waits for both pages to show it with the view clear, on the same switch,
+ * the host having heard the guest's `map-ready`.
+ */
+async function bothOn(host, guest, id, asker = host) {
+  const maps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+  const [now] = await maps();
+  if (now.id !== id || now.phase !== 'shown') await asker.page.evaluate((to) => window.__map.go(to), id);
+  return waitFor(`both pages on the ${id} map`, async () => {
+    const [h, g] = await maps();
+    return h.id === id && g.id === id && h.phase === 'shown' && g.phase === 'shown' && h.gen === g.gen && h.guestReady >= h.gen ? { h, g } : null;
+  }, 30000);
+}
+
+/**
+ * Switching maps (F5.13): the host's choice of the biathlon ground takes
+ * the guest with it (the `map` event, the guest's `map-ready`), the tank at
+ * the map's start on both pages; the guest's choice of the training area
+ * asks the host (`map-ask`) and both go back.
+ */
+async function mapChecks(host, guest, label) {
+  const before = await host.page.evaluate(() => window.__map.state());
+  const there = await bothOn(host, guest, 'biathlon').catch(() => null);
+  const seen = await waitFor("the guest to see the tank at the biathlon ground's start", async () => {
+    const t = await guest.page.evaluate(() => window.__drive.state());
+    return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
+  }, 8000).catch(() => null);
+  check(`The host's switch to the biathlon ground takes the guest with it, the guest ready and the tank at its start on both pages (${label})`,
+    there !== null && seen !== null && there.h.gen === before.gen + 1 && there.g.fixtures.join() === 'course' && there.g.version === there.h.version,
+    there ? `switch ${there.h.gen}, guest on ${there.g.id} (ready ${there.h.guestReady}), guest sees the tank at ${seen ? `${seen.x.toFixed(1)}, ${seen.z.toFixed(1)}` : 'the old place'}`
+      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+  const back = await bothOn(host, guest, 'training', guest).catch(() => null);
+  check(`The guest's Maps choice asks the host, and both pages go back to the training area together (${label})`,
+    back !== null && there !== null && back.h.gen === there.h.gen + 1 && back.g.repeats,
+    back ? `switch ${back.h.gen}` : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+}
+
 async function courseChecks(host, guest, label) {
+  // The course is on the biathlon ground (F5.13).
+  await bothOn(host, guest, 'biathlon').catch(() => null);
   const course = (p) => p.page.evaluate(() => window.__course.state());
   const wasRunning = (await host.page.evaluate(() => window.__drive.state())).running;
   const heard = await guest.page.evaluate(() => window.__course.received);
@@ -1527,13 +1569,16 @@ async function courseChecks(host, guest, label) {
   const fell = await waitFor('the guest to see the fall and its view clear again', async () => {
     const g = await guest.page.evaluate(() => ({ ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade, fall: window.__drive.state().fall }));
     return g.falls >= 1 && /\+30 s/.test(g.note) && g.darkest >= 0.5 && g.fade === 0 && g.fall === 0 ? g : null;
-  }, 12000).catch(() => null);
+    // The fall's 2.3 s run on the game clock, which moves a frame's worth at most at a time: at 390 ms a frame it takes
+    // the host and then the guest several seconds each (docs/testing.md, "A check must hold at any frame rate").
+  }, 30000).catch(() => null);
   const guestFall = await guest.page.evaluate(() => (clearInterval(window.__fallWatch.timer), { ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade }));
   check(`A fall off the bridge fades the guest's view to black and back with the host's, and the guest hears the +30 s (${label})`,
     fell !== null, `guest: darkest ${guestFall.darkest.toFixed(2)}, now ${guestFall.fade.toFixed(2)}, falls ${guestFall.falls}, note "${guestFall.note}"`);
 
-  // Back to the range start as the later checks expect, the ranges fixed again, the engine as it was (the fall stopped it).
+  // Back to the training area and the range start as the later checks expect, the ranges fixed again, the engine as it was (the fall stopped it).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate((running) => { window.__drive.engine(running ? 'start' : 'stop'); window.__drive.reset(); }, wasRunning);
   await waitFor('the guest to see the tank back', async () => {
     const t = await guest.page.evaluate(() => window.__drive.state());
@@ -1553,6 +1598,8 @@ async function courseChecks(host, guest, label) {
 async function raceChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   const places = (p) => p.page.evaluate(() => window.__loading.state().shells.map((s) => s.place));
+  // The race is on the biathlon ground (F5.13).
+  await bothOn(host, guest, 'biathlon').catch(() => null);
   const wasRunning = (await host.page.evaluate(() => window.__drive.state())).running;
   // The host picks this race's ranges, as in play (the pages load with them fixed).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(true));
@@ -1604,8 +1651,9 @@ async function raceChecks(host, guest, label) {
   check(`The guest's Stop ends the race on both pages, the rack full again (${label})`, stopped !== null,
     stopped ? '' : JSON.stringify({ h: await run(host), g: await run(guest), gp: await places(guest) }));
 
-  // Back to the range start as the later checks expect, the ranges fixed again.
+  // Back to the training area and the range start as the later checks expect, the ranges fixed again.
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate((running) => { if (!running) window.__drive.engine('stop'); window.__drive.reset(); window.__turret.forward(); }, wasRunning);
   await waitFor('the guest to see the tank back', async () => {
     const t = await guest.page.evaluate(() => window.__drive.state());
@@ -1887,6 +1935,13 @@ async function botChecks(browser) {
   }, 10000).catch(() => null);
   const gunning = await sat('driver', 'gunner');
   check('Practice crewmate: sits in the gunner\'s seat while the player drives', gunning !== null, JSON.stringify(gunning ?? await botSeat()));
+
+  // F5.13: the bot is a page like any other: it follows the player's switch to the biathlon ground, says it is ready, and comes back.
+  const botMaps = await bothOn(me, bot, 'biathlon').catch(() => null);
+  const botBack = botMaps ? await bothOn(me, bot, 'training').catch(() => null) : null;
+  check('Practice crewmate: follows a switch of map, says it has built it, and comes back with the player',
+    botMaps !== null && botBack !== null, botMaps ? `switches ${botMaps.h.gen} and ${botBack?.h.gen}` : JSON.stringify(await bot.page.evaluate(() => window.__map.state())));
+  await sat('driver', 'gunner');
 
   // F1.13: as gunner the bot loads, lays on the nearest target (the 100 m tank, from the start) and fires
   // from the halt; the player sees its hands on the shell, the breech lever, the power grip and the
@@ -2174,6 +2229,7 @@ async function main() {
       }
       if (process.env.ONLY_COURSE) {
         // Quick loop for F5.3a: the biathlon course's progress shared (ONLY_COURSE=lag at about 150 ms RTT).
+        await mapChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         await courseChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
@@ -2312,6 +2368,7 @@ async function main() {
       await firingChecks(a, b, 'local network');
       await runChecks(a, b, 'local network');
       await statsChecks(a, b, 'local network');
+      await mapChecks(a, b, 'local network');
       await courseChecks(a, b, 'local network');
       await raceChecks(a, b, 'local network');
       await lobbyChecks(browser, a, b);

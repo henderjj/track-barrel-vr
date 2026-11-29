@@ -33,6 +33,8 @@ import { shownAmbush, startMissionInPlace, stopMissionRun } from './missions-sys
 import { shownNav, stopMapCourse } from './nav-course-system.js';
 import { netLink } from './net-system.js';
 import { shownRun, stopRun } from './range-run-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** The host sends the run again this often while one is shown, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -48,7 +50,9 @@ export function shownReport(): Readonly<ReportRun> {
 
 /** Missions → Hold the hill (or Ambush a column) → March: the crew at SP, to cross the SL and pass the RPs to the position. The host does it; a guest asks. */
 export function startMarch(mission: RouteMission): void {
-  active?.march(mission);
+  needMap(TRAINING.id, () => {
+    active?.march(mission);
+  });
 }
 
 /** Missions → Stop while marching: the march ends (a mission's own Stop still stops the mission). */

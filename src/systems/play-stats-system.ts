@@ -1,4 +1,5 @@
 import { createSystem } from '@iwsdk/core';
+import { activeMap } from '../sim/maps/active-map.js';
 import { settings } from '../settings.js';
 import {
   createTally,
@@ -219,6 +220,7 @@ export class PlayStatsSystem extends createSystem({}) {
       vignette: settings.vignette,
       bumps: tankBumps(),
       label: settings.label,
+      map: activeMap().id,
     };
   }
 

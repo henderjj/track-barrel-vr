@@ -12,6 +12,7 @@
  */
 
 import { COURSE_TARGETS, FALL_SECONDS, FAULT_SECONDS, LINE_ACROSS } from './course.js';
+import { onMapChange } from './maps/active-map.js';
 import { RANGE_TARGETS } from './range.js';
 import type { RunSnapshot } from './range-run.js';
 
@@ -26,8 +27,15 @@ export const RACE = {
 
 /** How many boards the course has: three per line. */
 export const BOARD_COUNT = COURSE_TARGETS.length;
-/** The first board's index among the shells' targets (ballistics' targetFaces(): the range's three first). */
-export const BOARD_FIRST = RANGE_TARGETS.length;
+/**
+ * The first board's index among the shells' targets (ballistics'
+ * targetFaces(): any range targets the map has come first; none on the
+ * biathlon ground, F5.13). Live: it follows the map.
+ */
+export let BOARD_FIRST = RANGE_TARGETS.length;
+onMapChange(() => {
+  BOARD_FIRST = RANGE_TARGETS.length;
+});
 /** Boards on each line. */
 export const BOARDS_PER_LINE = LINE_ACROSS.length;
 

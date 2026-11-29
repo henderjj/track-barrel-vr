@@ -20,7 +20,8 @@
 import { BOGIES, OUTLINE_EXTENT, TRACK } from './exterior.js';
 import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
 import { groundHeight, wrapTile } from './terrain.js';
-import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/training.js';
+import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
 
 export type Vec2 = [number, number];
 
@@ -310,8 +311,19 @@ export const BYPASS_PATH = new Path(BYPASS.from, COURSE.south, -QUARTER, BYPASS_
 export const BRIDGE_SPAN: readonly [number, number] = [westSideAt(BRIDGE.z - BRIDGE.length / 2), westSideAt(BRIDGE.z + BRIDGE.length / 2)];
 export const MUD_SPAN: readonly [number, number] = [southSideAt(MUD.from), southSideAt(MUD.to)];
 
+/**
+ * Whether the active map has the course on it (F5.13): off it, the course's
+ * mud, ford, ditch, bridge and gravel aren't there to drive on, though the
+ * course's numbers still are.
+ */
+let courseHere = activeMap().fixtures.includes('course');
+onMapChange((map) => {
+  courseHere = map.fixtures.includes('course');
+});
+
 /** Whether (x, z) (any copy) is in the mud. */
 export function onMud(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x);
   if (wx < MUD.from || wx > MUD.to) return false;
   return Math.abs(wrapTile(z - COURSE.south)) <= MUD.half;
@@ -324,6 +336,7 @@ function inStreamBand(wx: number, wz: number): boolean {
 
 /** How deep the ford's water is at (x, z), m (0 dry). */
 export function waterDepth(x: number, z: number): number {
+  if (!courseHere) return 0;
   const wx = wrapTile(x);
   const wz = wrapTile(z);
   if (!inStreamBand(wx, wz)) return 0;
@@ -338,6 +351,7 @@ export function goingAt(x: number, z: number): 0 | 1 | 2 {
 
 /** Whether (x, z) is down in the ditch (more than 30 cm below the field), where a tank off the bridge falls. */
 export function inDitch(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x);
   const wz = wrapTile(z);
   if (Math.abs(wz - DITCH.z) >= DITCH.half || wx < DITCH.from - DITCH.fade || wx > DITCH.to + DITCH.fade) return false;
@@ -346,6 +360,7 @@ export function inDitch(x: number, z: number): boolean {
 
 /** Whether (x, z) is on one of the bridge's treads. */
 export function onTread(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x - BRIDGE.x);
   const wz = wrapTile(z - BRIDGE.z);
   return Math.abs(wz) <= BRIDGE.length / 2 && Math.abs(Math.abs(wx) - BRIDGE.gauge) <= BRIDGE.tread / 2;
@@ -353,6 +368,7 @@ export function onTread(x: number, z: number): boolean {
 
 /** The bridge deck's height at (x, z) (its whole width, between the treads too), m, or -Infinity off it. */
 export function deckHeight(x: number, z: number): number {
+  if (!courseHere) return -Infinity;
   const wx = wrapTile(x - BRIDGE.x);
   const wz = wrapTile(z - BRIDGE.z);
   const half = BRIDGE.length / 2;
@@ -659,6 +675,7 @@ export function onCourse(x: number, z: number): boolean {
 
 /** Quickly: whether (x, z) is nowhere near the course (outside its field). */
 function outsideCourse(x: number, z: number): boolean {
+  if (!courseHere) return true;
   const f = COURSE_FIELD;
   const midX = (f.west + f.east) / 2;
   const midZ = (f.north + f.south) / 2;

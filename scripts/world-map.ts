@@ -1,14 +1,17 @@
 /**
- * A top-down map of the whole world (docs/world-map.md): the ground's
- * relief, the range, the biathlon course, the firing lanes, the obstacles
- * and the enemies, all read from the simulation's own numbers, so the map
- * is redrawn rather than kept up by hand. `node scripts/draw-map.mjs`
- * bundles this and renders the page it builds to docs/images/world-map.png.
+ * A top-down map of each of the game's maps (docs/world-map.md): the
+ * ground's relief, the range, the biathlon course, the firing lanes, the
+ * obstacles and the enemies, all read from the simulation's own numbers,
+ * so the maps are redrawn rather than kept up by hand. `node
+ * scripts/draw-map.mjs` bundles this and renders the page it builds for
+ * each map to docs/images/ (world-map.png for the training area,
+ * world-map-<id>.png for the others).
  *
  * World space as src/sim/terrain.ts: +X east, -Z north (the tank's starting
- * heading), m. The ground repeats every TILE, so the map shows a little
- * more than one tile, with the copies of the tile's things beyond it
- * faded and the tile's own edge dashed.
+ * heading), m. The training area repeats every TILE, so its map shows a
+ * little more than one tile, with the copies of the tile's things beyond
+ * it faded and the tile's own edge dashed; a finite map (F5.13) is shown
+ * whole, with the line its woods stop the tank on.
  */
 
 import { RANGE_TARGETS, targetFoot, MARKER_RANGES, markerFoot, ROAD } from '../src/sim/range.js';
@@ -40,25 +43,40 @@ import { ENEMY_GUNS } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
 import { SCENARIO } from '../src/sim/combat.js';
 import { groundHeight, OBSTACLES, TILE } from '../src/sim/terrain.js';
-import { FIRING_LANES, HILL, HOLD_HILL, LANE_WALLS, laneDirection } from '../src/sim/maps/training.js';
+import { activeMap, useMap } from '../src/sim/maps/active-map.js';
+import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
+import type { MapDef } from '../src/sim/maps/map-def.js';
+export { MAPS } from '../src/sim/maps/map-list.js';
+import { HOLD_HILL, LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
 
-/** The window the map shows, world m: a tile and a bit, placed so the range, the course and the lanes each read whole. */
-export const MAP_WINDOW = { west: -360, east: 660, north: -740, south: 100 } as const;
+type Window = { west: number; east: number; north: number; south: number };
+
+/** The window the training area's map shows, world m: a tile and a bit, placed so the range, the hill and the column's road each read whole. */
+export const MAP_WINDOW: Readonly<Window> = { west: -360, east: 660, north: -740, south: 100 };
+/** The window a map's page shows: the training area's above, or a finite map whole with a margin. */
+export function mapWindow(map: MapDef): Readonly<Window> {
+  if (map.repeats) return MAP_WINDOW;
+  const half = map.size / 2 + 40;
+  return { west: -half, east: half, north: -half, south: half };
+}
 /** The ground's relief is sampled this far apart, m. */
 const STEP = 4;
 
-const W = MAP_WINDOW.east - MAP_WINDOW.west;
-const H = MAP_WINDOW.south - MAP_WINDOW.north;
+/** The page being drawn: its window and its size, m. */
+let WIN: Readonly<Window> = MAP_WINDOW;
+let W = 0;
+let H = 0;
 const LEGEND = 350;
 
-/** Each copy of the tile that (x, z) (tile-local) shows in, inside the window by `pad` m: [x, z, whether it is the tile's own]. */
+/** Each copy of the tile that (x, z) (tile-local) shows in, inside the window by `pad` m: [x, z, whether it is the tile's own]. A finite map has only its own. */
 function copies(x: number, z: number, pad = 40): [number, number, boolean][] {
   const out: [number, number, boolean][] = [];
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
+  const n = activeMap().repeats ? 1 : 0;
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
       const cx = x + i * TILE;
       const cz = z + j * TILE;
-      if (cx < MAP_WINDOW.west - pad || cx > MAP_WINDOW.east + pad || cz < MAP_WINDOW.north - pad || cz > MAP_WINDOW.south + pad) continue;
+      if (cx < WIN.west - pad || cx > WIN.east + pad || cz < WIN.north - pad || cz > WIN.south + pad) continue;
       out.push([cx, cz, i === 0 && j === 0]);
     }
   }
@@ -83,8 +101,8 @@ function relief(): { cols: number; rows: number; heights: number[]; water: numbe
   const water: number[] = [];
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const x = MAP_WINDOW.west + c * STEP;
-      const z = MAP_WINDOW.north + r * STEP;
+      const x = WIN.west + c * STEP;
+      const z = WIN.north + r * STEP;
       heights.push(Math.round(groundHeight(x, z) * 100) / 100);
       water.push(waterDepth(x, z) > 0.02 ? 1 : 0);
     }
@@ -96,21 +114,33 @@ function relief(): { cols: number; rows: number; heights: number[]; water: numbe
 function overlay(): string {
   const out: string[] = [];
   const faded = (own: boolean) => (own ? '' : ' opacity="0.45"');
+  const map = activeMap();
+  const range = map.fixtures.includes('range');
+  const course = map.fixtures.includes('course');
 
-  // The tile's own edge.
-  out.push(`<rect x="${-TILE / 2}" y="${-TILE / 2}" width="${TILE}" height="${TILE}" fill="none" stroke="#2a3140" stroke-width="1.5" stroke-dasharray="10 7" opacity="0.7"/>`);
+  if (map.repeats) {
+    // The tile's own edge.
+    out.push(`<rect x="${-TILE / 2}" y="${-TILE / 2}" width="${TILE}" height="${TILE}" fill="none" stroke="#2a3140" stroke-width="1.5" stroke-dasharray="10 7" opacity="0.7"/>`);
+  } else if (map.edge) {
+    // A finite map's edge, the woods inside it and the line they stop the tank on.
+    const half = map.size / 2;
+    const line = half - map.edge.barrier;
+    out.push(`<path d="M${-half} ${-half}H${half}V${half}H${-half}Z M${-line} ${-line}V${line}H${line}V${-line}Z" fill="#2f5230" fill-rule="evenodd" opacity="0.55"/>`);
+    out.push(`<rect x="${-line}" y="${-line}" width="${2 * line}" height="${2 * line}" fill="none" stroke="#1d3a1e" stroke-width="2.2"/>`);
+    out.push(`<rect x="${-half}" y="${-half}" width="${2 * half}" height="${2 * half}" fill="none" stroke="#2a3140" stroke-width="1.5" stroke-dasharray="10 7" opacity="0.7"/>`);
+  }
 
   // The roads: up the range (x ≡ 0) and across the start (z ≡ 0).
-  for (let i = -1; i <= 1; i++) {
+  for (let i = -1; i <= 1 && range; i++) {
     const x = i * TILE;
-    if (x >= MAP_WINDOW.west && x <= MAP_WINDOW.east) out.push(`<rect x="${x - ROAD.halfWidth}" y="${MAP_WINDOW.north}" width="${2 * ROAD.halfWidth}" height="${H}" fill="#c9b48a" opacity="0.9"/>`);
+    if (x >= WIN.west && x <= WIN.east) out.push(`<rect x="${x - ROAD.halfWidth}" y="${WIN.north}" width="${2 * ROAD.halfWidth}" height="${H}" fill="#c9b48a" opacity="0.9"/>`);
     const z = i * TILE;
-    if (z >= MAP_WINDOW.north && z <= MAP_WINDOW.south) out.push(`<rect x="${MAP_WINDOW.west}" y="${z - ROAD.crossHalfWidth}" width="${W}" height="${2 * ROAD.crossHalfWidth}" fill="#c9b48a" opacity="0.9"/>`);
+    if (z >= WIN.north && z <= WIN.south) out.push(`<rect x="${WIN.west}" y="${z - ROAD.crossHalfWidth}" width="${W}" height="${2 * ROAD.crossHalfWidth}" fill="#c9b48a" opacity="0.9"/>`);
   }
 
   // The firing lanes' flat strips.
   const d: [number, number] = [0, 0];
-  FIRING_LANES.forEach((l) => {
+  if (course) FIRING_LANES.forEach((l) => {
     laneDirection(l, d);
     const rx = -d[1];
     const rz = d[0];
@@ -124,14 +154,14 @@ function overlay(): string {
   });
 
   // The course: its gravel track, the penalty loop and the bypass, the mud and the bridge.
-  const course = samplePath(COURSE_PATH, 0, COURSE_PATH.length, 4).map((p) => [p.x, p.z] as const);
+  const loop = samplePath(COURSE_PATH, 0, COURSE_PATH.length, 4).map((p) => [p.x, p.z] as const);
   const penalty = samplePath(PENALTY_PATH, 0, PENALTY_PATH.length, 3).map((p) => [p.x, p.z] as const);
   const bypass = samplePath(BYPASS_PATH, 0, BYPASS_PATH.length, 2).map((p) => [p.x, p.z] as const);
-  for (const [cx, cz, own] of copies(0, 0, 800)) {
+  for (const [cx, cz, own] of course ? copies(0, 0, 800) : []) {
     const shift = (list: readonly (readonly [number, number])[]) => list.map(([x, z]) => [x + cx, z + cz] as const);
     const g = `<g${faded(own)}>`;
     out.push(g);
-    out.push(`<polyline points="${pts(shift(course))}" fill="none" stroke="#a49a86" stroke-width="${2 * COURSE.halfWidth}" stroke-linejoin="round"/>`);
+    out.push(`<polyline points="${pts(shift(loop))}" fill="none" stroke="#a49a86" stroke-width="${2 * COURSE.halfWidth}" stroke-linejoin="round"/>`);
     out.push(`<polyline points="${pts(shift(penalty))}" fill="none" stroke="#a49a86" stroke-width="${2 * PENALTY.halfWidth}" stroke-linejoin="round"/>`);
     out.push(`<polyline points="${pts(shift(bypass))}" fill="none" stroke="#b3a98f" stroke-width="${2 * BYPASS.halfWidth}" stroke-linejoin="round"/>`);
     out.push(`<rect x="${MUD.from + cx}" y="${COURSE.south - MUD.half + cz}" width="${MUD.to - MUD.from}" height="${2 * MUD.half}" fill="#6b4f2e" opacity="0.85"/>`);
@@ -159,8 +189,9 @@ function overlay(): string {
     out.push('</g>');
   }
 
-  // The obstacles: rocks, walls (the lane's cover walls darker) and houses.
+  // The obstacles: rocks, walls (the lane's cover walls darker) and houses; not the line the woods stop the tank on, drawn above.
   for (const o of OBSTACLES) {
+    if (o.kind === 'edge') continue;
     const cover = LANE_WALLS.includes(o);
     for (const [x, z, own] of copies(o.x, o.z)) {
       if (o.kind === 'rock') {
@@ -175,7 +206,7 @@ function overlay(): string {
   }
 
   // The range: its targets and the markers beside its road.
-  for (const r of MARKER_RANGES) {
+  for (const r of range ? MARKER_RANGES : []) {
     const [mx, mz] = markerFoot(r);
     for (const [x, z, own] of copies(mx, mz)) {
       out.push(`<rect x="${f1(x - 1.2)}" y="${f1(z - 1.2)}" width="2.4" height="2.4" fill="#fff" stroke="#333" stroke-width="0.6"${faded(own)}/>`);
@@ -192,7 +223,7 @@ function overlay(): string {
 
   // The firing lines: each line of fire out to 700 m, the span a race picks its boards in, and the boards where they stand before any race.
   setLineRanges(LINE_RANGES);
-  BOX_Z.forEach((_, k) => {
+  if (course) BOX_Z.forEach((_, k) => {
     const [bx, bz] = boxSpot(k);
     laneDirection(FIRING_LANES[k], d);
     const [lo, hi] = LINE_RANGE_SPAN[k];
@@ -206,7 +237,7 @@ function overlay(): string {
       });
       const near = COURSE_TARGETS[k * 3];
       // Named only where the whole name fits in the window.
-      if (near.x + ox - 6 > MAP_WINDOW.west + 160) out.push(label(near.x + ox - 6, near.z + oz + 3, `Line ${k + 1} boards, ${lo}–${hi} m`, { size: 10, anchor: 'end', color: '#173f8f' }));
+      if (near.x + ox - 6 > WIN.west + 160) out.push(label(near.x + ox - 6, near.z + oz + 3, `Line ${k + 1} boards, ${lo}–${hi} m`, { size: 10, anchor: 'end', color: '#173f8f' }));
     }
   });
 
@@ -229,7 +260,7 @@ function overlay(): string {
   });
 
   // Hold the hill (F5.9): the crest, the hull-down band behind it, and the four attackers' routes to the foot of its forward slope.
-  {
+  if (range) {
     const h = HOLD_HILL;
     out.push(`<line x1="${h.west}" y1="${h.crest}" x2="${h.east}" y2="${h.crest}" stroke="#6b4a1f" stroke-width="2.4"/>`);
     out.push(`<rect x="${h.west}" y="${h.crest + 22}" width="${h.east - h.west}" height="8" fill="#e0b84a" opacity="0.45"/>`);
@@ -243,7 +274,7 @@ function overlay(): string {
   }
 
   // The Battle scenario's objective: the lane level with the 500 m board.
-  for (const [x, z, own] of copies(0, SCENARIO.objectiveZ)) {
+  for (const [x, z, own] of range ? copies(0, SCENARIO.objectiveZ) : []) {
     if (!own) continue;
     out.push(`<line x1="${x - 18}" y1="${z}" x2="${x + 18}" y2="${z}" stroke="#7a2bb5" stroke-width="2.2"/>`);
     out.push(label(x + 22, z + 4, 'Battle objective', { size: 10, color: '#5b1d8a' }));
@@ -252,9 +283,14 @@ function overlay(): string {
   // The tank's start and the course's start, each facing north.
   const tank = (x: number, z: number, color: string) =>
     `<g transform="translate(${f1(x)} ${f1(z)})"><rect x="-3" y="-3.5" width="6" height="7" rx="1" fill="${color}" stroke="#111" stroke-width="0.8"/><line x1="0" y1="0" x2="0" y2="-9" stroke="#111" stroke-width="1.4"/></g>`;
-  out.push(tank(0, 0, '#5f7a3a'));
-  out.push(label(8, 14, 'Start', { size: 11 }));
-  out.push(tank(COURSE_START.x, COURSE_START.z, '#5f7a3a'));
+  out.push(tank(map.start.x, map.start.z, '#5f7a3a'));
+  out.push(label(map.start.x + 8, map.start.z + 14, 'Start', { size: 11 }));
+  if (course && (COURSE_START.x !== map.start.x || COURSE_START.z !== map.start.z)) out.push(tank(COURSE_START.x, COURSE_START.z, '#5f7a3a'));
+  if (range) {
+    out.push(label(-10, WIN.north + 16, 'Range road', { anchor: 'end', size: 10 }));
+    out.push(label(WIN.west + 8, -8, 'Cross road', { size: 10 }));
+  }
+  if (!course) return out.join('\n');
 
   // Names for the big things.
   out.push(label((COURSE.west + COURSE.east) / 2, (COURSE.north + COURSE.south) / 2 + 4, 'Biathlon course', { anchor: 'middle', size: 13 }));
@@ -265,41 +301,44 @@ function overlay(): string {
   out.push(label((MUD.from + MUD.to) / 2, COURSE.south + 24, 'Mud', { anchor: 'middle', size: 9 }));
   out.push(label(286, -60, 'Ford', { size: 9 }));
   out.push(label(214, COURSE.north - 12, 'Slalom', { anchor: 'middle', size: 9 }));
-  out.push(label(-10, MAP_WINDOW.north + 16, 'Range road', { anchor: 'end', size: 10 }));
-  out.push(label(MAP_WINDOW.west + 8, -8, 'Cross road', { size: 10 }));
   return out.join('\n');
 }
 
 /** The legend, scale and north arrow, in the panel to the map's right (px). */
 function legend(): string {
-  const rows: [string, string][] = [
-    ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads'],
-    ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass'],
-    ['<rect x="0" y="-5" width="18" height="8" fill="#6b4f2e"/>', 'Mud'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#111" stroke-width="2.4"/>', 'Finish line'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d23c2c" stroke-width="1.4"/>', 'Course gates'],
-    ['<rect x="4" y="-7" width="8" height="12" fill="none" stroke="#2c62c9" stroke-width="1.4"/>', 'Firing boxes'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#2c62c9" stroke-dasharray="6 4"/>', 'Line of fire (to 700 m)'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#2c62c9" stroke-width="5" opacity="0.35"/>', 'Where a race stands the boards'],
-    ['<circle cx="9" cy="-1" r="3" fill="#fff" stroke="#111"/>', 'Biathlon boards (400 / 500 m)'],
-    ['<rect x="0" y="-6" width="18" height="10" fill="#f3efc4" stroke="#b7a64a" stroke-dasharray="3 3"/>', 'Firing lanes (flat, kept clear)'],
-    ['<rect x="3" y="-4" width="12" height="6" fill="#d9d9d9" stroke="#111"/>', 'Range targets'],
-    ['<rect x="6" y="-4" width="6" height="6" fill="#fff" stroke="#333"/>', 'Range markers, every 100 m'],
-    ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes"],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Hold hill crest'],
-    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it'],
-    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Hill attackers' routes"],
-    ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks'],
-    ['<rect x="0" y="-3" width="18" height="4" fill="#6f6a62"/>', 'Walls (cover walls darker)'],
-    ['<rect x="4" y="-6" width="10" height="9" fill="#a0583a"/>', 'Houses'],
-    ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water (the ford)'],
-    ['<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>', 'One 800 m tile (it repeats)'],
+  const map = activeMap();
+  const range = map.fixtures.includes('range');
+  const course = map.fixtures.includes('course');
+  const all: [string, string, 'range' | 'course' | 'tile' | 'edge' | ''][] = [
+    ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads', 'range'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass', 'course'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#6b4f2e"/>', 'Mud', 'course'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#111" stroke-width="2.4"/>', 'Finish line', 'course'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d23c2c" stroke-width="1.4"/>', 'Course gates', 'course'],
+    ['<rect x="4" y="-7" width="8" height="12" fill="none" stroke="#2c62c9" stroke-width="1.4"/>', 'Firing boxes', 'course'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#2c62c9" stroke-dasharray="6 4"/>', 'Line of fire (to 700 m)', 'course'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#2c62c9" stroke-width="5" opacity="0.35"/>', 'Where a race stands the boards', 'course'],
+    ['<circle cx="9" cy="-1" r="3" fill="#fff" stroke="#111"/>', 'Biathlon boards (400 / 500 m)', 'course'],
+    ['<rect x="0" y="-6" width="18" height="10" fill="#f3efc4" stroke="#b7a64a" stroke-dasharray="3 3"/>', 'Firing lanes (flat, kept clear)', 'course'],
+    ['<rect x="3" y="-4" width="12" height="6" fill="#d9d9d9" stroke="#111"/>', 'Range targets', 'range'],
+    ['<rect x="6" y="-4" width="6" height="6" fill="#fff" stroke="#333"/>', 'Range markers, every 100 m', 'range'],
+    ['<circle cx="9" cy="-1" r="4" fill="#d7262b"/>', 'Enemy anti-tank guns', 'range'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#d7262b" stroke-width="2.4" stroke-dasharray="8 5"/>', "Enemy tanks' routes", 'range'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#7a2bb5" stroke-width="2.2"/>', 'Battle objective', 'range'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="2.4"/>', 'Hold hill crest', 'range'],
+    ['<rect x="0" y="-5" width="18" height="8" fill="#e0b84a" opacity="0.45"/>', 'Hull-down band behind it', 'range'],
+    ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Hill attackers' routes", 'range'],
+    ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks', ''],
+    ['<rect x="0" y="-3" width="18" height="4" fill="#6f6a62"/>', 'Walls (cover walls darker)', ''],
+    ['<rect x="4" y="-6" width="10" height="9" fill="#a0583a"/>', 'Houses', ''],
+    ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water (the ford)', 'course'],
+    ['<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>', 'One 800 m tile (it repeats)', 'tile'],
+    ['<rect x="0" y="-6" width="18" height="10" fill="#2f5230" opacity="0.55"/>', 'Woods at the edge (the tank stops at their line)', 'edge'],
   ];
+  const rows = all.filter(([, , on]) => on === '' || (on === 'range' && range) || (on === 'course' && course) || (on === 'tile' && map.repeats) || (on === 'edge' && map.edge != null));
   const body = rows.map(([mark, text], i) => `<g transform="translate(0 ${i * 21})">${mark}<text x="28" y="3" font-size="12" fill="#1d2318">${esc(text)}</text></g>`).join('');
   return `<g transform="translate(18 40)">
-    <text x="0" y="0" font-size="20" font-weight="700" fill="#1d2318">Track &amp; Barrel world</text>
+    <text x="0" y="0" font-size="20" font-weight="700" fill="#1d2318">Track &amp; Barrel: ${esc(map.name.toLowerCase() === 'training area' ? 'the training area' : `the ${map.name.toLowerCase()}`)}</text>
     <text x="0" y="20" font-size="12" fill="#4a5244">Top-down, north up. Drawn from the game's code.</text>
     <g transform="translate(0 52)">${body}</g>
     <g transform="translate(0 ${52 + rows.length * 21 + 18})">
@@ -311,8 +350,21 @@ function legend(): string {
   </g>`;
 }
 
-/** The whole page: the relief on a canvas under the overlay, with the legend beside them. One map metre is one CSS pixel. */
-export function worldMapPage(): string {
+/** The whole page for `map` (the training area if none is given): the relief on a canvas under the overlay, with the legend beside them. One map metre is one CSS pixel. */
+export function worldMapPage(map: MapDef = TRAINING): string {
+  const was = activeMap();
+  useMap(map);
+  try {
+    WIN = mapWindow(map);
+    W = WIN.east - WIN.west;
+    H = WIN.south - WIN.north;
+    return page();
+  } finally {
+    useMap(was);
+  }
+}
+
+function page(): string {
   const ground = relief();
   return `<!doctype html><html><head><meta charset="utf-8"><title>World map</title>
 <style>
@@ -323,7 +375,7 @@ export function worldMapPage(): string {
 </style></head><body>
 <div id="map">
   <canvas id="ground" width="${ground.cols}" height="${ground.rows}" style="width:${W}px;height:${H}px"></canvas>
-  <svg width="${W}" height="${H}" viewBox="${MAP_WINDOW.west} ${MAP_WINDOW.north} ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${overlay()}</svg>
+  <svg width="${W}" height="${H}" viewBox="${WIN.west} ${WIN.north} ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${overlay()}</svg>
   <svg width="${LEGEND}" height="${H}" style="left:${W}px" xmlns="http://www.w3.org/2000/svg">${legend()}</svg>
 </div>
 <script>
@@ -351,5 +403,8 @@ export function worldMapPage(): string {
 </body></html>`;
 }
 
-/** The map page's size in CSS pixels. */
-export const MAP_SIZE = { width: W + LEGEND, height: H } as const;
+/** A map's page's size in CSS pixels. */
+export function mapSize(map: MapDef): { width: number; height: number } {
+  const w = mapWindow(map);
+  return { width: w.east - w.west + LEGEND, height: w.south - w.north };
+}

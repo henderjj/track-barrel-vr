@@ -144,6 +144,9 @@ Each feature is one thread and one pull request, built the usual way (the `build
 
 ### F5.13 Switching maps, and the biathlon ground (L)
 
+Built: [map-switching.md](map-switching.md).
+
+
 - `MapSystem`: fade, dispose, build a few chunks a frame, place the tank, fade back; per-map sky and fog; the `map`, `map-ready` and `map-ask` events and the generation check; the finite edge.
 - The biathlon moves to `biathlon`, its own finite map, **unchanged**: the course, the firing lanes, boxes, boards, signs and penalty loop keep their coordinates relative to the course, so the race's medal times, the crewmate's runs and the course tests still hold. Only the world round it is new: no range, no enemy routes, nothing to dodge.
 - The training area loses the course field, the firing lanes and the course's reliefs.

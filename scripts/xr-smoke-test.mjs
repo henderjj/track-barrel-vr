@@ -1736,8 +1736,9 @@ async function theTestRange() {
     `targets ${laid.targets.map((t) => `${t.kind} at ${t.range} m`).join(', ')}; nearest ${Math.round(laid.tank.distance)} m away; markers ${laid.markers.join(', ')} m`);
   // The map framework (F5.12, docs/map-framework.md): the page starts on the training area, today's world.
   const map = evalInApp('window.__map.state()');
-  check('The crew is on the training area, the repeating map with the range and the biathlon course',
-    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range,course' && map.obstacles > 50 && map.maps.includes('training'),
+  check('The crew is on the training area, the repeating map with the range (the biathlon has its own map since F5.13)',
+    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range' && map.obstacles > 50 && map.maps.includes('training') &&
+      map.maps.includes('biathlon'),
     `${map.name} (${map.id}), ${map.size} m ${map.repeats ? 'repeating' : 'finite'}, ${map.fixtures.join(' and ')}, ${map.obstacles} obstacles; maps ${map.maps.join(', ')}`);
   check('The fog is on, thick enough to hide the ground\'s drawn edge and thin enough to leave the 500 m target clear',
     laid.fog.on && laid.fog.at500 < 0.25 && laid.fog.far < 800 && laid.fog.limit > 650 && laid.fog.limit < 750,
@@ -2475,7 +2476,7 @@ async function tankSounds() {
       + `final drives ${driving.finalDrive.toFixed(2)}, rumble ${driving.rumble.toFixed(2)}, links ${driving.leftHz.toFixed(1)} and ${driving.rightHz.toFixed(1)} a second`);
 
   // What each track is on (docs/audio.md, "What the tracks run on"): the tank put on the road up the range, astride
-  // its east edge, on the grass beside it and on the course's gravel, facing north each time.
+  // its east edge, on the grass beside it and on the course's gravel (on the biathlon ground since F5.13), facing north each time.
   const groundAt = async (x, z, want) => {
     evalInApp(`(window.__drive.place(${x}, ${z}, 0), true)`);
     return waitFor(`the tracks on ${want}`, () => { const a = audio(); return `${a.ground.left}/${a.ground.right}` === want && a; }, 5000).catch(() => audio());
@@ -2483,6 +2484,7 @@ async function tankSounds() {
   const onRoad = await groundAt(0, -100, 'dirt/dirt');
   const astride = await groundAt(4, -100, 'dirt/grass');
   const onGrass = await groundAt(30, -100, 'grass/grass');
+  await toMap('biathlon');
   const onGravel = await groundAt(320, -150, 'gravel/gravel');
   const grounds = [onRoad, astride, onGrass, onGravel].map((a) => `${a.ground.left}/${a.ground.right}`);
   check('Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
@@ -2494,7 +2496,9 @@ async function tankSounds() {
   // Driving up the course's east side: the gravel crunches under both tracks.
   evalInApp('(window.__drive.set({ left: 1, right: 1, gear: 1, throttle: 0 }), true)');
   const crunching = await waitFor('the gravel to crunch', () => { const a = audio(); return a.grit.left > 0.1 && a.grit.right > 0.1 && a; }, 8000).catch(() => audio());
-  evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
+  evalInApp('(window.__drive.set(null), true)');
+  await toMap('training');
+  evalInApp('(window.__drive.reset(), true)');
   check("Driving on the gravel, the ground's own noise comes in under both tracks",
     crunching.ground.left === 'gravel' && crunching.ground.right === 'gravel' && crunching.grit.left > 0.1 && crunching.grit.right > 0.1 && onGravel.grit.left === 0,
     `standing ${onGravel.grit.left.toFixed(2)}, driving ${crunching.grit.left.toFixed(2)} and ${crunching.grit.right.toFixed(2)} on ${crunching.ground.left}`);
@@ -3000,7 +3004,9 @@ async function partOne() {
   if (EXTRAS) await ridingTheTank();
 
   // 6r. The biathlon race (F5.3b).
+  await toMap('biathlon');
   await theBiathlonRace();
+  await toMap('training');
 
   // 6s. Ammunition types (F3.1).
   await theAmmunition();
@@ -3284,7 +3290,7 @@ async function theEnemyTanks() {
     hit !== null && /^Hit! Tank A, \d+ o'clock, \d+ m$/.test(hitSign), `${fired} shots, sign "${hitSign}"`);
 
   // HE on its armour does nothing; AP knocks it out.
-  const target = 9 + A;
+  const target = evalInApp('window.__firing.enemyFirst') + A;
   const fireAt = async (round) => {
     const records = evalInApp('window.__firing.records().length');
     evalInApp(`(window.__loading.loadNow('${round}'), window.__firing.aimAt(${target}, '${round}'), true)`);
@@ -3433,14 +3439,15 @@ async function theEnemyGuns() {
 
   // The gunner's AP on gun A's shield.
   const records = evalInApp('window.__firing.records().length');
-  evalInApp("(window.__loading.loadNow('ap'), window.__firing.aimAt(9, 'ap'), true)");
+  const gunA = evalInApp('window.__firing.enemyFirst');
+  evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${gunA}, 'ap'), true)`);
   await sleep(300);
   evalInApp("(window.__firing.fire('ap'), true)");
   const out = await waitFor('gun A knocked out', () => { const e = enemy(); return !e.alive[0] && e; }, 10000).catch(() => enemy());
   const shot = evalInApp('window.__firing.records()')[records];
   const outSign = await waitFor('the knock-out on the sign', () => /^Gun A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign'));
   check('AP on gun A\'s shield knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
-    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === 9 && /^Gun A knocked out/.test(outSign),
+    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === gunA && /^Gun A knocked out/.test(outSign),
     `${shot ? `"${shot.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`);
 
   // Smoke between the tank and gun B hides it from the gun.
@@ -3792,7 +3799,9 @@ async function partFour() {
   await thePeriscopes();
 
   // 6x. The biathlon's driving challenge (F5.3d).
+  await toMap('biathlon');
   await theDrivingChallenge();
+  await toMap('training');
 
   // 6zf. The map case (F2.10).
   await theMapCase();
@@ -4269,6 +4278,9 @@ async function partFive() {
   // 6h. The test range (F1.7).
   await theTestRange();
 
+  // 6zf. Switching maps (F5.13).
+  await switchingMaps();
+
   // 6i. The gunsight (F1.9).
   await layingWithTheSight();
 
@@ -4299,7 +4311,9 @@ async function partSix() {
   await theCompasses();
 
   // 6q. The biathlon course (F5.3a).
+  await toMap('biathlon');
   await theBiathlonCourse();
+  await toMap('training');
 
   // 6zb. Escort a convoy (F5.8).
   await theConvoyEscort();
@@ -4309,6 +4323,91 @@ async function partSix() {
 
   // 6zd. Hold the hill (F5.9).
   await holdTheHill();
+}
+
+/**
+ * Go to map `id` (F5.13) as the Practice tab's Maps row does, and wait for
+ * its ground to be drawn and the view clear again. The biathlon's steps go
+ * to its map first and back to the training area after, so the steps
+ * round them play where they always did.
+ */
+async function toMap(id) {
+  evalInApp(`(window.__map.go('${id}'), true)`);
+  const state = await waitFor(`the ${id} map`, () => {
+    const s = evalInApp('window.__map.state()');
+    return s.id === id && s.drawn === id && s.phase === 'shown' && s;
+  }, 240000, 500);
+  return state;
+}
+
+/**
+ * 6zf. Switching maps (F5.13, docs/map-switching.md): Practice → Map →
+ *      Biathlon ground fades the view to black round the tank (the cabin
+ *      still drawn), says it is loading the map, builds the biathlon
+ *      ground's own finite square (no range, no enemies, the course's
+ *      boards), puts the tank at its start and fades back; the tank stops
+ *      against the edge of its woods; a range run started there goes back
+ *      to the training area first and starts once it is built.
+ */
+async function switchingMaps() {
+  const map = () => evalInApp('window.__map.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp("(window.__seats.ask('driver'), true)");
+  const before = map();
+  await menuButtonPress();
+  await menuClick('row-map-1');
+  await menuButtonPress();
+  const black = await waitFor('the view black, loading the map', () => {
+    const s = map();
+    return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
+  }, 30000, 100).catch(() => map());
+  if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
+  const there = await waitFor('the biathlon ground drawn', () => {
+    const s = map();
+    return s.drawn === 'biathlon' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const tank = evalInApp('window.__drive.state()');
+  const enemies = evalInApp('window.__enemy.state().guns.length');
+  check('Practice → Map → Biathlon ground fades to black, says it is loading, and builds the biathlon ground in place of the training area',
+    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
+      there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
+    `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} with "${black.sign}"` : 'over between two looks'}; switch ${there.gen}`);
+  check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
+    Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
+    `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
+
+  // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.
+  const line = there.size / 2 - 72;
+  evalInApp(`(window.__drive.place(0, ${-(line - 25)}, 0), window.__drive.engine('start'), true)`);
+  await sleep(300);
+  evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
+  const stopped = await waitFor('the tank against the edge', () => {
+    const t = evalInApp('window.__drive.state()');
+    return t.z < -(line - 12) && Math.abs(t.speed) < 0.3 && t;
+  }, 60000, 300).catch(() => evalInApp('window.__drive.state()'));
+  evalInApp('(window.__drive.set(null), true)');
+  check("The tank can't drive out of the biathlon ground: it stops against the edge's woods",
+    stopped.z > -line && stopped.z < -(line - 12) && Math.abs(stopped.speed) < 0.3,
+    `stopped at z ${stopped.z.toFixed(1)}, the edge's line at ${(-line).toFixed(0)}, ${stopped.speed.toFixed(2)} m/s`);
+
+  // The mode picks its map: a range run started on the biathlon ground goes back to the training area, then starts.
+  evalInApp('(window.__drive.reset(), true)');
+  await menuButtonPress();
+  await menuClick('menu-run-start');
+  const home = await waitFor('the training area drawn again', () => {
+    const s = map();
+    return s.drawn === 'training' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const run = await waitFor('the range run counting down', () => { const r = evalInApp('window.__rangeRun.state()'); return r.phase === 'running' && r; }, 30000, 300)
+    .catch(() => evalInApp('window.__rangeRun.state()'));
+  const atStart = evalInApp('window.__drive.state()');
+  check("Practice → Range run → Start on the biathlon ground goes back to the training area first, then the run starts at the range's start",
+    home.id === 'training' && home.repeats && home.gen === there.gen + 1 && run.phase === 'running' && Math.hypot(atStart.x, atStart.z) < 1,
+    `${home.id}, switch ${home.gen}; run ${run.phase}; tank at (${atStart.x.toFixed(1)}, ${atStart.z.toFixed(1)})`);
+  evalInApp('(window.__rangeRun.stop(), window.__drive.reset(), true)');
 }
 
 /**
@@ -4612,8 +4711,10 @@ async function theBiathlonCourse() {
     `box ${inBox.box + 1}, halted ${inBox.halted}, started ${inBox.started}, engine ${engine.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`);
   // Line practice (docs/biathlon-signs.md): with no race on, the line's board flags show as in one.
   const practiceBefore = evalInApp('window.__rangeRun.boardFlags()');
-  evalInApp('(window.__firing.aimAt(3), true)');
-  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === 3 && p; }, 8000)
+  // The line 1 left board: the first of the biathlon ground's targets, which has no range targets (F5.13).
+  const board = evalInApp('window.__firing.boardFirst');
+  evalInApp(`(window.__firing.aimAt(${board}), true)`);
+  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === board && p; }, 8000)
     .catch(() => evalInApp('window.__firing.predict()'));
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course-line.png'], {});
@@ -4624,7 +4725,7 @@ async function theBiathlonCourse() {
     return r.length === shots + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
   }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   check("A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
-    predicted.target === 3 && shot?.kind === 'target' && shot.target === 3 && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[3] >= 1,
+    predicted.target === board && shot?.kind === 'target' && shot.target === board && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[board] >= 1,
     `would: ${predicted.line}; shot: ${shot?.line}`);
   const practiceAfter = await waitFor('the line 1 practice flags to move on', () => {
     const f = evalInApp('window.__rangeRun.boardFlags()');
@@ -4642,7 +4743,7 @@ async function theBiathlonCourse() {
       return r.length === n + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
     }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   };
-  evalInApp("(window.__firing.aimAt(3, 'ap', 0.55, 0.55), true)");
+  evalInApp(`(window.__firing.aimAt(${board}, 'ap', 0.55, 0.55), true)`);
   await sleep(300);
   const white = await fireOnce('the shot at the white to land');
   // Called where it passed the board, in words (docs/biathlon-race.md, "Calling a miss"): not "150 m over", where it landed far behind.
@@ -4651,7 +4752,7 @@ async function theBiathlonCourse() {
   check('The commander calls the miss as it lands: "Missed! Just high!", "Just right!"',
     evalInApp('window.__firing.missCall()') === 'missed-just-high just-right', `call: ${evalInApp('window.__firing.missCall()')}`);
   // The gun's scatter (on for this check): two rounds on one lay land apart, both close to it.
-  evalInApp('(window.__firing.scatter(true), window.__firing.aimAt(3), true)');
+  evalInApp(`(window.__firing.scatter(true), window.__firing.aimAt(${board}), true)`);
   await sleep(300);
   const first = await fireOnce('the first scattered shot');
   const second = await fireOnce('the second scattered shot');

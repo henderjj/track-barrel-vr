@@ -25,6 +25,8 @@ import { shownHill, stopHill } from './hill-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** The host sends a mission again this often while it runs, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -60,12 +62,14 @@ export function startMissionInPlace(mission: Mission): void {
 
 /** Missions → Start (or Restart) a mission. The host does it; a guest asks. */
 export function startMissionRun(mission: Mission): void {
-  if (!netLink.isHost) {
-    const event = { t: `${mission}-ask`, start: true };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.startRun(mission);
+  needMap(TRAINING.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: `${mission}-ask`, start: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.startRun(mission);
+  });
 }
 
 /** Missions → Stop a mission: the enemy goes. */

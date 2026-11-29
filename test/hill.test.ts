@@ -20,8 +20,10 @@ import {
   wavesDue,
 } from '../src/sim/hill.js';
 import { rng } from '../src/sim/random.js';
-import { groundHeight, obstacleDistance, OBSTACLES, wrapTile } from '../src/sim/terrain.js';
-import { FIRING_LANES, firingLaneOffset, HOLD_HILL, LANE_HALF, outsideCourseField, outsideHoldHill } from '../src/sim/maps/training.js';
+import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { COURSE_FIELD, FIRING_LANES } from '../src/sim/maps/biathlon.js';
+import { linesOffset, outsideRect } from '../src/sim/maps/map-areas.js';
+import { HOLD_HILL, LANE_HALF, outsideHoldHill } from '../src/sim/maps/training.js';
 
 const pose = { x: 0, z: 0, heading: 0 };
 const normal: [number, number] = [0, 0];
@@ -67,8 +69,9 @@ describe('hold the hill (F5.9): the hill', () => {
     for (let x = -400; x <= 400; x += 8) {
       for (let z = -400; z <= 400; z += 8) {
         if (outsideHoldHill(x, z) > 0) continue;
-        expect(outsideCourseField(x, z)).toBeGreaterThan(0);
-        expect(firingLaneOffset(x, z)).toBeGreaterThan(FIRING_LANES[0].half + FIRING_LANES[0].blend);
+        // Clear of where the biathlon course and its firing lanes were (their own map since F5.13), so no obstacle taken out for them stood on it.
+        expect(outsideRect(COURSE_FIELD, x, z, TILE)).toBeGreaterThan(0);
+        expect(linesOffset(FIRING_LANES, x, z, TILE)).toBeGreaterThan(FIRING_LANES[0].half + FIRING_LANES[0].blend);
       }
     }
     // Tank A drives 30 m or more from the reverse slope's foot (the waves' smoothing round it stops short of its route).
