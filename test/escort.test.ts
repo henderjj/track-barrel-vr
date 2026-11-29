@@ -360,7 +360,10 @@ describe('the enemy and the convoy (F5.8)', () => {
     for (let d = -110; d <= ESCORT.end + ESCORT.spacing * ESCORT.trucks; d += 2) {
       for (const alive of [true, false]) {
         truckPlace(d, alive, at);
-        for (const o of OBSTACLES) expect(obstacleDistance(o, at.x, at.z, normal), `${alive ? 'truck' : 'wreck'} at d ${d}`).toBeGreaterThan(TRUCK.width / 2);
+        // The nearest obstacle's edge, then one check (an expect per obstacle is a million of them).
+        let nearest = Infinity;
+        for (const o of OBSTACLES) nearest = Math.min(nearest, obstacleDistance(o, at.x, at.z, normal));
+        expect(nearest, `${alive ? 'truck' : 'wreck'} at d ${d}`).toBeGreaterThan(TRUCK.width / 2);
       }
     }
   });
