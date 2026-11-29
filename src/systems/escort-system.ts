@@ -174,9 +174,10 @@ export class EscortSystem extends createSystem({}) {
     netLink.events.set('escort-ask', (e) => {
       if (!netLink.isHost) return;
       const ask = e as { start?: unknown; stop?: unknown; ambush?: unknown };
-      if (ask.start === true) this.start();
+      // A guest asks once its own page is on the map; this page may still be switching, and its switch stops every mode as it builds: start once it is there.
+      if (ask.start === true) needMap(ESCORT_MAP.id, () => this.start());
       else if (ask.stop === true) this.stop();
-      else if (ask.ambush === true) this.ambush();
+      else if (ask.ambush === true) needMap(ESCORT_MAP.id, () => this.ambush());
     });
     // A shell that hit a truck knocks it out as it gets there (the host decides; the guest is told).
     const onStruck = (truck: number, gun: number) => {

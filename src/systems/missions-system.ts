@@ -131,7 +131,8 @@ export class MissionsSystem extends createSystem({}) {
       netLink.events.set(`${mission}-ask`, (e) => {
         if (!netLink.isHost) return;
         const ask = e as { start?: unknown; stop?: unknown };
-        if (ask.start === true) this.startRun(mission);
+        // A guest asks once its own page is on the map; this page may still be switching, and its switch stops every mode as it builds: start once it is there.
+        if (ask.start === true) needMap(AMBUSH_GROUND.id, () => this.startRun(mission));
         else if (ask.stop === true) this.stopRun(mission);
       });
     }

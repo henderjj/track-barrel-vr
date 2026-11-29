@@ -53,9 +53,14 @@ export function shownReport(): Readonly<ReportRun> {
 /** Missions → Hold the hill (or Ambush a column) → March: the crew at SP, to cross the SL and pass the RPs to the position. The host does it; a guest asks. */
 export function startMarch(mission: RouteMission): void {
   // Each mission marches on its own map: Hold the hill on the hill ridge (F5.14), the ambush on the ambush ground (F5.15).
-  needMap(mission === 'hill' ? HILL_MAP.id : mission === 'ambush' ? AMBUSH_GROUND.id : TRAINING.id, () => {
+  needMap(marchMap(mission), () => {
     active?.march(mission);
   });
+}
+
+/** The map `mission`'s march is on. */
+function marchMap(mission: RouteMission): string {
+  return mission === 'hill' ? HILL_MAP.id : mission === 'ambush' ? AMBUSH_GROUND.id : TRAINING.id;
 }
 
 /** Missions → Stop while marching: the march ends (a mission's own Stop still stops the mission). */
@@ -136,7 +141,11 @@ export class ReportPointsSystem extends createSystem({}) {
       if (!netLink.isHost) return;
       const ask = e as { march?: unknown; stop?: unknown };
       if (ask.stop === true) this.stopMarch();
-      else if ((ROUTE_MISSIONS as readonly unknown[]).includes(ask.march)) this.march(ask.march as RouteMission);
+      // A guest asks once its own page is on the map; this page may still be switching, and its switch stops every mode as it builds: start once it is there.
+      else if ((ROUTE_MISSIONS as readonly unknown[]).includes(ask.march)) {
+        const mission = ask.march as RouteMission;
+        needMap(marchMap(mission), () => this.march(mission));
+      }
     });
     this.cleanupFuncs.push(
       () => netLink.events.delete('report'),
