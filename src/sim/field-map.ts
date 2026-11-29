@@ -18,6 +18,7 @@
 import { AMBUSH } from './ambush.js';
 import { BOX_Z, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samplePath, waterDepth } from './course.js';
 import { COLUMN_ROUTE } from './column.js';
+import { MAP_ROADS } from './map-roads.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { MapRect } from './maps/map-def.js';
 import { SCENARIO } from './combat.js';
@@ -236,6 +237,16 @@ export function mapFeatures(): MapFeature[] {
     if (x >= west && x <= east) out.push({ kind: 'road', from: [x, south], to: [x, north], width: 2 * ROAD.halfWidth });
     const z = i * TILE;
     if (z >= north && z <= south) out.push({ kind: 'road', from: [west, z], to: [east, z], width: 2 * ROAD.crossHalfWidth });
+  }
+
+  // The map's own roads (F5.15), each stretch drawn on to meet the next at a corner.
+  for (const r of MAP_ROADS) {
+    const dx = r.to[0] - r.from[0];
+    const dz = r.to[1] - r.from[1];
+    const length = Math.hypot(dx, dz) || 1;
+    const ex = (dx / length) * r.half;
+    const ez = (dz / length) * r.half;
+    out.push({ kind: 'road', from: [r.from[0] - ex, r.from[1] - ez], to: [r.to[0] + ex, r.to[1] + ez], width: 2 * r.half });
   }
 
   // The biathlon course's track and its penalty loop, the mud and the bridge.

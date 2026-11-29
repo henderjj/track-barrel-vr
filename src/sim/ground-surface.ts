@@ -21,6 +21,7 @@
 import { goingAt, onGravel, onTread } from './course.js';
 import { BOGIES, TRACK } from './exterior.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
+import { onMapRoad } from './map-roads.js';
 import { onRoad } from './range.js';
 
 export const SURFACES = ['grass', 'dirt', 'gravel', 'mud', 'water', 'steel'] as const;
@@ -76,6 +77,8 @@ onMapChange((map) => {
 /** The surface at (x, z), world space: as drawn. */
 export function surfaceAt(x: number, z: number): Surface {
   if (range && onRoad(x, z)) return 'dirt';
+  // A map's own roads (F5.15).
+  if (onMapRoad(x, z)) return 'dirt';
   if (!course) return 'grass';
   if (onTread(x, z)) return 'steel';
   const going = goingAt(x, z);
