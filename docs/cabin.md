@@ -57,7 +57,7 @@ The bot sits in the seat the player leaves free (it is a guest, so the host's `s
 - `test/body-height.test.ts`: a seated player's eyes land on either seat's eye point.
 - `test/sight.test.ts`: the sight hangs where a seated gunner can lean into it, and their head stops short of the lens.
 - `test/z-fighting.test.ts`: the hull with the turret at several angles, the ground, the S1 sight inside the turret, the loading in the turret (F1.10), the seated crew avatars (posed sitting, leaning and looking round since F1.1b, [seated-avatars.md](seated-avatars.md)).
-- `npm run test:xr`: in the driver's seat on entering VR, a lean past the head box fading the view and leaning back clearing it, a head out of the seat staying black with the seat put and the sign up, the menu lifting the black and Back in my seat, the headset's recentre (a reference space `reset`) reseating, the menu changing to the gunner's seat and back, the S1 sight from the gunner's seat, back in the seat after riding. Screenshots: `artifacts/xr-driver-seat.png`, `xr-gunner-seat.png`.
+- `npm run test:xr`: in the driver's seat on entering VR, a lean past the head box fading the view and leaning back clearing it, a head out of the seat staying black with the seat put and the sign up, the menu lifting the black and Back in my seat, the headset's recentre (a reference space `reset`) reseating, the menu changing to the gunner's seat (closing itself), an open menu following the player to the other seat, Swap seats closing the menu, the S1 sight from the gunner's seat, back in the seat after riding. Screenshots: `artifacts/xr-driver-seat.png`, `xr-gunner-seat.png`.
 - `npm run test:net` (`ONLY_SEATS=1`, or `=lag`, for just this): the host in the driver's seat and the guest in the gunner's, the guest's ask swapping both, legs drawn in the crewmate's seat, on a clean link, after a rejoin and at 150 ms RTT; the practice crewmate in the free seat, moving over when the player changes seats.
 
 `window.__seats` gives `mine`, `crew`, `ask(seat)`, `reseat()`, `recentre()` (fires the reference space's `reset`, as a headset does), `eye(seat)`, `head()`, `outSign` (the sign's words while it is up) and `fixes` (how often the view faded at the walls and the roof, the head left the seat, the player was seated, and the headset recentred).
@@ -92,3 +92,19 @@ Now a head never moves the seat:
 2. Stand up and step a metre to the side. The view stays black, and a sign says to lean back or use the menu. Step back: the view clears, seat unchanged.
 3. Step aside again, press Y: the menu shows over the cabin; choose You → Back in my seat. You are sat down facing forward where you stand.
 4. Hold the Meta button to recentre. You are sat back in the seat facing forward. If nothing happens, say so: the browser may not send the recentre to the page, and Back in my seat does the same.
+
+## Changing seats from the menu (John's play-test, 2026-12-01)
+
+John: back in the driver's seat after a turn as gunner, the right trigger (the accelerator) did nothing until he chose Back in my seat. The cause was the menu, not the seat: You → Swap seats and Practice → Sit in moved the player but left the game menu open, standing where they had been in the other seat, out of sight or nearly. The driver's accelerator ignores the trigger while the menu is open (so pointing at it doesn't drive the tank), and Back in my seat worked because it closes the menu.
+
+Now:
+
+- Swap seats (and Sit in, until the Practice tab was slimmed the same day, [menu-pointer.md](menu-pointer.md)) close the menu when they move the player at once (alone, or agreeing to the crewmate's ask), as Back in my seat and the Practice shortcuts do. An ask still waiting for the crewmate leaves it open, its button saying Asked...
+- Whenever the player is sat down afresh with the menu still open (the crewmate's swap going through, a recentre, a shortcut that keeps the menu open), the menu moves with them, in front of their eyes (`seating.placements`, read after SeatSystem has moved the play space).
+- Changing to the driver's seat in Stick shift or Clutch still puts the gear lever in neutral (the empty seat ran on the automatic box): pick a gear before pulling away.
+
+### Headset check
+
+1. Alone, Stick shift. Drive a little, then game menu → You → Swap seats: you are in the gunner's seat and the menu has closed.
+2. Game menu → You → Swap seats again: back in the driver's seat, menu closed. Take both tillers, pick 2nd, and the right trigger pulls away at once.
+
