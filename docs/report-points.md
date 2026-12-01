@@ -92,7 +92,7 @@ Every point is on open ground, with a way to it from the previous one (unit-test
 ## Headset check
 
 1. Missions → Hold the hill → **March**. The tank should be at SP with the briefing sign, and the board should say "Approach march: Hold the hill", "Next: cross the SL".
-2. Take the map case (Practice isn't needed: it hangs behind the gunner's seat). Can you see the blue SL bar across the road just north of SP, and RP1 to RP3 circled, with RP3 by the red HOLD line?
+2. Take the map case (Practice isn't needed: it hangs on the wall to the gunner's right, over the shells). Can you see the blue SL bar across the road just north of SP, and RP1 to RP3 circled, with RP3 by the red HOLD line?
 3. Drive north over the SL. "Crossed the start line" should come up in the board's calls, and the SL should get a tick on the map.
 4. Find RP1 by the map and the compass and drive there. "Passing RP1" should come up, and its circle should get a tick. Try RP2 first on another march: it shouldn't count.
 5. Drive on to RP3. When you're within about 15 m, the hill's briefing should come up and the enemy should start coming. Was it clear when you had arrived?
