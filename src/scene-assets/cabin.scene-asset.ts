@@ -31,6 +31,7 @@ import { hullOutsideParts, mantletParts, turretShellParts } from './exterior.sce
 import { ELEVATING_GEAR, MANTLET_DEPTH, mountToTurret, POWER_GRIP, STATION, type StationMount, TRUNNION } from '../sim/turret.js';
 import { DOME_LAMPS } from '../sim/interior.js';
 import { LID_ASIDE } from '../sim/convoy-seat.js';
+import { GUNNER_HATCH_ROUND, GUNNER_LID_HINGE } from '../sim/hatches.js';
 import { binParts, boardParts, BREECH_BORE, BREECH_CHAMFER, breechFittings, rackParts } from './loading.scene-asset.js';
 import { driverClockParts, gunnerClockParts } from './range-run.scene-asset.js';
 import { turretDialParts } from './turret-dial.scene-asset.js';
@@ -143,8 +144,8 @@ function rectangle(path: Path, x0: number, z0: number, x1: number, z1: number): 
   return path;
 }
 
-/** The gunner's round hatch in the turret roof, turret space, over their seat: its middle's x and z and its radius, m (src/sim/interior.ts's GUNNER_HATCH_MIDDLE). */
-const GUNNER_HATCH = { x: SEATS.gunner.eye[0], z: SEATS.gunner.eye[2] + 0.1, radius: 0.27 } as const;
+/** The gunner's round hatch in the turret roof, turret space, over their seat (src/sim/hatches.ts). */
+const GUNNER_HATCH = GUNNER_HATCH_ROUND;
 /**
  * The plate at the turret's foot, turret space: it stands `lift` above the hull roof it turns on and is `thickness`
  * thick, its top just over the cast shell's foot (src/sim/exterior.ts), its hole round the ring clear of the ring's
@@ -472,14 +473,22 @@ function turretRoofParts(): Part[] {
   return parts;
 }
 
-/** The names of a hatch's two lids: one drawn standing open, one shut in the hole; CabinLightSystem shows one (docs/interior.md). */
+/**
+ * The names of a hatch's two lids: one drawn swinging open, one shut in the hole. HatchSystem turns the swinging
+ * one (about the driver's lid's post, or the gunner's lid's hinge) and shows the shut one only once it is all the way
+ * shut (docs/hatches.md).
+ */
 export const HATCH_LID_NAMES = {
   driver: { open: 'Driver Hatch Open', closed: 'Driver Hatch Closed' },
   gunner: { open: 'Gunner Hatch Open', closed: 'Gunner Hatch Closed' },
 } as const;
 
 /**
- * A hatch's lids, in the hull's frame for the driver's and the turret's for the gunner's: open (shown) and shut (hidden).
+ * A hatch's lids, in the hull's frame for the driver's and the turret's for the gunner's: the swinging one (shown,
+ * standing open) and the shut one (hidden).
+ * The swinging lid's mesh sits on its turning axis: the driver's on its post's upright (turned about Y: 0 lies open
+ * aside, DRIVER_LID_SWING over the hole), the gunner's on its hinge (turned about X: 0 lies flat over the hole,
+ * GUNNER_LID_HINGE.open stands up behind it).
  * Shut, it is a plug a little wider than the hole, through the roof: its underside 1 cm under the roof's, inside the
  * cabin and lit as it is, and its top 3 cm over the roof's, painted.
  */
@@ -487,6 +496,8 @@ function createHatchLids(hatch: 'driver' | 'gunner'): Mesh[] {
   const open: Part[] = [];
   let shut: BufferGeometry;
   let underside: number;
+  /** Where the swinging lid turns, its frame's x, y, z: its mesh sits there. */
+  let axis: [number, number, number];
   if (hatch === 'driver') {
     // The round lid, lifted and swung aside, lying flat beside the hole on its post, so nothing stands in front of a
     // driver's face with their head out (docs/convoy-seat.md); clear of the turret's overhang.
@@ -502,21 +513,26 @@ function createHatchLids(hatch: 'driver' | 'gunner'): Mesh[] {
     const height = top + LID_PLUG.over - underside;
     shut = new CylinderGeometry(h.radius + LID_PLUG.rim, h.radius + LID_PLUG.rim, height, 28, 1);
     shut.translate(h.x, underside + height / 2, h.z);
+    axis = [a.post.x, 0, a.post.z];
   } else {
-    // The round lid, standing open behind the hole.
+    // The round lid, lying shut over the hole (it is drawn turned up on its hinge, standing open behind the hole).
     const h = GUNNER_HATCH;
     const top = TURRET.roof + HULL.wall;
     const lid = new CylinderGeometry(h.radius + 0.02, h.radius + 0.02, 0.05, 16, 1);
-    lid.rotateX(Math.PI / 2);
-    open.push({ geometry: lid, color: PAINT_DARK, position: [h.x, top + h.radius + 0.02, h.z + h.radius + 0.06] });
+    open.push({ geometry: lid, color: PAINT_DARK, position: [h.x, top + GUNNER_LID_HINGE.up + 0.03, h.z] });
     underside = TURRET.roof - LID_PLUG.under;
     const height = top + LID_PLUG.over - underside;
     shut = new CylinderGeometry(h.radius + LID_PLUG.rim, h.radius + LID_PLUG.rim, height, 20, 1);
     shut.translate(h.x, underside + height / 2, h.z);
+    axis = [0, top + GUNNER_LID_HINGE.up, h.z + GUNNER_LID_HINGE.back];
   }
   const names = HATCH_LID_NAMES[hatch];
-  const opened = new Mesh(mergeParts(open, interiorFinish), material);
+  const swinging = mergeParts(open, interiorFinish);
+  swinging.translate(-axis[0], -axis[1], -axis[2]);
+  const opened = new Mesh(swinging, material);
   opened.name = names.open;
+  opened.position.set(...axis);
+  if (hatch === 'gunner') opened.rotation.x = GUNNER_LID_HINGE.open;
   const closed = new Mesh(mergeParts([{ geometry: shut, color: (_tri, c) => (c.y < underside + 0.005 ? IVORY : PAINT_DARK) }], interiorFinish), material);
   closed.name = names.closed;
   closed.visible = false;

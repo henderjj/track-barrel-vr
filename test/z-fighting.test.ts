@@ -231,6 +231,37 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('with the hatch levers (docs/hatches.md): each on its bracket shut, half way and open, its lid swung to match, the turret turned', async () => {
+    const hatches = await import('../src/sim/hatches.js');
+    const { createHatchLeverBracket } = await import('../src/scene-assets/hatch.scene-asset.js');
+    const withLever = (root: Object3D, hatch: 'driver' | 'gunner', openness: number) => {
+      const names = cabin.HATCH_LID_NAMES[hatch];
+      const lid = root.getObjectByName(names.open)!;
+      lid.visible = openness > 0;
+      root.getObjectByName(names.closed)!.visible = openness <= 0;
+      if (hatch === 'driver') lid.rotation.y = hatches.driverLidTurn(openness);
+      else lid.rotation.x = hatches.gunnerLidTurn(openness);
+      const holder = new Group();
+      holder.position.set(...hatches.HATCH_LEVERS[hatch].pivot);
+      holder.add(createHatchLeverBracket(hatch));
+      const mount = new Group();
+      mount.rotation.z = Math.PI;
+      const lever = mechanism.createLever(hatches.HATCH_LEVER);
+      lever.rotation.x = -(hatches.HATCH_SHUT + (hatches.HATCH_OPEN - hatches.HATCH_SHUT) * openness);
+      mount.add(lever);
+      holder.add(mount);
+      root.add(holder);
+      root.updateMatrixWorld(true);
+      return root;
+    };
+    for (const openness of [0, 0.5, 1]) {
+      const hull = withLever(cabin.createHull(), 'driver', openness);
+      for (const yaw of [0, Math.PI / 4, -Math.PI / 3]) {
+        expectNone([hull, withLever(turretWith(yaw, 0, 0), 'gunner', openness)], CABIN_GAP);
+      }
+    }
+  });
+
   it("in the turret: the gun at each end of its elevation, and the gunner's controls turned (F1.8)", () => {
     const hull = cabin.createHull();
     for (const [elevation, turn] of [[MIN_ELEVATION, 0], [MAX_ELEVATION, 1.3], [0.05, -2.2], [-0.1, Math.PI]]) {

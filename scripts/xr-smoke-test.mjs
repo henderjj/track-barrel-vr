@@ -3738,8 +3738,9 @@ async function theConvoySeat() {
   await menuClick('menu-head-out');
   const down = await waitFor('the seat lowered', () => { const c = convoy(); const s = seated(); return !c.shown && s.fade === 0 && s.head[1] < roofTop - 0.1 && { c, s }; }, 10000)
     .catch(() => ({ c: convoy(), s: seated() }));
-  check('Head out again lowers the seat: the eyes back under the roof, the lid back as set',
-    !down.c.shown && down.s.head[1] < roofTop - 0.1 && !evalInApp('window.__interior.state().lids.driver'),
+  // Raising the seat opened the hatch (docs/hatches.md): it stays open until its lever shuts it ("Lower seat ... Close hatch").
+  check('Head out again lowers the seat: the eyes back under the roof, the hatch left open for its lever to shut',
+    !down.c.shown && down.s.head[1] < roofTop - 0.1 && evalInApp('window.__interior.state().lids.driver') && evalInApp('window.__hatches.state().wanted.driver'),
     `head ${fmt(down.s.head)}, lid open ${evalInApp('window.__interior.state().lids.driver')}`);
 
   // The seat lever, right of the cushion: drawn leaning forward where the hand finds it; pull it back to raise the seat, and again to lower it.
@@ -3762,6 +3763,89 @@ async function theConvoySeat() {
   }
 }
 
+/**
+ * 6e‴. The hatch levers (docs/hatches.md): the driver's hatch, left open by
+ *     the convoy seat, is shut by pulling its lever down and opened again by
+ *     pushing it up, the lid swinging and the lever left in its notch; the
+ *     lever can't shut it with the seat raised. Then in the gunner's seat,
+ *     their lever opens and shuts theirs. Back to the driver's seat.
+ */
+async function theHatchLevers() {
+  const hatches = () => evalInApp('window.__hatches.state()');
+  const lids = () => evalInApp('window.__interior.state()');
+  const lever = (hatch, deg) => evalInApp(`window.__hatches.lever(${JSON.stringify(hatch)}${deg === undefined ? '' : `, ${deg}`})`);
+  const squeeze = (device, value) => iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value }] });
+  const handTo = (device, p, duration = 0.4) => iwsdk(['xr', 'animate-to'], { device, position: toOrigin(p), duration });
+  const deg = (r) => (r * 180) / Math.PI;
+  /** Take `hatch`'s lever with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
+  const work = async (device, hatch, toDeg, open) => {
+    handTo(device, lever(hatch));
+    await sleep(600);
+    squeeze(device, 1);
+    await waitFor(`the hand on the ${hatch}'s hatch lever`, () => hatches().held[hatch], 3000, 100).catch(() => {});
+    const held = hatches().held[hatch];
+    // Along its arc in two steps, so the hand stays on the handle.
+    const from = deg(hatches().levers[hatch]);
+    handTo(device, lever(hatch, (from + toDeg) / 2), 0.3);
+    await sleep(400);
+    handTo(device, lever(hatch, toDeg), 0.3);
+    const moved = await waitFor(`the ${hatch}'s hatch ${open ? 'open' : 'shut'}`, () => { const h = hatches(); return h.wanted[hatch] === open && h; }, 5000).catch(() => hatches());
+    squeeze(device, 0);
+    iwsdk(['xr', 'set-device-state'], {});
+    const swung = await waitFor(`the ${hatch}'s lid ${open ? 'open' : 'shut'} and its lever in its notch`, () => {
+      const h = hatches();
+      const l = lids();
+      return h.lids[hatch] === (open ? 1 : 0) && l.lids[hatch] === open && !h.held[hatch] && Math.abs(h.levers[hatch] - (open ? 60 : 15) * Math.PI / 180) < 0.01 && { h, l };
+    }, 5000).catch(() => ({ h: hatches(), l: lids() }));
+    return { held, moved, swung };
+  };
+
+  iwsdk(['xr', 'set-device-state'], {});
+  await sleep(300);
+  const start = hatches();
+  const shut = await work('controller-left', 'driver', 12, false);
+  check("Pulling the driver's hatch lever down shuts their hatch: the lid swings shut, the daylight goes, the lever left in its notch",
+    start.wanted.driver && shut.held && !shut.moved.wanted.driver && !shut.swung.l.lids.driver && !shut.swung.l.look.driverHatch &&
+      Math.abs(shut.swung.h.drawn.driver - shut.swung.h.levers.driver) < 0.01 && shut.swung.h.choice !== 'both',
+    `held ${shut.held}, wanted ${shut.moved.wanted.driver}, lid ${shut.swung.h.lids.driver}, lever ${deg(shut.swung.h.levers.driver).toFixed(1)}° (drawn ${deg(shut.swung.h.drawn.driver).toFixed(1)}°), menu shows ${shut.swung.h.choice}`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(lever('driver')) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-driver.png'], {});
+  const opened = await work('controller-left', 'driver', 63, true);
+  check("Pushing it up opens the hatch again: the lid swings aside and the daylight comes in",
+    opened.held && opened.moved.wanted.driver && opened.swung.l.lids.driver && opened.swung.l.look.driverHatch && opened.swung.h.lids.driver === 1,
+    `held ${opened.held}, wanted ${opened.moved.wanted.driver}, lid ${opened.swung.h.lids.driver}, lever ${deg(opened.swung.h.levers.driver).toFixed(1)}°`);
+
+  // Head out, the hatch can't be shut under the driver's head.
+  evalInApp('(window.__convoy.headOut(true), true)');
+  await waitFor('the seat raised', () => evalInApp('window.__convoy.state().shown') && seated().fade === 0, 10000).catch(() => {});
+  const refused = evalInApp("window.__hatches.set('driver', false)");
+  await sleep(500);
+  const stillOpen = hatches();
+  check("With the seat raised, the driver's hatch won't shut",
+    refused === false && stillOpen.open.driver && stillOpen.lids.driver === 1, `set gave ${refused}, open ${stillOpen.open.driver}, lid ${stillOpen.lids.driver}`);
+  evalInApp('(window.__convoy.headOut(false), true)');
+  await waitFor('the seat lowered', () => !evalInApp('window.__convoy.state().shown') && seated().fade === 0, 10000).catch(() => {});
+
+  // The gunner's lever, from the gunner's seat: open, then shut.
+  evalInApp("(window.__seats.ask('gunner'), true)");
+  await waitFor("the gunner's seat", () => seated().mine === 'gunner' && seated().fade === 0, 8000).catch(() => {});
+  await sleep(300);
+  const gunnerOpen = await work('controller-right', 'gunner', 63, true);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(lever('gunner')) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-gunner.png'], {});
+  const gunnerShut = await work('controller-right', 'gunner', 12, false);
+  check("In the gunner's seat, their hatch lever pushed up opens their hatch and pulled down shuts it",
+    gunnerOpen.held && gunnerOpen.swung.l.lids.gunner && gunnerOpen.swung.l.look.gunnerHatch && gunnerShut.held && !gunnerShut.swung.l.lids.gunner &&
+      !gunnerShut.swung.l.look.gunnerHatch,
+    `opened: held ${gunnerOpen.held}, lid ${gunnerOpen.swung.h.lids.gunner}; shut: held ${gunnerShut.held}, lid ${gunnerShut.swung.h.lids.gunner}`);
+  // Leave both hatches shut, as the game starts, and the driver's seat.
+  evalInApp("(window.__hatches.set('driver', false), window.__seats.ask('driver'), true)");
+  await waitFor("the driver's seat again", () => seated().mine === 'driver' && seated().fade === 0, 8000).catch(() => {});
+  iwsdk(['xr', 'set-device-state'], {});
+}
+
 /** Part 3: driving the tank, the driver's station and controls, and the convoy seat. */
 async function partThree() {
   // 6d. The tank drive (F1.4).
@@ -3773,6 +3857,8 @@ async function partThree() {
   await driverFeedback();
   // 6e''. The driver's convoy position: head out of the hatch (docs/convoy-seat.md).
   await theConvoySeat();
+  // 6e‴. The hatch levers (docs/hatches.md).
+  await theHatchLevers();
 
   // The driving steps' sounds (the rest are checked in part 5 with the
   // tank's sounds).

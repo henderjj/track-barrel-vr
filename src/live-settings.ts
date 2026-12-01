@@ -207,3 +207,15 @@ export function changeSetting(item: LiveItem, value: string): void {
     listener(item.key);
   }
 }
+
+/**
+ * Tell the systems and the menu that `key`'s setting changed while playing
+ * without the player choosing it in the menu (the hatches, moved by their
+ * levers or by the crewmate): the settings everyone reads already hold the
+ * new value, and it isn't kept for next time.
+ */
+export function announceSetting(key: keyof Settings): void {
+  for (const listener of listeners) {
+    listener(key);
+  }
+}
