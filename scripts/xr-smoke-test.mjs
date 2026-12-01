@@ -3779,7 +3779,7 @@ async function theHatchLevers() {
   const deg = (r) => (r * 180) / Math.PI;
   /** Take `hatch`'s lever with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
   const work = async (device, hatch, toDeg, open) => {
-    const side = device.replace('controller-', '');
+    const side = device === 'controller-left' ? 'left' : 'right';
     const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces[${JSON.stringify(side)}]; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
     // Squeeze only once the hand has stopped on the handle: taken on the way there, the lever keeps the hand's angle
     // off it (the kit never makes a lever jump to the hand). The grip pose ends a few cm off the point it is sent to.
@@ -3849,11 +3849,11 @@ async function theHatchLevers() {
   evalInApp("(window.__seats.ask('gunner'), true)");
   await waitFor("the gunner's seat", () => seated().mine === 'gunner' && seated().fade === 0, 8000).catch(() => {});
   await sleep(300);
-  const gunnerOpen = await work('controller-right', 'gunner', 58, true);
+  const gunnerOpen = await work('controller-left', 'gunner', 58, true);
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(lever('gunner')) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-gunner.png'], {});
-  const gunnerShut = await work('controller-right', 'gunner', 17, false);
+  const gunnerShut = await work('controller-left', 'gunner', 17, false);
   check("In the gunner's seat, their hatch lever pushed up opens their hatch and pulled down shuts it",
     gunnerOpen.held && gunnerOpen.swung.l.lids.gunner && gunnerOpen.swung.l.look.gunnerHatch && gunnerShut.held && !gunnerShut.swung.l.lids.gunner &&
       !gunnerShut.swung.l.look.gunnerHatch,
