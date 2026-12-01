@@ -38,12 +38,11 @@ describe('The hatch levers (docs/hatches.md)', () => {
   it('hang beside each crewman\'s head, the handle about level with the eyes, a hand\'s span out to the side, shut or open', () => {
     for (const hatch of HATCH_IDS) {
       const eye = SEATS[hatch].eye;
-      const side = hatch === 'driver' ? -1 : 1;
       for (const angle of [HATCH_SHUT, HATCH_OPEN]) {
         const h = leverHandle(hatch, angle, [0, 0, 0]);
-        // Out to the driver's left (the wall side) or the gunner's right, 30 to 40 cm.
-        expect(side * (h[0] - eye[0]), hatch).toBeGreaterThan(0.3);
-        expect(side * (h[0] - eye[0]), hatch).toBeLessThan(0.4);
+        // Out to the left, 30 to 40 cm: the driver's wall side, the gunner's over the gun (the map case is on their right).
+        expect(eye[0] - h[0], hatch).toBeGreaterThan(0.3);
+        expect(eye[0] - h[0], hatch).toBeLessThan(0.4);
         // From a little under the eyes (shut) to a little over (open): no reach up overhead.
         expect(Math.abs(h[1] - eye[1]), `${hatch} at ${angle / DEG}°`).toBeLessThan(0.1);
         // Beside the head, within 10 cm fore or aft of the eyes.
@@ -82,6 +81,28 @@ describe('The hatch levers (docs/hatches.md)', () => {
       const { pivot, hangFrom } = HATCH_LEVERS[hatch];
       expect(pivot[1]).toBeLessThan(hangFrom - 0.02);
       expect(HATCH_LEVER.length * Math.cos(HATCH_OPEN)).toBeGreaterThan(0.1);
+    }
+  });
+
+  it("keep the gunner's lever clear of the map case on their right and of the breech under it, at every elevation and in recoil", async () => {
+    const { CASE_CLIPPED } = await import('../src/sim/map-case.js');
+    const { BREECH_MOUTH, gunToTurret, RECOIL } = await import('../src/sim/loading.js');
+    const { MAX_ELEVATION, MIN_ELEVATION } = await import('../src/sim/turret.js');
+    const { GUN } = await import('../src/sim/cabin.js');
+    const eye = SEATS.gunner.eye;
+    for (const angle of [HATCH_SHUT, HATCH_MIDDLE, HATCH_OPEN]) {
+      const h = leverHandle('gunner', angle, [0, 0, 0]);
+      // On the other side of the head from the case, so it never stands between the eyes and the map.
+      expect(Math.sign(h[0] - eye[0])).not.toBe(Math.sign(CASE_CLIPPED.x - eye[0]));
+      for (const elevation of [MIN_ELEVATION, 0, MAX_ELEVATION]) {
+        for (const recoil of [0, RECOIL.length]) {
+          // The breech's back top corners, nearest the handle.
+          for (const x of [-GUN.breechHalfWidth, GUN.breechHalfWidth]) {
+            const corner = gunToTurret([x, GUN.breechHalfHeight, BREECH_MOUTH[2]], elevation, recoil, [0, 0, 0]);
+            expect(distance(corner, h), `breech at ${elevation} rad, recoil ${recoil}`).toBeGreaterThan(0.12);
+          }
+        }
+      }
     }
   });
 

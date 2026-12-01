@@ -76,10 +76,12 @@ export const LID_SWING_TIME = 0.8;
  * - The driver's hangs from the hull roof 6 cm left of the hatch's rim, so
  *   the handle is 36 cm left of the eyes, from 4 cm under them (shut) to
  *   6 cm over (open), from 9 cm behind them to 4 cm ahead.
- * - The gunner's hangs from the collar at the hatch's right, on a 14 cm
- *   hanger (their roof is 35 cm over the eyes, the driver's 20), so the
- *   handle is 32 cm right of the eyes, from 1 cm under them to 9 cm over,
- *   from 8 cm behind them to 5 cm ahead.
+ * - The gunner's hangs from the collar at the hatch's left, over the gun,
+ *   on a 14 cm hanger (their roof is 35 cm over the eyes, the driver's 20),
+ *   so the handle is 32 cm left of the eyes, from 1 cm under them to 9 cm
+ *   over, from 8 cm behind them to 5 cm ahead. Not on their right: the map
+ *   case hangs there on the wall beside the eyes (docs/map-case.md), and the
+ *   lever would stand between them.
  */
 export const HATCH_LEVERS: Readonly<Record<HatchId, { frame: 'hull' | 'turret'; pivot: Readonly<Vec3>; hangFrom: number }>> = {
   driver: {
@@ -89,7 +91,7 @@ export const HATCH_LEVERS: Readonly<Record<HatchId, { frame: 'hull' | 'turret'; 
   },
   gunner: {
     frame: 'turret',
-    pivot: [GUNNER_HATCH_ROUND.x + 0.32, TURRET.roof - 0.15, GUNNER_HATCH_ROUND.z + 0.04],
+    pivot: [GUNNER_HATCH_ROUND.x - 0.32, TURRET.roof - 0.15, GUNNER_HATCH_ROUND.z + 0.04],
     hangFrom: TURRET.roof - 0.012,
   },
 };

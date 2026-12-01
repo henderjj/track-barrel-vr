@@ -10,7 +10,7 @@ A Sherman's crew pushed a hatch open by a handle on the lid's underside and pull
 
 ## What players experience
 
-- **Where it is.** The driver's lever hangs from the hull roof just left of their hatch, its black handle 36 cm to the left of the eyes, a little under eye height. The gunner's hangs from the collar round their hatch, on its right, 32 cm right of the eyes, about at eye height. Each hangs on a bracket with a pin through it, like the other levers in the cabin.
+- **Where it is.** The driver's lever hangs from the hull roof just left of their hatch, its black handle 36 cm to the left of the eyes, a little under eye height. The gunner's hangs from the collar round their hatch, on its left over the gun, 32 cm left of the eyes, about at eye height (not on their right: the map case hangs there beside the eyes). Each hangs on a bracket with a pin through it, like the other levers in the cabin.
 - **Opening.** Take the handle and push it up and forward (it swings about 45°, the handle travelling about 18 cm, to a few cm over the eyes). Half way it ticks in the hand and the lid starts to swing: the driver's lifts and swings aside round its post to lie beside the hole, the gunner's tips up on its hinge to stand behind it, over 0.8 s. The daylight comes in through the hole once the lid is half open.
 - **Shutting.** Pull the handle down and back. Half way it ticks and the lid swings shut.
 - **Let go anywhere**, the lever settles into the notch of its hatch as it now stands, so it always shows whether the hatch is open: up and forward, open; hanging nearly straight down, shut.
@@ -30,7 +30,7 @@ Hull space for the driver's lever, turret space for the gunner's (as in [cabin.m
 | Half way | 37.5° (`HATCH_MIDDLE`): the lever asks for the other state and ticks | One clear point where it changes |
 | Settling | 10/s to the notch (`LEVER_SETTLE`) | About 0.3 s; no spring, so it shows the hatch whoever moved it |
 | Driver's pivot | (−0.86, 1.44, −1.45): 6 cm left of the hatch's rim, 3 cm under the roof | Handle 36 cm left of the eyes, 4 cm under them shut to 6 cm over open, 9 cm behind them to 4 cm ahead |
-| Gunner's pivot | (0.72, 2.18, −0.06): on the hatch's collar at its right, on a 14 cm hanger | Their roof is 35 cm over the eyes. Handle 32 cm right of the eyes, 1 cm under them shut to 9 cm over open, 8 cm behind to 5 cm ahead |
+| Gunner's pivot | (0.08, 2.18, −0.06): on the hatch's collar at its left, over the gun, on a 14 cm hanger | Their roof is 35 cm over the eyes; the map case is on their right. Handle 32 cm left of the eyes, clear of the breech at every elevation and recoil, 1 cm under them shut to 9 cm over open, 8 cm behind to 5 cm ahead |
 | Lid swing | 0.8 s, eased (`LID_SWING_TIME`) | Seen to move, quick enough not to wait for |
 | Driver's lid | swings 141° round its post, behind it, the short way (`DRIVER_LID_SWING`) | It opens aside as before (`LID_ASIDE`), so nothing is in front of a head-out driver's face |
 | Gunner's lid | tips 90° on a hinge 3 cm behind the hole (`GUNNER_LID_HINGE`) | Stands up behind the hole, where it stood before |
@@ -52,7 +52,7 @@ It leaves the hatches alone. As driver it stays seat down (as in [convoy-seat.md
 
 ## Tests
 
-- `test/hatches.test.ts`: the handles beside each head, a hand's span out, from a little under the eyes to a little over, and in the raised driver's reach; the levers under their roofs; half way asks for the other state; letting go settles into the notch; a hand pushing the kit's hanging lever from shut to open; the lids' swing taking the driver's lid from aside to over the hole and the gunner's from upright to flat over it; the menu's choice both ways; the events read; the driver's hatch kept open head out.
+- `test/hatches.test.ts`: the handles beside each head, a hand's span out to the left, the gunner's clear of the map case and the breech, from a little under the eyes to a little over, and in the raised driver's reach; the levers under their roofs; half way asks for the other state; letting go settles into the notch; a hand pushing the kit's hanging lever from shut to open; the lids' swing taking the driver's lid from aside to over the hole and the gunner's from upright to flat over it; the menu's choice both ways; the events read; the driver's hatch kept open head out.
 - `test/body-height.test.ts`: both levers in reach from a chair, shut and open, the driver's seat down and raised.
 - `test/z-fighting.test.ts`: each lever on its bracket shut, half way and open, its lid swung to match, the turret turned.
 - `npm run test:xr`, step 6e‴ (part 3, after the convoy seat): the driver's hatch, left open by the convoy seat, shut by pulling its lever down and opened by pushing it up, the lid and the daylight following and the lever left in its notch; the hatch kept open with the seat raised; the gunner's lever opening and shutting theirs. Screenshots: `artifacts/xr-hatch-driver.png`, `artifacts/xr-hatch-gunner.png`.
@@ -69,7 +69,7 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 3. Pull it down and back: a tick, the lid swings shut and the cabin goes dim. Let go: the lever hangs down.
 4. Game menu (Y) → **Practice → Drive the tank → Head out**: you come up with the hatch open. Try to pull the lever down from up there (it is down by your left hand): it should spring back, the hatch staying open. Head out again to come down; the hatch is still open. Shut it with the lever.
 5. Game menu → Sound and view → Open hatches → **Both**: both lids swing open and the row shows Both. Shut yours with the lever: the row shows Gunner's.
-6. Sit in the gunner's seat (Crew tab). Your lever hangs on your right from the collar round your hatch. Open and shut your hatch with it.
+6. Sit in the gunner's seat (Crew tab). Your lever hangs on your left, over the gun, from the collar round your hatch. Check it is clear of the sight and the breech as the gun elevates. Open and shut your hatch with it.
 7. With a second headset (or `?bot=1` on a PC page), each player's lever moves their own hatch on both headsets, and the other player's lever is seen to move.
 
 Report: whether the levers are where the hands find them, whether pushing up to open and pulling down to shut feels right, and whether the lids' swing looks right from inside and from the other seat.
