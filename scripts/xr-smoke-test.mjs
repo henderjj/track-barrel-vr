@@ -3779,16 +3779,34 @@ async function theHatchLevers() {
   const deg = (r) => (r * 180) / Math.PI;
   /** Take `hatch`'s lever with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
   const work = async (device, hatch, toDeg, open) => {
-    handTo(device, lever(hatch));
-    await sleep(600);
+    const side = device.replace('controller-', '');
+    const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces[${JSON.stringify(side)}]; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
+    // Squeeze only once the hand has stopped on the handle: taken on the way there, the lever keeps the hand's angle
+    // off it (the kit never makes a lever jump to the hand). The grip pose ends a few cm off the point it is sent to.
+    let sent = lever(hatch);
+    handTo(device, sent);
+    let last = null;
+    await waitFor(`the ${side} hand still at the ${hatch}'s hatch lever`, () => {
+      const g = grip();
+      const still = last !== null && Math.hypot(g[0] - last[0], g[1] - last[1], g[2] - last[2]) < 0.001;
+      last = g;
+      return still && Math.hypot(g[0] - sent[0], g[1] - sent[1], g[2] - sent[2]) < 0.08;
+    }, 10000, 1000).catch(() => {});
     squeeze(device, 1);
     await waitFor(`the hand on the ${hatch}'s hatch lever`, () => hatches().held[hatch], 3000, 100).catch(() => {});
     const held = hatches().held[hatch];
-    // Along its arc in two steps, so the hand stays on the handle.
-    const from = deg(hatches().levers[hatch]);
-    handTo(device, lever(hatch, (from + toDeg) / 2), 0.3);
-    await sleep(400);
-    handTo(device, lever(hatch, toDeg), 0.3);
+    // Along its arc a step at a time, the hand moved as far as the handle has to go from where the lever is now (so any
+    // angle the hand took hold at doesn't matter), each step waited for (the emulator's clock is slow on a slow page).
+    for (let step = 0; step < 4; step++) {
+      const now = deg(hatches().levers[hatch]);
+      if (Math.abs(now - toDeg) < 2 || !hatches().held[hatch]) break;
+      const next = Math.abs(toDeg - now) > 30 ? (now + toDeg) / 2 : toDeg;
+      const a = lever(hatch, now);
+      const b = lever(hatch, next);
+      sent = [sent[0] + b[0] - a[0], sent[1] + b[1] - a[1], sent[2] + b[2] - a[2]];
+      handTo(device, sent, 0.3);
+      await waitFor(`the ${hatch}'s hatch lever on to ${next.toFixed(0)}°`, () => Math.abs(deg(hatches().levers[hatch]) - next) < 4, 5000, 200).catch(() => {});
+    }
     const moved = await waitFor(`the ${hatch}'s hatch ${open ? 'open' : 'shut'}`, () => { const h = hatches(); return h.wanted[hatch] === open && h; }, 5000).catch(() => hatches());
     squeeze(device, 0);
     iwsdk(['xr', 'set-device-state'], {});
@@ -3803,7 +3821,7 @@ async function theHatchLevers() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   const start = hatches();
-  const shut = await work('controller-left', 'driver', 12, false);
+  const shut = await work('controller-left', 'driver', 17, false);
   check("Pulling the driver's hatch lever down shuts their hatch: the lid swings shut, the daylight goes, the lever left in its notch",
     start.wanted.driver && shut.held && !shut.moved.wanted.driver && !shut.swung.l.lids.driver && !shut.swung.l.look.driverHatch &&
       Math.abs(shut.swung.h.drawn.driver - shut.swung.h.levers.driver) < 0.01 && shut.swung.h.choice !== 'both',
@@ -3811,7 +3829,7 @@ async function theHatchLevers() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(lever('driver')) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-driver.png'], {});
-  const opened = await work('controller-left', 'driver', 63, true);
+  const opened = await work('controller-left', 'driver', 58, true);
   check("Pushing it up opens the hatch again: the lid swings aside and the daylight comes in",
     opened.held && opened.moved.wanted.driver && opened.swung.l.lids.driver && opened.swung.l.look.driverHatch && opened.swung.h.lids.driver === 1,
     `held ${opened.held}, wanted ${opened.moved.wanted.driver}, lid ${opened.swung.h.lids.driver}, lever ${deg(opened.swung.h.levers.driver).toFixed(1)}°`);
@@ -3831,11 +3849,11 @@ async function theHatchLevers() {
   evalInApp("(window.__seats.ask('gunner'), true)");
   await waitFor("the gunner's seat", () => seated().mine === 'gunner' && seated().fade === 0, 8000).catch(() => {});
   await sleep(300);
-  const gunnerOpen = await work('controller-right', 'gunner', 63, true);
+  const gunnerOpen = await work('controller-right', 'gunner', 58, true);
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(lever('gunner')) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-gunner.png'], {});
-  const gunnerShut = await work('controller-right', 'gunner', 12, false);
+  const gunnerShut = await work('controller-right', 'gunner', 17, false);
   check("In the gunner's seat, their hatch lever pushed up opens their hatch and pulled down shuts it",
     gunnerOpen.held && gunnerOpen.swung.l.lids.gunner && gunnerOpen.swung.l.look.gunnerHatch && gunnerShut.held && !gunnerShut.swung.l.lids.gunner &&
       !gunnerShut.swung.l.look.gunnerHatch,
