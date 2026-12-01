@@ -616,6 +616,18 @@
             </div>
           </div>
         </div>
+        <div id="menu-commander" class="section">
+          <div class="section-title">COMMANDER</div>
+          <div id="row-mapnav" class="setting">
+            <div id="row-mapnav-label" class="label">Setting</div>
+            <div id="row-mapnav-choices" class="choices">
+              <Button id="row-mapnav-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-mapnav-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-mapnav-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-mapnav-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
+        </div>
         <div id="menu-range" class="section">
           <div class="section-title">RANGE</div>
           <div id="menu-range-status" class="hint">The range</div>

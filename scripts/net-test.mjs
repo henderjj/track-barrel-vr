@@ -1247,6 +1247,16 @@ async function navChecks(host, guest, label) {
   }, 8000).catch(() => null);
   check(`The guest's touch on the map is an order the host's page shows, the spot pencilled on both maps (${label})`, ordered !== null,
     JSON.stringify(ordered ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  // Realistic map orders (1 December 2026): the guest's fix and goal, the leg ordered on the host's page and pencilled on both from the fix.
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-1'));
+  await guest.page.evaluate(() => (window.__mapCase.touch(0, -100), window.__mapCase.touch(0, -400)));
+  const leg = await waitFor('the leg on both pages', async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
+    return h.from?.[1] === -100 && h.goal?.[1] === -400 && g.from?.[1] === -100 && /^Commander: Driver, go to \d{6}: steer 000°, 300 m$/.test(h.lastSign) ? { h, g } : null;
+  }, 8000).catch(() => null);
+  check(`Realistic map orders: the guest's fix and goal reach the host as the leg between them, pencilled on both maps (${label})`, leg !== null,
+    JSON.stringify(leg ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-0'));
   await guest.page.evaluate(() => window.__mapCase.holdFor(null));
   const putBack = await waitFor("the case back on its clips on the host's page", async () => (await host.page.evaluate(() => window.__mapCase.state())).holder === null, 8000).catch(() => false);
   check(`Let go on the guest's page, the case goes back to its clips on the host's (${label})`, putBack === true);
@@ -2197,7 +2207,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2237,6 +2247,11 @@ async function main() {
         // Quick loop for F1.10: the turret, then loading and firing (ONLY_FIRING=lag at about 150 ms RTT).
         await turretChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         await firingChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
+      if (process.env.ONLY_NAV) {
+        // Quick loop for F2.12/F2.13 and map orders: the map course, the case in the other's hand, Easy and Realistic orders shared.
+        await navChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_REPORT) {

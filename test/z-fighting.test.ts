@@ -241,7 +241,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it("on the driver's station (F1.5): its levers at both ends and in their notches, its needles, and the switch strip's caps in and out (F1.17) and its toggles both ways", async () => {
     const { Group } = await import('@iwsdk/core');
     const station = await import('../src/sim/driver-station.js');
-    const { createGearReadout, createLamp, createNeedle } = await import('../src/scene-assets/driver-station.scene-asset.js');
+    const { createGearReadout, createLamp, createNeedle, createTripCounter } = await import('../src/scene-assets/driver-station.scene-asset.js');
     const fittings = await import('../src/sim/interior-fittings.js');
     const { createClutchPushRod, createPedal } = await import('../src/scene-assets/interior-fittings.js');
     const hull = cabin.createHull();
@@ -291,6 +291,11 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       station.dialCentre(station.GEAR_PLATE, at);
       readout.position.set(at[0], at[1] + station.GEAR_READOUT.y, 0);
       panel.add(readout);
+      // The trip counter's window in the speedometer (map orders, 1 December 2026), under its needle at every reading.
+      const trip = createTripCounter();
+      station.dialCentre(station.DIALS.findIndex((d) => d.id === 'speed'), at);
+      trip.position.set(at[0], at[1] + station.TRIP_COUNTER.y, 0);
+      panel.add(trip);
       // The switch strip: the voltmeter's needle, the lamps, and each cap out, half in (a switch on) or fully in.
       const volt = createNeedle();
       station.onSwitchPanel(station.VOLTMETER.x, 0, at);

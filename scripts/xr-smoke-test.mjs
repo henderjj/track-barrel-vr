@@ -5238,6 +5238,8 @@ async function theApproachMarch() {
  * the left controller's ray on the map shows the pencil point, and its
  * trigger touches the map there: alone, the order shows on a sign ("No
  * driver aboard"), goes on the board and the spot is pencilled on the map.
+ * Then Realistic map orders: a fix, then the goal, ordered as the leg
+ * between them, and the trip counter zeroed.
  */
 async function touchingTheMap() {
   const nav = () => evalInApp('window.__navigator.state()');
@@ -5275,6 +5277,18 @@ async function touchingTheMap() {
     expected !== null && Math.hypot(goal[0] - expected[0], goal[1] - expected[1]) < 60 && ordered.lastSign.startsWith('No driver aboard: Driver, go to')
       && board.calls.some((c) => c.text.startsWith('You: Driver, go to')),
     `goal ${JSON.stringify(ordered.goal)}, expected ${JSON.stringify(expected)}, "${ordered.lastSign}"`);
+  // Map orders → Realistic (1 December 2026): the first touch is the fix, the second the goal, the order the leg between them; the trip counter zeroed.
+  evalInApp("(window.__gameMenu.click('row-mapnav-1'), true)");
+  const realOn = await waitFor('Realistic map orders', () => nav().mode === 'real', 4000, 100).catch(() => false);
+  evalInApp('(window.__mapCase.touch(0, -100), true)');
+  const fixed = await waitFor('the fix', () => { const s = nav(); return s.fix && s.lastSign.startsWith('Fix pencilled') && s; }, 4000, 100).catch(() => nav());
+  evalInApp('(window.__mapCase.touch(0, -400), true)');
+  const leg = await waitFor('the leg ordered', () => { const s = nav(); return s.from && s.goal?.[1] === -400 && s; }, 4000, 100).catch(() => nav());
+  const trip = await waitFor('the trip counter zeroed', () => evalInApp('window.__driverStation.state().trip') === '0000' || null, 4000, 100).catch(() => evalInApp('window.__driverStation.state().trip'));
+  check('Map orders → Realistic: the first touch pencils a fix, the second orders the leg between them (bearing and distance, no turn) and zeroes the trip counter',
+    realOn && fixed.fix?.[1] === -100 && leg.from?.[1] === -100 && /: steer 000°, 300 m$/.test(leg.lastSign) && leg.fix === null && trip === true,
+    `fix ${JSON.stringify(fixed.fix)}, from ${JSON.stringify(leg.from)}, "${leg.lastSign}", trip ${trip}`);
+  evalInApp("(window.__gameMenu.click('row-mapnav-0'), true)");
   evalInApp('(window.__mapCase.holdFor(null), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }
