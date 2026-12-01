@@ -5,6 +5,7 @@ import { type EngineStart, parseEngineStart } from './sim/engine.js';
 import { type GearboxMode, parseGearbox } from './sim/gearbox.js';
 import { type OpenHatches, parseHatches } from './sim/interior.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
+import { MAP_NAVS, type MapNav } from './sim/navigator.js';
 
 /**
  * Runtime settings, read once when the page loads: first the ones saved from
@@ -136,6 +137,13 @@ export interface Settings {
    */
   hullmark: boolean;
   /**
+   * How the commander's map orders are measured (docs/navigator.md, John
+   * 2026-12-01): `easy` (the default), one touch on the goal, measured from
+   * where the tank really is; `real`, two touches, the fix then the goal,
+   * measured between them. The game menu's Tank tab changes it at once.
+   */
+  mapnav: MapNav;
+  /**
    * Pop-ups (F6.5, docs/crew-board.md): news of the fight and the drills
    * (hits, enemies firing, a thrown track) goes on the crew board in each
    * seat; with this on it also floats in front of the player as it used to.
@@ -198,6 +206,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lamps: 1,
   card: true,
   hullmark: true,
+  mapnav: 'easy',
   popups: false,
   boardRanges: true,
   scatter: true,
@@ -264,6 +273,7 @@ export function parseSettings(search: string): Settings {
     lamps: num(params, 'lamps', d.lamps, 0, 4),
     card: bool(params, 'card', d.card),
     hullmark: bool(params, 'hullmark', d.hullmark),
+    mapnav: (MAP_NAVS as readonly string[]).includes(params.get('mapnav') ?? '') ? (params.get('mapnav') as MapNav) : d.mapnav,
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),
     scatter: bool(params, 'scatter', d.scatter),

@@ -4,7 +4,7 @@ import { FIELD_MAP } from '../src/sim/field-map.js';
 import { MAP_CASE, sheetToWorld } from '../src/sim/map-case.js';
 import { NAV_PLACES, NAV } from '../src/sim/nav-course.js';
 import { lineClear, pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
-import { bearingWords, distanceWords, goOrder, headingOrder, parseGoto, spotFrom, turnWords } from '../src/sim/navigator.js';
+import { bearingWords, distanceWords, FIX_RUB_OUT, goOrder, headingOrder, legBetween, legEnd, legLabel, legOrder, navTouch, type NavTouches, parseGoto, spotFrom, turnWords } from '../src/sim/navigator.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { BIATHLON, DITCH } from '../src/sim/maps/biathlon.js';
@@ -41,11 +41,59 @@ describe("the commander's words (F2.13)", () => {
   });
 
   it('turns away a malformed or off-map goto', () => {
-    expect(parseGoto({ t: 'nav-goto', x: 10, z: -50 }, FIELD_MAP)).toEqual({ x: 10, z: -50 });
+    expect(parseGoto({ t: 'nav-goto', x: 10, z: -50 }, FIELD_MAP)).toEqual({ x: 10, z: -50, from: null });
+    // Realistic's, with its fix; a fix half sent or off the map isn't one.
+    expect(parseGoto({ t: 'nav-goto', x: 10, z: -50, fx: 0, fz: 0 }, FIELD_MAP)).toEqual({ x: 10, z: -50, from: { x: 0, z: 0 } });
+    expect(parseGoto({ t: 'nav-goto', x: 10, z: -50, fx: 0 }, FIELD_MAP)).toBeNull();
+    expect(parseGoto({ t: 'nav-goto', x: 10, z: -50, fx: 9000, fz: 0 }, FIELD_MAP)).toBeNull();
     expect(parseGoto({ t: 'nav-goto', x: Number.NaN, z: 0 }, FIELD_MAP)).toBeNull();
     expect(parseGoto({ t: 'nav-goto', x: 10 }, FIELD_MAP)).toBeNull();
     expect(parseGoto({ t: 'nav-goto', x: 5000, z: 0 }, FIELD_MAP)).toBeNull();
     expect(parseGoto(null, FIELD_MAP)).toBeNull();
+  });
+});
+
+describe('map orders, Easy and Realistic (docs/navigator.md)', () => {
+  it('orders on every touch in Easy, from the tank as it really is', () => {
+    const touches: NavTouches = { fix: null };
+    expect(navTouch('easy', touches, 100, -200)).toEqual({ kind: 'order', from: null });
+    expect(navTouch('easy', touches, 120, -220)).toEqual({ kind: 'order', from: null });
+    expect(touches.fix).toBeNull();
+  });
+
+  it('takes a fix then a goal in Realistic, and a touch on the fix again rubs it out', () => {
+    const touches: NavTouches = { fix: null };
+    expect(navTouch('real', touches, 0, 0).kind).toBe('fix');
+    expect(touches.fix).toEqual({ x: 0, z: 0 });
+    expect(navTouch('real', touches, 100, -100)).toEqual({ kind: 'order', from: { x: 0, z: 0 } });
+    // Used up: the next touch is a fresh fix.
+    expect(touches.fix).toBeNull();
+    expect(navTouch('real', touches, 50, 50).kind).toBe('fix');
+    expect(navTouch('real', touches, 50 + FIX_RUB_OUT - 1, 50).kind).toBe('unfix');
+    expect(touches.fix).toBeNull();
+    // Switching to Easy forgets a waiting fix.
+    navTouch('real', touches, 10, 10);
+    expect(navTouch('easy', touches, 300, -300).kind).toBe('order');
+    expect(touches.fix).toBeNull();
+  });
+
+  it("measures Realistic's leg between the two marks, with no turn", () => {
+    const leg = legBetween(0, 0, 100, -100, spot());
+    expect(leg.bearing).toBe(45);
+    expect(leg.distance).toBeCloseTo(141.4, 1);
+    expect(leg.turn).toBe(0);
+    expect(legOrder(leg, 100, -100)).toMatch(/^Driver, go to \d{6}: steer 045°, 140 m$/);
+    expect(legLabel(leg)).toBe('045° 140 m');
+    expect(legLabel(legBetween(0, 0, -300, 0, spot()))).toBe('270° 300 m');
+  });
+
+  it("steers the leg from where the tank really is: the goal with a true fix, off by the fix's error with a wrong one", () => {
+    const out: [number, number] = [0, 0];
+    expect(legEnd(0, 0, 0, 0, 100, -100, FIELD_MAP, out)).toEqual([100, -100]);
+    // The commander put the fix 50 m east of the tank: the tank ends 50 m west of the goal.
+    expect(legEnd(0, 0, 50, 0, 100, -100, FIELD_MAP, out)).toEqual([50, -100]);
+    // Never off the map.
+    expect(legEnd(FIELD_MAP.west + 10, 0, FIELD_MAP.west + 200, 0, FIELD_MAP.west + 20, 0, FIELD_MAP, out)[0]).toBe(FIELD_MAP.west);
   });
 });
 

@@ -4,11 +4,14 @@ import { FIELD_MAP, gridRef } from '../sim/field-map.js';
 import { NAV_PLACES, navDone } from '../sim/nav-course.js';
 import { onMap } from '../sim/map-marks.js';
 import { planPath } from '../sim/nav-path.js';
-import { goOrder, type GotoEvent, HEADING_EVERY, headingOrder, parseGoto, type SpotFrom, spotFrom } from '../sim/navigator.js';
+import { goOrder, type GotoEvent, HEADING_EVERY, headingOrder, legBetween, legEnd, legLabel, legOrder, navTouch, type NavTouches, parseGoto, type SpotFrom, spotFrom } from '../sim/navigator.js';
+import { settings } from '../settings.js';
+import { onSettingChange } from '../live-settings.js';
 import { botCommanding, botDriving, botGoTo } from './crew-bot-system.js';
 import { tankState } from './drive-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
-import { onMapTouch, showMapGoal } from './map-case-system.js';
+import { onMapTouch, showMapFix, showMapGoal } from './map-case-system.js';
+import { zeroTripCounter } from './driver-station-system.js';
 import { shownNav } from './nav-course-system.js';
 import { netLink } from './net-system.js';
 
@@ -16,7 +19,7 @@ const SIGN_SECONDS = 6;
 
 interface NavigatorDebug {
   /** The goal as this page has it, the last order given or heard, the headings the crewmate gave, and the sign. */
-  state(): { goal: number[] | null; lastOrder: string; headings: number; lastHeading: string; sign: string; lastSign: string };
+  state(): { goal: number[] | null; from: number[] | null; fix: number[] | null; mode: string; lastOrder: string; headings: number; lastHeading: string; sign: string; lastSign: string };
 }
 
 /**
@@ -30,9 +33,19 @@ interface NavigatorDebug {
  * the map course: it gives the driver the next checkpoint's bearing,
  * distance and turn (`nav-heading`) at the start, at each checkpoint and
  * every HEADING_EVERY s.
+ *
+ * With map orders set to Realistic (`mapnav=real`), the commander's first
+ * touch is the fix, where they reckon the tank is, and the second the
+ * goal: the order is the leg between the two marks ("steer 045°, 320 m"),
+ * pencilled as a line on both maps, and the crewmate driving steers that
+ * leg from where the tank really is. Each order zeroes the driver's trip
+ * counter, so the driver can count off the distance.
  */
 export class NavigatorSystem extends createSystem({}) {
   private goal: { x: number; z: number } | null = null;
+  private from: { x: number; z: number } | null = null;
+  private touches: NavTouches = { fix: null };
+  private legAt: [number, number] = [0, 0];
   private lastOrder = '';
   private headings = 0;
   private lastHeading = '';
@@ -50,10 +63,10 @@ export class NavigatorSystem extends createSystem({}) {
   init(): void {
     this.sign = new FloatingSign('Navigator Sign', 0.85, [720, 160], 1.1, 0.3);
     this.world.createTransformEntity(this.sign.mesh);
-    onMapTouch((x, z) => this.order(x, z));
+    onMapTouch((x, z) => this.touched(x, z));
     netLink.events.set('nav-goto', (e) => {
       const at = parseGoto(e, FIELD_MAP);
-      if (at) this.heard(at.x, at.z);
+      if (at) this.heard(at.x, at.z, at.from);
     });
     netLink.events.set('nav-heading', (e) => {
       const text = typeof e.text === 'string' ? e.text.slice(0, 80) : '';
@@ -64,6 +77,12 @@ export class NavigatorSystem extends createSystem({}) {
       this.say('Commander', text);
     });
     this.cleanupFuncs.push(
+      // A fix waiting for its goal goes when the way of ordering changes.
+      onSettingChange((key) => {
+        if (key !== 'mapnav' || !this.touches.fix) return;
+        this.touches.fix = null;
+        showMapFix(null);
+      }),
       () => onMapTouch(null),
       () => netLink.events.delete('nav-goto'),
       () => netLink.events.delete('nav-heading'),
@@ -72,6 +91,9 @@ export class NavigatorSystem extends createSystem({}) {
     (window as unknown as { __navigator: NavigatorDebug }).__navigator = {
       state: () => ({
         goal: self.goal ? [self.goal.x, self.goal.z] : null,
+        from: self.from ? [self.from.x, self.from.z] : null,
+        fix: self.touches.fix ? [self.touches.fix.x, self.touches.fix.z] : null,
+        mode: settings.mapnav,
         lastOrder: self.lastOrder,
         headings: self.headings,
         lastHeading: self.lastHeading,
@@ -81,39 +103,68 @@ export class NavigatorSystem extends createSystem({}) {
     };
   }
 
-  /** This player touched the map: the order to the driver, here and on the crewmate's page. */
-  private order(x: number, z: number): void {
-    const t = tankState();
-    const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
-    const words = goOrder(spotFrom(mx, mz, t.heading, x, z, this.spot), x, z);
-    this.setGoal(x, z, words);
+  /** This player touched the map: in Easy, or Realistic's second touch, the order to the driver, here and on the crewmate's page; Realistic's first touch, the fix. */
+  private touched(x: number, z: number): void {
+    const touch = navTouch(settings.mapnav, this.touches, x, z);
+    if (touch.kind === 'fix') {
+      showMapFix({ x, z });
+      crewLog.post(`You: fix at ${gridRef(x, z, 6)}`);
+      this.say('Fix pencilled', `At ${gridRef(x, z, 6)}: now touch where to go (touch the fix again to rub it out)`);
+      console.info(`[Navigator] fix at ${gridRef(x, z, 6)}`);
+      return;
+    }
+    showMapFix(null);
+    if (touch.kind === 'unfix') {
+      this.say('Fix rubbed out', 'Touch where the tank is to start again');
+      console.info('[Navigator] fix rubbed out');
+      return;
+    }
+    this.order(x, z, touch.from);
+  }
+
+  /** The order to the driver: measured from the true tank, or from the fix (Realistic). */
+  private order(x: number, z: number, from: { x: number; z: number } | null): void {
+    const words = this.words(x, z, from);
+    this.setGoal(x, z, from, words);
     crewLog.post(`You: ${words}`);
     if (netLink.connected) {
-      const event: GotoEvent = { t: 'nav-goto', x, z };
+      const event: GotoEvent = from ? { t: 'nav-goto', x, z, fx: from.x, fz: from.z } : { t: 'nav-goto', x, z };
       netLink.sendEvent(event);
       this.say('To the driver', words);
     } else this.say('No driver aboard', words);
     console.info(`[Navigator] order: ${words}`);
   }
 
-  /** The crewmate's order heard: the spot on this map, the order on the sign and the board, and the practice crewmate driving there. */
-  private heard(x: number, z: number): void {
+  /** The commander's order heard: the spot on this map, the order on the sign and the board, and the practice crewmate driving there. */
+  private heard(x: number, z: number, from: { x: number; z: number } | null): void {
     const t = tankState();
     const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
-    const words = goOrder(spotFrom(mx, mz, t.heading, x, z, this.spot), x, z);
-    this.setGoal(x, z, words);
+    const words = this.words(x, z, from);
+    this.setGoal(x, z, from, words);
     crewLog.post(`Commander: ${words}`);
     this.say('Commander', words);
     if (!botDriving()) return;
+    // Realistic: the leg steered from where the tank really is, which is the goal only if the fix was right.
+    const [ex, ez] = from ? legEnd(mx, mz, from.x, from.z, x, z, FIELD_MAP, this.legAt) : [x, z];
     // The spot as the map shows it, from where the map has the tank, back on the tank's own copy of the ground.
-    const path = planPath(mx, mz, x, z).map(([px, pz]): [number, number] => [px + t.x - mx, pz + t.z - mz]);
+    const path = planPath(mx, mz, ex, ez).map(([px, pz]): [number, number] => [px + t.x - mx, pz + t.z - mz]);
     if (botGoTo(path, gridRef(x, z, 6))) console.info(`[Navigator] driving there by ${path.length} legs`);
   }
 
-  private setGoal(x: number, z: number, words: string): void {
+  /** The order's words: Easy's from the tank as it really is, Realistic's from the fix. */
+  private words(x: number, z: number, from: { x: number; z: number } | null): string {
+    if (from) return legOrder(legBetween(from.x, from.z, x, z, this.spot), x, z);
+    const t = tankState();
+    const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
+    return goOrder(spotFrom(mx, mz, t.heading, x, z, this.spot), x, z);
+  }
+
+  private setGoal(x: number, z: number, from: { x: number; z: number } | null, words: string): void {
     this.goal = { x, z };
+    this.from = from;
     this.lastOrder = words;
-    showMapGoal(this.goal);
+    showMapGoal({ x, z, from, label: from ? legLabel(this.spot) : '' });
+    zeroTripCounter();
   }
 
   update(delta: number): void {
