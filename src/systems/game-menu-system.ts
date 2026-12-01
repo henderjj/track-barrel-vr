@@ -272,6 +272,8 @@ export class GameMenuSystem extends createSystem({}) {
   private shownSwap = seating.swap;
   private shownEye = Number.NaN;
   private shownReach = Number.NaN;
+  /** The seat system's placements the menu last stood in front of (`seating.placements`). */
+  private shownPlacements = seating.placements;
   /** Each volume slider's fill as last drawn, percent. */
   private shownFill = new Map<string, number>();
   /** Where a ray touched a volume slider's track, in the track's own frame. */
@@ -302,9 +304,12 @@ export class GameMenuSystem extends createSystem({}) {
         }
         ui.setText(`row-${row.id}-${i}`, option[1]);
         ui.on(`row-${row.id}-${i}`, () => {
+          const seat = seating.mine;
           if (row.current() !== option[0]) {
             row.choose(option[0]);
           }
+          // Practice → Sit in took the player to the other seat at once: close the menu, as Back in my seat does.
+          if (seating.mine !== seat) this.setOpen(false);
           this.render();
         });
       }
@@ -464,7 +469,12 @@ export class GameMenuSystem extends createSystem({}) {
     ui.on('menu-swap', () => {
       // Alone, straight into the other seat; in a crew, an ask (or the answer to theirs).
       stopRide();
+      const seat = seating.mine;
       seating.ask(otherSeat(seating.mine));
+      // Swapped at once (alone, or agreeing to the crewmate's ask): close the menu, as Back in my seat does. Left open it
+      // stayed behind at the old seat, and the driver's accelerator ignores the trigger while the menu is open (John's
+      // play-test, 1 December 2026: the trigger did nothing back in the driver's seat until Back in my seat).
+      if (seating.mine !== seat) this.setOpen(false);
       this.render();
     });
     ui.on('menu-calibrate', () => {
@@ -746,6 +756,15 @@ export class GameMenuSystem extends createSystem({}) {
       this.shownEye = body.calibratedEye;
       this.shownReach = body.reach;
       this.render();
+    }
+    if (seating.placements !== this.shownPlacements) {
+      this.shownPlacements = seating.placements;
+      // The player was sat down afresh (another seat, the crewmate's swap, the headset's recentre) with the menu open:
+      // it comes with them, in front of their eyes, rather than staying where they were. It runs after SeatSystem, so
+      // the play space has already moved.
+      if (this.open && this.world.visibilityState.peek() !== VisibilityState.NonImmersive) {
+        this.ui?.place(this.player.head, DISTANCE, DROP);
+      }
     }
     if (this.open && time > this.statusAt) {
       // The ride's clock and the tank's speed tick on while the menu is open.
