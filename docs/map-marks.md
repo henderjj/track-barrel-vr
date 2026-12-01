@@ -48,7 +48,7 @@ Nothing yet: the crewmate navigator (F2.13) can look for enemies and report them
 
 1. Practice → Commander → Spot on the map. The sign should say what to do.
 2. Lean into the gunsight and turn the turret slowly to the left: gun A should be ahead, a little left. Hold it in the sight for a moment.
-3. Take the map case (behind your right shoulder): gun A should be on it in red, an arrow on a bar with a 1 beside it, beside the range road. Is it where you'd expect from where you were looking?
+3. Take the map case (on the wall to your right, over the shells): gun A should be on it in red, an arrow on a bar with a 1 beside it, beside the range road. Is it where you'd expect from where you were looking?
 4. Find guns B and C through the gunner's periscope as well as the sight (drive up the lane if they're hidden). Each should go on the map, numbered in turn.
 5. Combat → Enemy guns → Meet gun A (it fires): a gun not yet seen should go on the map dashed with a "?". Knock one out: its mark should be crossed through.
 6. Combat → Enemy guns → Stop: the marks should be rubbed out.

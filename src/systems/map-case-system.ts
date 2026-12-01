@@ -3,7 +3,7 @@ import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
 import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
 import { onMapChange } from '../sim/maps/active-map.js';
 import { contours, FIELD_MAP, gridLines, gridRef, type MapFeature, mapFeatures, MAP_HEIGHT, MAP_WIDTH, sampleGround } from '../sim/field-map.js';
-import { canGrab, CASE_CLIPPED, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
+import { canGrab, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
 import type { MapMark } from '../sim/map-marks.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { grip, handUse } from './grip-system.js';
@@ -115,7 +115,7 @@ interface MapCaseDebug {
 /**
  * The commander's map case (F2.10, docs/map-case.md): the field map
  * (src/sim/field-map.ts), painted once, in a leather case clipped to the
- * turret's right wall behind the gunner. A hand that squeezes at it takes
+ * turret's right wall beside the gunner, over the ready rack. A hand that squeezes at it takes
  * it, held by its edge with its face to the eyes and turned by the wrist's
  * roll; let go, it springs back to its clips. The crewmate's page draws it
  * in their hand from the hand they hold it in (`HoldKind.MapCase` in the
@@ -271,7 +271,8 @@ export class MapCaseSystem extends createSystem({}) {
       },
       at: (out = 0) => {
         const t = self.turret?.object3D;
-        const v = new Vector3(CASE_CLIPPED.x - out, CASE_CLIPPED.y, CASE_CLIPPED.z);
+        const pose = clippedPose(createHeldPose());
+        const v = new Vector3(pose.centre[0] + pose.out[0] * out, pose.centre[1] + pose.out[1] * out, pose.centre[2] + pose.out[2] * out);
         if (t) {
           t.updateMatrixWorld(true);
           v.applyMatrix4(t.matrixWorld);
@@ -289,7 +290,7 @@ export class MapCaseSystem extends createSystem({}) {
   practice(): void {
     if (!netLink.connected) seating.ask('gunner');
     const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say('Read the map', vr ? 'Map case on the wall behind your right shoulder: squeeze to take it' : 'G: hold the map up, G again to put it back',
+    this.say('Read the map', vr ? 'Map case on the wall to your right, over the shells: squeeze to take it' : 'G: hold the map up, G again to put it back',
       vr ? 'North up, 100 m squares. Other hand\'s trigger on it: send the driver there' : 'North up, 100 m squares. Click on it: send the driver there');
   }
 
