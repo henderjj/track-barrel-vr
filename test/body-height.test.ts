@@ -142,17 +142,15 @@ describe('rig offset', () => {
     }
   });
 
-  it('keeps both hatch levers in reach from a chair, shut and open, the driver\'s seat down and raised (docs/hatches.md)', async () => {
-    const { HATCH_IDS, HATCH_OPEN, HATCH_SHUT, leverHandle } = await import('../src/sim/hatches.js');
+  it('keeps both hatch latches in reach from a chair, shut and open, the driver\'s seat down and raised (docs/hatches.md)', async () => {
+    const { HATCH_IDS, HATCH_OPEN, HATCH_SHUT, latchKnob } = await import('../src/sim/hatches.js');
     const { CONVOY_SEAT } = await import('../src/sim/convoy-seat.js');
-    const raised = rigOffset(targetEyeHeight({ raise: 0, seated: true }), 1.2);
     for (const hatch of HATCH_IDS) {
       for (const seat of hatch === 'driver' ? [SEATS.driver, CONVOY_SEAT] : [SEATS.gunner]) {
         for (const a of [HATCH_SHUT, HATCH_OPEN]) {
-          const p = leverHandle(hatch, a, [0, 0, 0]);
-          // Over the knees; at most a hand's breadth over the eyes, not up overhead (John, 2026-12-01).
-          expect(p[1] - seat.floorY - raised, hatch).toBeGreaterThan(0.45);
-          expect(p[1] - seat.eye[1], hatch).toBeLessThan(0.1);
+          const p = latchKnob(hatch, a, [0, 0, 0]);
+          // Up under the roof is fine if a seated hand reaches it (John, 2026-12-01): no more than 30 cm over the eyes, within 60 cm of them.
+          expect(p[1] - seat.eye[1], hatch).toBeLessThan(0.3);
           expect(Math.hypot(p[0] - seat.eye[0], p[1] - seat.eye[1], p[2] - seat.eye[2]), hatch).toBeLessThan(0.6);
         }
       }

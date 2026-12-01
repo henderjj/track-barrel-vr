@@ -1,25 +1,28 @@
-import { createSystem, type Entity, Group, type Object3D, Vector3 } from '@iwsdk/core';
+import { createSystem, type Entity, Group, Matrix4, type Object3D, Vector3 } from '@iwsdk/core';
 import { announceSetting, onSettingChange } from '../live-settings.js';
 import { HATCH_LID_NAMES } from '../scene-assets/cabin.scene-asset.js';
-import { createHatchLeverBracket } from '../scene-assets/hatch.scene-asset.js';
-import { createLever } from '../scene-assets/mechanism.scene-asset.js';
+import { createHatchLatchBase, createHatchLatchHandle } from '../scene-assets/hatch.scene-asset.js';
 import { settings } from '../settings.js';
 import {
   choiceFor,
   driverLidTurn,
   gunnerLidTurn,
   HATCH_IDS,
-  HATCH_LEVER,
-  HATCH_LEVERS,
+  HATCH_LATCH,
+  HATCH_LATCHES,
   type HatchId,
   type HatchState,
   hatchesFrom,
-  leverNotch,
-  leverWantsOpen,
+  KNOB_DROP,
+  LATCH,
+  LATCH_AXES,
+  latchNotch,
+  latchPivot,
+  latchWantsOpen,
   mayShut,
   readHatchAsk,
   readHatches,
-  settleLever,
+  settleLatch,
   swingLid,
 } from '../sim/hatches.js';
 import { Lever } from '../sim/mechanism.js';
@@ -54,12 +57,12 @@ export function hatchLetsLightIn(hatch: HatchId): boolean {
 }
 
 interface HatchesDebug {
-  /** The hatches as wanted and as drawn, each lever's angle and whether a hand holds it, the events counted. */
+  /** The hatches as wanted and as drawn, each latch's angle and whether a hand holds it, the events counted. */
   state(): {
     wanted: HatchState;
     open: HatchState;
     lids: Record<HatchId, number>;
-    levers: Record<HatchId, number>;
+    latches: Record<HatchId, number>;
     drawn: Record<HatchId, number>;
     held: Record<HatchId, boolean>;
     choice: string;
@@ -67,43 +70,44 @@ interface HatchesDebug {
     received: number;
     asked: number;
   };
-  /** Open or shut a hatch as its lever would (alone, or the host; a guest asks). Returns whether it was allowed. */
+  /** Open or shut a hatch as its latch would (alone, or the host; a guest asks). Returns whether it was allowed. */
   set(hatch: HatchId, open: boolean): boolean;
-  /** A lever's handle's middle, scene space, at its angle now or at `deg`, for the tests' hands. */
-  lever(hatch: HatchId, deg?: number): number[];
+  /** A latch's knob's middle, scene space, at its angle now or at `deg`, for the tests' hands. */
+  latch(hatch: HatchId, deg?: number): number[];
 }
 
-interface HatchLever {
+interface HatchLatch {
   mech: Lever;
-  /** Fixed at the pivot, upright: holds the bracket and the mount. */
+  /** Fixed at the boss's axis on the roof's underside, upright: holds the base and the mount. */
   holder: Group;
-  /** The lever's frame: hung upside down from the pivot, so it swings forwards and up. */
+  /** The kit lever's frame, stood on its side: its axis upright at the knob's height, 0 along the rim pointing back. */
   mount: Group;
-  /** The lever's mesh turns in this, inside the mount. */
+  /** The handle's mesh turns in this, inside the mount. */
   turning: Group;
 }
 
 /**
- * The hatches (docs/hatches.md): a lever hangs beside each crewman's head
- * from their hatch's rim; pushed up it opens the hatch, pulled down it
- * shuts it, and the lid swings to match. The game menu's Open hatches row
- * sets both, as before, and shows them as they stand.
+ * The hatches (docs/hatches.md): a latch on the roof just outside each
+ * hatch's rim, a short handle with a round knob turning flat under the
+ * roof; turned a quarter turn out from the hatch it opens it, turned back
+ * along the rim it shuts it, and the lid swings to match. The game menu's
+ * Open hatches row sets both, as before, and shows them as they stand.
  *
  * The host decides: its page keeps `hatchesWanted` and sends `hatches`
  * {driver, gunner} on any change and every RESEND_SECONDS while in a crew;
- * a guest's lever or menu asks with `hatch-ask` {hatch, open}, showing its
- * own wish at once. Each page swings the lids and settles each lever let go
- * into the notch of its hatch as it stands, so a lever always shows its
- * hatch, whoever moved it. The levers are `LocalControl`s, as the seat
- * lever is: no HoldKind is left to send (they are 4 bits a hand, and all
- * fifteen are taken), so the crewmate sees the hand at the lever, not
- * closed on it.
+ * a guest's latch or menu asks with `hatch-ask` {hatch, open}, showing its
+ * own wish at once. Each page swings the lids and settles each latch let go
+ * into the notch of its hatch as it stands, so a latch always shows its
+ * hatch, whoever moved it. The latches are kit levers and `LocalControl`s,
+ * as the seat lever is: no HoldKind is left to send (they are 4 bits a
+ * hand, and all fifteen are taken), so the crewmate sees the hand at the
+ * latch, not closed on it.
  *
  * The driver's hatch opens when their seat goes up into the convoy position
  * (their head comes out through it) and can't be shut while it is up.
  */
 export class HatchSystem extends createSystem({}) {
-  private levers = {} as Record<HatchId, HatchLever>;
+  private latches = {} as Record<HatchId, HatchLatch>;
   private lids = {} as Record<HatchId, { open: Object3D | null; closed: Object3D | null }>;
   /** When this page last asked the host for each hatch, s on `clock`. */
   private askedAt: Record<HatchId, number> = { driver: -Infinity, gunner: -Infinity };
@@ -123,30 +127,34 @@ export class HatchSystem extends createSystem({}) {
       hull: this.world.getSceneEntity('hull') ?? null,
       turret: this.world.getSceneEntity('turret') ?? null,
     };
+    // The kit lever stood on its side (src/sim/mechanism.ts's lever space): its axis (X) upright, angle 0 (+Y) along the
+    // rim pointing back, a positive angle (towards -Z) turning out from the hatch.
+    const basis = new Matrix4().makeBasis(new Vector3(...LATCH_AXES.x), new Vector3(...LATCH_AXES.y), new Vector3(...LATCH_AXES.z));
     for (const hatch of HATCH_IDS) {
-      const spec = HATCH_LEVERS[hatch];
+      const spec = HATCH_LATCHES[hatch];
       const root = roots[spec.frame];
       const names = HATCH_LID_NAMES[hatch];
       this.lids[hatch] = { open: root?.object3D?.getObjectByName(names.open) ?? null, closed: root?.object3D?.getObjectByName(names.closed) ?? null };
-      if (!root) console.warn(`[Hatches] no ${spec.frame} in the scene: the ${hatch}'s hatch lever isn't drawn`);
-      const mech = new Lever(HATCH_LEVER);
-      mech.angle = leverNotch(hatchesWanted[hatch]);
+      if (!root) console.warn(`[Hatches] no ${spec.frame} in the scene: the ${hatch}'s hatch latch isn't drawn`);
+      const mech = new Lever(HATCH_LATCH);
+      mech.reachRadius = LATCH.reach;
+      mech.angle = latchNotch(hatchesWanted[hatch]);
       const holder = new Group();
-      holder.name = `${hatch === 'driver' ? 'Driver' : 'Gunner'} Hatch Lever`;
-      holder.position.set(spec.pivot[0], spec.pivot[1], spec.pivot[2]);
-      holder.add(createHatchLeverBracket(hatch));
+      holder.name = `${hatch === 'driver' ? 'Driver' : 'Gunner'} Hatch Latch`;
+      holder.position.fromArray(latchPivot(hatch, [0, 0, 0]));
+      holder.add(createHatchLatchBase());
       const mount = new Group();
-      // Hung upside down: the kit's lever stands up its frame's +Y, so here it hangs down, and a positive angle swings its handle forwards and up.
-      mount.rotation.z = Math.PI;
+      mount.position.y = -KNOB_DROP;
+      mount.quaternion.setFromRotationMatrix(basis);
       const turning = new Group();
-      turning.add(createLever(HATCH_LEVER));
+      turning.add(createHatchLatchHandle());
       mount.add(turning);
       holder.add(mount);
       if (root) this.world.createTransformEntity(holder, { parent: root });
-      this.levers[hatch] = { mech, holder, mount, turning };
+      this.latches[hatch] = { mech, holder, mount, turning };
       this.cleanupFuncs.push(
         addControl({
-          name: `${hatch}-hatch-lever`,
+          name: `${hatch}-hatch-latch`,
           mech,
           frame: mount,
           kind: HoldKind.LocalControl,
@@ -192,19 +200,19 @@ export class HatchSystem extends createSystem({}) {
         wanted: { ...hatchesWanted },
         open: { driver: hatchOpen('driver'), gunner: hatchOpen('gunner') },
         lids: { ...lidsOpen },
-        levers: { driver: self.levers.driver.mech.angle, gunner: self.levers.gunner.mech.angle },
-        drawn: { driver: -self.levers.driver.turning.rotation.x, gunner: -self.levers.gunner.turning.rotation.x },
-        held: { driver: self.levers.driver.mech.anyHeld, gunner: self.levers.gunner.mech.anyHeld },
+        latches: { driver: self.latches.driver.mech.angle, gunner: self.latches.gunner.mech.angle },
+        drawn: { driver: -self.latches.driver.turning.rotation.x, gunner: -self.latches.gunner.turning.rotation.x },
+        held: { driver: self.latches.driver.mech.anyHeld, gunner: self.latches.gunner.mech.anyHeld },
         choice: settings.hatches,
         sent: self.sent,
         received: self.received,
         asked: self.asked,
       }),
       set: (hatch, open) => self.set(hatch, open),
-      lever: (hatch, deg) => {
-        const { mech, mount } = self.levers[hatch];
+      latch: (hatch, deg) => {
+        const { mech, mount } = self.latches[hatch];
         const angle = deg === undefined ? mech.angle : (deg * Math.PI) / 180;
-        const r = HATCH_LEVER.length - HATCH_LEVER.gripLength / 2;
+        const r = LATCH.arm;
         mount.updateMatrixWorld(true);
         const p = mount.localToWorld(new Vector3(0, r * Math.cos(angle), -r * Math.sin(angle)));
         return [p.x, p.y, p.z];
@@ -221,13 +229,13 @@ export class HatchSystem extends createSystem({}) {
     this.convoyWas = up;
 
     for (const hatch of HATCH_IDS) {
-      const { mech } = this.levers[hatch];
+      const { mech } = this.latches[hatch];
       if (mech.anyHeld) {
-        // Past half way the lever asks for its hatch the other way (it won't shut the driver's while they are head out).
-        const wants = leverWantsOpen(mech.angle);
+        // Past half way the latch asks for its hatch the other way (it won't shut the driver's while they are head out).
+        const wants = latchWantsOpen(mech.angle);
         if (wants !== hatchesWanted[hatch] && seating.mine === hatch) this.set(hatch, wants);
       } else {
-        mech.angle = settleLever(mech.angle, leverNotch(hatchOpen(hatch)), delta);
+        mech.angle = settleLatch(mech.angle, latchNotch(hatchOpen(hatch)), delta);
       }
       lidsOpen[hatch] = swingLid(lidsOpen[hatch], hatchOpen(hatch), delta);
     }
@@ -281,10 +289,10 @@ export class HatchSystem extends createSystem({}) {
     announceSetting('hatches');
   }
 
-  /** Each lever at its angle; each lid swung as far open as it is, the shut plug drawn once it is all the way shut. */
+  /** Each latch at its angle; each lid swung as far open as it is, the shut plug drawn once it is all the way shut. */
   private draw(): void {
     for (const hatch of HATCH_IDS) {
-      const { mech, turning } = this.levers[hatch];
+      const { mech, turning } = this.latches[hatch];
       turning.rotation.x = -mech.angle;
       const lid = this.lids[hatch];
       const openness = lidsOpen[hatch];

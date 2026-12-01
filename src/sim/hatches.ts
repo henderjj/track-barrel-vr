@@ -1,18 +1,19 @@
 /**
- * Opening and shutting the hatches from inside (docs/hatches.md): a lever
- * hangs from each hatch's rim beside the crewman's head, its handle about
- * level with the eyes, a hand's span out to the side. Push it up and forward
- * and the lid swings open; pull it down and back and the lid swings shut.
- * A real hatch was pushed open and pulled shut by a handle on the lid's
- * underside, out of reach overhead once open; the lever is the game's way
- * of keeping both within a seated reach (John, 2026-12-01: "practicality
- * over realism").
+ * Opening and shutting the hatches from inside (docs/hatches.md): a small
+ * latch on the roof just outside each hatch's rim, a short handle with a
+ * round knob that turns flat under the roof. Turn it a quarter turn out,
+ * away from the hatch, and the lid swings open; turn it back along the rim
+ * and the lid swings shut. A real hatch was pushed open and pulled shut by
+ * a handle on the lid's underside, out of reach overhead once open; the
+ * latch works the lid through a mechanism instead, so it stays in a seated
+ * reach both ways (John, 2026-12-01: a small handle moving parallel to the
+ * roof, "like moving a latch with a mechanism that then opens the hatch").
  *
  * Engine-free, so it is unit tested (test/hatches.test.ts). Hull space for
  * the driver's, turret space for the gunner's (src/sim/cabin.ts).
  */
 
-import { DRIVER_HATCH, DRIVER_HATCH_ROUND, HULL, SEATS, TURRET } from './cabin.js';
+import { DRIVER_HATCH_ROUND, HULL, SEATS, TURRET } from './cabin.js';
 import { LID_ASIDE } from './convoy-seat.js';
 import type { OpenHatches } from './interior.js';
 import type { LeverSpec, Vec3 } from './mechanism.js';
@@ -35,24 +36,53 @@ export interface HatchState {
  */
 export const GUNNER_HATCH_ROUND = { x: SEATS.gunner.eye[0], z: SEATS.gunner.eye[2] + 0.1, radius: 0.27 } as const;
 
-/** The lever's angle with the hatch shut: hanging nearly straight down, its handle 15° forward, rad. */
-export const HATCH_SHUT = 15 * DEG;
-/** Pushed up and forward to this, the hatch stands open, rad. */
-export const HATCH_OPEN = 60 * DEG;
-/** Past this, half way, the lever asks for the other state, and ticks in the hand, rad. */
+/**
+ * The hatch latch: a short steel handle on a boss just outside each hatch's
+ * rim at its front left, turning flat under the roof, with a round knob
+ * hanging from its end. Shut, the handle lies along the rim pointing back;
+ * a quarter turn out, away from the hatch, opens it. Its angle, rad: 0 shut,
+ * a quarter turn open.
+ */
+export const HATCH_SHUT = 0;
+/** Turned out to this, the hatch stands open, rad. */
+export const HATCH_OPEN = 90 * DEG;
+/** Past this, half way, the latch asks for the other state, and ticks in the hand, rad. */
 export const HATCH_MIDDLE = (HATCH_SHUT + HATCH_OPEN) / 2;
 
+/** The latch's parts, m (src/scene-assets/hatch.scene-asset.ts draws them). */
+export const LATCH = {
+  /** Where its boss stands round the hatch: this far outside the rim, at this angle round the hatch's middle (0 right, 90° ahead), rad. */
+  out: 0.05,
+  at: 135 * DEG,
+  /** The handle: the boss's axis to the knob's middle. */
+  arm: 0.14,
+  /** The arm's middle under the roof. */
+  armDrop: 0.026,
+  armThick: 0.012,
+  armWidth: 0.026,
+  /** The stem from the arm's underside down to the knob. */
+  stem: 0.026,
+  /** The knob: its radius across, and its height as a share of its width (a little flatter than a ball, John asked). */
+  knob: 0.021,
+  knobFlat: 0.75,
+  /** A hand takes the knob from this far off, m: more than the cabin's other handles (the kit's 10 cm), as it is overhead. */
+  reach: 0.15,
+} as const;
+
+/** The knob's middle under the roof, m. */
+export const KNOB_DROP = LATCH.armDrop + LATCH.armThick / 2 + LATCH.stem + LATCH.knob * LATCH.knobFlat;
+
 /**
- * The hatch lever: 26 cm from its pivot to the handle's end, an 8 cm rubber
- * handle, between the shut and open notches. Lever space as the kit's
- * (src/sim/mechanism.ts): its frame hangs upside down, so angle 0 points
- * straight down and a positive angle swings the handle forwards and up.
- * No spring: HatchSystem settles it into the notch of the hatch as it
- * stands, so it shows the hatch's state, whoever moved it.
+ * The latch as a kit lever (src/sim/mechanism.ts): its length is the arm,
+ * its handle the knob's width at the end. HatchSystem stands the lever's
+ * frame on its side, its axis upright through the boss at the knob's height,
+ * so it turns flat under the roof. No spring: HatchSystem settles it into
+ * the notch of the hatch as it stands, so it shows the hatch's state,
+ * whoever moved it.
  */
-export const HATCH_LEVER: LeverSpec = {
-  length: 0.26,
-  gripLength: 0.08,
+export const HATCH_LATCH: LeverSpec = {
+  length: LATCH.arm + LATCH.knob,
+  gripLength: 2 * LATCH.knob,
   min: HATCH_SHUT,
   max: HATCH_OPEN,
   rest: HATCH_SHUT,
@@ -62,63 +92,72 @@ export const HATCH_LEVER: LeverSpec = {
   notches: [HATCH_SHUT, HATCH_OPEN],
 };
 
-/** How fast a lever let go settles into its notch: the rate of its exponential approach, 1/s. */
-export const LEVER_SETTLE = 10;
+/** How fast a latch let go settles into its notch: the rate of its exponential approach, 1/s. */
+export const LATCH_SETTLE = 10;
 
 /** A lid takes this long to swing from shut to open or back, s. */
 export const LID_SWING_TIME = 0.8;
 
-/**
- * Where each hatch's lever hangs, in its hatch's frame: its pivot, and the
- * height of what its hanger is fixed to above it (the roof's underside for
- * the driver's, the collar round the hatch for the gunner's), m.
- *
- * - The driver's hangs from the hull roof 6 cm left of the hatch's rim, so
- *   the handle is 36 cm left of the eyes, from 4 cm under them (shut) to
- *   6 cm over (open), from 9 cm behind them to 4 cm ahead.
- * - The gunner's hangs from the collar at the hatch's left, over the gun,
- *   on a 14 cm hanger (their roof is 35 cm over the eyes, the driver's 20),
- *   so the handle is 32 cm left of the eyes, from 1 cm under them to 9 cm
- *   over, from 8 cm behind them to 5 cm ahead. Not on their right: the map
- *   case hangs there on the wall beside the eyes (docs/map-case.md), and the
- *   lever would stand between them.
- */
-export const HATCH_LEVERS: Readonly<Record<HatchId, { frame: 'hull' | 'turret'; pivot: Readonly<Vec3>; hangFrom: number }>> = {
-  driver: {
-    frame: 'hull',
-    pivot: [DRIVER_HATCH[0] - 0.06, HULL.roof - 0.03, SEATS.driver.eye[2] + 0.15],
-    hangFrom: HULL.roof + 0.002,
-  },
-  gunner: {
-    frame: 'turret',
-    pivot: [GUNNER_HATCH_ROUND.x - 0.32, TURRET.roof - 0.15, GUNNER_HATCH_ROUND.z + 0.04],
-    hangFrom: TURRET.roof - 0.012,
-  },
+/** Each hatch as its latch needs it: the frame it is drawn in, the hole's middle and radius, the roof's underside there, m. */
+export const HATCH_LATCHES: Readonly<Record<HatchId, { frame: 'hull' | 'turret'; x: number; z: number; radius: number; roof: number }>> = {
+  driver: { frame: 'hull', x: DRIVER_HATCH_ROUND.x, z: DRIVER_HATCH_ROUND.z, radius: DRIVER_HATCH_ROUND.radius, roof: HULL.roof },
+  gunner: { frame: 'turret', x: GUNNER_HATCH_ROUND.x, z: GUNNER_HATCH_ROUND.z, radius: GUNNER_HATCH_ROUND.radius, roof: TURRET.roof },
 };
 
-/** The middle of a hatch lever's handle at `angle`, in its hatch's frame, into `out`. */
-export function leverHandle(hatch: HatchId, angle: number, out: Vec3): Vec3 {
-  const { pivot } = HATCH_LEVERS[hatch];
-  const r = HATCH_LEVER.length - HATCH_LEVER.gripLength / 2;
-  out[0] = pivot[0];
-  out[1] = pivot[1] - r * Math.cos(angle);
-  out[2] = pivot[2] - r * Math.sin(angle);
+/** Where a latch's boss is fixed to the roof: on its axis, at the roof's underside, in its hatch's frame, into `out`. */
+export function latchPivot(hatch: HatchId, out: Vec3): Vec3 {
+  const h = HATCH_LATCHES[hatch];
+  const r = h.radius + LATCH.out;
+  out[0] = h.x + Math.cos(LATCH.at) * r;
+  out[1] = h.roof;
+  out[2] = h.z - Math.sin(LATCH.at) * r;
   return out;
 }
 
-/** Whether a lever at `angle` asks for its hatch open. */
-export function leverWantsOpen(angle: number): boolean {
+/**
+ * The latch's two ways, flat (x, z): shut, along the rim pointing back
+ * (the rim's tangent there, turning round the hatch away from the front);
+ * open, straight out from the hatch's middle. A quarter turn apart.
+ */
+export const LATCH_SHUT_WAY = [-Math.sin(LATCH.at), -Math.cos(LATCH.at)] as const;
+export const LATCH_OPEN_WAY = [Math.cos(LATCH.at), -Math.sin(LATCH.at)] as const;
+
+/**
+ * The kit lever's frame stood on its side for the latch, as hatch space
+ * directions: its turning axis (lever space X) upright, angle 0 (+Y) along
+ * the rim pointing back, a positive angle (towards lever space -Z) turning
+ * out from the hatch. HatchSystem builds the frame's rotation from these.
+ */
+export const LATCH_AXES = {
+  x: [0, 1, 0],
+  y: [LATCH_SHUT_WAY[0], 0, LATCH_SHUT_WAY[1]],
+  z: [-LATCH_OPEN_WAY[0], 0, -LATCH_OPEN_WAY[1]],
+} as const;
+
+/** The knob's middle with the latch at `angle`, in its hatch's frame, into `out`. */
+export function latchKnob(hatch: HatchId, angle: number, out: Vec3): Vec3 {
+  latchPivot(hatch, out);
+  const c = Math.cos(angle) * LATCH.arm;
+  const s = Math.sin(angle) * LATCH.arm;
+  out[0] += c * LATCH_SHUT_WAY[0] + s * LATCH_OPEN_WAY[0];
+  out[1] -= KNOB_DROP;
+  out[2] += c * LATCH_SHUT_WAY[1] + s * LATCH_OPEN_WAY[1];
+  return out;
+}
+
+/** Whether a latch at `angle` asks for its hatch open. */
+export function latchWantsOpen(angle: number): boolean {
   return angle > HATCH_MIDDLE;
 }
 
-/** The notch a lever settles into for a hatch open or shut, rad. */
-export function leverNotch(open: boolean): number {
+/** The notch a latch settles into for a hatch open or shut, rad. */
+export function latchNotch(open: boolean): number {
   return open ? HATCH_OPEN : HATCH_SHUT;
 }
 
-/** A lever let go, `dt` s on towards `target`: an exponential approach, landing on it once within 0.1°. */
-export function settleLever(angle: number, target: number, dt: number): number {
-  const next = target + (angle - target) * Math.exp(-LEVER_SETTLE * dt);
+/** A latch let go, `dt` s on towards `target`: an exponential approach, landing on it once within 0.1°. */
+export function settleLatch(angle: number, target: number, dt: number): number {
+  const next = target + (angle - target) * Math.exp(-LATCH_SETTLE * dt);
   return Math.abs(next - target) < 0.1 * DEG ? target : next;
 }
 

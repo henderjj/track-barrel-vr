@@ -12,94 +12,108 @@ import {
   GUNNER_LID_HINGE,
   gunnerLidTurn,
   HATCH_IDS,
-  HATCH_LEVER,
-  HATCH_LEVERS,
+  HATCH_LATCH,
+  HATCH_LATCHES,
   HATCH_MIDDLE,
   HATCH_OPEN,
   HATCH_SHUT,
   hatchesFrom,
+  KNOB_DROP,
+  LATCH,
+  LATCH_AXES,
   LID_SWING_TIME,
-  leverHandle,
-  leverNotch,
-  leverWantsOpen,
+  latchKnob,
+  latchNotch,
+  latchPivot,
+  latchWantsOpen,
   mayShut,
   readHatchAsk,
   readHatches,
-  settleLever,
+  settleLatch,
   swingLid,
 } from '../src/sim/hatches.js';
-import { type HandInput, Lever, type Vec3 } from '../src/sim/mechanism.js';
+import { type HandInput, Lever, REACH, type Vec3 } from '../src/sim/mechanism.js';
 
 const DEG = Math.PI / 180;
 const hand = (x: number, y: number, z: number): HandInput => ({ fist: [x, y, z], across: [1, 0, 0], tip: null, trigger: 0, tracked: false });
 const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const ANGLES = [HATCH_SHUT, HATCH_MIDDLE, HATCH_OPEN];
 
-describe('The hatch levers (docs/hatches.md)', () => {
-  it('hang beside each crewman\'s head, the handle about level with the eyes, a hand\'s span out to the side, shut or open', () => {
+describe('The hatch latches (docs/hatches.md)', () => {
+  it("put the knob above and to the left of each crewman's eyes, in a seated reach, shut or open", () => {
     for (const hatch of HATCH_IDS) {
       const eye = SEATS[hatch].eye;
-      for (const angle of [HATCH_SHUT, HATCH_OPEN]) {
-        const h = leverHandle(hatch, angle, [0, 0, 0]);
-        // Out to the left, 30 to 40 cm: the driver's wall side, the gunner's over the gun (the map case is on their right).
-        expect(eye[0] - h[0], hatch).toBeGreaterThan(0.3);
-        expect(eye[0] - h[0], hatch).toBeLessThan(0.4);
-        // From a little under the eyes (shut) to a little over (open): no reach up overhead.
-        expect(Math.abs(h[1] - eye[1]), `${hatch} at ${angle / DEG}°`).toBeLessThan(0.1);
-        // Beside the head, within 10 cm fore or aft of the eyes.
-        expect(Math.abs(h[2] - eye[2]), hatch).toBeLessThan(0.1);
-        // A bent arm's reach: well inside the 75 cm the seat's other controls are allowed.
-        expect(distance(h, eye), hatch).toBeLessThan(0.45);
+      for (const angle of ANGLES) {
+        const k = latchKnob(hatch, angle, [0, 0, 0]);
+        // Out to the left, 25 to 40 cm: the driver's wall side, the gunner's over the gun (the map case is on their right).
+        expect(eye[0] - k[0], hatch).toBeGreaterThan(0.25);
+        expect(eye[0] - k[0], hatch).toBeLessThan(0.4);
+        // Up under the roof, as John asked (2026-12-01: high is fine if a seated hand reaches it): over the eyes, by no more than 30 cm.
+        expect(k[1] - eye[1], `${hatch} at ${angle / DEG}°`).toBeGreaterThan(0.05);
+        expect(k[1] - eye[1], `${hatch} at ${angle / DEG}°`).toBeLessThan(0.3);
+        // From about over the eyes back to a little ahead of them.
+        expect(k[2] - eye[2], hatch).toBeLessThan(0.1);
+        expect(k[2] - eye[2], hatch).toBeGreaterThan(-0.25);
+        expect(distance(k, eye), hatch).toBeLessThan(0.5);
       }
-      // Up and forward to open.
-      const shut = leverHandle(hatch, HATCH_SHUT, [0, 0, 0]);
-      const open = leverHandle(hatch, HATCH_OPEN, [0, 0, 0]);
-      expect(open[1] - shut[1]).toBeGreaterThan(0.1);
-      expect(open[2]).toBeLessThan(shut[2]);
+      // A quarter turn out moves the knob forwards, the arm's length round.
+      const shut = latchKnob(hatch, HATCH_SHUT, [0, 0, 0]);
+      const open = latchKnob(hatch, HATCH_OPEN, [0, 0, 0]);
+      expect(open[2]).toBeLessThan(shut[2] - 0.1);
+      expect(distance(open, shut)).toBeCloseTo(LATCH.arm * Math.SQRT2, 6);
     }
   });
 
-  it("are within the raised driver's reach too, down by their hands, in the convoy position (docs/convoy-seat.md)", () => {
-    for (const angle of [HATCH_SHUT, HATCH_OPEN]) {
-      const h = leverHandle('driver', angle, [0, 0, 0]);
-      const under = CONVOY_SEAT.eye[1] - h[1];
-      expect(under).toBeGreaterThan(0.2);
-      expect(under).toBeLessThan(0.45);
-      expect(distance(h, CONVOY_SEAT.eye)).toBeLessThan(0.6);
+  it("is in the raised driver's reach too, down by their shoulder, in the convoy position (docs/convoy-seat.md)", () => {
+    for (const angle of ANGLES) {
+      const k = latchKnob('driver', angle, [0, 0, 0]);
+      const under = CONVOY_SEAT.eye[1] - k[1];
+      expect(under).toBeGreaterThan(0.1);
+      expect(under).toBeLessThan(0.3);
+      expect(distance(k, CONVOY_SEAT.eye)).toBeLessThan(0.6);
     }
   });
 
-  it('hang from under the roof, the gunner\'s from the collar round their hatch, clear of the hatches\' holes', () => {
-    const driver = HATCH_LEVERS.driver;
-    expect(driver.hangFrom).toBeGreaterThanOrEqual(HULL.roof);
-    expect(Math.hypot(driver.pivot[0] - DRIVER_HATCH_ROUND.x, driver.pivot[2] - DRIVER_HATCH_ROUND.z)).toBeGreaterThan(DRIVER_HATCH_ROUND.radius + 0.04);
-    const gunner = HATCH_LEVERS.gunner;
-    expect(gunner.hangFrom).toBeLessThan(TURRET.roof);
-    // On the collar's tube: 30 cm ± 3 from the hatch's middle.
-    expect(Math.abs(Math.hypot(gunner.pivot[0] - GUNNER_HATCH_ROUND.x, gunner.pivot[2] - GUNNER_HATCH_ROUND.z) - 0.3)).toBeLessThan(0.03);
+  it('stand on the roof just outside the hatch and turn outside it, never over the hole, the knob taken from further off than other handles', () => {
+    expect(HATCH_LATCHES.driver.roof).toBe(HULL.roof);
+    expect(HATCH_LATCHES.gunner.roof).toBe(TURRET.roof);
+    expect([HATCH_LATCHES.driver.x, HATCH_LATCHES.driver.z]).toEqual([DRIVER_HATCH_ROUND.x, DRIVER_HATCH_ROUND.z]);
     for (const hatch of HATCH_IDS) {
-      // The whole lever stays under its roof as it swings.
-      const { pivot, hangFrom } = HATCH_LEVERS[hatch];
-      expect(pivot[1]).toBeLessThan(hangFrom - 0.02);
-      expect(HATCH_LEVER.length * Math.cos(HATCH_OPEN)).toBeGreaterThan(0.1);
+      const h = HATCH_LATCHES[hatch];
+      const pivot = latchPivot(hatch, [0, 0, 0]);
+      expect(pivot[1]).toBe(h.roof);
+      for (let a = HATCH_SHUT; a <= HATCH_OPEN + 1e-9; a += 5 * DEG) {
+        const k = latchKnob(hatch, a, [0, 0, 0]);
+        // The knob and the whole arm out to it stay clear of the hole, its own width and more.
+        for (let t = 0; t <= 1; t += 0.25) {
+          const x = pivot[0] + (k[0] - pivot[0]) * t;
+          const z = pivot[2] + (k[2] - pivot[2]) * t;
+          expect(Math.hypot(x - h.x, z - h.z), `${hatch} at ${a / DEG}°`).toBeGreaterThan(h.radius + LATCH.knob + 0.02);
+        }
+        expect(k[1]).toBeCloseTo(h.roof - KNOB_DROP, 9);
+      }
     }
+    // The knob hangs a short stem under the arm, a little flatter than a ball (John, 2026-12-01).
+    expect(KNOB_DROP).toBeLessThan(0.08);
+    expect(LATCH.knobFlat).toBeLessThan(1);
+    expect(LATCH.reach).toBeGreaterThan(REACH);
   });
 
-  it("keep the gunner's lever clear of the map case on their right and of the breech under it, at every elevation and in recoil", async () => {
+  it("keeps the gunner's latch clear of the map case on their right and of the breech under it, at every elevation and in recoil", async () => {
     const { CASE_CLIPPED } = await import('../src/sim/map-case.js');
     const { BREECH_MOUTH, gunToTurret, RECOIL } = await import('../src/sim/loading.js');
     const { MAX_ELEVATION, MIN_ELEVATION } = await import('../src/sim/turret.js');
     const { GUN } = await import('../src/sim/cabin.js');
     const eye = SEATS.gunner.eye;
-    for (const angle of [HATCH_SHUT, HATCH_MIDDLE, HATCH_OPEN]) {
-      const h = leverHandle('gunner', angle, [0, 0, 0]);
-      // On the other side of the head from the case, so it never stands between the eyes and the map.
-      expect(Math.sign(h[0] - eye[0])).not.toBe(Math.sign(CASE_CLIPPED.x - eye[0]));
+    for (const angle of ANGLES) {
+      const k = latchKnob('gunner', angle, [0, 0, 0]);
+      // On the other side of the head from the case.
+      expect(Math.sign(k[0] - eye[0])).not.toBe(Math.sign(CASE_CLIPPED.x - eye[0]));
       for (const elevation of [MIN_ELEVATION, 0, MAX_ELEVATION]) {
         for (const recoil of [0, RECOIL.length]) {
-          // The breech's back top corners, nearest the handle.
           for (const x of [-GUN.breechHalfWidth, GUN.breechHalfWidth]) {
             const corner = gunToTurret([x, GUN.breechHalfHeight, BREECH_MOUTH[2]], elevation, recoil, [0, 0, 0]);
-            expect(distance(corner, h), `breech at ${elevation} rad, recoil ${recoil}`).toBeGreaterThan(0.12);
+            expect(distance(corner, k), `breech at ${elevation} rad, recoil ${recoil}`).toBeGreaterThan(0.15);
           }
         }
       }
@@ -107,35 +121,61 @@ describe('The hatch levers (docs/hatches.md)', () => {
   });
 
   it('ask for the hatch open past half way, and settle into the notch of the hatch as it stands when let go', () => {
-    expect(leverWantsOpen(HATCH_SHUT)).toBe(false);
-    expect(leverWantsOpen(HATCH_OPEN)).toBe(true);
-    expect(leverWantsOpen(HATCH_MIDDLE - 0.01)).toBe(false);
-    expect(leverWantsOpen(HATCH_MIDDLE + 0.01)).toBe(true);
-    expect(HATCH_LEVER.detents).toContain(HATCH_MIDDLE);
-    expect([leverNotch(false), leverNotch(true)]).toEqual([HATCH_SHUT, HATCH_OPEN]);
+    expect(latchWantsOpen(HATCH_SHUT)).toBe(false);
+    expect(latchWantsOpen(HATCH_OPEN)).toBe(true);
+    expect(latchWantsOpen(HATCH_MIDDLE - 0.01)).toBe(false);
+    expect(latchWantsOpen(HATCH_MIDDLE + 0.01)).toBe(true);
+    expect(HATCH_LATCH.detents).toContain(HATCH_MIDDLE);
+    expect(HATCH_OPEN - HATCH_SHUT).toBeCloseTo(90 * DEG, 9);
+    expect([latchNotch(false), latchNotch(true)]).toEqual([HATCH_SHUT, HATCH_OPEN]);
     // Let go half way, it settles into its notch within 0.7 s, landing on it.
     let angle = HATCH_MIDDLE;
-    for (let t = 0; t < 0.7; t += 1 / 72) angle = settleLever(angle, HATCH_OPEN, 1 / 72);
+    for (let t = 0; t < 0.7; t += 1 / 72) angle = settleLatch(angle, HATCH_OPEN, 1 / 72);
     expect(angle).toBe(HATCH_OPEN);
     // A slow frame doesn't overshoot.
-    expect(settleLever(HATCH_SHUT, HATCH_OPEN, 1)).toBeLessThanOrEqual(HATCH_OPEN);
+    expect(settleLatch(HATCH_SHUT, HATCH_OPEN, 1)).toBeLessThanOrEqual(HATCH_OPEN);
   });
 
-  it('follow a hand pushing the handle up and forward from shut to open, in the kit\'s hanging lever space', () => {
-    const lever = new Lever(HATCH_LEVER);
+  it("is the kit's lever stood on its side: its axis upright, its handle the knob, wherever the latch is turned", () => {
+    // A right-handed frame: X (up) × Y (along the rim, back) = Z (into the hatch's side).
+    const [x, y, z] = [LATCH_AXES.x, LATCH_AXES.y, LATCH_AXES.z];
+    const cross = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+    cross.forEach((v, i) => expect(v).toBeCloseTo(z[i], 9));
+    expect(Math.hypot(...y)).toBeCloseTo(1, 9);
+    // Shut, the arm points back along the rim; open, out from the hatch, to the left and ahead.
+    expect(y[2]).toBeGreaterThan(0);
+    expect(-z[0]).toBeLessThan(0);
+    expect(-z[2]).toBeLessThan(0);
+    const lever = new Lever(HATCH_LATCH);
+    for (const hatch of HATCH_IDS) {
+      const pivot = latchPivot(hatch, [0, 0, 0]);
+      for (const angle of ANGLES) {
+        lever.angle = angle;
+        // The lever's handle middle, from lever space to the hatch's frame through the axes, at the knob's height on the axis.
+        const p = lever.handle(0, [0, 0, 0]);
+        const at = [0, 1, 2].map((i) => pivot[i] + (i === 1 ? -KNOB_DROP : 0) + p[0] * x[i] + p[1] * y[i] + p[2] * z[i]);
+        const k = latchKnob(hatch, angle, [0, 0, 0]);
+        at.forEach((v, i) => expect(v, `${hatch} at ${angle / DEG}°`).toBeCloseTo(k[i], 6));
+      }
+    }
+  });
+
+  it('follows a hand turning the knob a quarter turn out, from shut to open', () => {
+    const lever = new Lever(HATCH_LATCH);
+    lever.reachRadius = LATCH.reach;
     expect(lever.angle).toBe(HATCH_SHUT);
-    // Lever space hangs upside down: +Y is down, so the handle's point is the kit's own.
+    // A hand 12 cm under the knob (as far as an outstretched hand might stop) still takes it.
     const at: Vec3 = lever.handle(0, [0, 0, 0]);
-    expect(lever.grab(1, hand(at[0], at[1], at[2]))).toBe(true);
-    const r = HATCH_LEVER.length - HATCH_LEVER.gripLength / 2;
+    expect(lever.reach(1, hand(at[0] - 0.12, at[1], at[2]))).toBeLessThan(LATCH.reach);
+    expect(lever.grab(1, hand(at[0] - 0.05, at[1], at[2]))).toBe(true);
+    const r = LATCH.arm;
     for (let i = 1; i <= 40; i++) {
       const a = HATCH_SHUT + (HATCH_OPEN - HATCH_SHUT) * (i / 40);
-      lever.update(1 / 72, [null, hand(0, r * Math.cos(a), -r * Math.sin(a))]);
+      lever.update(1 / 72, [null, hand(-0.05, r * Math.cos(a), -r * Math.sin(a))]);
     }
-    // The hand held there a moment (the kit steadies it).
-    for (let i = 0; i < 20; i++) lever.update(1 / 72, [null, hand(0, r * Math.cos(HATCH_OPEN), -r * Math.sin(HATCH_OPEN))]);
+    for (let i = 0; i < 20; i++) lever.update(1 / 72, [null, hand(-0.05, r * Math.cos(HATCH_OPEN), -r * Math.sin(HATCH_OPEN))]);
     expect(lever.angle).toBeCloseTo(HATCH_OPEN, 2);
-    expect(leverWantsOpen(lever.angle)).toBe(true);
+    expect(latchWantsOpen(lever.angle)).toBe(true);
     // No spring: let go, it stays where it was left (HatchSystem settles it).
     lever.update(1 / 72, [null, null]);
     lever.update(0.5, [null, null]);
