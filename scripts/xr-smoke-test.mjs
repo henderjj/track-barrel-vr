@@ -784,10 +784,10 @@ async function seatStep() {
     return s.mine === 'gunner' && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
   const lit = evalInApp('window.__gameMenu.selected("row-seat-1")');
-  await menuButtonPress();
-  check("The game menu's Practice row sits the player in the gunner's seat, on the turret basket's floor",
-    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && lit,
-    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), Gunner ${lit ? '' : 'not '}highlighted`);
+  const sitInClosed = await waitFor('the menu to close', () => !evalInApp('window.__gameMenu.open'), 3000).catch(() => false);
+  check("The game menu's Practice row sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
+    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && lit && sitInClosed,
+    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), Gunner ${lit ? '' : 'not '}highlighted, menu ${sitInClosed ? 'closed' : 'still open'}`);
   const g = gunner.eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 1.2, g[1] - 0.5, g[2] - 2.5]) });
   await sleep(500);
@@ -795,9 +795,39 @@ async function seatStep() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 0.6, g[1] - 1.3, g[2] - 2.2]) });
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-gunner-to-driver.png'], {});
-  evalInApp("(window.__seats.ask('driver'), true)");
+
+  // The menu comes with a player sat down afresh while it is open (a crewmate's swap, a recentre): in front of their eyes
+  // in the new seat, not left at the old one.
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor("the driver's seat again", () => seated().mine === 'driver', 5000).catch(() => null);
+  await sleep(300);
+  await menuButtonPress();
+  const menuFollows = () => {
+    const s = evalInApp('({ open: window.__gameMenu.open, at: window.__gameMenu.position(), head: window.__seats.head(), mine: window.__seats.mine })');
+    return { ...s, gap: flatGap(s.at, s.head) };
+  };
+  const opened = menuFollows();
+  evalInApp("(window.__seats.ask('driver'), true)");
+  const followed = await waitFor('the menu in front of the driver', () => {
+    const m = menuFollows();
+    return m.mine === 'driver' && m.open && flatGap(m.at, opened.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+  }, 5000).catch(() => menuFollows());
+  check('A player moved to another seat with the game menu open finds it open in front of them there',
+    opened.open && followed.mine === 'driver' && followed.open && flatGap(followed.at, opened.at) > 0.3 && Math.abs(followed.gap - opened.gap) < 0.05,
+    `${followed.mine}, menu ${followed.open ? 'open' : 'closed'}, moved ${flatGap(followed.at, opened.at).toFixed(2)} m, ${followed.gap.toFixed(2)} m from the head (${opened.gap.toFixed(2)} m when opened)`);
+
+  // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
+  // accelerator, which ignores the trigger while the menu is open, works at once.
+  evalInApp("(window.__seats.ask('gunner'), true)");
+  await waitFor("the gunner's seat", () => seated().mine === 'gunner', 5000).catch(() => null);
+  await menuClick('menu-swap');
+  const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
+    const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
+    return s.mine === 'driver' && !s.open ? s : null;
+  }, 5000).catch(() => ({ mine: seated().mine, open: evalInApp('window.__gameMenu.open') }));
+  check("The game menu's Swap seats moves a lone player to the other seat and closes the menu",
+    swappedBack.mine === 'driver' && !swappedBack.open, `${swappedBack.mine}, menu ${swappedBack.open ? 'still open' : 'closed'}`);
+  if (swappedBack.open) await menuButtonPress();
+  iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 }
 
