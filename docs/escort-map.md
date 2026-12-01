@@ -8,7 +8,7 @@ The picture is drawn from the game's own numbers (`node scripts/draw-map.mjs`, [
 
 ## What players experience
 
-- **Missions → Escort a convoy → Start** (or Ambush) on any other map fades to black, builds the convoy road and starts the convoy there, as each mode does since F5.13 ([map-switching.md](map-switching.md)). **Practice → Map → Convoy road** drives it freely.
+- **Missions → Escort a convoy → Start** (or Ambush) on any other map fades to black, builds the convoy road and starts the convoy there, as each mode does since F5.13 ([map-switching.md](map-switching.md)). **Practice → Map → Convoy** drives it freely.
 - **Long Wood.** The tank starts on the road inside a long belt of conifers, facing north, with the four trucks waiting behind it under the trees. Nothing outside the wood can see into it, so the convoy forms up in cover. The road leaves the wood about 280 m up.
 - **The open stretch and gun A.** Out of the wood the road bends north-east across open, rolling fields. Gun A is dug in 260 m to the west and sees the road from about 270 m to 670 m up it, but for a few stretches where the copse and the ground's roll hide it: the first danger, from the flank, the moment the convoy leaves cover. Ambush puts the tank here, 400 m up.
 - **The village** (about 820 m up): nine houses with garden walls either side of the road. Gun B stands just east of the village, laid back down the road, and sees the road on the approach (350 to 660 m) and through and past the village (850 m to the bridge). The houses hide it from the road until the convoy is close, and give a tank cover to fight from.
@@ -71,7 +71,7 @@ After the deploy (Ctrl+Shift+R to clear the cache), solo first:
 4. The village: houses close either side of the road. Gun B is beyond it on the right. Say whether the village feels like a place to fight from.
 5. The bridge: the river crosses the whole map, winding away either side of the bridge, and the tank should stop at its bank if you leave the road. Say if the bends look natural, and if the water's edge looks ragged anywhere. Drive over the bridge: the tracks ride the deck, the parapets stop the tank, and gravel sounds underfoot. Gun C is on the far side by a wood on the right.
 6. Keep going to the farm: the trucks drive past you into the farmyard and the convoy is through.
-7. Practice → Map → Convoy road: drive to an edge, and look at the woods there. Say if any sky shows through their crowns (it shouldn't now, on the biathlon ground either).
+7. Practice → Map → Convoy: drive to an edge, and look at the woods there. Say if any sky shows through their crowns (it shouldn't now, on the biathlon ground either).
 8. Open the map case (Practice → Commander → Read the map): the road, river, bridge, village, farm and woods are drawn and named.
 9. In a crew: the guest presses Missions → Escort a convoy → Start; both go to the convoy road, and the trucks follow on both headsets.
 10. The perf HUD's frame time on the convoy road, in the village and looking along the river, is no worse than on the biathlon ground.

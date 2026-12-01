@@ -67,10 +67,10 @@ Nothing new is sent. Poses already go in hull space, and both pages build the sa
 
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated on a normal chair. Set **You → Eye height** back to 0 if you changed it.
 
-1. **Driver.** Practice → Drive. The roof should feel close over your head without touching it. Look out of the slit: the road should look nearer than before, with the ground about where a car's would be from a high seat. Sit up straight: the view should fade only when your head is clearly higher than seated.
+1. **Driver.** the driver's seat (You → Swap seats). The roof should feel close over your head without touching it. Look out of the slit: the road should look nearer than before, with the ground about where a car's would be from a high seat. Sit up straight: the view should fade only when your head is clearly higher than seated.
 2. **Driver's periscope.** Sit up a little and lean in under the window. It should take about a 7 cm rise and a short lean, and the angle should feel like looking straight ahead, not up. Sit back and check the slit's view is clear of the eyepiece.
 3. **Controls.** The tillers, gear lever, throttle and brake should be exactly where your hands remember them.
-4. **Gunner.** Practice → Lay the gun. The gunsight and wheels are where they were. Sit up into the gunner's periscope: about an 11 cm rise, a gentler angle than before. Load a shell: the breech is at chest height as before.
+4. **Gunner.** the gunner's seat (You → Swap seats). The gunsight and wheels are where they were. Sit up into the gunner's periscope: about an 11 cm rise, a gentler angle than before. Load a shell: the breech is at chest height as before.
 5. **Crewmate.** With the practice crewmate on a PC page (`?bot=1`), look back at it from the driver's seat. It should sit on its cushion like a seated person, its shoulders a hand's width under its chin and its torso not stretched, with its feet on the floor.
 6. **Outside.** Practice → the range, look around from the gunner's periscope: the tank should look shorter and wider than before.
 7. Report the perf HUD's frame time in each seat.

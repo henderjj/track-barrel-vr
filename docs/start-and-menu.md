@@ -27,7 +27,7 @@ How it should look and work (each rule fixed something a headset playtest found 
 - **Numbers step.** Eye height is **−** and **+** in 5 cm steps, up to 15 cm either side of the seat's eye point, with an **Eye point** button.
 - **Changes apply at once and are kept** in the browser. Settings that need a reload stay on the page's Start-up settings.
 - **Far enough to take in at a glance:** 1.3 m in front, 0.2 m below eye level.
-- **Grouped into tabs.** Past about a dozen rows one long panel no longer fits at a glance, so the settings are grouped into tabs down the panel's left side, one page showing at a time, the tab showing filled in. The pages area keeps one height (the tallest page's, Practice) so the panel doesn't jump as the tabs change. The menu opens on the tab picked last (You the first time). The Crew tab shows only in a crew; out of one, the menu falls back to You.
+- **Grouped into tabs.** Past about a dozen rows one long panel no longer fits at a glance, so the settings are grouped into tabs down the panel's left side, one page showing at a time, the tab showing filled in. The pages area keeps one height (the tallest page's, Sound and view's 540 px since the Practice page was slimmed on 2026-12-01, [menu-pointer.md](menu-pointer.md)) so the panel doesn't jump as the tabs change. The menu opens on the tab picked last (You the first time). The Crew tab shows only in a crew; out of one, the menu falls back to You.
 
 | Tab | What it holds |
 | --- | --- |
@@ -36,9 +36,9 @@ How it should look and work (each rule fixed something a headset playtest found 
 | Comfort | Vignette, Bumps, I feel queasy, the play-test stats ([comfort-stats.md](comfort-stats.md)) |
 | Sound and view | The other live settings: tank sounds, the cabin's look, the callout card, perf HUD, frame rate, fog, foveation |
 | Tank | Driving (its state and the gear lever), the range's state, and Riding while on spike S2's ride |
-| Practice | Shortcuts for the crew's jobs: Sit in, Drive the tank, Lay the gun, Load and fire, Tank sounds, Test range, Range run, Ready to fire |
+| Practice | Shortcuts: Map, Tank (Back to start), Commander, Range run, Ready to fire, Biathlon, Obstacles, Biathlon race, and status lines that show only with news ([menu-pointer.md](menu-pointer.md)) |
 | Sights | Gunsight, Lay on, Sight render, Periscope |
-| Test rigs | Ride the tank (spike S2), Lever test (S3), Mechanism kit (F1.3) |
+| Test rigs | Ride the tank (spike S2), Lever test (S3), Mechanism kit (F1.3), Tank sounds (Play each, Run through) |
 
 Some of the rows:
 

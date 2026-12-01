@@ -25,18 +25,18 @@
   - Tank: the drive's state and gearbox, the range's state, and spike
     S2's ride options while riding.
   - Practice, Sights and Test rigs hold shortcuts straight to a situation
-    worth testing, one per feature, so a headset check never has to play its
-    way there. Practice: sit in either seat; drive, or put the tank back at
-    its start; lay the gun, turn the turret forward, or turn it to 3 o'clock
-    to watch the driver's turret dial; load and fire as
-    gunner; play each of the tank's short sounds; park up the range facing a
-    target; start or stop a range run, and ready to fire on each target,
-    parked at the start, laid and loaded, or from the driver's seat to watch
-    the firing lamp; go to the biathlon course's start line or either firing
-    line (F5.3a); start or stop a biathlon race, or be ready to fire at
-    either of its lines (F5.3b); park short of one of the course's driving
-    obstacles, the slalom, the hill, the bridge, the mud or the ford
-    (F5.3d). Combat (Phase 3): fill the ammunition
+    worth testing, so a headset check never has to play its way there.
+    Practice (slimmed 2026-12-01, docs/menu-pointer.md; seats are taken
+    from You): go to any map; put the tank back at its start; the
+    commander's map case, enemies spotted on it and the map-reading course;
+    start or stop a range run, or be ready to fire on a target, laid and
+    loaded; go to the biathlon course's start line or either firing line
+    (F5.3a); park short of one of its driving obstacles (F5.3d); start or
+    stop a biathlon race, or be ready to fire at either of its lines
+    (F5.3b). Its status lines sit at the foot of the page and show only
+    with news (practiceStatusShown in src/game-flow.ts), so the page fits
+    the pages' height. Test rigs also holds the tank's sounds, played one
+    by one or run through. Combat (Phase 3): fill the ammunition
     rack with the mixed load or one round, and be ready to fire AP, HE or
     smoke on the 250 m gun (F3.1); set the engine hot or back to normal
     (F3.7); start or stop the enemy anti-tank guns, or park where one
@@ -103,7 +103,7 @@
     flex-direction: column;
     flex-shrink: 0;
     width: 476px;
-    min-height: 548px;
+    min-height: 540px;
   }
 
   .page {
@@ -161,10 +161,6 @@
     gap: 6px;
   }
 
-  .wrapped {
-    flex-wrap: wrap;
-  }
-
   .choice {
     flex-grow: 1;
     flex-basis: 0;
@@ -173,12 +169,6 @@
     text-align: center;
     padding-left: 4px;
     padding-right: 4px;
-  }
-
-  .third {
-    flex-grow: 0;
-    flex-basis: auto;
-    width: 102px;
   }
 
   .swatches {
@@ -671,73 +661,27 @@
         <div class="section">
           <div id="row-map" class="setting">
             <div id="row-map-label" class="label">Map</div>
-            <div id="row-map-choices" class="choices wrapped">
-              <Button id="row-map-0" class="choice third" size="sm" variant="secondary">Training area</Button>
-              <Button id="row-map-1" class="choice third" size="sm" variant="secondary">Biathlon ground</Button>
-              <Button id="row-map-2" class="choice third" size="sm" variant="secondary">Hill ridge</Button>
-              <Button id="row-map-3" class="choice third" size="sm" variant="secondary">Convoy road</Button>
-              <Button id="row-map-4" class="choice third" size="sm" variant="secondary">Ambush ground</Button>
-            </div>
-          </div>
-          <div id="menu-map-status" class="hint">Map</div>
-          <div id="row-seat" class="setting">
-            <div id="row-seat-label" class="label">Sit in</div>
-            <div id="row-seat-choices" class="choices">
-              <Button id="row-seat-0" class="choice" size="sm" variant="secondary">Driver</Button>
-              <Button id="row-seat-1" class="choice" size="sm" variant="secondary">Gunner</Button>
+            <div id="row-map-choices" class="choices">
+              <Button id="row-map-0" class="choice" size="sm" variant="secondary">Training</Button>
+              <Button id="row-map-1" class="choice" size="sm" variant="secondary">Biathlon</Button>
+              <Button id="row-map-2" class="choice" size="sm" variant="secondary">Hill</Button>
+              <Button id="row-map-3" class="choice" size="sm" variant="secondary">Convoy</Button>
+              <Button id="row-map-4" class="choice" size="sm" variant="secondary">Ambush</Button>
             </div>
           </div>
           <div class="setting">
-            <div class="label">Drive the tank</div>
+            <div class="label">Tank</div>
             <div class="choices">
-              <Button id="menu-drive-go" class="choice" size="sm" variant="secondary">Drive</Button>
               <Button id="menu-drive-reset" class="choice" size="sm" variant="secondary">Back to start</Button>
-              <Button id="menu-head-out" class="choice" size="sm" variant="secondary">Head out</Button>
-              <Button id="menu-course" class="choice" size="sm" variant="secondary">Steer a course</Button>
             </div>
           </div>
-          <div class="setting">
-            <div class="label">Lay the gun</div>
-            <div class="choices">
-              <Button id="menu-turret-go" class="choice" size="sm" variant="secondary">Gunner</Button>
-              <Button id="menu-turret-forward" class="choice" size="sm" variant="secondary">Forward</Button>
-              <Button id="menu-turret-dial" class="choice" size="sm" variant="secondary">To 3 o'clock</Button>
-            </div>
-          </div>
-          <div id="menu-turret-status" class="hint">Turret</div>
-          <div class="setting">
-            <div class="label">Load and fire</div>
-            <div class="choices">
-              <Button id="menu-loading" class="choice" size="sm" variant="secondary">Gunner</Button>
-            </div>
-          </div>
-          <div id="menu-loading-status" class="hint">Loading</div>
           <div class="setting">
             <div class="label">Commander</div>
             <div class="choices">
               <Button id="menu-map" class="choice" size="sm" variant="secondary">Read the map</Button>
               <Button id="menu-map-spot" class="choice" size="sm" variant="secondary">Spot on the map</Button>
-            </div>
-          </div>
-          <div class="setting">
-            <div class="label">Map course</div>
-            <div class="choices">
-              <Button id="menu-nav-start" class="choice" size="sm" variant="secondary">Start</Button>
-              <Button id="menu-nav-stop" class="choice" size="sm" variant="secondary">Stop</Button>
-            </div>
-          </div>
-          <div class="setting">
-            <div class="label">Tank sounds</div>
-            <div class="choices">
-              <Button id="menu-audio-play" class="choice" size="sm" variant="secondary">Play each</Button>
-              <Button id="menu-audio-tour" class="choice" size="sm" variant="secondary">Run through</Button>
-            </div>
-          </div>
-          <div id="menu-audio-status" class="hint">Sound</div>
-          <div class="setting">
-            <div class="label">Test range</div>
-            <div class="choices">
-              <Button id="menu-range-up" class="choice" size="sm" variant="secondary">Up the range</Button>
+              <Button id="menu-nav-start" class="choice" size="sm" variant="secondary">Start map course</Button>
+              <Button id="menu-nav-stop" class="choice" size="sm" variant="secondary">Stop map course</Button>
             </div>
           </div>
           <div class="setting">
@@ -753,10 +697,8 @@
               <Button id="menu-ready-0" class="choice" size="sm" variant="secondary">100 m</Button>
               <Button id="menu-ready-1" class="choice" size="sm" variant="secondary">250 m</Button>
               <Button id="menu-ready-2" class="choice" size="sm" variant="secondary">500 m</Button>
-              <Button id="menu-ready-lamp" class="choice" size="sm" variant="secondary">Driver's lamp</Button>
             </div>
           </div>
-          <div id="menu-run-status" class="hint">Range run</div>
           <div class="setting">
             <div class="label">Biathlon</div>
             <div class="choices">
@@ -775,7 +717,6 @@
               <Button id="menu-obstacle-ford" class="choice" size="sm" variant="secondary">Ford</Button>
             </div>
           </div>
-          <div id="menu-course-status" class="hint">Biathlon course</div>
           <div class="setting">
             <div class="label">Biathlon race</div>
             <div class="choices">
@@ -785,7 +726,13 @@
               <Button id="menu-race-ready-1" class="choice" size="sm" variant="secondary">Ready line 2</Button>
             </div>
           </div>
-          <div id="menu-race-status" class="hint">Biathlon race</div>
+        </div>
+        <div class="section">
+          <div id="menu-map-status" class="hint" style="display: none">Map</div>
+          <div id="menu-loading-status" class="hint" style="display: none">Loading</div>
+          <div id="menu-run-status" class="hint" style="display: none">Range run</div>
+          <div id="menu-course-status" class="hint" style="display: none">Biathlon course</div>
+          <div id="menu-race-status" class="hint" style="display: none">Biathlon race</div>
         </div>
       </div>
       <div id="page-combat" class="page" style="display: none">
@@ -1037,6 +984,14 @@
               <Button id="menu-bench-away" class="choice" size="sm" variant="secondary">Put away</Button>
             </div>
           </div>
+          <div class="setting">
+            <div class="label">Tank sounds</div>
+            <div class="choices">
+              <Button id="menu-audio-play" class="choice" size="sm" variant="secondary">Play each</Button>
+              <Button id="menu-audio-tour" class="choice" size="sm" variant="secondary">Run through</Button>
+            </div>
+          </div>
+          <div id="menu-audio-status" class="hint">Sound</div>
         </div>
       </div>
     </div>

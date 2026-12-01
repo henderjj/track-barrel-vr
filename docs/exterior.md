@@ -67,7 +67,7 @@ John's note (22 November 2026): through the gunsight with the gun down he saw "t
 
 ## Headset check
 
-1. Enter VR alone. Game menu (Y) → **Practice → Drive the tank → Head out**. Look forward and down: the long glacis, the hoods, the bow gun, the headlights and the sponsons over the tracks. Look right and back: the turret's rounded side and the deck.
+1. Enter VR alone. sit in the driver's seat (You → Swap seats) and pull back the seat lever. Look forward and down: the long glacis, the hoods, the bow gun, the headlights and the sponsons over the tracks. Look right and back: the turret's rounded side and the deck.
 2. Look at the hatch's rim round you and the lid lying open on your left: both round. Move your head about: the view should fade only as your neck comes near the rim, all round.
 3. Drive off: the tracks and wheels don't move (they are drawn still), so say whether that spoils it from the convoy seat.
 4. Head out again to sit down. Look out of the slit: the glacis and view are as before.

@@ -1,14 +1,14 @@
 import { createSystem, InputComponent, type UIKitMLAsset, Vector3, VisibilityState } from '@iwsdk/core';
-import { calibrationShown, FIRST_MENU_TAB, MENU_TABS, type MenuTab, menuCrewLine, menuTab, parseMenuTab, raiseShown, stepRaise } from '../game-flow.js';
+import { calibrationShown, FIRST_MENU_TAB, MENU_TABS, type MenuTab, menuCrewLine, menuTab, parseMenuTab, practiceStatusShown, raiseShown, stepRaise } from '../game-flow.js';
 import { changeSetting, type LiveItem, LIVE_ITEMS, MAX_OPTIONS, onSettingChange, VOLUME_ITEMS } from '../live-settings.js';
 import { crewControls, onCrewChange } from '../net/crew-controls.js';
 import { CREW_COLORS } from '../scene-assets/avatar.scene-asset.js';
 import { settings } from '../settings.js';
 import { EYE_RAISE_STEP, MAX_EYE_DROP, MAX_EYE_RAISE } from '../sim/body-height.js';
-import { otherSeat, parseSeat, SEAT_IDS, SEATS } from '../sim/cabin.js';
+import { otherSeat, parseSeat } from '../sim/cabin.js';
 import { body, chooseBody } from './body-height-system.js';
-import { OPEN_MENU_EVENT } from './net-system.js';
-import { PanelUi } from './panel-ui.js';
+import { netLink, OPEN_MENU_EVENT } from './net-system.js';
+import { PanelUi, pressables } from './panel-ui.js';
 import { driveStatus, heatStatus, resetTank, setEngineHeat, startDriving } from './drive-system.js';
 import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js';
 import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
@@ -29,7 +29,7 @@ import { spotOnTheMap } from './map-marks-system.js';
 import { startMapCourse, stopMapCourse } from './nav-course-system.js';
 import { marchStatus, startMarch, stopMarch } from './report-points-system.js';
 import { watchTheLamp } from './firing-lamp-system.js';
-import { startGunning, turretForward, turretStatus } from './turret-system.js';
+import { startGunning, turretForward } from './turret-system.js';
 import { ride, rideStatus, setRideOption, startRide, stopRide } from './ride-system.js';
 import { headOut } from './convoy-seat-system.js';
 import { seating } from './seating.js';
@@ -41,7 +41,7 @@ import { audioStatus, playEachSound, playSoundTour } from './tank-audio-system.j
 import { hideLeverTest, showLeverTest } from './lever-system.js';
 import { hideMechanismBench, showMechanismBench } from './mechanism-bench-system.js';
 import { startScreen } from './start-screen-system.js';
-import { goToMap, mapShown, mapStatus } from './map-system.js';
+import { goToMap, mapShown, mapStatus, mapSwitching } from './map-system.js';
 import { MAPS } from '../sim/maps/map-list.js';
 import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
@@ -169,23 +169,12 @@ const CHOICE_ROWS: readonly ChoiceRow[] = [
     // Practice → Maps (F5.13): drive any map freely, the tank at its start; a mode's own buttons go to its map themselves.
     id: 'map',
     label: 'Map',
-    options: MAPS.map((m) => [m.id, m.name] as const),
+    // Each map's first word, so all five fit on one row ("Training" for the Training area).
+    options: MAPS.map((m) => [m.id, m.name.split(' ')[0]] as const),
     current: () => mapShown(),
     choose: (value) => {
       stopRide();
       goToMap(value);
-    },
-  },
-  {
-    // Practice: straight into either seat, to check it (in a crew, the host swaps both players).
-    id: 'seat',
-    label: 'Sit in',
-    options: SEAT_IDS.map((id) => [id, SEATS[id].label] as const),
-    current: () => seating.mine,
-    choose: (value) => {
-      // Out of a spike's ride and into the seat.
-      stopRide();
-      seating.ask(parseSeat(value, seating.mine));
     },
   },
 ];
@@ -200,6 +189,39 @@ interface TrackPointerEvent {
   readonly point: Vector3;
   readonly target?: { setPointerCapture?: (pointerId: number) => void } | null;
   stopPropagation?: () => void;
+}
+
+/** The Practice page's status lines, `menu-<name>-status`, shown only with news. */
+const PRACTICE_NEWS = ['map', 'loading', 'run', 'course', 'race'] as const;
+
+/**
+ * Situations the Practice tab had buttons for until John's cut (2026-12-01,
+ * docs/menu-pointer.md): a seat is taken from You → Swap seats, the gun
+ * laid and loaded from the gunner's seat by hand, the range tried with
+ * Range run or Ready to fire. The browser tests still use them to get
+ * somewhere quickly, so they stay as `window.__practice`, doing what the
+ * buttons did.
+ */
+interface PracticeShortcuts {
+  /** The driver's seat, with the sign saying how to drive. */
+  drive(): void;
+  /** The tank parked on the range road short of the middle target. */
+  upTheRange(): void;
+  /** The firing lamp (F2.5) from the driver's seat, laid and loaded. */
+  driversLamp(): void;
+  /** The gunner's seat, the engine started, the sign saying how to lay. */
+  gunner(): void;
+  turretForward(): void;
+  /** The convoy position (F2.8). */
+  headOut(): void;
+  /** The compasses (F2.9): an order to steer a new course. */
+  steerACourse(): void;
+  /** The driver's turret dial (F2.3): the driver's seat, the turret to 3 o'clock. */
+  turretToThree(): void;
+  /** The gunner's seat, every shell in the rack, the breech open, the stats cleared. */
+  loadAndFire(): void;
+  /** Straight into `seat` (in a crew, an ask the host decides). */
+  sitIn(seat: string): void;
 }
 
 /** Whether the game menu is open, for the systems that stand aside while it is. */
@@ -249,14 +271,13 @@ interface GameMenuDebug {
  * - Tank: driving (not while riding: who drives and how fast, and the
  *   gearbox, F1.16), the range, and riding (only
  *   while riding the tank, spike S2: the ride's options);
- * - Practice: shortcuts straight to a situation to test (sit in either
- *   seat, drive the tank or put it back at its start, lay the gun or turn
- *   the turret forward or to 3 o'clock for the driver's dial, load and
- *   fire, play each of the tank's sounds, go
- *   up the range, start or stop a range run, ready to fire on each target
- *   or from the driver's seat to watch the firing lamp);
+ * - Practice: shortcuts straight to a situation to test (any map, the
+ *   tank back at its start, the commander's map, a range run or ready to
+ *   fire on a target, the biathlon course, its obstacles and its race),
+ *   with status lines at its foot that show only with news; seats are
+ *   taken from You (the cut shortcuts live on as `window.__practice`);
  * - Sights: the gunsight's and the periscope's shortcuts and render choices;
- * - Test rigs: ride the tank (spike S2), the lever test and the mechanism kit;
+ * - Test rigs: ride the tank (spike S2), the lever test, the mechanism kit and the tank's sounds;
  * - Back to start screen (leaves any crew) and Exit VR.
  */
 export class GameMenuSystem extends createSystem({}) {
@@ -290,12 +311,13 @@ export class GameMenuSystem extends createSystem({}) {
     this.ui = ui;
 
     ui.on('menu-close', () => this.setOpen(false));
+    const practice = {} as PracticeShortcuts;
     for (const tab of MENU_TABS) {
       ui.on(`tab-${tab}`, () => this.showTab(tab));
     }
     for (const row of CHOICE_ROWS) {
       ui.setText(`row-${row.id}-label`, row.label);
-      // The map row has a button for each map (five since F5.16), in rows of three; the rest MAX_OPTIONS.
+      // The map row has a button for each map (five since F5.16), on one row; the rest MAX_OPTIONS.
       for (let i = 0; i < Math.max(MAX_OPTIONS, row.options.length); i++) {
         const option = row.options[i];
         ui.show(`row-${row.id}-${i}`, option !== undefined);
@@ -304,12 +326,9 @@ export class GameMenuSystem extends createSystem({}) {
         }
         ui.setText(`row-${row.id}-${i}`, option[1]);
         ui.on(`row-${row.id}-${i}`, () => {
-          const seat = seating.mine;
           if (row.current() !== option[0]) {
             row.choose(option[0]);
           }
-          // Practice → Sit in took the player to the other seat at once: close the menu, as Back in my seat does.
-          if (seating.mine !== seat) this.setOpen(false);
           this.render();
         });
       }
@@ -341,21 +360,21 @@ export class GameMenuSystem extends createSystem({}) {
       stopRide();
       seating.reseat();
     });
-    ui.on('menu-drive-go', () => {
+    practice.drive = () => {
       this.setOpen(false);
       stopRide();
       startDriving();
-    });
+    };
     ui.on('menu-drive-reset', () => {
       resetTank();
       this.render();
     });
-    ui.on('menu-range-up', () => {
+    practice.upTheRange = () => {
       // Either seat gets something out of this, so it leaves the seats alone.
       this.setOpen(false);
       stopRide();
       goUpTheRange();
-    });
+    };
     ui.on('menu-run-start', () => {
       // Out of a spike's ride; the run puts the tank back at the start and leaves the seats alone.
       this.setOpen(false);
@@ -373,12 +392,12 @@ export class GameMenuSystem extends createSystem({}) {
         readyToFire(i);
       });
     }
-    ui.on('menu-ready-lamp', () => {
+    practice.driversLamp = () => {
       // The firing lamp (F2.5): laid and loaded with the player in the driver's seat; alone, the gun fires by itself.
       this.setOpen(false);
       stopRide();
       watchTheLamp();
-    });
+    };
     ui.on('menu-course-go', () => {
       this.setOpen(false);
       stopRide();
@@ -417,27 +436,27 @@ export class GameMenuSystem extends createSystem({}) {
         readyAtLine(k);
       });
     }
-    ui.on('menu-turret-go', () => {
+    practice.gunner = () => {
       this.setOpen(false);
       stopRide();
       startGunning();
-    });
-    ui.on('menu-turret-forward', () => {
+    };
+    practice.turretForward = () => {
       turretForward();
       this.render();
-    });
-    ui.on('menu-head-out', () => {
+    };
+    practice.headOut = () => {
       // The convoy position (docs/convoy-seat.md): alone, into the driver's seat; the seat goes up, or down again.
       this.setOpen(false);
       stopRide();
       headOut();
-    });
-    ui.on('menu-course', () => {
+    };
+    practice.steerACourse = () => {
       // The compasses (F2.9): alone, into the driver's seat, with an order to steer a new course.
       this.setOpen(false);
       stopRide();
       steerACourse();
-    });
+    };
     ui.on('menu-map', () => {
       // The map case (F2.10): alone, into the gunner's seat, told where the case hangs.
       this.setOpen(false);
@@ -460,12 +479,12 @@ export class GameMenuSystem extends createSystem({}) {
       this.setOpen(false);
       stopMapCourse();
     });
-    ui.on('menu-turret-dial', () => {
+    practice.turretToThree = () => {
       // The driver's turret dial (F2.3): alone, into the driver's seat, and the turret turns to 3 o'clock.
       this.setOpen(false);
       stopRide();
       turretToHour(3);
-    });
+    };
     ui.on('menu-swap', () => {
       // Alone, straight into the other seat; in a crew, an ask (or the answer to theirs).
       stopRide();
@@ -652,10 +671,21 @@ export class GameMenuSystem extends createSystem({}) {
       stopMissionRun('ambush');
       this.render();
     });
-    ui.on('menu-loading', () => {
+    practice.loadAndFire = () => {
       this.setOpen(false);
       startLoading();
-    });
+    };
+    practice.sitIn = (seat) => {
+      const want = parseSeat(seat, seating.mine);
+      if (want === seating.mine) return;
+      stopRide();
+      const was = seating.mine;
+      seating.ask(want);
+      // Moved at once: close the menu, as You → Swap seats does.
+      if (seating.mine !== was) this.setOpen(false);
+      this.render();
+    };
+    (window as unknown as { __practice: PracticeShortcuts }).__practice = practice;
     ui.on('menu-audio-play', () => {
       // The menu stays open: the status line under it says whether sound is on.
       playEachSound();
@@ -775,7 +805,6 @@ export class GameMenuSystem extends createSystem({}) {
         this.ui?.setText('menu-drive-status', driveStatus());
         this.ui?.setText('menu-range-status', rangeStatus());
       }
-      this.ui?.setText('menu-turret-status', turretStatus());
       this.ui?.setText('menu-loading-status', `${loadingStatus()}. ${firingStatus()}`);
       this.ui?.setText('menu-ammo-status', ammoStatus());
       this.ui?.setText('menu-heat-status', heatStatus());
@@ -792,6 +821,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.ui?.setText('menu-map-status', mapStatus());
       this.ui?.setText('menu-course-status', courseStatus());
       this.ui?.setText('menu-race-status', raceStatus());
+      this.showPracticeNews();
       this.ui?.setText('menu-stats-status', statsStatus());
       this.ui?.setText('menu-audio-status', audioStatus());
       this.ui?.setText('menu-calls-status', crewCallStatus());
@@ -871,7 +901,6 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-drive-status', driveStatus());
     ui.show('menu-range', !ride.active);
     ui.setText('menu-range-status', rangeStatus());
-    ui.setText('menu-turret-status', turretStatus());
     ui.setText('menu-loading-status', `${loadingStatus()}. ${firingStatus()}`);
     const rack = ammoRack();
     for (const choice of RACK_CHOICES) this.select(`menu-rack-${choice}`, choice === rack);
@@ -932,6 +961,7 @@ export class GameMenuSystem extends createSystem({}) {
       console.warn(`[Menu] no slider for ${item.key}`);
       return;
     }
+    pressables.set(track, `vol-${item.key}-track`);
     let held: number | undefined;
     const touch = (e: TrackPointerEvent) => {
       this.trackPoint.copy(e.point);
@@ -979,6 +1009,20 @@ export class GameMenuSystem extends createSystem({}) {
 
   /** Show choice `id` as the one in effect, or not. */
   /** The Battle tab's tuning buttons: the host's value in each row selected (F3.10). */
+  /** Show only the Practice page's status lines with news (practiceStatusShown), at the foot of the page so rows above don't move. */
+  private showPracticeNews(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const run = shownRun();
+    const shown = practiceStatusShown({
+      switchingMap: mapSwitching(),
+      gunnerTaken: seating.mine === 'gunner' || (netLink.connected && seating.crew === 'gunner'),
+      run,
+      map: mapShown(),
+    });
+    for (const name of PRACTICE_NEWS) ui.show(`menu-${name}-status`, shown[name]);
+  }
+
   private renderTuning(): void {
     const tune = shownScenario().tune;
     for (const row of TUNE_ROWS) {

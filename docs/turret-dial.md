@@ -6,7 +6,7 @@ A round dial on the hood's face just right of the driver's vision slit shows whi
 
 - **The dial.** From the driver's seat it sits at eye height just right of the slit's steel frame, as the run clock sits on its left ([range-run.md](range-run.md)). Its cream face, 10 cm across, has the hull from above in olive, nose up, with its tracks either side and the driver's hood a dark patch at the front left, so it is clear which end is the front and which side the driver sits. Round the rim are a tick for every hour and the 12, 3, 6 and 9. Over the hull, the orange pointer: a disc the turret's size on the ring and its gun out towards the numbers.
 - **It follows the turret.** Whichever way the gunner turns the turret, the pointer turns with it on the driver's dial: turret to the right, pointer to 3; turned round to the rear, pointer to 6. It reads the gun's direction relative to the hull, so it stands still while the whole tank turns with the turret fixed.
-- **Practice → Lay the gun → To 3 o'clock.** Alone, it puts the player in the driver's seat and the turret turns itself to 3 o'clock at the power traverse's top rate, as if the gunner traversed, while a sign says "Turret to 3 o'clock: watch the dial right of the slit". In a crew it leaves the seats as they are and the gunner's page turns the turret (the other page asks it); the gunner's hand on the power grip or the crank stops the turn at once. **Forward** turns it back to 12.
+- **`window.__practice.turretToThree()`** (until 2026-12-01 Practice → Lay the gun → To 3 o'clock; by hand now: Sights → Hull outline → 3 o'clock, then You → Swap seats). Alone, it puts the player in the driver's seat and the turret turns itself to 3 o'clock at the power traverse's top rate, as if the gunner traversed, while a sign says "Turret to 3 o'clock: watch the dial right of the slit". In a crew it leaves the seats as they are and the gunner's page turns the turret (the other page asks it); the gunner's hand on the power grip or the crank stops the turn at once. **Forward** turns it back to 12.
 
 ## Numbers
 
@@ -43,7 +43,7 @@ Nothing to learn: the dial only shows. As gunner on another page the crewmate's 
 - `test/turret-dial.test.ts`: the clock hours both ways; the pointer turning the way the barrel points over a nose-up hull; the hull, pointer and numbers fitting the face; the dial right of the slit's frame, under the brow pad, at eye height, 30 to 50 cm from the eyes and squarer to them than the run clock; the case sunk into the armour and under 2 cm proud, out of a leaning head's way; the Practice turn never faster than the power traverse, stopping on 3 o'clock in about 4.4 s, and going the short way round across 180°.
 - `test/interior.test.ts` (unchanged): the eyes keep `EYE_CLEARANCE` from every cabin mesh along the head box's edges, the dial's case now among them.
 - `test/z-fighting.test.ts`: the dial's case on the hull with its face and pointer turned five ways.
-- `npm run test:xr`, step 6n (part 6): Practice → Lay the gun → To 3 o'clock seats the player as driver and the turret turns by itself with the pointer on it; it stops at 3 o'clock and the dial reads 3; Forward brings both back to 12. Screenshot: `artifacts/xr-turret-dial.png`.
+- `npm run test:xr`, step 6n (part 6): `window.__practice.turretToThree()` seats the player as driver and the turret turns by itself with the pointer on it; it stops at 3 o'clock and the dial reads 3; Forward brings both back to 12. Screenshot: `artifacts/xr-turret-dial.png`.
 - `npm run test:net` (`ONLY_TURRET=1`): the driver's To 3 o'clock asks the gunner's page, which turns the turret there, and the driver's dial reads 3 o'clock.
 
 `window.__turretDial` gives `state()` (the turret's angle, the pointer's as drawn, the hour it reads, whether the Practice turn is running), `toHour(hour)`, and the face's place (`at`, `facing`).
@@ -52,7 +52,7 @@ Nothing to learn: the dial only shows. As gunner on another page the crewmate's 
 
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 
-1. Enter VR alone. Game menu (Y) → **Practice → Lay the gun → To 3 o'clock**. You are in the driver's seat with a sign saying to watch the dial.
+1. Enter VR alone. Game menu (Y) → **Sights → Hull outline → 3 o'clock**, then **You → Swap seats** to the driver's. Watch the dial.
 2. Look right of the vision slit: the round dial shows the hull from above, nose up, and the orange turret and gun turning from 12 round to 3, stopping there. Nothing on it flickers.
 3. Say whether you can read which way the gun points with a glance from the slit, without turning your head, and whether the numbers are readable from the seat.
 4. Lean into the slit as you would to drive: the dial should not get in the way of your head.

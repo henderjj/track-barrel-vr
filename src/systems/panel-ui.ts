@@ -1,5 +1,8 @@
 import { type Entity, type Object3D, Quaternion, type UIKitMLAsset, Vector3 } from '@iwsdk/core';
 
+/** The panels' render order: drawn after the world. The pointer's beam and reticle go after them (MenuPointerSystem). */
+export const PANEL_RENDER_ORDER = 20;
+
 /**
  * A UIKitML panel the game shows and hides: the start screen and the game
  * menu. Each is a scene node with RayInteractable (clicked with a controller
@@ -10,6 +13,25 @@ import { type Entity, type Object3D, Quaternion, type UIKitMLAsset, Vector3 } fr
  * their pointer events), so ScreenSpace never lays out an empty document.
  * Clicks go through `on`, so tests can press the same handlers by id.
  */
+/** Every panel the game has made, for the controller pointer (MenuPointerSystem), which draws a beam while one is shown. */
+export const panels = new Set<PanelUi>();
+
+/**
+ * The elements a ray press does something on (each `on` button, each volume
+ * slider's track): the pointer's reticle grows over them and the controller
+ * buzzes on moving onto one. Their texts and backgrounds are children, so
+ * the pointer looks up the hit object's parents for one. Each maps to its id.
+ */
+export const pressables = new WeakMap<object, string>();
+
+/** Whether any of the game's panels is showing. */
+export function anyPanelShown(): boolean {
+  for (const panel of panels) {
+    if (panel.visible) return true;
+  }
+  return false;
+}
+
 export class PanelUi {
   readonly handlers = new Map<string, () => void>();
   private texts = new Map<string, string>();
@@ -29,7 +51,9 @@ export class PanelUi {
   ) {
     // Drawn over the world, as the game's floating signs are, so the
     // game's props never cut through it in VR.
-    asset.getElementById(rootId)?.setProperties({ depthTest: false, renderOrder: 20 });
+    asset.getElementById(rootId)?.setProperties({ depthTest: false, renderOrder: PANEL_RENDER_ORDER });
+    panels.add(this);
+    cleanups.push(() => panels.delete(this));
   }
 
   /** The panel's placed object (its position in VR). */
@@ -50,6 +74,7 @@ export class PanelUi {
     }
     const listener = () => handler();
     element.addEventListener('click', listener);
+    pressables.set(element, id);
     this.handlers.set(id, handler);
     this.cleanups.push(() => element.removeEventListener('click', listener));
   }

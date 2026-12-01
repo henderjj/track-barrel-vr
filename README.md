@@ -49,7 +49,7 @@ To play two-player locally, run `npm run lobby` next to `npm run dev`, then open
 
 ## Controls
 
-- **Your seat:** you start in your seat facing forward. Lean and look about freely; your head stops at the edge of the seat's space, and standing up and walking puts you back in the seat. Game menu → You → Back in my seat faces you forward again; Practice → Sit in changes seats.
+- **Your seat:** you start in your seat facing forward. Lean and look about freely; your head stops at the edge of the seat's space, and standing up and walking puts you back in the seat. Game menu → You → Back in my seat faces you forward again; You → Swap seats changes seats.
 - **Gripping:** squeeze the grip; tracked hands grip with a fist or a pinch.
 - **Game menu:** Y on the left controller (or its menu button, where the browser passes it on) opens it in front of you; Y or B closes it. On a PC page, M or the Game menu button. Nothing pauses while it is open.
 - **Perf HUD:** on the left wrist in VR, toggled with X; on a PC page, the box at the bottom right, toggled with H. It shows frame rate against the refresh rate, a frame-time graph, main-thread time, draw calls, triangles, network round trip, both players' browsers and headsets, and what each controller's sensors report. After leaving VR, CSV in the desktop HUD downloads one row per second.

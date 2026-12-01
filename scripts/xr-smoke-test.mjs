@@ -441,6 +441,16 @@ const MENU_TAB_OF = (() => {
  * Ray-click element `id` on the open game menu, showing its tab first if
  * another is showing (step 0 presses the tabs themselves with the ray).
  */
+/**
+ * Do what a Practice shortcut cut from the menu on 2026-12-01 did
+ * (`window.__practice`, docs/menu-pointer.md): its handler runs as the
+ * button's did, closing the menu, then the page is given a moment.
+ */
+async function practice(name) {
+  evalInApp(`(window.__practice.${name}(), true)`);
+  await sleep(Math.max(600, 2 * slowestFrameMs()));
+}
+
 async function menuClick(id) {
   const tab = MENU_TAB_OF.get(id);
   if (tab !== undefined && evalInApp('window.__gameMenu.tab') !== tab) {
@@ -539,6 +549,7 @@ async function startScreenAndMenu() {
   await menuClick('coat-5');
   const coats = swatches();
   const ringed = coats.map((c, i) => (c.ring ? i : -1)).filter((i) => i >= 0);
+  await theMenuPointer();
   await menuButton();
   const closed = evalInApp('window.__gameMenu.open');
   check('The coat swatches are round, and only the colour picked last has a ring',
@@ -564,13 +575,54 @@ async function startScreenAndMenu() {
     await sleep(300);
   };
   await menuButton();
-  const reopened = evalInApp('({ open: window.__gameMenu.open, seats: window.__gameMenu.shown("row-seat-0") && window.__gameMenu.shown("row-seat-1"), driverLit: window.__gameMenu.selected("row-seat-0") })');
+  const reopened = evalInApp('({ open: window.__gameMenu.open, swap: window.__gameMenu.shown("menu-swap") })');
   await bButton();
   const backedOut = evalInApp('window.__gameMenu.open');
-  check("B closes the game menu, whose Practice row shows the driver's seat taken",
-    reopened.open && reopened.seats && reopened.driverLit && !backedOut,
+  check('B closes the game menu',
+    reopened.open && reopened.swap && !backedOut,
     `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`);
   iwsdk(['xr', 'set-device-state'], {});
+}
+
+/** The pages' fixed height in public/ui/menu.uikitml (`.pages` min-height): no page may be taller, or the panel grows and moves its buttons. */
+const PAGES_HEIGHT = (() => {
+  const source = readFileSync(new URL('../public/ui/menu.uikitml', import.meta.url), 'utf8');
+  return Number(/\.pages \{[^}]*min-height: (\d+)px/.exec(source)?.[1] ?? NaN);
+})();
+
+/**
+ * 0b. The controller pointer on the game menu (docs/menu-pointer.md): the
+ *     Practice page is no taller than the pages' fixed height; a ray aimed at
+ *     its Range run → Start button draws a beam all the way to it and a
+ *     reticle on it, both drawn over the panel (IWSDK's own short ray and
+ *     dot hidden), the button named as hovered; aimed off the panel, the beam
+ *     is a short one and the reticle goes.
+ */
+async function theMenuPointer() {
+  evalInApp("window.__gameMenu.showTab('practice')");
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const page = evalInApp("window.__debug.world.getSceneObject('menu-panel').getElementById('page-practice').size.value[1]");
+  check(`The Practice page fits the menu's ${PAGES_HEIGHT} px page height`, page <= PAGES_HEIGHT + 0.5, `${Math.round(page)} px`);
+
+  const target = elementPosition('menu-panel', 'menu-run-start');
+  const yaw = panelYaw('menu-panel');
+  const from = [target[0] + 0.2 * Math.cos(yaw) + 0.55 * Math.sin(yaw), target[1] - 0.45, target[2] - 0.2 * Math.sin(yaw) + 0.55 * Math.cos(yaw)];
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin(from) });
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(target) });
+  const want = Math.hypot(target[0] - from[0], target[1] - from[1], target[2] - from[2]);
+  const pointer = () => evalInApp('window.__menuPointer.state("right")');
+  const on = await waitFor('the pointer on Range run → Start', () => { const p = pointer(); return p.hover === 'menu-run-start' && p.reticleShown && p; }, 8000).catch(pointer);
+  const off = Math.hypot(on.reticleAt[0] - target[0], on.reticleAt[1] - target[1], on.reticleAt[2] - target[2]);
+  check('Aimed at a menu button, the beam reaches it and the reticle sits on it, drawn over the panel, the button hovered',
+    on.look === 'hit' && on.beamShown && Math.abs(on.length - want) < 0.03 && on.reticleShown && off < 0.03 && on.hover === 'menu-run-start' && on.drawnOver && on.iwsdkHidden,
+    `${on.look}, beam ${on.length.toFixed(3)} m of ${want.toFixed(3)}, reticle ${(off * 100).toFixed(1)} cm off, radius ${(on.radius * 1000).toFixed(1)} mm, hover ${on.hover}, over ${on.drawnOver}, IWSDK's hidden ${on.iwsdkHidden}`);
+
+  // Aimed up past the panel's top: a short beam to find it with, no reticle.
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin([target[0], target[1] + 3, target[2]]) });
+  const miss = await waitFor('the pointer off the panel', () => { const p = pointer(); return p.look === 'search' && p; }, 8000).catch(pointer);
+  check('Aimed off the open menu, the pointer draws a short beam and no reticle',
+    miss.look === 'search' && miss.beamShown && !miss.reticleShown && miss.hover === null && miss.length < 1,
+    `${miss.look}, beam ${miss.length.toFixed(2)} m, reticle ${miss.reticleShown}, hover ${miss.hover}`);
 }
 
 const toRig = toOrigin;
@@ -778,16 +830,16 @@ async function seatStep() {
   await sleep(300);
 
   await menuButtonPress();
-  await menuClick('row-seat-1');
+  await menuClick('menu-swap');
   const gunner = await waitFor("the gunner's seat", () => {
     const s = seated();
     return s.mine === 'gunner' && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
-  const lit = evalInApp('window.__gameMenu.selected("row-seat-1")');
-  const sitInClosed = await waitFor('the menu to close', () => !evalInApp('window.__gameMenu.open'), 3000).catch(() => false);
-  check("The game menu's Practice row sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
-    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && lit && sitInClosed,
-    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), Gunner ${lit ? '' : 'not '}highlighted, menu ${sitInClosed ? 'closed' : 'still open'}`);
+  const swapClosed = await waitFor('the menu to close', () => !evalInApp('window.__gameMenu.open'), 3000).catch(() => false);
+  check("The game menu's You → Swap seats sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
+    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && swapClosed,
+    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), menu ${swapClosed ? 'closed' : 'still open'}`);
+  if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   const g = gunner.eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 1.2, g[1] - 0.5, g[2] - 2.5]) });
   await sleep(500);
@@ -940,7 +992,7 @@ async function loadingAndFiring() {
   await sleep(300);
   evalInApp('(window.__drive.reset(), true)');
   await menuButtonPress();
-  await menuClick('menu-loading');
+  await practice('loadAndFire');
   const drill = () => evalInApp('window.__loading.state()');
   const seatedHere = await waitFor("the gunner's seat", () => evalInApp('window.__seats.mine') === 'gunner', 5000).catch(() => false);
   evalInApp('(window.__turret.forward(), window.__loading.reset(), true)');
@@ -1603,7 +1655,7 @@ async function drivingTheTank() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-drive-go');
+  await practice('drive');
   const seated = await waitFor('the driver\'s seat and the sign', () => {
     const s = evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })');
     return s.seat === 'driver' && s.sign.startsWith('Start the engine') && s;
@@ -1802,7 +1854,7 @@ async function theTestRange() {
     `first ${JSON.stringify(shutFirst.lids)}, opened ${JSON.stringify(opened.lids)}, shut ${JSON.stringify(shut.lids)}`);
 
   // Practice → Up the range: parked 200 m up the road facing the far target.
-  await menuClick('menu-range-up');
+  await practice('upTheRange');
   const up = await waitFor('the tank parked up the range', () => {
     const r = range();
     return r.tank.nearest === 1 && Math.abs(r.tank.distance - 51) < 10 && r;
@@ -2048,7 +2100,7 @@ async function layingWithTheSight() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-range-up');
+  await practice('upTheRange');
   await waitFor('the tank parked up the range', () => evalInApp('window.__range.tank().nearest') === 1, 8000).catch(() => null);
   await menuButtonPress();
   await menuClick('menu-sight-go');
@@ -2306,7 +2358,7 @@ async function layingTheGun() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-turret-go');
+  await practice('gunner');
   const seated = await waitFor('the gunner\'s seat and the sign', () => {
     const s = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })');
     return s.seat === 'gunner' && s.sign.startsWith('Laying') && s;
@@ -2453,7 +2505,7 @@ async function layingTheGun() {
   await sleep(300);
 
   await menuButtonPress();
-  await menuClick('menu-turret-forward');
+  await practice('turretForward');
   await menuButtonPress();
   const home = await waitFor('the turret forward', () => { const s = turret(); return Math.abs(s.yaw) < 1e-6 && s.elevation === 0 && s; }, 5000).catch(() => turret());
   const headHome = evalInApp('window.__turret.headInTurret()');
@@ -3722,7 +3774,7 @@ async function theConvoySeat() {
   evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
   const downEye = evalInApp('window.__seats.eye("driver")');
   await menuButtonPress();
-  await menuClick('menu-head-out');
+  await practice('headOut');
   const up = await waitFor('the seat raised and the view clear', () => {
     const c = convoy();
     const s = seated();
@@ -3765,7 +3817,7 @@ async function theConvoySeat() {
   evalInApp('(window.__turret.forward(), true)');
 
   await menuButtonPress();
-  await menuClick('menu-head-out');
+  await practice('headOut');
   const down = await waitFor('the seat lowered', () => { const c = convoy(); const s = seated(); return !c.shown && s.fade === 0 && s.head[1] < roofTop - 0.1 && { c, s }; }, 10000)
     .catch(() => ({ c: convoy(), s: seated() }));
   check('Head out again lowers the seat: the eyes back under the roof, the lid back as set',
@@ -4845,7 +4897,7 @@ async function theTurretDial() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), true)');
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-turret-dial');
+  await practice('turretToThree');
   const turning = await waitFor('the turret turning by itself', () => { const s = dial(); return s.traversing && s.turretDeg < -5 && s; }, 8000).catch(() => dial());
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
   check("Practice → Lay the gun → To 3 o'clock puts the player in the driver's seat, and the turret turns by itself with the dial's pointer on it",
@@ -4863,7 +4915,7 @@ async function theTurretDial() {
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-turret-dial.png'], {});
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
-  await menuClick('menu-turret-forward');
+  await practice('turretForward');
   await menuButtonPress();
   const home = await waitFor('the turret forward', () => { const s = dial(); return s.hour === 12 && Math.abs(s.pointerDeg) < 0.1 && s; }, 8000).catch(() => dial());
   check('Practice → Lay the gun → Forward brings the turret back and the dial reads 12', home.hour === 12 && Math.abs(home.pointerDeg) < 0.1,
@@ -4885,7 +4937,7 @@ async function theFiringLamp() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), true)');
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-ready-lamp');
+  await practice('driversLamp');
   const lit = await waitFor('the firing lamp lit', () => { const s = lamp(); return s.look === 'lit' && s; }, 15000).catch(() => lamp());
   const litAt = Date.now();
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
@@ -4963,7 +5015,7 @@ async function theCompasses() {
 
   // The drill: an order on the board and a sign, in the driver's seat.
   await menuButtonPress();
-  await menuClick('menu-course');
+  await practice('steerACourse');
   const ordered = await waitFor('the course order', () => { const s = state(); return s.drill && s.lastSign && s; }, 8000).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   const board = JSON.stringify(evalInApp('window.__crewBoard.text().calls'));

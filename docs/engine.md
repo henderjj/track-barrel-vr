@@ -74,9 +74,9 @@ Driving, it starts a stopped engine before it does anything else, with its left 
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Stop at once if you feel unwell.
 
-1. Game menu (Y) → **Practice → Drive the tank → Drive**. The sign says "Start the engine". Look down to the instrument box on your left: the two lamps are lit and the voltmeter reads 24.
+1. Game menu (Y) → **the driver's seat (You → Swap seats)**. The sign says "Start the engine". Look down to the instrument box on your left: the two lamps are lit and the voltmeter reads 24.
 2. **Starter button** (the default). Press and hold the big green starter with your index fingertip (or squeeze your left fist round it). The engine whirrs, the voltmeter dips, and it catches; the lamps go out. Let go too soon once and check it starts over.
-3. Menu → Tank → Driving → **Engine start: Full procedure**, then Menu → Practice → Drive the tank → **Back to start**: the engine stops. Flick the Battery toggle up (the lamps light), then Ignition, grip the Choke T-handle under the strip and draw it fully out, set the hand throttle a little open, and hold the starter: it catches in about a second. A few seconds later push it half in (it clicks at half), and in once the coolant gauge passes 40 °C, and open the hand throttle to a third while it warms (watch the coolant gauge rise).
+3. Menu → Tank → Driving → **Engine start: Full procedure**, then Menu → **Practice → Tank → Back to start**: the engine stops. Flick the Battery toggle up (the lamps light), then Ignition, grip the Choke T-handle under the strip and draw it fully out, set the hand throttle a little open, and hold the starter: it catches in about a second. A few seconds later push it half in (it clicks at half), and in once the coolant gauge passes 40 °C, and open the hand throttle to a third while it warms (watch the coolant gauge rise).
 4. Try it wrong: Back to start, and start it without the choke and the throttle shut. It takes longer, then coughs at idle and stalls with a sign. Leave the choke out after it starts: it runs rough and floods.
 5. **Gearbox: Clutch.** Put it in 4th from a standstill and let the clutch out: it labours and stalls, and the tank sign says so. Clutch in, hold the starter: it restarts.
 6. Hold the red siren button: both players hear it.
