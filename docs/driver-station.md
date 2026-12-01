@@ -49,7 +49,7 @@ Since F1.13 the practice crewmate drives through these same levers: its hands ta
 ## Departures from the building skill
 
 - **No practice crewmate part**: driving is F1.13's (the roadmap's split).
-- **No new Practice shortcut**: Practice → Drive the tank → Drive already sits the player at the station, with a sign now saying to grip the tillers.
+- **No new Practice shortcut**: the driver's seat (You → Swap seats) already sits the player at the station.
 - **No lurch on a grind.** The plan mentions a short lurch; the gearbox already drops out of gear and the tank coasts. A lurch is a sudden acceleration the comfort caps exist to prevent, so it waits for the headset check to ask for it. The clunk and grind sounds are F1.12's.
 - **The dials' faces are a canvas texture drawn once**, unlit like the bench's board, so they read in the dim hull; the needles are five small meshes (six draw calls for the panel).
 
@@ -67,7 +67,7 @@ Since F1.13 the practice crewmate drives through these same levers: its hands ta
 
 On a Quest 3 after the deploy, with the cache cleared, seated (menu → You → Seated). Stop at once if you feel unwell.
 
-1. Enter VR alone. Game menu (Y) → **Practice → Drive the tank → Drive**. You are in the driver's seat. Look down: two tillers in front of your knees, the gear lever by your right knee, the hand throttle by your left on the wall, and the instrument box's five gauges between the tillers. Nothing flickers.
+1. Enter VR alone. Game menu (Y) → **the driver's seat (You → Swap seats)**. You are in the driver's seat. Look down: two tillers in front of your knees, the gear lever by your right knee, the hand throttle by your left on the wall, and the instrument box's five gauges between the tillers. Nothing flickers.
 2. Take hold of **both tillers** and push them forwards. Your gloves close on them with a buzz and the tank pulls away; the speed and RPM needles rise. Push one, pull the other: it pivots. Let go: they spring back and the tank stops.
 3. Watch the **gear lever** move by itself as the automatic box changes up. Then menu → Tank → Gearbox: Clutch, and move the lever by hand from 2nd to 3rd: your hand buzzes roughly and a sign says the gears grind. Squeeze the left trigger (the clutch): the gear goes in with a clunk in your hand. Set Automatic again.
 4. The rest of the gearbox's steps are in [gearbox.md](gearbox.md#headset-check).

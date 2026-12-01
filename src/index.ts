@@ -26,6 +26,7 @@ import { GripSystem } from './systems/grip-system.js';
 import { LeverSystem } from './systems/lever-system.js';
 import { LoadingSystem } from './systems/loading-system.js';
 import { MechanismBenchSystem } from './systems/mechanism-bench-system.js';
+import { MenuPointerSystem } from './systems/menu-pointer-system.js';
 import { MechanismSystem } from './systems/mechanism-system.js';
 import { NetSystem } from './systems/net-system.js';
 import { OwnHandsSystem } from './systems/own-hands-system.js';
@@ -168,6 +169,8 @@ World.create(
   // After NetSystem, which may have joined a crew from the page's link.
   world.registerSystem(StartScreenSystem);
   world.registerSystem(GameMenuSystem);
+  // The controller pointer's beam and reticle on the panels (docs/menu-pointer.md): after the panels have opened, closed or moved this frame.
+  world.registerSystem(MenuPointerSystem);
   world.registerSystem(PlatformSystem);
   // Handles for the automated XR tests.
   (window as unknown as { __debug: unknown }).__debug = { world, PhysicsSystem };

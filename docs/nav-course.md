@@ -6,7 +6,7 @@ The places, the pick, the run and its event live in [`src/sim/nav-course.ts`](..
 
 ## What players experience
 
-- **Practice → Map course → Start** stops any fight, mends the tank and parks it warm at SP (the start point the map already marks, at the range road's foot) facing north, and picks five checkpoints. A sign says where they are. Alone, the player is put in the driver's seat, and told to swap to the gunner's to read the map.
+- **Practice → Commander → Start map course** stops any fight, mends the tank and parks it warm at SP (the start point the map already marks, at the range road's foot) facing north, and picks five checkpoints. A sign says where they are. Alone, the player is put in the driver's seat, and told to swap to the gunner's to read the map.
 - **Only the map shows them.** The orders board gives the next checkpoint and the one after as six-figure grid references ("Next: CP1 at 046036", "Then: CP2 at 059069") and how many are reached. The commander's map rings all five in blue pencil, numbered CP1 to CP5, so the red of the objectives and the enemy never confuses them. Nothing marks them on the ground.
 - **The places** are ones a map shows and a crew can find on the ground: the bridge's south end, the spot heights on the course hill and the hold hill, beside houses, the cross roads in the north, the ambush wall, the 600 m marker, the biathlon's firing boxes. Twelve in all; five are picked afresh each run, ordered nearest first from SP so the course never doubles back on itself much.
 - **Reaching one.** Drive the tank within 20 m of the next checkpoint: the board moves on, the crew calls log "CP1 reached, CP2 at 059069", and its circle on the map is ticked. A later checkpoint passed first doesn't count; they go in order.
@@ -45,8 +45,8 @@ Not yet: F2.13 makes the crewmate the navigator (driving to a spot touched on th
 
 ## Headset check
 
-1. Practice → Map course → Start. The sign should name CP1's reference; the orders board should give CP1 and CP2. Alone, you're the driver.
-2. Swap to the gunner's seat (Practice → Sit in → Gunner), take the map case and find CP1's reference: the first three figures across along the bottom, the second three up the side. Is the blue CP1 circle where you worked it out to be?
+1. Practice → Commander → Start map course. The sign should name CP1's reference; the orders board should give CP1 and CP2. Alone, you're the driver.
+2. Swap to the gunner's seat (You → Swap seats), take the map case and find CP1's reference: the first three figures across along the bottom, the second three up the side. Is the blue CP1 circle where you worked it out to be?
 3. Note its bearing from SP on the map, swap back to drive, and steer for it by the compass. Within 20 m the board should move on to CP2, the calls should say "CP1 reached" and the map's circle should be ticked.
 4. Carry on to CP5: the board and a sign should give the time and a medal. Was it near the par, and did the medal feel fair?
 5. With John's crewmate in the gunner's seat: does the commander have enough on the map and the compasses to talk the driver there without guessing?

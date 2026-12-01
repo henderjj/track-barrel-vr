@@ -75,5 +75,5 @@ Source files:
 2. Point the left controller at the map. A small blue dot should show where its ray meets the map. Does it sit where you point, and is it easy to see?
 3. Pull the left trigger on the bridge. The sign should say "No driver aboard: Driver, go to …", with a bearing, distance and turn that match what you see from the gunner's seat. A blue cross with "Go" should be pencilled on the map.
 4. With the practice crewmate on a PC page (`?bot=1`) in the driver's seat, touch a spot across the field. The crewmate should drive there round any houses and stop on it. Does the way look like a driver's, and is it comfortable to ride?
-5. Take the driver's seat with the crewmate as gunner, then Practice → Map course → Start. Its headings for each checkpoint should come up on your sign and the board. Can you steer by them and the compass's course ring?
+5. Take the driver's seat with the crewmate as gunner, then Practice → Commander → Start map course. Its headings for each checkpoint should come up on your sign and the board. Can you steer by them and the compass's course ring?
 6. Do the blue order marks read clearly beside the red objectives and the blue checkpoint rings?

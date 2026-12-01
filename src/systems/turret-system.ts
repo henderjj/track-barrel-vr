@@ -129,16 +129,6 @@ export function aimTurret(yaw: number, elevation: number): void {
   active?.aim(yaw, elevation);
 }
 
-/** One line on the turret for the menu: who lays the gun, where it points. */
-export function turretStatus(): string {
-  const s = active?.shown;
-  if (s == null) return '';
-  const who = seating.mine === 'gunner' ? 'You lay the gun' : netLink.connected && seating.crew === 'gunner' ? 'Your crewmate lays the gun' : 'Nobody lays the gun';
-  const yaw = Math.round(-s.yaw / DEG);
-  const where = yaw === 0 ? 'ahead' : `${Math.abs(yaw)}° ${yaw > 0 ? 'right' : 'left'}`;
-  return `${who}: turret ${where}, gun ${s.elevation >= 0 ? '+' : ''}${(s.elevation / DEG).toFixed(1)}°`;
-}
-
 /** What a test can ask of the gunner's controls in place of hands. */
 interface TurretOverride {
   /** The power grip's demand, −1 (full right) to 1 (full left). */

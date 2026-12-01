@@ -9,7 +9,7 @@ The crew's place in the tank: the hull with the driver's seat, the turret with i
 - The **gunner** sits right of the gun in the turret basket, 71 cm above the hull floor. The breech is on their left at chest height, and the gunsight's eyepiece (F1.9, [gunsight.md](gunsight.md)) is 18 cm ahead of their eyes, over the wheels: leaning in opens it.
 - A player moves their head freely inside their seat. Leaning past the edge of the seat's head box, as the eyes come within 9 cm of a wall, the hood or the roof, fades the whole view to black over 4 cm; leaning back clears it ([interior.md](interior.md#johns-third-headset-check-2026-10-31)). The seat stays where calibration put it: nothing pushes the player (John's headset check, [interior.md](interior.md)). Nothing a head does moves the seat ([below](#out-of-the-seat-johns-play-test-2026-11-15)): a head far outside the box (the player stood up and walked, or leant a long way) keeps the view black, and after a second a sign over the black says to lean back or choose Back in my seat. The game menu lifts the black while it is open. Only VR starting, a change of seats, Back in my seat and the headset's own recentre place the player in the seat.
 - The crewmate is drawn sitting in their seat: head and hands from their poses, legs bent on their seat's cushion.
-- Game menu: **Practice → Sit in Driver / Gunner** changes seats; **You → Seat → Back in my seat** puts the player back at the eye point facing forward.
+- Game menu: **You → Swap seats** changes seats; **You → Seat → Back in my seat** puts the player back at the eye point facing forward.
 - The spikes' Practice buttons still work. Riding (S2) hides the cabin while it shows its own blockout and puts the player back in their seat when it stops. Loading (S4) is in the turret since F1.10 ([loading-firing.md](loading-firing.md)). While a spike seats the player somewhere else, the seat system leaves the play space alone (`seating.away`); choosing a seat or Back in my seat ends that.
 
 ## Numbers
@@ -69,7 +69,7 @@ On a Quest 3, with a second headset or the practice crewmate:
 1. Enter VR alone. You are in the driver's seat facing the vision slit, with the hatch open above. Your eyes are at a natural seated height, and the space in front of you is clear.
 2. Lean forward towards the slit, then left. Just before your eyes reach the brow pad or the side wall the whole view fades to black; lean back and it clears, your seat where it was.
 3. Stand up and take a step. The view stays black and, after a second, a sign says to lean back or choose Back in my seat. Step back and it clears with the seat where it was; or open the game menu (the black lifts) and choose You → Back in my seat.
-4. Game menu → Practice → Sit in Gunner. You are in the turret right of the gun, with the breech on your left at chest height.
+4. Game menu → You → Swap seats (to the gunner's seat). You are in the turret right of the gun, with the breech on your left at chest height.
 5. Lean forward into the sight. It opens before the view starts to fade, and the fade begins 2 cm short of the eyecup.
 6. Look round the turret and down into the hull: no flickering faces, no gaps to see through, and every surface is lit, not black.
 7. Game menu → You → Back in my seat: you face forward at the eye point again.
