@@ -430,7 +430,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       turret.rotation.y = yaw;
       const clipped = mapCase();
       clipped.position.set(CASE_CLIPPED.x, CASE_CLIPPED.y, CASE_CLIPPED.z);
-      clipped.rotation.y = CASE_CLIPPED.yaw;
+      clipped.rotation.set(CASE_CLIPPED.tilt, CASE_CLIPPED.yaw, 0, 'YXZ');
       turret.add(clipped);
       turret.updateMatrixWorld(true);
       expectNone([turret], CABIN_GAP);
