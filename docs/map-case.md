@@ -2,20 +2,20 @@
 
 John's ask (2026-11-21): commander's tasks for the gunner while the tank drives, starting with "a stylised map showing the layout and objectives". He chose (2026-11-21) that the map must **not** show our own tank: the crew works out where they are from the ground, the compasses (F2.9, [compass.md](compass.md)) and what they see.
 
-A commander of the war read a folded map in a map case: a stiff board with a clear window over the map, marked up with a grease pencil, kept within reach and held on the knee or up in the hatch. He "set" the map, turning it until its north lay to the ground's north, so a road on the map ran the way the road outside did, then read off grid references and bearings for the driver and for reports. Ours is that case, hung on the turret wall behind the gunner, where a Sherman's commander sat.
+A commander of the war read a folded map in a map case: a stiff board with a clear window over the map, marked up with a grease pencil, kept within reach and held on the knee or up in the hatch. He "set" the map, turning it until its north lay to the ground's north, so a road on the map ran the way the road outside did, then read off grid references and bearings for the driver and for reports. Ours is that case, hung on the turret's right wall beside the gunner, over the ready rack's shells. It first hung behind the gunner's right shoulder, where a Sherman's commander sat, but John found it hard to see from the seat (2026-12-01); see [Moving it over the shells](#moving-it-over-the-shells).
 
 The numbers live in [`src/sim/field-map.ts`](../src/sim/field-map.ts) (what the map shows, the grid, the contours) and [`src/sim/map-case.ts`](../src/sim/map-case.ts) (the case's size, where it hangs, how it sits in the hand); the model in [`src/scene-assets/map-case.scene-asset.ts`](../src/scene-assets/map-case.scene-asset.ts); [`src/systems/map-case-system.ts`](../src/systems/map-case-system.ts) paints the map once and moves the case between its clips and the hand.
 
 ## What players experience
 
-- **On the wall.** A leather-framed board hangs on two clips on the turret's right wall, just behind the gunner's right shoulder and a little under eye height, past the ready rack's shells, the map facing in. From the seat it is a glance right and back.
-- **Taking it.** Reach back and squeeze anywhere on its face or near its edge: it comes into the hand in a moment, held by its edge (the right hand holds its right edge, the left hand its left), its face turned to the eyes wherever the hand goes. Rolling the wrist turns the map, so it can be set to the ground. Let go and it springs back to its clips.
+- **On the wall.** A leather-framed board hangs on the turret's right wall straight out to the gunner's right, above the ready rack's shells, its middle a little over eye height and its top leant in 10° so the map looks down at the eyes. From the seat it is a turn of the head to the right, no twist of the body.
+- **Taking it.** Reach out to the right, over the shells, and squeeze anywhere on its face or near its edge: it comes into the hand in a moment, held by its edge (the right hand holds its right edge, the left hand its left), its face turned to the eyes wherever the hand goes. Rolling the wrist turns the map, so it can be set to the ground. Let go and it springs back to its clips.
 - **The map.** A 1944-style sheet, north up, titled "TRAINING AREA, Sheet 1, 1:3,500". Brown contours every metre, a thicker index contour every 5 m, and spot heights on the hill and the hold hill's crest; the ford's water in blue; the range road and the cross roads in orange; the biathlon course's track, its penalty loop, the mud, the bridge and the firing boxes; houses and walls (boulders left off, as a field map leaves them); the range's marker posts and target boards with their ranges; names. A black 100 m grid with its numbers in the margin, a scale bar and a north arrow.
 - **The objectives in red pencil.** SP (the start point, where Practice and the missions begin), the OBJ line of the combat scenario, the HOLD line along the hold hill's crest, the convoy's release point (Convoy RP), the Ambush wall, and a dashed arrow along the road where the enemy column is expected. Nothing else of the enemy: what the crew sees gets pencilled in by F2.11.
 - **Not our tank.** Nothing on the map moves. Where the tank is, the crew works out.
 - **Grid references** read eastings then northings: the start point is in square 0402, at 040020 to 10 m. Each figure pair is the line number in the margin, the square named by its south-west corner.
 - **On a PC page**, G holds the map up in front of the eyes, G again puts it back.
-- **Practice → Commander → Read the map** seats a lone player as gunner and puts up a sign saying where the case hangs and how to take it.
+- **Practice → Commander → Read the map** seats a lone player as gunner and puts up a sign saying where the case hangs ("on the wall to your right, over the shells") and how to take it.
 
 ## Numbers
 
@@ -27,11 +27,22 @@ The numbers live in [`src/sim/field-map.ts`](../src/sim/field-map.ts) (what the 
 | Contours | every 1 m, index every 5 m, from the ground sampled every 5 m | The ground's rises are a few metres; a 5 m interval would show almost nothing |
 | Case | 32 cm square window, 1.5 cm frame (35 cm across), 1.2 cm thick | About an A3 sheet folded once, readable at 40 cm |
 | Map painting | 2,048 px square, painted once at load | 6 px a metre on the sheet; about 6,400 contour segments, under a fifth of a second |
-| Where it hangs | its middle 65 cm right of the gunner's eyes (on the wall), 5 cm under them and 50 cm behind; its near edge 74 cm from the eyes | Clear of the ready rack's shells (they end 30 cm behind the eyes) and the interphone box (77 cm behind); in a seated reach (test/body-height and test/map-case) |
-| Clips | two shelves under its bottom edge and a spring clip over its top, 5 mm off the wall | It hangs, rather than floats |
+| Where it hangs | its middle 63 cm right of the gunner's eyes, level with them along the turret, 13 cm over them (9 cm over the eyes with the seat's 4 cm sit-up); its lowest edge 4 cm under the eyes; its face 63 cm from the eyes | Over the middle of the ready rack's shells, 2 cm clear of the rack's uprights and 9 cm behind the loading and range-run boards' ends; in a seated reach (test/map-case) |
+| Tilt | its top leant 10° in from the wall | Its top corner stays over 1 cm inside the roof's rounded edge (15 cm radius), and its face looks at the eyes within 2° |
+| Clips | two shelves under its bottom edge, its back's bottom edge 5 mm off the wall, and a spring clip over its top from the roof's rounding | It hangs, rather than floats |
 | Taking it | a hand within 6 cm of its outline, or over its face; to the hand in 0.15 s, back to the clips in 0.35 s | A grab that doesn't need precision; a quick catch, an easy return |
 | Held | its edge 1 cm out from the middle of the fist; face to the eyes; up it along the handle's line through the fist | Held as a board is held; the wrist's roll turns it |
 | Depths | the map 4 mm in front of the board, the frame 4 mm in front of the map | Over 3 mm between faces that overlap (test/z-fighting.test.ts) |
+
+## Moving it over the shells
+
+John's note (2026-12-01): the map was hard to see from the seat behind the gunner's shoulder; could it go above the shells, or somewhere on the left, with floating as a last resort. Where there is room, from the gunner's seat:
+
+- **Above the ready rack, on the right wall (chosen).** The wall between the rack's top (4 cm under the eyes) and the roof's rounding is clear along the rack's length: the loading and range-run boards are in the front corner, 9 cm ahead of the case's front edge, and the interphone box is 60 cm behind its back edge. It is a 26 cm strip of flat wall plus the rounding, so the 35 cm case leans its top in 10° to fit, which also turns its face to the eyes. It is straight out to the right: a turn of the head, where the old spot needed a look over the shoulder (renders in the project files, `map-case/move-over-shells/`).
+- **On the left.** Left of the gunner are the breech, its recoil guard and the gun's ramming space; past them the turret's left wall is 1.5 m from the eyes, out of a seated reach and behind the swing of a shell going into the breech. The turret's front wall left of the sight already carries the callout card and the crew calls, 1.3 m away.
+- **Floating.** Not needed, since the wall over the shells has room; a floating board would also be the kind of pop-up John asked to be rid of (crew-board.md).
+
+On a real M4A4 the commander kept his map case wherever he could reach it from his seat behind the gunner; there was no fixed bracket for it. With no commander's seat of its own in a two-crew game, the gunner's reach decides.
 
 ## Sharing
 
@@ -52,10 +63,11 @@ Nothing yet: the crewmate navigator (F2.13) will read the map, hold the case and
 
 ## Headset check
 
-1. Practice → Commander → Read the map. The sign should say where the case hangs. Look right and back: is the case easy to see on the wall, past the shells, and are the clips holding it?
-2. Reach back with the right hand and squeeze on the case. Does it come into your hand without hunting for a spot, and is the reach comfortable from the seat?
+1. Practice → Commander → Read the map. The sign should say where the case hangs. Turn your head to the right: is the case easy to see on the wall over the shells, without twisting in the seat, and are the clips holding it? Can you read the big things (roads, red objectives) without taking it?
+2. Reach out to the right with the right hand and squeeze on the case. Does it come into your hand without hunting for a spot, and is the reach comfortable from the seat?
 3. Hold it up in front of you, about where you'd read a book. Is the map sharp enough to read: the grid's numbers in the margin, the names, the red objectives, the contours on the hold hill? Say which (if any) you have to squint at.
 4. Roll your wrist: the map should turn with it. Try setting it so the range road on the map runs the way the turret faces.
 5. Find SP (the start point) and read its grid reference from the margin numbers. It should be 0402.
 6. Let go: the case should spring back to its clips. Take it with the left hand too: it should be held by its left edge.
+6a. Take a shell from the top row of the rack: the hand should take the shell, never the map case above it.
 7. Note anything that flickers on the case or the map, and the frame time on the HUD with the map held up.

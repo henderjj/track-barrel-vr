@@ -5039,7 +5039,7 @@ async function theMapCase() {
   const told = await waitFor('the map sign', () => { const s = state(); return s.lastSign.startsWith('Read the map') && s; }, 8000).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   check('Practice → Commander → Read the map seats the player as gunner, the case on its clips and a sign saying where it hangs',
-    seat === 'gunner' && told.clipped && told.holder === null && told.lastSign.includes('behind your right shoulder'),
+    seat === 'gunner' && told.clipped && told.holder === null && told.lastSign.includes('to your right, over the shells'),
     `seat ${seat}, ${JSON.stringify(told)}`);
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
