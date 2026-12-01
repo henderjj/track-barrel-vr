@@ -58,7 +58,7 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Open the game on 
 
 1. Sit in the **driver's** seat. Look back over your right shoulder at the crewmate in the gunner's seat: it sits on the cushion with its hips, jacket and legs joined, and no coat through the seat.
 2. Watch it lay on the 100 m target: it leans in to the gunsight, bending at the hips, then sits back after the shot. Its neck and shoulders turn a little as it looks about.
-3. Menu → Practice → Sit in → **Gunner**. Look down and left at the crewmate driving: the same, from above.
+3. Menu → **You → Swap seats** (to the gunner's seat). Look down and left at the crewmate driving: the same, from above.
 4. With a second person in the other headset (or the PC page in a crew without the practice crewmate): ask them to lean in to their periscope, lean to each side, look over each shoulder and nod. Say whether anything still comes apart, looks stretched or bends oddly, especially the neck.
 5. If the torso still reads tall, say so: raising the seat cushion about 8 cm is the next step.
 6. Press **X** for the perf HUD with the crewmate in view and report the frame time and draw calls.

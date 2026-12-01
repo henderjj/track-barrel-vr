@@ -35,7 +35,7 @@ Nothing new to learn. The card's button calls are the Calls it already acts on; 
 
 ## Departures from the building skill
 
-- No Practice shortcut: the card hangs in the seat, so Practice → Sit in → Driver or Gunner (or the start screen's seat choice) is all a headset check needs.
+- No Practice shortcut: the card hangs in the seat, so You → Swap seats (or the start screen's seat choice) is all a headset check needs.
 - No net test: nothing is shared.
 - The cards' faces are unlit canvases, as the choke plate's and the switch strip's are (F1.17), so they read in the dark cabin.
 
@@ -51,7 +51,7 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 
 1. Sit in the **driver's** seat. Turn your head to the left and look a little down: the card is on the wall beside you. Can you read every line without leaning? Does it glare or look too dark against the wall?
 2. Lean left as far as the view lets you (until it fades): the card should never fill the view or poke into your face.
-3. Menu → Practice → Sit in → **Gunner**. Sit back from the gunsight and look to the front left, over the breech: the card is on the turret's front wall. Can you read it from the seat? Report which lines, if any, are too small. Turn the turret (power grip): the card turns with you.
+3. Menu → **You → Swap seats** (to the gunner's seat). Sit back from the gunsight and look to the front left, over the breech: the card is on the turret's front wall. Can you read it from the seat? Report which lines, if any, are too small. Turn the turret (power grip): the card turns with you.
 4. Lean into the gunsight and the periscope: the card should not be in the way of either.
 5. Menu → Sound and view → **Callout card → Off**: both cards go (check from both seats). **On** brings them back.
 6. Say whether the words are the ones you'd want to use on the intercom, and whether the clock face reads the right way round (12 ahead, 3 to the right).

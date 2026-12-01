@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { calibrationShown, codeShown, crewScreen, MENU_TABS, menuCrewLine, menuTab, parseMenuTab, raiseShown, seatsLine, stepRaise, typeCode } from '../src/game-flow.js';
+import { calibrationShown, codeShown, crewScreen, MENU_TABS, menuCrewLine, menuTab, parseMenuTab, practiceStatusShown, raiseShown, seatsLine, stepRaise, typeCode } from '../src/game-flow.js';
 
 describe('start screen', () => {
   it('types a four-letter crew code', () => {
@@ -55,6 +55,10 @@ describe("the game menu's tabs", () => {
     expect(ids('page')).toEqual([...MENU_TABS]);
   });
 
+  it('closes every div it opens (a stray one stops the whole panel loading)', () => {
+    expect((menu.match(/<div\b/g) ?? []).length).toBe((menu.match(/<\/div>/g) ?? []).length);
+  });
+
   it('puts every setting, shortcut and status line on a page', () => {
     const outside = new Set(['menu-root', 'menu-close', 'menu-start', 'menu-exit', 'menu-hint']);
     const firstPage = menu.indexOf('id="page-');
@@ -74,6 +78,42 @@ describe("the game menu's tabs", () => {
   it('reads a tab id, falling back for anything else', () => {
     expect(parseMenuTab('sights', 'you')).toBe('sights');
     expect(parseMenuTab('nope', 'tank')).toBe('tank');
+  });
+});
+
+describe("the Practice page's status lines", () => {
+  const quiet = { switchingMap: false, gunnerTaken: false, run: { mode: 'range', phase: 'idle' }, map: 'training' } as const;
+
+  it('shows none when nothing is going on', () => {
+    expect(Object.values(practiceStatusShown(quiet)).some(Boolean)).toBe(false);
+  });
+
+  it('shows the loading line while someone is in the gunner seat', () => {
+    const s = practiceStatusShown({ ...quiet, gunnerTaken: true });
+    expect(s.loading).toBe(true);
+    expect(s.run || s.race || s.course || s.map).toBe(false);
+  });
+
+  it("shows a run's line while it is on and once it is over, and the race's likewise", () => {
+    expect(practiceStatusShown({ ...quiet, run: { mode: 'range', phase: 'running' } }).run).toBe(true);
+    expect(practiceStatusShown({ ...quiet, run: { mode: 'range', phase: 'done' } }).run).toBe(true);
+    const race = practiceStatusShown({ ...quiet, run: { mode: 'biathlon', phase: 'running' } });
+    expect(race.race && !race.run).toBe(true);
+    expect(practiceStatusShown({ ...quiet, run: { mode: 'line', phase: 'running' } }).race).toBe(false);
+  });
+
+  it("shows the course's line on the biathlon ground and the map's while switching", () => {
+    expect(practiceStatusShown({ ...quiet, map: 'biathlon' }).course).toBe(true);
+    expect(practiceStatusShown({ ...quiet, switchingMap: true }).map).toBe(true);
+  });
+
+  it('keeps every status line at the foot of the page, after its last button', () => {
+    const menu = readFileSync(new URL('../public/ui/menu.uikitml', import.meta.url), 'utf8');
+    const page = menu.slice(menu.indexOf('id="page-practice"'), menu.indexOf('id="page-combat"'));
+    const lastButton = page.lastIndexOf('<Button');
+    for (const name of ['map', 'loading', 'run', 'course', 'race']) {
+      expect(page.indexOf(`id="menu-${name}-status"`), name).toBeGreaterThan(lastButton);
+    }
   });
 });
 

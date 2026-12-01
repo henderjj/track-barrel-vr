@@ -7,6 +7,7 @@ import {
   GEAR_ANGLES,
   GEARBOX,
   GEAR_READOUT,
+  TRIP_COUNTER,
   LAMP,
   PANEL,
   PARKING_BRAKE,
@@ -174,6 +175,19 @@ export function createGearReadout(): Mesh {
   geometry.translate(0, 0, GEAR_READOUT.proud);
   const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   mesh.name = 'Gear Readout';
+  return mesh;
+}
+
+/**
+ * The trip counter's window (TRIP_COUNTER), its middle at the origin
+ * standing proud of the speedometer's face (+Z). DriverStationSystem
+ * paints its canvas into the material's map.
+ */
+export function createTripCounter(): Mesh {
+  const geometry = new PlaneGeometry(TRIP_COUNTER.width, TRIP_COUNTER.height);
+  geometry.translate(0, 0, TRIP_COUNTER.proud);
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
+  mesh.name = 'Trip Counter';
   return mesh;
 }
 

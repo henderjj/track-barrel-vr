@@ -375,7 +375,6 @@ const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.31, 0.16] };
  */
 async function seatChecks(host, guest, label, hostSeat = 'driver') {
   const other = { driver: 'gunner', gunner: 'driver' };
-  const ids = { driver: 'row-seat-0', gunner: 'row-seat-1' };
   const seats = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({
     mine: window.__seats.mine,
     crew: window.__seats.crew,
@@ -391,7 +390,7 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
     start !== null, JSON.stringify(start ?? await seats()));
   // A swap needs both players (F1.2): the guest asks, the host's page says so, and nothing moves until the host agrees.
   const swaps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ swap: window.__seats.swap, sign: window.__seats.swapSign, button: window.__gameMenu.text('menu-swap'), mine: window.__seats.mine }))));
-  await guest.page.evaluate((id) => window.__gameMenu.click(id), ids[hostSeat]);
+  await guest.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
   const offered = await waitFor('the host to hear the guest\'s ask', async () => {
     const [h, g] = await swaps();
     // The menu redraws on its next frame.
@@ -407,7 +406,7 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
   check(`When the host agrees, both players swap (${label})`, swapped !== null && cleared, JSON.stringify(swapped ?? await seats()));
   // And the other way round: the host asks, the guest agrees from the menu's Swap seats.
   // The host now sits in the guest's old seat: they ask for their own back.
-  await host.page.evaluate((id) => window.__gameMenu.click(id), ids[hostSeat]);
+  await host.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
   const asked = await waitFor('the guest to hear the host\'s ask', async () => {
     const [h, g] = await swaps();
     return h.swap === 'asked' && g.swap === 'offered' ? [h, g] : null;
@@ -490,7 +489,7 @@ async function driveChecks(host, guest, label) {
   await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me'
     && (await guest.page.evaluate(() => window.__drive.driver())) === 'crew', 8000);
   // A swap needs both (F1.2): the guest asks, the host agrees.
-  await guest.page.evaluate(() => window.__gameMenu.click('row-seat-0'));
+  await guest.page.evaluate(() => window.__practice.sitIn('driver'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   await waitFor('the guest in the driver\'s seat', async () => (await guest.page.evaluate(() => window.__drive.driver())) === 'me'
@@ -608,7 +607,7 @@ async function driveChecks(host, guest, label) {
   check(`The guest's Back to start parks the host's tank (${label})`, home !== null);
 
   // Back as they were: the host drives, and the guest sees it.
-  await guest.page.evaluate(() => window.__gameMenu.click('row-seat-1'));
+  await guest.page.evaluate(() => window.__practice.sitIn('gunner'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me', 8000);
@@ -709,7 +708,7 @@ async function turretChecks(host, guest, label) {
   check(`Stopped and elevated, both see the turret and gun laid the same (${label})`, laid !== null,
     laid ? `turret ${laid.h.yawDeg.toFixed(2)}°, gun ${laid.h.elevationDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([turret(host), turret(guest)])));
   await guest.page.evaluate(() => window.__turret.set(null));
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-forward'));
+  await host.page.evaluate(() => window.__practice.turretForward());
   const home = await waitFor('the turret forward', async () => {
     const [h, g] = await Promise.all([turret(host), turret(guest)]);
     return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3 && Math.abs(h.elevation) < 1e-3 && g.elevation === 0 ? h : null;
@@ -720,14 +719,14 @@ async function turretChecks(host, guest, label) {
   // The driver's turret dial (F2.3): the driver's Practice To 3 o'clock asks the gunner's page, which turns the
   // turret there by itself; both dials read 3, the driver's following the gunner's turret.
   const dial = (p) => p.page.evaluate(() => window.__turretDial.state());
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-dial'));
+  await host.page.evaluate(() => window.__practice.turretToThree());
   const atThree = await waitFor('both dials at 3 o\'clock', async () => {
     const [h, g] = await Promise.all([dial(host), dial(guest)]);
     return h.hour === 3 && g.hour === 3 && !g.traversing && Math.abs(g.turretDeg + 90) < 0.1 && Math.abs(h.pointerDeg - h.turretDeg) < 0.01 && Math.abs(h.turretDeg + 90) < 0.5 ? { h, g } : null;
   }, 20000).catch(() => null);
   check(`The driver's To 3 o'clock turns the gunner's turret there, and the driver's dial reads 3 o'clock (${label})`, atThree !== null,
     atThree ? `gunner ${atThree.g.turretDeg.toFixed(2)}°, driver's pointer ${atThree.h.pointerDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([dial(host), dial(guest)])));
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-forward'));
+  await host.page.evaluate(() => window.__practice.turretForward());
   await waitFor('the turret forward again', async () => {
     const [h, g] = await Promise.all([turret(host), turret(guest)]);
     return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
@@ -1274,6 +1273,16 @@ async function navChecks(host, guest, label) {
   }, 8000).catch(() => null);
   check(`The guest's touch on the map is an order the host's page shows, the spot pencilled on both maps (${label})`, ordered !== null,
     JSON.stringify(ordered ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  // Realistic map orders (1 December 2026): the guest's fix and goal, the leg ordered on the host's page and pencilled on both from the fix.
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-1'));
+  await guest.page.evaluate(() => (window.__mapCase.touch(0, -100), window.__mapCase.touch(0, -400)));
+  const leg = await waitFor('the leg on both pages', async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
+    return h.from?.[1] === -100 && h.goal?.[1] === -400 && g.from?.[1] === -100 && /^Commander: Driver, go to \d{6}: steer 000°, 300 m$/.test(h.lastSign) ? { h, g } : null;
+  }, 8000).catch(() => null);
+  check(`Realistic map orders: the guest's fix and goal reach the host as the leg between them, pencilled on both maps (${label})`, leg !== null,
+    JSON.stringify(leg ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-0'));
   await guest.page.evaluate(() => window.__mapCase.holdFor(null));
   const putBack = await waitFor("the case back on its clips on the host's page", async () => (await host.page.evaluate(() => window.__mapCase.state())).holder === null, 8000).catch(() => false);
   check(`Let go on the guest's page, the case goes back to its clips on the host's (${label})`, putBack === true);
@@ -2042,7 +2051,7 @@ async function botChecks(browser) {
   check('Practice crewmate: calls "On the way!" and "Target!", and tells the player\'s menu what it is doing', heard !== null,
     JSON.stringify(heard ?? await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))));
 
-  await me.page.evaluate(() => window.__gameMenu.click('row-seat-1'));
+  await me.page.evaluate(() => window.__practice.sitIn('gunner'));
   const driving = await sat('gunner', 'driver');
   check('Practice crewmate: moves to the driver\'s seat when the player takes the gunner\'s', driving !== null, JSON.stringify(driving ?? await botSeat()));
 
@@ -2151,7 +2160,7 @@ async function botChecks(browser) {
     JSON.stringify(arrived ?? { tank: await tank(), driving: await bot.page.evaluate(() => window.__bot.driving), heard: heardOrder }));
 
   // F2.13: with the player driving the map course, the crewmate commander gives the next checkpoint's heading.
-  await me.page.evaluate(() => window.__gameMenu.click('row-seat-0'));
+  await me.page.evaluate(() => window.__practice.sitIn('driver'));
   await sat('driver', 'gunner');
   await me.page.evaluate(() => window.__nav.start(5));
   const headed = await waitFor("the crewmate's heading for CP1", async () => {
@@ -2224,7 +2233,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2264,6 +2273,11 @@ async function main() {
         // Quick loop for F1.10: the turret, then loading and firing (ONLY_FIRING=lag at about 150 ms RTT).
         await turretChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         await firingChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
+      if (process.env.ONLY_NAV) {
+        // Quick loop for F2.12/F2.13 and map orders: the map course, the case in the other's hand, Easy and Realistic orders shared.
+        await navChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_REPORT) {

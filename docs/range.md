@@ -37,11 +37,11 @@ into the ground's model, so it moves with the world as the tank drives
   comparison on a headset; `?fog=0` starts without it.
 - The menu's new **RANGE** line names the nearest target, how far away it is
   and how far the fog lets the crew see.
-- Game menu: **Practice → Test range → Up the range** parks the tank 200 m up
+- Game menu: **Practice → Ready to fire → 250 m** parks the tank 200 m up
   the road, facing the far target 300 m off, with the gun target 50 m ahead
   on the right — a different look at the range from the one the start gives,
   and the firing point F1.11's run will use. It leaves the seats alone, so
-  either player can use it. **Practice → Drive the tank → Back to start** still parks it on the
+  either player can use it. **Practice → Tank → Back to start** still parks it on the
   crossroads with all three targets at their marked ranges.
 - Nothing on the range can be knocked down or hit yet: the shells come with
   loading and firing (F1.10) and the three-target run with F1.11.
@@ -155,12 +155,12 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated
 7. Drive **across the start** on the other road for a few hundred metres,
    then come back. Report whether you can find the start crossroads again
    without help.
-8. Menu → **Practice → Test range → Up the range**. You should be parked 200 m
+8. Menu → **Practice → Ready to fire → 250 m**. You should be parked 200 m
    up the road, stopped, facing the far target, with the gun target about
    50 m ahead on your right. Report what the gun silhouette looks like from
    there, and whether you can make out the far target 300 m off through the
    haze.
-9. Menu → **Practice → Drive the tank → Back to start**: all three targets
+9. Menu → **Practice → Tank → Back to start**: all three targets
    should be back at 100, 250 and 500 m and the gunsight's range marks should
    sit on them.
 10. Press **X** for the perf HUD parked at the start looking up the range,

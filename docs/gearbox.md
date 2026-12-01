@@ -94,7 +94,7 @@ It drives with the automatic box whatever its page's Gearbox setting says, so it
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Stop at once if you feel unwell.
 
-1. Game menu (Y) → **Practice → Drive the tank → Drive**. The sign says how to drive in Automatic.
+1. Game menu (Y) → **the driver's seat (You → Swap seats)**. Drive in Automatic.
 2. **Automatic.** Grip both tillers and push them fully forwards. The tank pulls away in 2nd and changes up through 3rd, 4th and 5th by itself (watch the gear lever move and listen for each change), reaching about 35 km/h. Let go: it slows and stops. Pivot on the spot with one tiller forwards and one back. Pull both back to reverse.
 3. Menu → Tank → **Gearbox: Stick shift**. The sign says the right trigger is the accelerator. Holding the tillers, try pushing them forwards: they stay upright against their stop. Flick the right stick forwards twice (N → 1 → 2) and squeeze the right trigger: the tank pulls away. Flick forwards for 3rd, 4th and 5th as the revs rise; each change coasts a moment. Release the trigger and pull one tiller back: the tank turns that way. Pull both back: it stops.
 4. Flick the stick back to R (past N) while stopped and squeeze the right trigger: it backs slowly. Try R while rolling forwards: the gears grind and it stays in gear. Look at the gear indicator in the instrument box's gear plate: it shows the gear you are in.

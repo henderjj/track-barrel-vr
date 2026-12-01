@@ -65,7 +65,7 @@ The crewmate (F1.13) plays its seat in a run through the same rules as a player:
 On a Quest 3 after the deploy, with the cache cleared, seated (menu → You → Seated). Stop at once if you feel unwell.
 
 1. Enter VR alone. Game menu (Y) → **Practice → Range run → Start**. The menu closes, the sign counts 3, 2, 1, Go! Say whether the sign is easy to read and in the way or not.
-2. Look at the **run clock**: from the driver's seat (Practice → Sit in → Driver), on the hood's face left of the slit; from the gunner's, over the loading board. Report whether the time and the targets line are readable from the seat without leaning.
+2. Look at the **run clock**: from the driver's seat (You → Swap seats), on the hood's face left of the slit; from the gunner's, over the loading board. Report whether the time and the targets line are readable from the seat without leaning.
 3. Menu → **Practice → Ready to fire → 100 m**: you are in the gunner's seat, the breech closed. Take the power grip and pull its trigger: the shot hits, and a red flag goes up beside the 100 m target (look out of the turret's vision gaps or the sight). The clock says Targets 1/3.
 4. **250 m** and **500 m** the same way. On the third hit the clock stops and turns green, "Three hits (assisted)", and the sign gives the time. Report whether you could see each flag from the gunner's seat and through the sight, and whether the 500 m one shows through the fog.
 5. **Stop**: the flags come down. Then **Start** again and hit all three by hand: load from the rack, lay with the wheel and crank (or the power grip), fire. Report the time and the shots from the clock.

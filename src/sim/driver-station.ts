@@ -302,6 +302,31 @@ export const GEAR_PLATE = TOP_ROW + 2;
  */
 export const GEAR_READOUT = { width: 0.034, height: 0.03, y: 0.003, proud: 0.004 } as const;
 
+/**
+ * The trip counter (John, 2026-12-01, docs/navigator.md): a window of four
+ * figures in the speedometer, below its middle where the needle never
+ * goes, counting the metres run since the commander's last map order, so
+ * the driver can count off the ordered distance. A Sherman's speedometer
+ * had a mileage counter in the same place; this one is zeroed by each
+ * order rather than by a knob. Its size, its middle's height below the
+ * dial's middle and how far it stands proud of the face, m (3 mm or more,
+ * test/z-fighting.test.ts; the needles stand NEEDLE_GAP, 4 mm, and never
+ * sweep through the bottom quarter it sits in).
+ */
+export const TRIP_COUNTER = { width: 0.024, height: 0.009, y: -0.025, proud: 0.003 } as const;
+/** The speedometer's name sits this far above its middle, a share of the radius, out of the trip counter's way (the other dials' sit 0.62 below). */
+export const SPEED_LABEL_Y = 0.3;
+
+/** The trip counter's reading: whole metres since it was zeroed, rolling over past 9999 as a drum does. */
+export function tripMetres(odometer: number, zero: number): number {
+  return Math.floor(Math.max(0, odometer - zero)) % 10000;
+}
+
+/** The trip counter's four figures for a reading. */
+export function tripFigures(metres: number): string {
+  return String(metres).padStart(4, '0');
+}
+
 /** Each dial's middle in panel space (x right, y up the face), m; index GEAR_PLATE is the gear plate's. */
 export function dialCentre(index: number, out: [number, number]): [number, number] {
   const row = index < TOP_ROW ? 0 : 1;

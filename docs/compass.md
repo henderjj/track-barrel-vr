@@ -11,7 +11,7 @@ The numbers live in [`src/sim/compass.ts`](../src/sim/compass.ts), the models in
 - **The driver's compass**, a small dark box on the hood's face right of the turret dial and the firing lamp, turned to face the seat: a glance right from the slit. Its window shows the edges of two cards, one over the other, with a red lubber line down the middle. The lower, cream card is the gyro card: the figure on the line is the way the hull faces, 000 north, 090 east, as on a map. It is marked every 5°, every 10° in tens (6 for 060, as compass cards are), bigger every 30°, and N, E, S and W, N in red. The cards read directly: the figures grow to the right, so the course wanted is on the side to turn towards (a gyro's gearing can mark them either way; a floating magnetic card shows them the other way round).
 - **The course card and its crank.** The upper, buff card is the course card. A small crank right of the box turns it: turn it clockwise and its figures slide so the course grows, 90° a turn, with a tick in the hand every 5°. Told "steer 060", the driver winds 6 onto the line on the upper card and then steers until the lower card's figures sit under the upper's, all along the window. The two cards' ticks meet across the gap between them, so the line-up is easy to see. The course card is the driver's own reminder: nobody else sees it moved.
 - **The gunner's compass**, a wider box with one gyro card on the turret's front wall over the crew board, a glance up and right from the sight. It turns with the turret, so the figure on its line is the way the gun points: the bearing to call when reporting what is seen, and the way to lay the gun from the map. The way the hull points is the hull mark in the gunsight and the gunner's periscope (F2.4).
-- **Practice → Drive the tank → Steer a course** seats a lone player as driver and gives an order on the crew board, "Commander: driver, steer 120 (ESE)", at least 60° round from the way the tank faces, with a sign saying how. Held within 5° of it for 3 s on the move, "On course 120" goes on the board. Press it again for another.
+- **`window.__practice.steerACourse()` (its menu button was cut on 2026-12-01)** seats a lone player as driver and gives an order on the crew board, "Commander: driver, steer 120 (ESE)", at least 60° round from the way the tank faces, with a sign saying how. Held within 5° of it for 3 s on the move, "On course 120" goes on the board. Press it again for another.
 
 ## Numbers
 
@@ -35,7 +35,7 @@ Nothing yet: a crewmate driver that steers to an ordered heading, and a crewmate
 
 ## Test hooks
 
-`window.__compass`: `state()` (each compass's bearing and reading, where each card is turned to (`gyroDeg`, `courseDeg`), the course, the crank and whether it is held, the drill and the sign), `setCourse(deg)`, `drill(course?)`, `knob(deg)` (where the crank's knob is), `at()` (each window's middle and which way it faces, for the camera). XR step 6ze (part 6) checks both read 000 facing north, the driver's gyro card on 090 facing east, the gunner's 000 with the gun at 9 o'clock, Practice → Steer a course's order and sign, a quarter turn of the crank by hand moving the course card 22.5°, and the drill finishing on course; it takes screenshots from both seats.
+`window.__compass`: `state()` (each compass's bearing and reading, where each card is turned to (`gyroDeg`, `courseDeg`), the course, the crank and whether it is held, the drill and the sign), `setCourse(deg)`, `drill(course?)`, `knob(deg)` (where the crank's knob is), `at()` (each window's middle and which way it faces, for the camera). XR step 6ze (part 6) checks both read 000 facing north, the driver's gyro card on 090 facing east, the gunner's 000 with the gun at 9 o'clock, `window.__practice.steerACourse()`'s order and sign, a quarter turn of the crank by hand moving the course card 22.5°, and the drill finishing on course; it takes screenshots from both seats.
 
 ## Departures from the building skill
 
@@ -44,9 +44,9 @@ Nothing yet: a crewmate driver that steers to an ordered heading, and a crewmate
 
 ## Headset check
 
-1. Practice → Drive the tank → Steer a course. Glance right past the turret dial and the lamp: the compass box should read at a glance from the slit, without leaning, the figures on both cards sharp and the red line clear. Say what the order on the board is.
+1. `window.__practice.steerACourse()` (its menu button was cut on 2026-12-01). Glance right past the turret dial and the lamp: the compass box should read at a glance from the slit, without leaning, the figures on both cards sharp and the red line clear. Say what the order on the board is.
 2. Reach for the small crank right of the box and wind the upper card round to the ordered course. Does it tick in your hand, go the way you expect (clockwise raises the course), and is it easy to stop on a figure?
 3. Start the engine and drive, turning until the lower card's figures line up under the upper card's, and hold them there: "On course" should go on the board after 3 s. Do the figures slide smoothly, and is the line-up easy to keep while watching through the slit? Is the side to turn towards obvious?
 4. Lean into the slit and look up into the periscope: the box and its crank should never be in the way, and the box's far side should never be in your face.
-5. Swap to the gunner's seat: the compass is over the crew board, up and right from the sight. Does it read from the seat? Practice → Lay the gun → To 3 o'clock: its figures should slide a quarter turn round.
+5. Swap to the gunner's seat: the compass is over the crew board, up and right from the sight. Does it read from the seat? Sights → Hull outline → 3 o'clock, then You → Swap seats: its figures should slide a quarter turn round.
 6. Note anything that flickers on either compass as you move your head.

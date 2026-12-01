@@ -10,7 +10,7 @@ The player sits in a real chair, so raising the seat lowers the whole tank round
 
 ## What players experience
 
-- **Raising the seat.** Pull back the seat lever, on the cushion's right beside your thigh, leaning forward like the parking brake, or use Game menu → Practice → Drive the tank → **Head out**. The view fades to black for a quarter of a second, the seat rises 30 cm and goes back 22 cm, and the view clears with your head out of the hatch. The same lever, or Head out again, brings you back down. A lift felt through the eyes alone is a comfort problem, so the seat only moves while the view is black.
+- **Raising the seat.** Pull back the seat lever, on the cushion's right beside your thigh, leaning forward like the parking brake, (the menu's Head out shortcut was cut on 2026-12-01; tests use `window.__practice.headOut()`)**. The view fades to black for a quarter of a second, the seat rises 30 cm and goes back 22 cm, and the view clears with your head out of the hatch. The same lever, or Head out again, brings you back down. A lift felt through the eyes alone is a comfort problem, so the seat only moves while the view is black.
 - **Head out.** Your eyes are 2 cm over the roof, about 2.03 m over the ground, about a Sherman driver's height (5 cm up felt a little high, John's headset check, 2026-11-08), in the middle of the hatch. You see the road over the hull's front, the glacis, the hoods and the sponsons ([exterior.md](exterior.md)). The hatch's lid lies open beside the hole on your left, lifted and swung aside, and the driver's periscope has gone down into its holder so nothing stands in front of your face. Your head can move about 15 cm either way and 12 cm back or 20 cm forward before the neck meets the round hatch's rim, and rise 10 cm (sitting up, not standing); past that the view fades, as it does against a wall seated.
 - **Driving.** Both tillers and the gear lever have a black grip on a rod rising from their handles, where your hands are when you sit down below. Hold them as you would the handles: they move the levers exactly as the handles do, and the gloves close on them. The hand throttle, the parking brake and the switch strip stay down by the seat: set them before going up.
 - **The hatch** ([hatches.md](hatches.md)): raising the seat opens it, and it stays open when you come down again, for you to shut with the hatch lever hanging by your head; while the seat is up it can't be shut.
@@ -63,9 +63,9 @@ As driver it stays seat down: its hands are scripted to the handles. As gunner o
 
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 
-1. Enter VR alone. Game menu (Y) → **Practice → Drive the tank → Head out**. The view goes dark for a moment and you come up with your head out of the hatch. Say whether the move felt comfortable.
+1. Enter VR alone. sit in the driver's seat (You → Swap seats) and pull back the seat lever. The view goes dark for a moment and you come up with your head out of the hatch. Say whether the move felt comfortable.
 2. Look round: the road over the hull's front, the lid lying open on your left, no periscope in front of you. Say whether 2 cm over the roof is still high enough to see the road close in.
-3. Put your hands where they rest: the black grips on the tillers should be there. Drive (Practice → Drive first if the engine is off) and steer with them. Change gear by the gear lever's grip.
+3. Put your hands where they rest: the black grips on the tillers should be there. Drive (the driver's seat (You → Swap seats) first if the engine is off) and steer with them. Change gear by the gear lever's grip.
 4. Move your head about: the view should fade only as your neck comes to the hatch's rim.
 5. Pull back the seat lever beside your right thigh, leaning forward on the cushion's right: you go down again, the grips gone. Pull it again: up.
 6. Drive a little head out over the range. Report how the open view felt on the move, and the perf HUD's frame time head out.

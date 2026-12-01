@@ -13,7 +13,7 @@ The tank moves. The host simulates its drive (skid steering, the engine's RPM, t
 - The **comfort vignette** (spike S2's) darkens the edge of view as the tank turns, speeds up, slows or tilts, on by default; the menu's Comfort and stats section sets how dark it gets, or turns it off (F1.14, [comfort-stats.md](comfort-stats.md)).
 - The **gunner** rides along; their seat (and, from F1.8, the turret) moves with the hull.
 - With nobody in the driver's seat (solo as gunner, or the crewmate's seat empty), the tillers count as let go and the tank rolls to a stop and waits. While the crew is on hold (the crewmate stepped away, went quiet, is reconnecting or left), the tank rolls to a stop too, and the hold's sign says why.
-- Game menu: **Practice → Drive the tank → Drive** puts the player in the driver's seat with a sign saying how to drive; **Back to start** parks the tank where it began, with the range's three targets back at 100, 250 and 500 m. (Until F1.7 the gunsight's target boards stood in hull space and rode along with the tank, so the drive system showed them only at the start; the range's targets stand in the world instead.)
+- Game menu: **the driver's seat (You → Swap seats)** puts the player in the driver's seat; **Back to start** parks the tank where it began, with the range's three targets back at 100, 250 and 500 m. (Until F1.7 the gunsight's target boards stood in hull space and rode along with the tank, so the drive system showed them only at the start; the range's targets stand in the world instead.)
 
 ## Numbers
 
@@ -53,7 +53,7 @@ Not yet: the crewmate learns to drive in F1.13. Until then, a player alone in th
 - `test/terrain.test.ts`: the ground repeating, flat where it should be, the drawn triangles matching the heights, obstacle distances, obstacles off the start and the lane.
 - `test/tank-net.test.ts`: both packets round-trip, the jitter buffer interpolates, drops reordered states and carries on past the newest.
 - `test/z-fighting.test.ts`: the ground with its obstacles under the parked hull, and S1's targets on it.
-- `npm run test:xr` (step 6d): Practice → Drive, both sticks forwards drive and the ground moves round the hull, the vignette darkens, one stick turns, the lever grinds and then shifts, an obstacle stops the tank without overlap, Back to start. Screenshot: `artifacts/xr-drive.png`.
+- `npm run test:xr` (step 6d): the driver's seat (You → Swap seats), both sticks forwards drive and the ground moves round the hull, the vignette darkens, one stick turns, the lever grinds and then shifts, an obstacle stops the tank without overlap, Back to start. Screenshot: `artifacts/xr-drive.png`.
 - `npm run test:net` (`ONLY_DRIVE=1`, or `=lag`, for just this): the guest in the driver's seat drives the host's tank and both see it move and stop the same, on a clean link and at 150 ms RTT; the host driving, the guest sees it.
 
 `window.__drive` gives `state()`, `controls()`, `driver()`, `set(controls)`, `reset()`, `place(x, z, heading)`, `drawnAt(x, y, z)`, `vignetteAlpha`, `bumps`, `crewBumps`, `sightRangeShown`, `sign`, `sent`, `received` and `lateFrames`.
@@ -62,7 +62,7 @@ Not yet: the crewmate learns to drive in F1.13. Until then, a player alone in th
 
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated (menu → You → Seated). Stop at once if you feel unwell.
 
-1. Enter VR alone. Game menu (Y) → **Practice → Drive the tank → Drive**. You are in the driver's seat and a sign says how to drive.
+1. Enter VR alone. Game menu (Y) → **the driver's seat (You → Swap seats)**. You are in the driver's seat.
 2. Push **both sticks forwards**. The tank pulls away gently and the ground slides past the slit and the open hatch. The edge of your view darkens a little as it speeds up. Let go: it rolls to a stop.
 3. Push **one stick** forwards: the tank turns the other way. One forwards and one back: it pivots on the spot. Both back: it reverses.
 4. Menu → Tank → Driving: the line shows your speed, gear and RPM. Drive with both sticks fully forwards: the box changes up through the gears to about 35 km/h on the lane. Note whether the speed feels right through the slit and over the hatch.

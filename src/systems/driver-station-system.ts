@@ -11,7 +11,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { createConvoyGrip } from '../scene-assets/convoy-seat.scene-asset.js';
-import { createGearReadout, createLamp, createNeedle, LAMP_DARK } from '../scene-assets/driver-station.scene-asset.js';
+import { createGearReadout, createLamp, createNeedle, createTripCounter, LAMP_DARK } from '../scene-assets/driver-station.scene-asset.js';
 import { CONVOY_GRIP, CONVOY_GRIP_OFFSET } from '../sim/convoy-seat.js';
 import { createButtonCap, createLever, createLeverLatch, createPullKnob, createToggleBat, createToggleNut, LATCH, latchHinge } from '../scene-assets/mechanism.scene-asset.js';
 import { createClutchPushRod, createPedal } from '../scene-assets/interior-fittings.js';
@@ -42,6 +42,10 @@ import {
   parkingBrakeOf,
   GEAR_PLATE,
   GEAR_READOUT,
+  SPEED_LABEL_Y,
+  TRIP_COUNTER,
+  tripFigures,
+  tripMetres,
   SWITCH_PANEL,
   throttleAngle,
   throttleOf,
@@ -113,6 +117,14 @@ const FACE_PX_W = 1024;
 const ZONE_WIDTH = 0.12;
 const FACE_PX_H = Math.round((FACE_PX_W * PANEL.height) / PANEL.width);
 
+/** The commander's map order (NavigatorSystem) asks for the trip counter to be zeroed: done at the next draw, from the odometer as drawn. */
+let tripZeroAsked = false;
+
+/** Zero the driver's trip counter (each map order, docs/navigator.md). */
+export function zeroTripCounter(): void {
+  tripZeroAsked = true;
+}
+
 interface StationDebug {
   /** Each control's `window.__mechanisms` name. */
   names: Record<DriverControlId, string>;
@@ -134,6 +146,8 @@ interface StationDebug {
     /** What the gear indicator shows ('R', 'N', '1' to '5'; '' before the tank is drawn), and whether it is lit red for a grind. */
     readout: string;
     readoutGrinding: boolean;
+    /** What the trip counter shows ('' before the tank is drawn), metres since the last map order. */
+    trip: string;
     /** How far each pedal is drawn pressed, 0 to 1 (the clutch and accelerator the tank runs on), and the parking brake's latch squeezed. */
     pedals: Record<PedalId, number>;
     latch: number;
@@ -217,6 +231,11 @@ export class DriverStationSystem extends createSystem({}) {
   private readoutCanvas!: HTMLCanvasElement;
   private readoutTexture!: CanvasTexture;
   private readoutGear = -1;
+  private tripCanvas!: HTMLCanvasElement;
+  private tripTexture!: CanvasTexture;
+  /** The odometer reading the trip counter counts from, and the metres it shows (−1 before the tank is drawn). */
+  private tripZero = 0;
+  private tripShown = -1;
   private readoutGrinding = false;
   private voltsShown = 0;
   /** The engine ran last frame, and the Engine start setting then: started by a shortcut or changed to the Full procedure, the switches go on. */
@@ -293,6 +312,7 @@ export class DriverStationSystem extends createSystem({}) {
       this.needles.push(needle);
     }
     panel.add(this.createReadout());
+    panel.add(this.createTripCounter());
     this.addSwitchPanel(panel);
     this.root.add(panel);
     this.world.createTransformEntity(this.root);
@@ -315,6 +335,7 @@ export class DriverStationSystem extends createSystem({}) {
           parkingBrake: drive.parkingBrake, brakeFreed: self.levers.brake.freed,
           grinds: self.grinds, shifts: self.shifts, usable: self.usable(),
           readout: self.readoutGear < 0 ? '' : GEARS[self.readoutGear].short, readoutGrinding: self.readoutGrinding,
+          trip: self.tripShown < 0 ? '' : tripFigures(self.tripShown),
           pedals: { ...self.pedalPress }, latch: self.squeezed,
         };
       },
@@ -780,6 +801,62 @@ export class DriverStationSystem extends createSystem({}) {
       this.needles[i].rotation.z = -needleAngle(DIALS[i], gaugeValue(DIALS[i], s));
     }
     if (s.gear !== this.readoutGear || s.grinding !== this.readoutGrinding) this.paintReadout(s.gear, s.grinding);
+    if (tripZeroAsked || s.odometer < this.tripZero) {
+      // Zeroed by an order, or counting from nought on a fresh tank.
+      this.tripZero = tripZeroAsked ? s.odometer : 0;
+      tripZeroAsked = false;
+    }
+    const trip = tripMetres(s.odometer, this.tripZero);
+    if (trip !== this.tripShown) this.paintTrip(trip);
+  }
+
+  /** The trip counter's window in the speedometer (TRIP_COUNTER); painted when its reading changes. */
+  private createTripCounter(): Mesh {
+    const canvas = document.createElement('canvas');
+    canvas.width = 192;
+    canvas.height = Math.round((192 * TRIP_COUNTER.height) / TRIP_COUNTER.width);
+    this.tripCanvas = canvas;
+    this.tripTexture = new CanvasTexture(canvas);
+    this.tripTexture.colorSpace = SRGBColorSpace;
+    const mesh = createTripCounter();
+    const material = mesh.material as MeshBasicMaterial;
+    material.map = this.tripTexture;
+    const at: [number, number] = [0, 0];
+    dialCentre(DIALS.findIndex((d) => d.id === 'speed'), at);
+    mesh.position.set(at[0], at[1] + TRIP_COUNTER.y, 0);
+    this.faces.push(material);
+    this.paintTrip(0);
+    this.tripShown = -1;
+    this.cleanupFuncs.push(() => {
+      this.tripTexture.dispose();
+      mesh.geometry.dispose();
+      material.dispose();
+    });
+    return mesh;
+  }
+
+  /** The trip counter's figures, white on black drums in a steel rim, the last (units) drum white with black figures as a mileage counter's tenths. */
+  private paintTrip(metres: number): void {
+    this.tripShown = metres;
+    const canvas = this.tripCanvas;
+    const ctx = canvas.getContext('2d')!;
+    const w = canvas.width;
+    const h = canvas.height;
+    const figures = tripFigures(metres);
+    ctx.fillStyle = '#8c8a80';
+    ctx.fillRect(0, 0, w, h);
+    const cell = (w - 8) / figures.length;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.round(h * 0.8)}px monospace`;
+    for (let i = 0; i < figures.length; i++) {
+      const last = i === figures.length - 1;
+      ctx.fillStyle = last ? '#efe6c8' : '#0d0e0a';
+      ctx.fillRect(4 + i * cell + 1, 4, cell - 2, h - 8);
+      ctx.fillStyle = last ? '#0d0e0a' : '#efe6c8';
+      ctx.fillText(figures[i], 4 + (i + 0.5) * cell, h / 2 + h * 0.05);
+    }
+    this.tripTexture.needsUpdate = true;
   }
 
   /** The gear indicator's window in the gear plate (GEAR_READOUT); painted when the gear changes. */
@@ -864,7 +941,8 @@ export class DriverStationSystem extends createSystem({}) {
         if (m + 1 < marks.length) tick(ctx, cx, cy, r, needleAngle(dial, (marks[m] + marks[m + 1]) / 2), 0.12, 2);
       }
       ctx.font = `bold ${Math.round(r * 0.22)}px sans-serif`;
-      ctx.fillText(dial.label, cx, cy + r * 0.62);
+      // The speedometer's name over its middle: the trip counter has the space below.
+      ctx.fillText(dial.label, cx, dial.id === 'speed' ? cy - r * SPEED_LABEL_Y : cy + r * 0.62);
     }
     // The gear plate, in the bottom row's third place.
     dialCentre(GEAR_PLATE, at);

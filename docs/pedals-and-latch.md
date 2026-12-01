@@ -52,7 +52,7 @@ In [`src/sim/interior-fittings.ts`](../src/sim/interior-fittings.ts) (`PEDALS`),
 
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 
-1. Game menu (Y) → **Practice → Drive the tank → Drive**, start the engine, and set **Tank → Gearbox → Clutch**.
+1. Game menu (Y) → **the driver's seat (You → Swap seats)**, start the engine, and set **Tank → Gearbox → Clutch**.
 2. Look down between your knees: both pedals' ribbed pads face you. Look forwards under the left lever: the clutch hangs from a box on the nose plate with its master cylinder under the pivot. Hold the left trigger: the pedal swings forwards on its pin and the push rod goes into the cylinder; let go and it comes back. Press the right trigger: the accelerator's toe goes down.
 3. Look down to the right of the seat: the seat lever stands in a boss on a plate bolted to the seat's side. Pull it to go head out and check the bracket rises with the seat.
 4. Drop your left hand to the parking brake and grip it: the hand closes under the cap pointing forwards along the lever's travel, thumb up and palm facing in, with your index finger wrapped round the red latch. Pull the brake on. Hold the trigger: the finger curls and the latch squeezes in; push the lever forwards and it comes off.

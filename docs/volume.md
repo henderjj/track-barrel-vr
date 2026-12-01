@@ -33,7 +33,7 @@ Ears hear loudness about as the square root of power, so a slider straight in ga
 
 ## Practice and the crewmate
 
-Nothing to practise: the sliders are in the menu wherever the player is. Practice → Tank sounds → Play each and Run through play the sounds to set them against. The practice crewmate's page is silent anyway.
+Nothing to practise: the sliders are in the menu wherever the player is. Test rigs → Tank sounds → Play each and Run through play the sounds to set them against. The practice crewmate's page is silent anyway.
 
 ## Test hooks
 
@@ -43,7 +43,7 @@ Nothing to practise: the sliders are in the menu wherever the player is. Practic
 
 ## Headset check
 
-1. Play solo, Practice → Drive the tank, start the engine and drive off. Game menu (Y) → Sound and view.
+1. Play solo, the driver's seat (You → Swap seats), start the engine and drive off. Game menu (Y) → Sound and view.
 2. Drag Engine down to Off and back up with the ray held on the track: the engine's drone should go and come back while the tracks keep clattering. The level beside the track should follow the ray.
 3. Drag Effects down: the tracks should go quiet while the engine stays. Press − and + a few times and check each press moves it a tenth.
 4. Master down to about 30%: everything should be quieter together, nothing left at full. Then Off: silence; back to 100%.

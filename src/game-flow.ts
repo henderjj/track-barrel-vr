@@ -98,6 +98,35 @@ export function menuCrewLine(state: SessionState, room: string, crewmate: string
 export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 
+/** What the Practice page's status lines (its last section, `menu-<name>-status`) need to know to decide which have news. */
+export interface PracticeNews {
+  /** A map switch is under way. */
+  switchingMap: boolean;
+  /** Someone (this player, or the crewmate) is in the gunner's seat. */
+  gunnerTaken: boolean;
+  /** The run as this page shows it (src/sim/range-run.ts). */
+  run: { mode: 'range' | 'biathlon' | 'line'; phase: 'idle' | 'running' | 'done' };
+  /** The map the menu shows the crew on. */
+  map: string;
+}
+
+/**
+ * Which of the Practice page's status lines to show: only those with
+ * something to say, so the page stays short (docs/menu-pointer.md). A map
+ * line while switching, the loading's (loads, best time, shots and hits)
+ * while someone is in the gunner's seat, the range run's while one is on or just over, the
+ * course's on the biathlon ground, the race's while one is on or just over.
+ */
+export function practiceStatusShown(n: PracticeNews): Record<'map' | 'loading' | 'run' | 'course' | 'race', boolean> {
+  return {
+    map: n.switchingMap,
+    loading: n.gunnerTaken,
+    run: n.run.mode === 'range' && n.run.phase !== 'idle',
+    course: n.map === 'biathlon',
+    race: n.run.mode === 'biathlon' && n.run.phase !== 'idle',
+  };
+}
+
 /** The tab the menu opens on, the first time. */
 export const FIRST_MENU_TAB: MenuTab = 'you';
 
