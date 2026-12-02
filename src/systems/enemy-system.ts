@@ -220,6 +220,48 @@ export function enemyAlong(i: number): number {
   return active?.drawnAlong(i) ?? 0;
 }
 
+/** Host: the battery itself, for the crew's allies to fight (F5.19, src/sim/units.ts), or null before the system starts. */
+export function enemyBattery(): EnemyBattery | null {
+  return active?.battery ?? null;
+}
+
+/** Host: whether the enemy holds its fire (the scenario is over). */
+export function enemyHoldingFire(): boolean {
+  return active?.holdFire ?? false;
+}
+
+/** Told on each page as an enemy fires at the crew's tank or its trucks: the enemy's index (F5.19: its flash gives it away to the allies too). */
+export const enemyShotListeners = new Set<(gun: number) => void>();
+
+/**
+ * Enemy `i` fired at something other than the crew's tank (F5.19: one of
+ * the crew's allies at (x, z)): its flash and dust at its muzzle, it is
+ * revealed, and its gun or turret turns there for a while instead of on
+ * the crew's tank.
+ */
+export function enemyFiredAt(i: number, x: number, z: number): void {
+  if (!active || i < 0 || i >= ENEMY_COUNT) return;
+  active.firedAt[i] = active.time;
+  active.revealed[i] = true;
+  aimEnemyAt(i, x, z);
+}
+
+/** How long an enemy's gun stays turned on an ally after it last fired or laid on it, s. */
+const AIM_HOLD = 12;
+
+/** Enemy `i` turns its gun or turret on (x, z) for a while (F5.19: laying on one of the crew's allies). */
+export function aimEnemyAt(i: number, x: number, z: number): void {
+  if (!active || i < 0 || i >= ENEMY_COUNT) return;
+  active.aim[i][0] = x;
+  active.aim[i][1] = z;
+  active.aimUntil[i] = active.time + AIM_HOLD;
+}
+
+/** Enemy `i`'s knock-out is credited to `by` (an ally's call sign, F5.19): its note says so. Both pages set it from the shot. */
+export function creditKill(i: number, by: string): void {
+  if (active && i >= 0 && i < ENEMY_COUNT) active.credit[i] = by;
+}
+
 /** Host: the enemy holds its fire (the scenario is over) or fights on. */
 export function holdEnemyFire(hold: boolean): void {
   if (active) active.holdFire = hold;
@@ -377,7 +419,7 @@ export class EnemySystem extends createSystem({}) {
   private turretYaw: number[] = Array.from({ length: ENEMY_COUNT }, () => 0);
   /** Where each is drawn, tile-local (tests). */
   private drawnAt: [number, number][] = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
-  private time = 0;
+  time = 0;
   /** Every enemy mesh's entity (turrets before their hulls), for a new map to dispose. */
   private entities: Entity[] = [];
   private ground: Entity | null = null;
@@ -386,7 +428,11 @@ export class EnemySystem extends createSystem({}) {
   private wrecks: Mesh[] = [];
   private flashes: Mesh[] = [];
   private dusts: Mesh[] = [];
-  private firedAt: number[] = Array.from({ length: ENEMY_COUNT }, () => -100);
+  firedAt: number[] = Array.from({ length: ENEMY_COUNT }, () => -100);
+  /** Where each enemy's gun is turned instead of on the crew's tank, and until when (F5.19), and who knocked each out ('' the crew). */
+  aim: [number, number][] = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
+  aimUntil: number[] = Array.from({ length: ENEMY_COUNT }, () => -1);
+  credit: string[] = Array.from({ length: ENEMY_COUNT }, () => '');
   private incoming: Incoming[] = [];
   private seen: EnemyShot[] = [];
   private pendingKills: { gun: number; at: number }[] = [];
@@ -646,6 +692,9 @@ export class EnemySystem extends createSystem({}) {
     this.turretYaw = Array.from({ length: ENEMY_COUNT }, () => 0);
     this.drawnAt = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
     this.firedAt = Array.from({ length: ENEMY_COUNT }, () => -100);
+    this.aim = Array.from({ length: ENEMY_COUNT }, () => [0, 0] as [number, number]);
+    this.aimUntil = Array.from({ length: ENEMY_COUNT }, () => -1);
+    this.credit = Array.from({ length: ENEMY_COUNT }, () => '');
     this.pendingKills.length = 0;
     this.seen.length = 0;
     this.fired.length = 0;
@@ -716,7 +765,8 @@ export class EnemySystem extends createSystem({}) {
         count++;
         if (s.alive[i]) left++;
         if (was.present[i] && was.alive[i] && !s.alive[i]) {
-          this.note(`${enemyName(i)} knocked out`, group === 'guns' ? ['gun-out'] : isTank(i) ? ['tank-out'] : undefined);
+          const by = this.credit[i] ? ` by ${this.credit[i]}` : '';
+          this.note(`${enemyName(i)} knocked out${by}`, group === 'guns' ? ['gun-out'] : isTank(i) ? ['tank-out'] : undefined);
           knocked = true;
         }
       }
@@ -732,6 +782,8 @@ export class EnemySystem extends createSystem({}) {
       if (s.present[i] && !was.present[i]) {
         this.revealed[i] = false;
         this.off[i] = 0;
+        this.credit[i] = '';
+        this.aimUntil[i] = -1;
       }
       if (!netLink.isHost) this.along[i] = s.d[i];
     }
@@ -799,6 +851,9 @@ export class EnemySystem extends createSystem({}) {
   /** An enemy fired: its flash and dust now, its shell on the way. */
   private show(shot: EnemyShot): void {
     this.firedAt[shot.gun] = this.time;
+    // It fired at the crew: its gun is back on the crew's tank, not an ally (F5.19).
+    this.aimUntil[shot.gun] = -1;
+    for (const listener of enemyShotListeners) listener(shot.gun);
     const first = !this.revealed[shot.gun];
     this.revealed[shot.gun] = true;
     this.seen.push(shot);
@@ -962,7 +1017,9 @@ export class EnemySystem extends createSystem({}) {
       this.drawnAt[i][0] = wrapTile(x);
       this.drawnAt[i][1] = wrapTile(z);
       const y = groundHeight(x, z);
-      const toTank = Math.atan2(tank.x - x, tank.z - z);
+      // On the crew's tank, or on an ally it is fighting (F5.19).
+      const aimed = this.time < this.aimUntil[i];
+      const toTank = aimed ? Math.atan2(this.aim[i][0] - x, this.aim[i][1] - z) : Math.atan2(tank.x - x, tank.z - z);
       const mesh = alive ? whole : wreck;
       const since = this.time - this.firedAt[i];
       if (i < FIRST_TANK) {
@@ -988,7 +1045,7 @@ export class EnemySystem extends createSystem({}) {
       mesh.rotation.set(Math.atan2(rear - front, 2 * PITCH_SPAN), hullYaw, 0);
       const turret = this.turrets[i];
       if (alive && turret) {
-        const want = this.moving(i) ? 0 : Math.atan2(Math.sin(toTank - hullYaw), Math.cos(toTank - hullYaw));
+        const want = this.moving(i) && !aimed ? 0 : Math.atan2(Math.sin(toTank - hullYaw), Math.cos(toTank - hullYaw));
         const off = Math.atan2(Math.sin(want - this.turretYaw[i]), Math.cos(want - this.turretYaw[i]));
         const step = TURRET_RATE * dt;
         this.turretYaw[i] += Math.max(-step, Math.min(step, off));

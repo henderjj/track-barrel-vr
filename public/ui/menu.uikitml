@@ -808,6 +808,22 @@
             </div>
           </div>
           <div class="setting">
+            <div class="label">Advance with a troop</div>
+            <div class="choices">
+              <Button id="menu-troop-start" class="choice" size="sm" variant="secondary">Start</Button>
+              <Button id="menu-troop-contact" class="choice" size="sm" variant="secondary">Contact</Button>
+              <Button id="menu-troop-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Allies' skill</div>
+            <div class="choices">
+              <Button id="menu-skill-green" class="choice" size="sm" variant="secondary">Green</Button>
+              <Button id="menu-skill-regular" class="choice" size="sm" variant="secondary">Regular</Button>
+              <Button id="menu-skill-veteran" class="choice" size="sm" variant="secondary">Veteran</Button>
+            </div>
+          </div>
+          <div class="setting">
             <div class="label">Enemy spotting</div>
             <div class="choices">
               <Button id="menu-tune-spot-0" class="choice" size="sm" variant="secondary">Slow</Button>
@@ -866,6 +882,7 @@
             </div>
           </div>
           <div id="menu-battle-status" class="hint">Advance to contact: off</div>
+          <div id="menu-troop-status" class="hint">No troop out</div>
           <div id="menu-tune-status" class="hint">Recommended tuning</div>
         </div>
       </div>

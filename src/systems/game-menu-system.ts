@@ -13,7 +13,9 @@ import { driveStatus, heatStatus, resetTank, setEngineHeat, startDriving } from 
 import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js';
 import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
-import { resetCombatTuning, scenarioStatus, setCombatTune, shownScenario, startScenario, stopScenario, tuningStatus } from './combat-system.js';
+import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
+import { troopShown, troopStatus } from './units-system.js';
+import { ALLY_SKILLS } from '../sim/units.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
 import { TUNE_ROWS } from '../sim/combat.js';
 import { ambushStatus, shownAmbush, startMissionRun, stopMissionRun } from './missions-system.js';
@@ -606,6 +608,27 @@ export class GameMenuSystem extends createSystem({}) {
       stopScenario();
       this.render();
     });
+    // Advance with a troop (F5.19): Start and Contact close the menu, to fight; Stop and the allies' skill leave it open.
+    ui.on('menu-troop-start', () => {
+      this.setOpen(false);
+      stopRide();
+      startScenario(TROOP_SIZE);
+    });
+    ui.on('menu-troop-contact', () => {
+      this.setOpen(false);
+      stopRide();
+      startScenario(TROOP_SIZE, true);
+    });
+    ui.on('menu-troop-stop', () => {
+      stopScenario();
+      this.render();
+    });
+    for (const skill of ALLY_SKILLS) {
+      ui.on(`menu-skill-${skill}`, () => {
+        setAllySkill(skill);
+        this.render();
+      });
+    }
     // The Missions tab (F5.8): Start and Ambush close the menu, to fight; the status line sits below the buttons.
     ui.on('menu-escort-start', () => {
       this.setOpen(false);
@@ -812,6 +835,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.ui?.setText('menu-tanks-status', enemyStatus('tanks'));
       this.ui?.setText('menu-damage-status', damageStatus());
       this.ui?.setText('menu-battle-status', scenarioStatus());
+      this.ui?.setText('menu-troop-status', troopStatus());
       this.ui?.setText('menu-hill-status', marchStatus('hill') || hillStatus());
       this.ui?.setText('menu-tune-status', tuningStatus());
       this.ui?.setText('menu-escort-status', escortStatus());
@@ -910,7 +934,9 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-tanks-status', enemyStatus('tanks'));
     ui.setText('menu-damage-status', damageStatus());
     ui.setText('menu-battle-status', scenarioStatus());
-    ui.setText('menu-battle-start', shownScenario().phase === 'on' ? 'Restart' : 'Start');
+    ui.setText('menu-battle-start', shownScenario().phase === 'on' && shownScenario().troop === 0 ? 'Restart' : 'Start');
+    ui.setText('menu-troop-start', shownScenario().phase === 'on' && shownScenario().troop > 0 ? 'Restart' : 'Start');
+    ui.setText('menu-troop-status', troopStatus());
     ui.setText('menu-hill-status', marchStatus('hill') || hillStatus());
     ui.setText('menu-hill-start', shownHill().phase === 'on' ? 'Restart' : 'Start');
     ui.setText('menu-tune-status', tuningStatus());
@@ -1024,6 +1050,8 @@ export class GameMenuSystem extends createSystem({}) {
   }
 
   private renderTuning(): void {
+    const skill = troopShown().skill;
+    for (const s of ALLY_SKILLS) this.select(`menu-skill-${s}`, s === skill);
     const tune = shownScenario().tune;
     for (const row of TUNE_ROWS) {
       row.options.forEach(([value], i) => this.select(`menu-tune-${row.key.toLowerCase()}-${i}`, tune[row.key] === value));
