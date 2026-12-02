@@ -731,6 +731,20 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([createEnemyTankWreck(0)], WORLD_GAP);
   });
 
+  it('on an allied Sherman, its turret turned every way, and knocked out (F5.19)', async () => {
+    const { createAllyTank, createAllyTankWreck } = await import('../src/scene-assets/ally-tank.scene-asset.js');
+    for (const turn of [0, 0.8, Math.PI / 2, 2.4, Math.PI]) {
+      const { hull, turret } = createAllyTank();
+      turret.rotation.y = turn;
+      const tank = new Group();
+      tank.add(hull);
+      hull.add(turret);
+      tank.updateMatrixWorld(true);
+      expectNone([tank], WORLD_GAP);
+    }
+    expectNone([createAllyTankWreck()], WORLD_GAP);
+  });
+
   it('on an enemy lorry, whole and knocked out (F5.10)', async () => {
     const { createEnemyTruck } = await import('../src/scene-assets/enemy-truck.scene-asset.js');
     expectNone([createEnemyTruck(0)], WORLD_GAP);

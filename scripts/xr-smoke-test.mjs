@@ -4506,6 +4506,9 @@ async function partSix() {
   // 6ze. The compasses (F2.9).
   await theCompasses();
 
+  // 6zk. Allied tanks: Advance with a troop (F5.19).
+  await theTroop();
+
   // 6q. The biathlon course (F5.3a).
   await toMap('biathlon');
   await theBiathlonCourse();
@@ -4521,6 +4524,73 @@ async function partSix() {
 
   // 6zd. Hold the hill (F5.9).
   await holdTheHill();
+}
+
+/**
+ * 6zk. Allied tanks (F5.19, docs/allied-tanks.md): Battle → Advance with a
+ *      troop → Contact starts the scenario with Baker and Charlie drawn in
+ *      their wedge behind the tank where gun A first sees the lane; within
+ *      half a minute an ally lays on gun A and fires; a hit knocks gun A
+ *      out, the sign crediting the ally; gun B's hit through an ally's
+ *      armour leaves it a wreck, the menu's line saying so; Battle →
+ *      Allies' skill → Veteran lights its button; Stop takes the troop away.
+ */
+async function theTroop() {
+  const units = () => evalInApp('window.__units.state()');
+  const combat = () => evalInApp('window.__combat.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-troop-contact');
+  const out = await waitFor('the troop out at contact', () => {
+    const u = units();
+    const c = combat();
+    return u.on && u.drawn.length === 2 && c.phase === 'on' && c.troop === 2 && u;
+  }, 10000).catch(() => units());
+  const tank = evalInApp('window.__drive.state()');
+  const drawnHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
+  check('Battle → Advance with a troop → Contact: the scenario on, Baker and Charlie drawn behind the tank, left and right, where gun A sees the lane',
+    out.on && out.names.join(',') === 'Baker,Charlie' && drawnHulls === 2 && Math.abs(tank.z + 80) < 2
+      && out.drawn[0].x < tank.x - 20 && out.drawn[1].x > tank.x + 20 && out.drawn.every((d) => d.z > tank.z + 15),
+    `names ${out.names?.join(',')}, hulls ${drawnHulls}, tank z ${tank.z.toFixed(1)}, drawn ${JSON.stringify(out.drawn?.map((d) => [Math.round(d.x), Math.round(d.z)]))}`);
+
+  const fired = await waitFor('an ally to fire on gun A', () => evalInApp('window.__units.shots()').find((s) => s.side === 'ally' && s.at === 0), 45000)
+    .catch(() => null);
+  check('An ally lays on gun A and fires within half a minute (or so, on a slow runner)', fired !== null,
+    fired ? `${fired.by === 0 ? 'Baker' : 'Charlie'} from ${Math.round(fired.range)} m: ${fired.result}` : JSON.stringify(units().fight));
+
+  // Baker's shots until one knocks gun A out (each a die roll).
+  for (let n = 0; n < 40 && !evalInApp("window.__units.shots().some((s) => s.side === 'ally' && s.at === 0 && s.result === 'out')"); n++) {
+    evalInApp('(window.__units.fire(0, 0), true)');
+  }
+  const credited = await waitFor('gun A knocked out, credited', () => {
+    const sign = evalInApp('window.__enemy.sign');
+    return !evalInApp('window.__enemy.state()').alive[0] && /^Gun A knocked out by (Baker|Charlie)/.test(sign) && sign;
+  }, 8000).catch(() => evalInApp('window.__enemy.sign'));
+  check("An ally's hit knocks gun A out, the sign crediting it", /^Gun A knocked out by (Baker|Charlie)/.test(credited), `sign "${credited}"`);
+
+  // Gun B fires on Baker until a hit goes through.
+  for (let n = 0; n < 60 && units().alive[0]; n++) {
+    evalInApp('(window.__units.foeFire(1, 0), true)');
+    await sleep(100);
+  }
+  const wreck = await waitFor('Baker a wreck', () => { const u = units(); return !u.alive[0] && !u.drawn[0].alive && u; }, 8000).catch(() => units());
+  const line = evalInApp("window.__gameMenu.text('menu-troop-status')");
+  check("Gun B's hit through Baker's armour leaves it a wreck, the menu's line saying so",
+    !wreck.alive[0] && wreck.drawn[0] && !wreck.drawn[0].alive && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count") === 1,
+    `alive ${wreck.alive?.join('/')}, "${line}"`);
+
+  await menuButtonPress();
+  await menuClick('menu-skill-veteran');
+  const veteran = await waitFor('veteran crews', () => units().skill === 'veteran' && evalInApp('window.__gameMenu.selected("menu-skill-veteran")'), 5000).catch(() => false);
+  await menuClick('menu-skill-regular');
+  await menuClick('menu-troop-stop');
+  const gone = await waitFor('the troop gone', () => { const u = units(); return !u.on && u.drawn.length === 0 && combat().phase === 'off' && u; }, 8000).catch(() => units());
+  check("Battle → Allies' skill → Veteran reaches the troop and lights its button; Stop takes the troop away",
+    veteran !== false && !gone.on && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
+    `veteran ${veteran !== false}, on ${gone.on}, drawn ${gone.drawn?.length}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
 }
 
 /**

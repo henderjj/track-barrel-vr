@@ -1,7 +1,7 @@
 import { createSystem, VisibilityState } from '@iwsdk/core';
 import { crewPresence } from '../net/crew-presence.js';
 import {
-  BRIEFING,
+  briefing,
   type CombatTuning,
   debriefLines,
   defaultTuning,
@@ -17,9 +17,11 @@ import {
   tuningLine,
 } from '../sim/combat.js';
 import { damageState, repairTank, setKnockOut } from './damage-system.js';
-import { resetTank, tankState } from './drive-system.js';
+import { placeTank, resetTank, tankState } from './drive-system.js';
 import { bringTanks, enemyShared, enemyShotsFired, enemySpotted, holdEnemyFire, setBatteryTuning, startBattle } from './enemy-system.js';
-import { FIRST_TANK } from '../sim/enemy-guns.js';
+import { ENEMY_GUNS, FIRST_TANK } from '../sim/enemy-guns.js';
+import { ALLY_NAMES, ALLY_SKILLS, type AllySkill } from '../sim/units.js';
+import { placeTroop, setTroopSkill, startTroop, stopTroop, troopCounts, troopShown } from './units-system.js';
 import { crewLog } from '../sim/crew-board.js';
 import { phaseCue } from '../sim/commander-voice.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
@@ -53,16 +55,34 @@ export function tuningStatus(): string {
   return tuningLine(shownScenario().tune);
 }
 
-/** Battle → Advance to contact → Start (or Restart). The host does it; a guest asks. */
-export function startScenario(): void {
+/** Allies in a troop (F5.19): Advance with a troop brings two, Baker and Charlie. */
+export const TROOP_SIZE = 2;
+
+/**
+ * Battle → Advance to contact → Start (or Restart), or with `troop` allies
+ * Battle → Advance with a troop (F5.19); `contact` (Advance with a troop →
+ * Contact) parks the crew and its troop where gun A first sees the lane,
+ * the allies having it spotted already. The host does it; a guest asks.
+ */
+export function startScenario(troop = 0, contact = false): void {
   needMap(TRAINING.id, () => {
     if (!netLink.isHost) {
-      const event = { t: 'combat-ask', start: true };
+      const event = { t: 'combat-ask', start: true, troop, contact };
       netLink.sendEvent(event);
       return;
     }
-    active?.start();
+    active?.start(troop, contact);
   });
+}
+
+/** Battle → Allies' skill (F5.19). The host decides; a guest asks. */
+export function setAllySkill(skill: AllySkill): void {
+  if (!netLink.isHost) {
+    const event = { t: 'combat-ask', skill };
+    netLink.sendEvent(event);
+    return;
+  }
+  setTroopSkill(skill);
 }
 
 /** Battle → Advance to contact → Stop: the enemy goes. */
@@ -97,7 +117,8 @@ export function resetCombatTuning(): void {
 
 interface CombatDebug {
   state(): ScenarioSnapshot;
-  start(): void;
+  /** Advance to contact, or with `troop` allies (F5.19), `contact` parking them where gun A sees them. */
+  start(troop?: number, contact?: boolean): void;
   stop(): void;
   tune(key: TuneKey, value: number): void;
   resetTuning(): void;
@@ -145,8 +166,9 @@ export class CombatSystem extends createSystem({}) {
     });
     netLink.events.set('combat-ask', (e) => {
       if (!netLink.isHost) return;
-      const ask = e as { start?: unknown; stop?: unknown; key?: unknown; value?: unknown; reset?: unknown };
-      if (ask.start === true) this.start();
+      const ask = e as { start?: unknown; stop?: unknown; key?: unknown; value?: unknown; reset?: unknown; troop?: unknown; contact?: unknown; skill?: unknown };
+      if (ALLY_SKILLS.includes(ask.skill as AllySkill)) setTroopSkill(ask.skill as AllySkill);
+      else if (ask.start === true) this.start(typeof ask.troop === 'number' ? ask.troop : 0, ask.contact === true);
       else if (ask.stop === true) this.stop();
       else if (ask.reset === true) this.resetTuning();
       else if (typeof ask.key === 'string' && typeof ask.value === 'number') this.tune(ask.key as TuneKey, ask.value);
@@ -162,7 +184,7 @@ export class CombatSystem extends createSystem({}) {
     const self = this;
     (window as unknown as { __combat: CombatDebug }).__combat = {
       state: () => ({ ...self.shown, tune: { ...self.shown.tune } }),
-      start: () => startScenario(),
+      start: (troop, contact) => startScenario(troop ?? 0, contact ?? false),
       stop: () => stopScenario(),
       tune: (key, value) => setCombatTune(key, value),
       resetTuning: () => resetCombatTuning(),
@@ -172,16 +194,24 @@ export class CombatSystem extends createSystem({}) {
     };
   }
 
-  /** Host: start the scenario afresh. */
-  start(): void {
+  /** Host: start the scenario afresh, alone or with `troop` allies (F5.19); `contact` parks them all where gun A sees the lane. */
+  start(troop = 0, contact = false): void {
     if (!netLink.isHost) return;
+    const allies = Math.max(0, Math.min(ALLY_NAMES.length, Math.floor(troop)));
     repairTank();
     resetTank('warm');
     setAmmoRack('mixed');
     startBattle(true, SCENARIO.seed);
-    this.run.start(this.tuning);
+    if (allies > 0) {
+      if (contact && ENEMY_GUNS[0]) placeTank(0, ENEMY_GUNS[0].meetZ, 0);
+      startTroop(allies, SCENARIO.seed + 1);
+      if (contact) placeTroop(0);
+    } else {
+      stopTroop();
+    }
+    this.run.start(this.tuning, allies);
     this.publish();
-    console.info(`[Combat] scenario started. ${tuningLine(this.tuning)}`);
+    console.info(`[Combat] scenario started${allies > 0 ? ` with a troop of ${allies}${contact ? ', at contact' : ''}` : ''}. ${tuningLine(this.tuning)}`);
   }
 
   /** Host: stop it: the enemy goes. */
@@ -189,6 +219,7 @@ export class CombatSystem extends createSystem({}) {
     if (!netLink.isHost) return;
     this.run.stop();
     startBattle(false);
+    stopTroop();
     this.publish();
     console.info('[Combat] scenario stopped');
   }
@@ -233,7 +264,10 @@ export class CombatSystem extends createSystem({}) {
     this.shown = s;
     this.lastPhase = s.phase;
     if (s.phase === was) return;
-    if (s.phase === 'on') this.note(BRIEFING[0], BRIEFING[1], BRIEF_SECONDS, false);
+    if (s.phase === 'on') {
+      const [head, line] = briefing(s.troop, troopShown().names.length > 0 ? troopShown().names : ALLY_NAMES);
+      this.note(head, line, BRIEF_SECONDS, false);
+    }
     else if (s.phase === 'won' || s.phase === 'lost') {
       const [head, counts] = debriefLines(s);
       this.note(head, counts, DEBRIEF_SECONDS, s.phase === 'lost');
@@ -266,7 +300,10 @@ export class CombatSystem extends createSystem({}) {
       });
       const tanksWere = this.run.snap.tanksIn;
       const d = damageState();
+      const troop = troopCounts();
       const ended = this.run.step(dt, {
+        alliesLost: troop.lost,
+        allyKills: troop.kills,
         z: tankState().z,
         out: d.out,
         spotted: enemySpotted(),

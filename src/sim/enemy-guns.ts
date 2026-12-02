@@ -486,6 +486,12 @@ export interface EnemyGunState {
   /** A tank held where it is (tests). */
   held: boolean;
   /**
+   * Fighting one of the crew's allies (F5.19, src/sim/units.ts, which sets
+   * it): a tank halts for that as it does for the crew's tank. Always false
+   * with no allies about, so the battery fights as it did before.
+   */
+  engaged: boolean;
+  /**
    * The convoy (F5.8), spotted and lost as the tank is: the nearest running
    * truck it sees (-1 none), how far it has got to spotting the convoy,
    * whether it has the convoy, and how long all of it has been out of sight.
@@ -579,6 +585,7 @@ export class EnemyBattery {
       d: 0,
       moving: true,
       held: false,
+      engaged: false,
       truck: -1,
       convoySpot: 0,
       convoyTracking: false,
@@ -818,7 +825,7 @@ export class EnemyBattery {
       const route = routeOf(i);
       if (route) {
         // A one-way route's end is where it halts for good (F5.9).
-        const moving = !g.tracking && !g.convoyTracking && !g.held && !(route.oneWay && g.d >= routeLength(route) - 0.01);
+        const moving = !g.tracking && !g.convoyTracking && !g.held && !g.engaged && !(route.oneWay && g.d >= routeLength(route) - 0.01);
         if (moving !== g.moving) {
           g.moving = moving;
           this.version++;
