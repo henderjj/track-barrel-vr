@@ -2,7 +2,7 @@
 
 John's ask (2026-12-02): could a capture the flag mode work, and could AI-driven tanks on both sides make the teams bigger? He said yes to planning it with behaviour-tree AI and a few commander orders. This note is the plan: the rules, how the AI tanks think and move, how the commander orders them, the map, the Quest 3 budget, what goes over the network, the features in order, and the choices for John. Feature status lives in [roadmap.md](roadmap.md) (rows F5.19 to F5.23); each feature's design note may refine the numbers here.
 
-**Status: waiting on John's second choice** in [Decisions for John](#decisions-for-john). He chose a replacement tank when the crew's tank is knocked out (2026-12-02). The plan is written to the recommended answer for the other.
+**Status: approved by John on 2026-12-02.** He answered both choices in [Decisions for John](#decisions-for-john) as recommended: a replacement tank when the crew's tank is knocked out, and orders to allies on the map case. The rest of the plan is written to those answers.
 
 ## The idea
 
@@ -94,7 +94,7 @@ Today the enemy battery (`src/sim/enemy-guns.ts`) has one target: the crew's tan
 
 ## The commander's orders (F5.23)
 
-The gunner is also the tank's commander (F2.9 to F2.13). Orders to allies use the map case, as orders to the driver do ([decision 2](#2-how-the-commander-gives-orders-to-allies)):
+The gunner is also the tank's commander (F2.9 to F2.13). Orders to allies use the map case, as orders to the driver do (John's choice, [decision 2](#2-how-the-commander-gives-orders-to-allies)):
 
 - A **strip of tabs** along the bottom of the map case: who (All, Baker, Charlie, Dog) and what (Follow me, Hold here, Attack their flag, Defend our flag, As you were).
 - Touching a tab with the pointer picks it. Hold here, and a plain spot touch for "go there", then take a touch on the map, as the driver's map order does.
@@ -251,6 +251,8 @@ Each feature is one thread and one pull request, built the usual way (the `build
 - **Take over an ally:** the crew moves into the nearest living ally's tank, which then becomes the crew's tank. There's no wait and no drive back from the farm, but the tank appears in a new place, which can feel odd in VR.
 
 ### 2. How the commander gives orders to allies
+
+**John chose the map case (2026-12-02).**
 
 - **On the map case (recommended):** a strip of tabs along the map's bottom edge (who, then what) and a touch on the map for where. The commander stays in the tank's world, as with the driver's map orders.
 - **In the game menu:** an Orders tab with rows of buttons (who, what), and the spot taken from the map as now. It's quicker to build, but it means opening the menu in a fight.
