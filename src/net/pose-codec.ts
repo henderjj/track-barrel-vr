@@ -32,6 +32,8 @@ export const PacketType = {
   PeriscopeState: 9,
   /** Which way the gunner's periscope looks, from the gunner's page (F1.19, src/net/periscope-codec.ts). */
   GunnerPeriscopeState: 10,
+  /** Every AI tank's place, heading and turret, from the host at 15 Hz (F5.19, src/net/units-codec.ts). */
+  Units: 11,
 } as const;
 
 /** One tracked pose: position (m) and rotation quaternion. */

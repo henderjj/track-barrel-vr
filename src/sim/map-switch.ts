@@ -167,7 +167,7 @@ function isGeneration(v: unknown): v is number {
 export const MAP_EVENTS: ReadonlySet<string> = new Set([
   'ambush', 'ambush-ask', 'combat', 'combat-ask', 'course', 'damage', 'damage-ask', 'drive-place', 'drive-reset',
   'enemy', 'enemy-ask', 'enemy-shot', 'escort', 'escort-ask', 'hill', 'hill-ask', 'mark-seen', 'marks', 'nav', 'nav-ask',
-  'nav-goto', 'nav-heading', 'range-ready', 'report', 'report-ask', 'run', 'run-ask', 'shot', 'shot-hit',
+  'nav-goto', 'nav-heading', 'range-ready', 'report', 'report-ask', 'run', 'run-ask', 'shot', 'shot-hit', 'unit-shot', 'units',
 ]);
 
 /** Whether event `e` is from an older map than generation `gen`, and should be dropped. */

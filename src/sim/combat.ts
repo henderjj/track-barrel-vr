@@ -190,11 +190,31 @@ export interface ScenarioSnapshot {
   tanksIn: boolean;
   /** The tuning in effect. */
   tune: CombatTuning;
+  /** Advance with a troop (F5.19): allies out with the crew (0 alone), how many were knocked out, and enemies they knocked out. */
+  troop: number;
+  alliesLost: number;
+  allyKills: number;
   v: number;
 }
 
 export function noScenario(): ScenarioSnapshot {
-  return { phase: 'off', time: 0, spottedAt: -1, killed: 0, enemies: 0, shots: 0, hits: 0, through: 0, reached: false, tanksIn: false, tune: defaultTuning(), v: 0 };
+  return {
+    phase: 'off',
+    time: 0,
+    spottedAt: -1,
+    killed: 0,
+    enemies: 0,
+    shots: 0,
+    hits: 0,
+    through: 0,
+    reached: false,
+    tanksIn: false,
+    tune: defaultTuning(),
+    troop: 0,
+    alliesLost: 0,
+    allyKills: 0,
+    v: 0,
+  };
 }
 
 /** What the scenario reads from the fight each step. */
@@ -212,15 +232,19 @@ export interface ScenarioInput {
   shots: number;
   hits: number;
   through: number;
+  /** Allies knocked out, and enemies they knocked out (F5.19; none without a troop). */
+  alliesLost?: number;
+  allyKills?: number;
 }
 
 /** The scenario's run, kept by the host. */
 export class ScenarioRun {
   readonly snap: ScenarioSnapshot = noScenario();
 
-  start(tune: Readonly<CombatTuning>): void {
+  /** Start afresh, the crew alone or with `troop` allies (F5.19). */
+  start(tune: Readonly<CombatTuning>, troop = 0): void {
     const v = this.snap.v;
-    Object.assign(this.snap, noScenario(), { phase: 'on', tune: { ...tune }, v: v + 1 });
+    Object.assign(this.snap, noScenario(), { phase: 'on', tune: { ...tune }, troop, v: v + 1 });
   }
 
   stop(): void {
@@ -247,7 +271,11 @@ export class ScenarioRun {
       s.spottedAt = s.time;
       s.v++;
     }
-    if (f.killed !== s.killed || f.hits !== s.hits || f.through !== s.through || f.enemies !== s.enemies) s.v++;
+    const lost = f.alliesLost ?? 0;
+    const allyKills = f.allyKills ?? 0;
+    if (f.killed !== s.killed || f.hits !== s.hits || f.through !== s.through || f.enemies !== s.enemies || lost !== s.alliesLost || allyKills !== s.allyKills) s.v++;
+    s.alliesLost = lost;
+    s.allyKills = allyKills;
     s.killed = f.killed;
     s.enemies = f.enemies;
     s.shots = f.shots;
@@ -280,6 +308,14 @@ export const BRIEFING = [
   'Guns dug in on the left, tanks behind them. Use the walls and smoke',
 ] as const;
 
+/** The briefing with a troop (F5.19): who follows the crew. */
+export function briefing(troop: number, names: readonly string[]): readonly [string, string] {
+  if (troop <= 0) return BRIEFING;
+  const who = names.slice(0, troop);
+  const list = who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : (who[0] ?? 'Your troop');
+  return ['Advance with a troop: reach the 500 m board', `${list} follow you. Guns dug in on the left, tanks behind them`];
+}
+
 /** The debrief: the result, then the counts. */
 export function debriefLines(s: Readonly<ScenarioSnapshot>): [string, string] {
   const head =
@@ -293,7 +329,9 @@ export function debriefLines(s: Readonly<ScenarioSnapshot>): [string, string] {
           ? `Advancing, ${clock(s.time)}`
           : 'Scenario off';
   const spotted = s.spottedAt < 0 ? 'never spotted' : `spotted at ${clock(s.spottedAt)}`;
-  return [head, `${s.killed} of ${s.enemies} enemies out, ${spotted}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through`];
+  const counts = `${s.killed} of ${s.enemies} enemies out, ${spotted}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through`;
+  if (s.troop <= 0) return [head, counts];
+  return [head, `${counts}. Troop: ${s.allyKills} knocked out, ${s.alliesLost} of ${s.troop} lost`];
 }
 
 /** One line for the menu. */
@@ -320,6 +358,9 @@ export function parseScenario(raw: unknown): ScenarioSnapshot | null {
     reached: e.reached === true,
     tanksIn: e.tanksIn === true,
     tune: parseTuning(e.tune) ?? defaultTuning(),
+    troop: Math.max(0, Math.min(3, Math.floor(num(e.troop) ?? 0))),
+    alliesLost: num(e.alliesLost) ?? 0,
+    allyKills: num(e.allyKills) ?? 0,
     v: num(e.v) ?? 0,
   };
 }
