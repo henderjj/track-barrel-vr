@@ -900,6 +900,7 @@ async function ammoChecks(host, guest, label) {
   await enemyTankChecks(host, guest, label);
   await damageChecks(host, guest, label);
   await combatChecks(host, guest, label);
+  await troopChecks(host, guest, label);
   await escortChecks(host, guest, label);
   await missionChecks(host, guest, label);
   await hillChecks(host, guest, label);
@@ -1105,6 +1106,42 @@ async function combatChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the scenario on both pages and takes the enemy away (${label})`, off !== null);
+  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+}
+
+/**
+ * Allied tanks (F5.19): the guest's Advance with a troop → Contact asks the
+ * host, and both pages draw Baker and Charlie within a metre or two of each
+ * other (the units packet at 15 Hz); a shot the host's Baker fires reaches
+ * the guest with the same outcome; the guest's Stop takes the troop away on
+ * both pages.
+ */
+async function troopChecks(host, guest, label) {
+  const units = (p) => p.page.evaluate(() => window.__units.state());
+  await guest.page.evaluate(() => window.__combat.start(2, true));
+  const both = await waitFor('the troop drawn on both pages', async () => {
+    const [h, g] = await Promise.all([units(host), units(guest)]);
+    if (!h.on || !g.on || h.drawn.length !== 2 || g.drawn.length !== 2) return null;
+    const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
+    return apart < 3 ? { h, g, apart } : null;
+  }, 10000).catch(() => null);
+  check(`The guest's Advance with a troop → Contact brings Baker and Charlie out, drawn alike on both pages (${label})`, both !== null,
+    both ? `${both.g.names.join(', ')}, ${both.apart.toFixed(2)} m apart, ${both.g.packets} packets` : JSON.stringify(await Promise.all([host, guest].map(units))));
+
+  await host.page.evaluate(() => window.__units.fire(0, 0));
+  const shot = await waitFor("Baker's shot on the guest's page", async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.shots())));
+    const last = h[h.length - 1];
+    return last && g.some((s) => s.side === 'ally' && s.by === 0 && s.at === 0 && s.result === last.result && Math.abs(s.range - last.range) < 0.01) ? last : null;
+  }, 8000).catch(() => null);
+  check(`A shot the host's Baker fires reaches the guest with the same outcome (${label})`, shot !== null, shot ? `${shot.result} from ${Math.round(shot.range)} m` : '');
+
+  await guest.page.evaluate(() => window.__combat.stop());
+  const off = await waitFor('the troop gone on both pages', async () => {
+    const [h, g] = await Promise.all([units(host), units(guest)]);
+    return !h.on && !g.on && g.drawn.length === 0 ? g : null;
+  }, 8000).catch(() => null);
+  check(`The guest's Stop takes the troop away on both pages (${label})`, off !== null);
   await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
 }
 
@@ -2233,7 +2270,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2252,6 +2289,11 @@ async function main() {
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
         await lifecycleChecks(a, b);
+        return;
+      }
+      if (process.env.ONLY_TROOP) {
+        // Quick loop for F5.19: the troop of allied tanks shared (ONLY_TROOP=lag at about 150 ms RTT).
+        await troopChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_SEATS) {
