@@ -446,6 +446,33 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
       await gunner.page.evaluate(() => window.__turret.forward());
     }
   }
+
+  // The hatches (docs/hatches.md): the host decides. Raising the seat opened the driver's hatch, and it stays open on
+  // both pages; each player's latch (here its hook, as the latch calls it) opens and shuts their own hatch on both
+  // pages; the guest's menu opens both and shuts both.
+  const hatchesOn = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => {
+    const h = window.__hatches.state();
+    return { wanted: h.wanted, lids: h.lids, lit: window.__interior.state().look };
+  })));
+  const bothShow = (label2, driverOpen, gunnerOpen) => waitFor(label2, async () => {
+    const all = await hatchesOn();
+    return all.every((h) => h.wanted.driver === driverOpen && h.wanted.gunner === gunnerOpen && h.lids.driver === (driverOpen ? 1 : 0) &&
+      h.lids.gunner === (gunnerOpen ? 1 : 0) && h.lit.driverHatch === driverOpen && h.lit.gunnerHatch === gunnerOpen) ? all : null;
+  }, 8000).catch(() => null);
+  const leftOpen = await bothShow("the driver's hatch open on both pages", true, false);
+  check(`Raising the seat opened the driver's hatch, and it stays open on both pages once the seat is down (${label})`,
+    leftOpen !== null, JSON.stringify(leftOpen ?? await hatchesOn()));
+  await driver.page.evaluate(() => window.__hatches.set('driver', false));
+  await gunner.page.evaluate(() => window.__hatches.set('gunner', true));
+  const levers = await bothShow("the driver's hatch shut and the gunner's open on both pages", false, true);
+  check(`The driver's latch shuts their hatch and the gunner's opens theirs, the lids and daylight the same on both pages (${label})`,
+    levers !== null, JSON.stringify(levers ?? await hatchesOn()));
+  await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-0'));
+  const allOpen = await bothShow('both hatches open on both pages', true, true);
+  await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-3'));
+  const allShut = await bothShow('both hatches shut on both pages', false, false);
+  check(`The guest's menu opens both hatches and shuts both, on both pages (${label})`,
+    allOpen !== null && allShut !== null, JSON.stringify(allShut ?? allOpen ?? await hatchesOn()));
 }
 
 /**

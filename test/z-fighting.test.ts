@@ -231,6 +231,41 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('with the hatch latches (docs/hatches.md): each on its base shut, half way and open, its lid swung to match, the turret turned', async () => {
+    const { Matrix4, Vector3 } = await import('@iwsdk/core');
+    const hatches = await import('../src/sim/hatches.js');
+    const { createHatchLatchBase, createHatchLatchHandle } = await import('../src/scene-assets/hatch.scene-asset.js');
+    const { x, y, z } = hatches.LATCH_AXES;
+    const basis = new Matrix4().makeBasis(new Vector3(...x), new Vector3(...y), new Vector3(...z));
+    const withLatch = (root: Object3D, hatch: 'driver' | 'gunner', openness: number) => {
+      const names = cabin.HATCH_LID_NAMES[hatch];
+      const lid = root.getObjectByName(names.open)!;
+      lid.visible = openness > 0;
+      root.getObjectByName(names.closed)!.visible = openness <= 0;
+      if (hatch === 'driver') lid.rotation.y = hatches.driverLidTurn(openness);
+      else lid.rotation.x = hatches.gunnerLidTurn(openness);
+      const holder = new Group();
+      holder.position.set(...hatches.latchPivot(hatch, [0, 0, 0]));
+      holder.add(createHatchLatchBase());
+      const mount = new Group();
+      mount.position.y = -hatches.KNOB_DROP;
+      mount.quaternion.setFromRotationMatrix(basis);
+      const handle = createHatchLatchHandle();
+      handle.rotation.x = -(hatches.HATCH_SHUT + (hatches.HATCH_OPEN - hatches.HATCH_SHUT) * openness);
+      mount.add(handle);
+      holder.add(mount);
+      root.add(holder);
+      root.updateMatrixWorld(true);
+      return root;
+    };
+    for (const openness of [0, 0.5, 1]) {
+      const hull = withLatch(cabin.createHull(), 'driver', openness);
+      for (const yaw of [0, Math.PI / 4, -Math.PI / 3]) {
+        expectNone([hull, withLatch(turretWith(yaw, 0, 0), 'gunner', openness)], CABIN_GAP);
+      }
+    }
+  });
+
   it("in the turret: the gun at each end of its elevation, and the gunner's controls turned (F1.8)", () => {
     const hull = cabin.createHull();
     for (const [elevation, turn] of [[MIN_ELEVATION, 0], [MAX_ELEVATION, 1.3], [0.05, -2.2], [-0.1, Math.PI]]) {

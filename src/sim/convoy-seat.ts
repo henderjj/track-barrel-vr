@@ -174,10 +174,17 @@ export const SEAT_LEVER_FROM_CUSHION: Readonly<Vec3> = [0.26, -0.01, -0.06];
  */
 export const SEAT_LEVER_BRACKET = { from: 0.224, thickness: 0.01, strapFront: -0.16, strapBack: 0.08, strapTop: 0.062, strapBottom: 0.1, armDepth: 0.06, armAbove: 0.022 } as const;
 
-/** The seat lever's latch: true once a pull has moved the seat, until it goes back. Returns true on the pull that moves the seat. */
-export function seatLeverPulled(latch: { pulled: boolean }, angle: number): boolean {
+/**
+ * The seat lever's latch: true once a pull has moved the seat, until it
+ * goes back with the hand off it. Returns true on the pull that moves the
+ * seat. One pull per grip: while the hand still holds it, the seat moving
+ * under the hand can swing the lever forward and back again (the seat and
+ * the hand don't move on quite the same frame), and that mustn't move the
+ * seat a second time.
+ */
+export function seatLeverPulled(latch: { pulled: boolean }, angle: number, held = false): boolean {
   if (latch.pulled) {
-    if (angle > SEAT_LEVER_RESET) latch.pulled = false;
+    if (angle > SEAT_LEVER_RESET && !held) latch.pulled = false;
     return false;
   }
   if (angle <= SEAT_LEVER_PULL) {

@@ -162,7 +162,7 @@ function isGeneration(v: unknown): v is number {
  * its page's generation (`g`); one of these from an older generation than
  * the page's own is dropped, so a late `escort` or `enemy-shot` from the old
  * map can't land on the new one. The crew's own events (seats, looks,
- * presence, comfort, the driver's head-out seat (`convoy`), the map's) are never dropped.
+ * presence, comfort, the driver's head-out seat (`convoy`), the hatches, the map's) are never dropped.
  */
 export const MAP_EVENTS: ReadonlySet<string> = new Set([
   'ambush', 'ambush-ask', 'combat', 'combat-ask', 'course', 'damage', 'damage-ask', 'drive-place', 'drive-reset',

@@ -7,6 +7,7 @@ import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 import { MapSystem } from './systems/map-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
+import { HatchSystem } from './systems/hatch-system.js';
 import { CalloutCardSystem } from './systems/callout-card-system.js';
 import { CommanderVoiceSystem } from './systems/commander-voice-system.js';
 import { CrewBoardSystem } from './systems/crew-board-system.js';
@@ -108,6 +109,8 @@ World.create(
   world.registerSystem(CompassSystem);
   // The commander's map case (F2.10): after the turret has turned this frame (it hangs on the turret's wall), before OwnHandsSystem draws the hand holding it.
   world.registerSystem(MapCaseSystem);
+  // The hatches (docs/hatches.md): after the kit has moved their levers and the convoy seat its wish; swings the lids before CabinLightSystem lets the daylight in through them.
+  world.registerSystem(HatchSystem);
   // The cabin's lighting (docs/interior.md): turns the turret's light with it, after TurretSystem sets its angle.
   world.registerSystem(CabinLightSystem);
   // Loading and firing (F1.10): after the turret (the gun's elevation, the power grip's trigger), before the throwables and the hands drawn on the lever.
