@@ -667,6 +667,7 @@
               <Button id="row-map-2" class="choice" size="sm" variant="secondary">Hill</Button>
               <Button id="row-map-3" class="choice" size="sm" variant="secondary">Convoy</Button>
               <Button id="row-map-4" class="choice" size="sm" variant="secondary">Ambush</Button>
+              <Button id="row-map-5" class="choice" size="sm" variant="secondary">Farms</Button>
             </div>
           </div>
           <div class="setting">

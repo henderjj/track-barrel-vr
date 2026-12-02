@@ -78,8 +78,14 @@ export function edgeLine(size: number, barrier: number): Obstacle[] {
   return out;
 }
 
-/** A rolling wave of the ground: its amplitude, m, and how many waves fit across the map in x and in z. */
-export type Wave = readonly [amplitude: number, kx: number, kz: number];
+/**
+ * A rolling wave of the ground: its amplitude, m, how many waves fit
+ * across the map in x and in z, and where it starts, rad (0 if left out:
+ * a sine through the middle). A wave started at π/2 is a cosine, the same
+ * turned half round the middle, as a map made fair to two teams needs
+ * (F5.21, Two Farms).
+ */
+export type Wave = readonly [amplitude: number, kx: number, kz: number, phase?: number];
 
 /** A straight line out from (x, z), `bearing` rad clockwise from north (-z), `length` m long. */
 export interface MapLine {
@@ -115,7 +121,9 @@ export type FlatArea =
  * - groove: the same, but a straight-sided V `depth` m deep (a ditch, a stream's bed).
  * - channel: a straight-sided V `depth` m deep and `half` m either side of
  *   a line of stretches (a winding river's bed, F5.16), as the 'lines' flat
- *   area measures them.
+ *   area measures them. With a `swell` (F5.21) its depth varies along it,
+ *   `along` measured from the first stretch's start along the stretches in
+ *   order: a river shoals where it is forded.
  * - ridge: a ridge along z = `crest`, full height `height` m from x = `west`
  *   to `east` and gone `fade` m beyond each; its slope falls to the north
  *   over `ahead` m and to the south over `behind` m (smoothsteps). The waves
@@ -142,7 +150,7 @@ export type Relief =
   | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number; wiggle?: EdgeWiggle }
   | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
   | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
-  | { kind: 'channel'; lines: readonly MapLine[]; half: number; depth: number }
+  | { kind: 'channel'; lines: readonly MapLine[]; half: number; depth: number; swell?: Bends }
   | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number; bends?: Bends; swell?: Bends; round?: boolean };
 
 /**
@@ -330,6 +338,54 @@ export interface EdgeWiggle {
   amplitude: number;
   seed: number;
   corner: number;
+  /**
+   * Whether opposite sides wind alike (F5.21): the north side's waves the
+   * south side's turned half round, the east's the west's, so the whole
+   * edge is the same turned half round the middle (a map fair to two
+   * teams). Each side winds its own way if left out.
+   */
+  halfTurn?: boolean;
+}
+
+/**
+ * A place an AI tank can fight from (F5.21, for F5.20's tank AI,
+ * docs/ctf-plan.md): where it halts and the way it faces, heading rad (0
+ * faces north, -z; positive turns left, as MapStart). 'hull-down' behind
+ * a crest, its hull hidden from where it faces; 'wood-edge' just inside a
+ * wood's edge, looking out; 'watch' a spot with a view but no crest.
+ */
+export interface MapPosition {
+  name: string;
+  x: number;
+  z: number;
+  heading: number;
+  kind: 'hull-down' | 'wood-edge' | 'watch';
+  /** Which team's half it is in (0 the start's team, 1 the other), on a map with two teams. */
+  team?: 0 | 1;
+}
+
+/**
+ * The ways an AI tank plans its trips by (F5.21, for F5.20): points along
+ * roads, tracks, fords, bridges and open ground between them, and the
+ * stretches joining them, each straight and drivable. `kind` sets how fast
+ * a tank takes it (docs/ctf-plan.md, "Moving").
+ */
+export interface MapRoadGraph {
+  points: readonly (readonly [x: number, z: number])[];
+  edges: readonly (readonly [from: number, to: number, kind: 'road' | 'track' | 'ford' | 'bridge' | 'open'])[];
+}
+
+/**
+ * One of two teams on a map made for capture the flag (F5.21): its name,
+ * where its flag's mast stands, where its tanks start (and a replacement
+ * tank appears), and its guns. Team 0's start is the map's own.
+ */
+export interface MapTeam {
+  name: string;
+  flag: { x: number; z: number };
+  start: MapStart;
+  /** Its anti-tank guns dug in round its flag: where each stands and its yaw (as an EnemyGunSpot's: the model's +Z turned towards where it is laid). */
+  guns: readonly { x: number; z: number; yaw: number }[];
 }
 
 export interface MapDef {
@@ -337,6 +393,8 @@ export interface MapDef {
   id: string;
   /** As the menu shows it. */
   name: string;
+  /** As the Practice → Map row's button says it, if not the name's first word. */
+  short?: string;
   /** The side of the map's square, m: its tile, if it repeats. Half of it is a whole number of cells (the drawn ground's chunks). */
   size: number;
   /**
@@ -367,6 +425,12 @@ export interface MapDef {
   targets: readonly RangeTarget[];
   enemies: MapEnemies;
   commander: MapCommander;
+  /** Its two teams, on a map made for capture the flag (F5.21); none on another. */
+  teams?: readonly [MapTeam, MapTeam];
+  /** Where AI tanks fight from (F5.21 onwards); none if left out. */
+  positions?: readonly MapPosition[];
+  /** The ways AI tanks plan their trips by (F5.21 onwards); none if left out. */
+  roadGraph?: MapRoadGraph;
   /** The practice crewmate's route when it drives on its own (F1.13): on the training area up the range and back; 'course' round the biathlon course (its course route, src/sim/crew-bot.ts). */
   crewRoute: readonly RouteLeg[] | 'course';
 }
