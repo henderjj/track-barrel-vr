@@ -31,7 +31,7 @@ Features counts the rows not Cut.
 | 2 Crew indicators and the first game mode | Indicators for the driver and gunner, and the biathlon to play the mechanics early | 7 | 0 |
 | 3 Combat and damage | Enemies, ammunition types, damage and repairs | 8 | 0 |
 | 4 Training and tutorials | Training stages and the callouts taught in them | 4 | 0 |
-| 5 Content and replay | Tiers, scenarios, maps, scoring, ghosts, replays, hatches | 17 | 0 |
+| 5 Content and replay | Tiers, scenarios, maps, capture the flag with AI tanks, scoring, ghosts, replays, hatches | 23 | 0 |
 | 6 Polish | Sound and graphics past the placeholders | 8 | 0 |
 
 **Current focus:** finishing Phase 1 from John's play test (2026-11-07): the periscopes (F1.6, reworked for both crew in #62), the seated avatars (F1.1b), and trying the crewmate (F1.13) and the stats (F1.14). Then Phase 2 ([phase-2-plan.md](phase-2-plan.md)), where the biathlon (F5.3a, F5.3b) puts the controls to work in a game mode before any combat, built in six threads in two waves.
@@ -149,6 +149,11 @@ The indicators the crew read most, and a game mode that needs no enemies, so the
 | F5.16 | Escort a convoy on its own map | In review | F5.13, F5.8 | | [escort-map.md](escort-map.md), from [maps-plan.md](maps-plan.md): the convoy road, 2 km from Long Wood through a village and over a river's one bridge to a farm, a gun at each; `RoadPath`, woods, water and bridges for any map |
 | F5.17 | Tidy the training area once the missions have moved | Planned | F5.14, F5.15, F5.16 | | [maps-plan.md](maps-plan.md) |
 | F5.18 | Biathlon redesign on its own ground | Planned | F5.13 | | [maps-plan.md](maps-plan.md): once John has played the moved course |
+| F5.19 | Sides and allied tanks: AI tanks on the crew's side, every unit spotting and firing at the other side | Planned | F3.10, F5.13 | | [ctf-plan.md](ctf-plan.md): `src/sim/units.ts` beside the battery; allied Shermans drawn instanced; PacketType 11 `Units` at 15 Hz; `units`/`unit-shot` events; allies follow in a wedge; Battle → Advance with a troop |
+| F5.20 | Tank AI: behaviour trees, a team brain, road graphs and positions | Planned | F5.19 | | [ctf-plan.md](ctf-plan.md): engine-free tree runtime; jobs by utility; `MapDef.roadGraph` and `positions`; work-per-frame caps tested; Battle → Skirmish; AI-against-AI headless balance |
+| F5.21 | Capture the flag map: Two Farms | Planned | F5.16 | | [ctf-plan.md](ctf-plan.md): 1,920 m, the same for both teams by a half turn; river with a bridge and two fords; walled farms with flag masts; layout picture to John first |
+| F5.22 | Capture the flag | Planned | F5.20, F5.21 | | [ctf-plan.md](ctf-plan.md): take, carry, drop, return, score; crew and AI replacements; match lengths; Missions → Capture the flag with shortcuts; `ctf`/`ctf-ask` events; new commander lines |
+| F5.23 | Commander's orders to allies on the map case | Planned | F5.20, F2.13b | | [ctf-plan.md](ctf-plan.md): who and what tabs on the map case, then a touch; follow me, hold here, attack, defend, as you were; `troop-order` event; allies and their sightings on the map |
 
 ## Phase 6: Polish
 
