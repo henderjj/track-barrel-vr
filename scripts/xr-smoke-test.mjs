@@ -381,7 +381,7 @@ async function rayClick(target, yaw = 0) {
 
 /**
  * The emulator's own clock moves on by a frame's time, but by no more than
- * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.1.0). A hold
+ * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.2.0). A hold
  * of `wallMs` on a page drawing a frame every `frameMs` is then this many of
  * the emulator's seconds: at 600 ms a frame a 1.5 s hold is 250 ms of its time.
  * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the ray's 5 s click
