@@ -32,7 +32,7 @@ Features counts the rows not Cut.
 | 3 Combat and damage | Enemies, ammunition types, damage and repairs | 8 | 0 |
 | 4 Training and tutorials | Training stages and the callouts taught in them | 4 | 0 |
 | 5 Content and replay | Tiers, scenarios, maps, capture the flag with AI tanks, scoring, ghosts, replays, hatches | 23 | 0 |
-| 6 Polish | Sound and graphics past the placeholders | 8 | 0 |
+| 6 Polish | Sound and graphics past the placeholders | 9 | 0 |
 
 **Current focus:** finishing Phase 1 from John's play test (2026-11-07): the periscopes (F1.6, reworked for both crew in #62), the seated avatars (F1.1b), and trying the crewmate (F1.13) and the stats (F1.14). Then Phase 2 ([phase-2-plan.md](phase-2-plan.md)), where the biathlon (F5.3a, F5.3b) puts the controls to work in a game mode before any combat, built in six threads in two waves.
 
@@ -169,6 +169,7 @@ Sound and graphics past Phase 1's placeholders (John, 2026-11-07). Nothing depen
 | F6.4 | Gauge colour bands: coloured markers on the driver's gauges for a cold engine, overheating, the rev limit, low oil, low fuel and charging | Headset check | F1.17 | #89 | [gauge-zones.md](gauge-zones.md): John's note (2026-11-10). Bands painted into the dials' faces, their edges the engine model's numbers (`Dial.zones`, `zoneOf` in `src/sim/driver-station.ts`); nothing new drawn per frame or sent |
 | F6.5 | Crew board and commander's voice: the news that floated on signs goes on an orders board in each seat, and a commander calls it over the intercom | Headset check | F3.10 | #108, #109, voice PR | [crew-board.md](crew-board.md), [commander-voice.md](commander-voice.md): John's note (2026-11-14), pop-ups hid the view and took him out of the game. The board (objective, tasks, round in gun, the tank hatched where damaged, the last calls; Sound and view → Pop-ups brings the signs back), and a British commander, urgent, through a heavy intercom filter, calling the board's news (fire orders from the enemy's bearing; Sound and view → Commander), every line approved by John (2026-11-15) |
 | F6.6 | Scenery for each map: its own colours, sky and fog, woods, hedgerows, villages | Planned | F5.13 | | [maps-plan.md](maps-plan.md): map by map, inside each map's triangle budget |
+| F6.7 | The AI tanks' tracks and bodies: a loop of links round sprocket, wheels and idler instead of a box, sloped and bevelled hulls, rounded and sloped turrets | In review | F5.19 | #170 | [ai-tank-tracks.md](ai-tank-tracks.md): John's notes (2026-12-02). Shared running gear for the allied and enemy tanks (`src/sim/running-gear.ts`): Sherman bogies for the allies, four small bogies for the enemy; lofted hulls and shelled turrets (`src/scene-assets/hull-shapes.ts`); about 3,400 to 3,600 triangles a tank, no more draw calls. Nothing new sent |
 
 ## Ideas (no phase yet)
 

@@ -1,11 +1,16 @@
 import { BoxGeometry, CylinderGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Shape, ShapeGeometry } from '@iwsdk/core';
+import { ALLY_GEAR } from '../sim/running-gear.js';
+import { loft, roundedPlan, type Section, shell } from './hull-shapes.js';
 import { beam, mergeParts, type Part, shade } from './lowpoly.js';
+import { runningGearParts } from './running-gear.js';
 
 /**
  * An allied tank (F5.19, docs/allied-tanks.md): a low-poly M4A4 Sherman
  * like the crew's own, in olive drab with the Allied white star on each
  * side of the hull and turret, so it is told from the enemy's dark-yellow
- * box-turreted tank at a glance. Vertex coloured. Its own space: the ground
+ * angular-turreted tank at a glance: a sloped glacis, sponsons and decks
+ * with bevelled edges, a rounded cast turret and mantlet, and the M4A4's
+ * running gear (docs/ai-tank-tracks.md). Vertex coloured. Its own space: the ground
  * at y = 0 under its middle, the front along +Z. The hull and the turret
  * are two meshes so the turret can traverse: the turret's own space has
  * its ring's middle at the origin, set on the hull at ALLY_TURRET_RING.
@@ -28,10 +33,26 @@ const PROUD = 0.012;
 
 /** The hull's upper sides (the sponsons), m: half their width, their bottom and top. */
 const SPONSON = { half: 1.31, bottom: 1.16, top: 1.78 } as const;
+/**
+ * The upper hull's cross-sections, front to back, m: the glacis's foot over
+ * the nose, the glacis's top where the deck begins, the deck's end, and the
+ * engine deck's rear edge over the rear plate.
+ */
+const UPPER_HULL: Section[] = [
+  { z: 2.78, bottom: 1.0, top: 1.06, half: 1.22, bevel: 0.03 },
+  { z: 1.5, bottom: SPONSON.bottom, top: SPONSON.top, half: SPONSON.half, bevel: 0.06 },
+  { z: -2.45, bottom: SPONSON.bottom, top: SPONSON.top, half: SPONSON.half, bevel: 0.06 },
+  { z: -2.88, bottom: 1.2, top: 1.56, half: SPONSON.half - 0.03, bevel: 0.05 },
+];
 /** The turret ring's middle on the hull, hull space, m. */
 export const ALLY_TURRET_RING = [0, SPONSON.top, 0.2] as const;
-/** The turret: its radius (eight flat sides, one facing each way) and height, m. */
-const TURRET = { radius: 1.0, height: 0.78 } as const;
+/**
+ * The cast turret: seen from above a rounded oblong `half` wide either side,
+ * `front` ahead and `rear` behind its middle, which is `ahead` of the ring's;
+ * its sides upright to `upright`, then leaning in and rounding over to its
+ * flat roof at `height`, m.
+ */
+const TURRET = { half: 0.95, front: 0.9, rear: 1.1, ahead: -0.1, upright: 0.5, height: 0.76 } as const;
 /** The muzzle in the turret's own space, m. */
 export const ALLY_MUZZLE = [0, 0.36, 3.0] as const;
 
@@ -56,32 +77,28 @@ export function allyHullParts(wrecked = false): Part[] {
   const track = wrecked ? shade(TRACK, 0.8) : TRACK;
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
+  // The tracks round their sprockets, three bogies' road wheels, return rollers and idlers (src/sim/running-gear.ts).
+  parts.push(...runningGearParts(ALLY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
   for (const side of [-1, 1]) {
-    // The track, and its three bogies' six road wheels on the outside.
-    parts.push({ geometry: new BoxGeometry(0.5, 0.95, 5.9), color: track, position: [side * 1.06, 0.48, 0] });
-    for (let k = 0; k < 6; k++) {
-      const w = new CylinderGeometry(0.26, 0.26, 0.1, 8, 1);
-      w.rotateZ(Math.PI / 2);
-      const bogie = Math.floor(k / 2);
-      parts.push({ geometry: w, color: wheel, position: [side * 1.38, 0.3, -1.95 + bogie * 1.75 + (k % 2) * 0.6] });
-    }
     // The white star on the sponson's side.
     if (!wrecked) {
-      const s = star(0.26);
+      const s = star(0.24);
       s.rotateY((side * Math.PI) / 2);
       parts.push({ geometry: s, color: STAR, position: [side * (SPONSON.half + PROUD), (SPONSON.bottom + SPONSON.top) / 2, 0.3] });
     }
   }
-  // The lower hull between the tracks, the sponsons over them, the sloped glacis and the rounded transmission nose.
-  parts.push({ geometry: new BoxGeometry(1.6, 0.8, 5.5), color: shade(paint, 0.9), position: [0, 0.75, 0] });
-  parts.push({ geometry: new BoxGeometry(2 * SPONSON.half, SPONSON.top - SPONSON.bottom, 4.4), color: paint, position: [0, (SPONSON.bottom + SPONSON.top) / 2, -0.5] });
-  parts.push({ geometry: new BoxGeometry(2.5, 0.08, 1.55), color: paint, position: [0, 1.36, 2.18], rotation: [1.0, 0, 0] });
-  const nose = new CylinderGeometry(0.42, 0.42, 2.3, 8, 1);
+  // The lower hull between the tracks, from the rear plate to behind the nose, its top inside the upper hull.
+  parts.push({ geometry: new BoxGeometry(2 * ALLY_GEAR.hullSide, 0.83, 5.2), color: shade(paint, 0.9), position: [0, 0.765, -0.15] });
+  // The upper hull over the tracks: the glacis sloping up from over the nose to the deck, the sponsons' sides, the deck
+  // and the engine deck sloping down to the rear, its top edges bevelled.
+  parts.push({ geometry: loft(UPPER_HULL), color: paint });
+  // The transmission's rounded cover on the nose, between the tracks (the sprockets turn either side), its ends just inside the lower hull's sides.
+  const nose = new CylinderGeometry(0.38, 0.38, 2 * ALLY_GEAR.hullSide - 0.02, 12, 1);
   nose.rotateZ(Math.PI / 2);
-  parts.push({ geometry: nose, color: shade(paint, 0.85), position: [0, 0.72, 2.6] });
-  // The driver's hoods, and the engine deck's grilles at the back.
-  for (const x of [-0.55, 0.55]) parts.push({ geometry: new BoxGeometry(0.5, 0.16, 0.5), color: shade(paint, 0.8), position: [x, 1.84, 1.35] });
-  parts.push({ geometry: new BoxGeometry(2.0, 0.05, 1.5), color: shade(paint, 0.6), position: [0, 1.805, -2.0] });
+  parts.push({ geometry: nose, color: shade(paint, 0.85), position: [0, 0.66, 2.56] });
+  // The driver's hoods, and the engine deck's grilles.
+  for (const x of [-0.55, 0.55]) parts.push({ geometry: new BoxGeometry(0.5, 0.16, 0.5), color: shade(paint, 0.8), position: [x, 1.84, 1.3] });
+  parts.push({ geometry: new BoxGeometry(2.0, 0.05, 1.05), color: shade(paint, 0.6), position: [0, 1.805, -1.83] });
   return parts;
 }
 
@@ -89,25 +106,33 @@ export function allyHullParts(wrecked = false): Part[] {
 export function allyTurretParts(wrecked = false, droop = 0): Part[] {
   const paint = wrecked ? shade(PAINT, SCORCH) : PAINT;
   const parts: Part[] = [];
-  // The cast turret as eight flat sides, one square to each side and the front.
-  const body = new CylinderGeometry(TURRET.radius, TURRET.radius, TURRET.height, 8, 1);
-  body.rotateY(Math.PI / 8);
-  parts.push({ geometry: body, color: paint, position: [0, TURRET.height / 2, -0.1] });
+  // The cast turret: a rounded oblong, tucked in at its foot, upright, then rounding over to the roof.
+  const plan = roundedPlan(TURRET.half, TURRET.front, TURRET.rear, 0.35, 0.5, 3).map(([x, z]): [number, number] => [x, z + TURRET.ahead]);
+  const rings = [
+    { y: 0, inset: 0.05 },
+    { y: 0.08, inset: 0 },
+    { y: TURRET.upright, inset: 0 },
+    { y: 0.66, inset: 0.1 },
+    { y: TURRET.height, inset: 0.28 },
+  ];
+  parts.push({ geometry: shell(plan, rings), color: paint });
   // The commander's cupola, a little left at the back.
-  parts.push({ geometry: new CylinderGeometry(0.33, 0.35, 0.14, 8, 1), color: shade(paint, 0.85), position: [-0.35, TURRET.height + 0.07, -0.45] });
+  parts.push({ geometry: new CylinderGeometry(0.3, 0.34, 0.15, 10, 1), color: shade(paint, 0.85), position: [-0.35, TURRET.height + 0.06, -0.45] });
   // The mantlet and the 75 mm.
   const y = ALLY_MUZZLE[1];
-  parts.push({ geometry: new BoxGeometry(0.9, 0.48, 0.3), color: shade(paint, 0.85), position: [0, y, 0.95] });
+  // The rounded mantlet across the turret's front.
+  const mantlet = new CylinderGeometry(0.25, 0.25, 0.9, 10, 1);
+  mantlet.rotateZ(Math.PI / 2);
+  parts.push({ geometry: mantlet, color: shade(paint, 0.85), position: [0, y, TURRET.front + TURRET.ahead + 0.02] });
   const end = ALLY_MUZZLE[2];
   const from = 1.08;
   parts.push(beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.055, shade(paint, 0.8), 8));
   if (!wrecked) {
-    // White stars on the turret's sides.
-    const apothem = TURRET.radius * Math.cos(Math.PI / 8);
+    // White stars on the turret's upright sides.
     for (const side of [-1, 1]) {
-      const s = star(0.24);
+      const s = star(0.2);
       s.rotateY((side * Math.PI) / 2);
-      parts.push({ geometry: s, color: STAR, position: [side * (apothem + PROUD), TURRET.height / 2, -0.1] });
+      parts.push({ geometry: s, color: STAR, position: [side * (TURRET.half + PROUD), 0.3, TURRET.ahead] });
     }
   }
   return parts;
