@@ -1,5 +1,7 @@
 import { BoxGeometry, CylinderGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Shape, ShapeGeometry } from '@iwsdk/core';
+import { ALLY_GEAR } from '../sim/running-gear.js';
 import { beam, mergeParts, type Part, shade } from './lowpoly.js';
+import { runningGearParts } from './running-gear.js';
 
 /**
  * An allied tank (F5.19, docs/allied-tanks.md): a low-poly M4A4 Sherman
@@ -56,15 +58,9 @@ export function allyHullParts(wrecked = false): Part[] {
   const track = wrecked ? shade(TRACK, 0.8) : TRACK;
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
+  // The tracks round their sprockets, three bogies' road wheels, return rollers and idlers (src/sim/running-gear.ts).
+  parts.push(...runningGearParts(ALLY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
   for (const side of [-1, 1]) {
-    // The track, and its three bogies' six road wheels on the outside.
-    parts.push({ geometry: new BoxGeometry(0.5, 0.95, 5.9), color: track, position: [side * 1.06, 0.48, 0] });
-    for (let k = 0; k < 6; k++) {
-      const w = new CylinderGeometry(0.26, 0.26, 0.1, 8, 1);
-      w.rotateZ(Math.PI / 2);
-      const bogie = Math.floor(k / 2);
-      parts.push({ geometry: w, color: wheel, position: [side * 1.38, 0.3, -1.95 + bogie * 1.75 + (k % 2) * 0.6] });
-    }
     // The white star on the sponson's side.
     if (!wrecked) {
       const s = star(0.26);
@@ -75,8 +71,18 @@ export function allyHullParts(wrecked = false): Part[] {
   // The lower hull between the tracks, the sponsons over them, the sloped glacis and the rounded transmission nose.
   parts.push({ geometry: new BoxGeometry(1.6, 0.8, 5.5), color: shade(paint, 0.9), position: [0, 0.75, 0] });
   parts.push({ geometry: new BoxGeometry(2 * SPONSON.half, SPONSON.top - SPONSON.bottom, 4.4), color: paint, position: [0, (SPONSON.bottom + SPONSON.top) / 2, -0.5] });
-  parts.push({ geometry: new BoxGeometry(2.5, 0.08, 1.55), color: paint, position: [0, 1.36, 2.18], rotation: [1.0, 0, 0] });
-  const nose = new CylinderGeometry(0.42, 0.42, 2.3, 8, 1);
+  // The glacis: its middle down to the nose between the tracks, its sides over the tracks stopping short of their top run.
+  const inside = ALLY_GEAR.track.x - ALLY_GEAR.track.width / 2;
+  parts.push({ geometry: new BoxGeometry(2 * inside, 0.08, 1.55), color: paint, position: [0, 1.36, 2.18], rotation: [1.0, 0, 0] });
+  for (const side of [-1, 1]) {
+    // 1.2 m of its 1.55 m, from its top: its foot 1.0 m up, over the track at the sprocket.
+    const cut = 0.35;
+    const along = [Math.cos(1.0), -Math.sin(1.0)];
+    const [dz, dy] = [along[0] * (-cut / 2), along[1] * (-cut / 2)];
+    parts.push({ geometry: new BoxGeometry(1.25 - inside + 0.01, 0.08, 1.55 - cut), color: paint, position: [side * (1.25 + inside - 0.01) / 2, 1.36 + dy, 2.18 + dz], rotation: [1.0, 0, 0] });
+  }
+  // Between the tracks, its ends just inside the lower hull's sides: the sprockets turn either side of it.
+  const nose = new CylinderGeometry(0.42, 0.42, 2 * ALLY_GEAR.hullSide - 0.02, 8, 1);
   nose.rotateZ(Math.PI / 2);
   parts.push({ geometry: nose, color: shade(paint, 0.85), position: [0, 0.72, 2.6] });
   // The driver's hoods, and the engine deck's grilles at the back.

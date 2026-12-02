@@ -142,7 +142,7 @@ export function trackLoop(): [number, number][] {
 }
 
 /** The convex hull of 2D points, counter-clockwise (Andrew's monotone chain), dropping points in line. */
-function convexHull(points: [number, number][]): [number, number][] {
+export function convexHull(points: [number, number][]): [number, number][] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
   const lower: [number, number][] = [];

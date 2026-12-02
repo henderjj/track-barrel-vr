@@ -1,10 +1,13 @@
 import { BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial } from '@iwsdk/core';
 import { ENEMY_TANK } from '../sim/enemy-tanks.js';
+import { ENEMY_GEAR } from '../sim/running-gear.js';
 import { beam, mergeParts, type Part, shade } from './lowpoly.js';
+import { runningGearParts } from './running-gear.js';
 
 /**
  * An enemy tank (F3.3, docs/enemy-tanks.md): a generic late-war medium
- * tank, a boxy hull over its tracks with a sloped glacis, a box turret with
+ * tank, a boxy hull over its tracks (four pairs of small road wheels a
+ * side, docs/ai-tank-tracks.md) with a sloped glacis, a box turret with
  * a cupola and a long gun, in dark yellow. Low poly, vertex coloured. Its
  * own space: the ground at y = 0 under its middle, the front along +Z. The
  * hull and the turret are two meshes so the turret can traverse: the
@@ -30,15 +33,8 @@ export function enemyTankHullParts(wrecked = false): Part[] {
   const track = wrecked ? shade(TRACK, 0.8) : TRACK;
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
-  // The tracks either side, and the road wheels on their outsides.
-  for (const side of [-1, 1]) {
-    parts.push({ geometry: new BoxGeometry(0.5, 0.95, 5.9), color: track, position: [side * 1.2, 0.48, 0] });
-    for (let k = 0; k < 4; k++) {
-      const w = new CylinderGeometry(0.34, 0.34, 0.1, 8, 1);
-      w.rotateZ(Math.PI / 2);
-      parts.push({ geometry: w, color: wheel, position: [side * 1.48, 0.38, -1.95 + k * 1.3] });
-    }
-  }
+  // The tracks either side round their sprockets, road wheels, rollers and idlers (src/sim/running-gear.ts).
+  parts.push(...runningGearParts(ENEMY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
   // The lower hull between the tracks, the superstructure over them, and the sloped glacis.
   parts.push({ geometry: new BoxGeometry(1.86, 0.7, 5.5), color: shade(paint, 0.9), position: [0, 0.8, 0] });
   parts.push({ geometry: new BoxGeometry(2.9, 0.6, 4.6), color: paint, position: [0, 1.35, -0.4] });
