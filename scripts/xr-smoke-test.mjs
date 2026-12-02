@@ -3870,8 +3870,8 @@ async function theHatchLatches() {
   /** Take `hatch`'s latch with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
   const work = async (device, hatch, toDeg, open) => {
     const side = device === 'controller-left' ? 'left' : 'right';
-    const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces[${JSON.stringify(side)}]; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
-    // Squeeze only once the hand has stopped on the handle: taken on the way there, the lever keeps the hand's angle
+    const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces.${side}; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
+    // Squeeze only once the hand has stopped on the handle: taken on the way there, the latch keeps the hand's angle
     // off it (the kit never makes a lever jump to the hand). The grip pose ends a few cm off the point it is sent to.
     let sent = latch(hatch);
     handTo(device, sent);
