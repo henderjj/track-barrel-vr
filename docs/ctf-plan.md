@@ -2,7 +2,7 @@
 
 John's ask (2026-12-02): could a capture the flag mode work, and could AI-driven tanks on both sides make the teams bigger? He said yes to planning it with behaviour-tree AI and a few commander orders. This note is the plan: the rules, how the AI tanks think and move, how the commander orders them, the map, the Quest 3 budget, what goes over the network, the features in order, and the choices for John. Feature status lives in [roadmap.md](roadmap.md) (rows F5.19 to F5.23); each feature's design note may refine the numbers here.
 
-**Status: waiting on John's two choices** in [Decisions for John](#decisions-for-john). The plan is written to the recommended answers.
+**Status: waiting on John's second choice** in [Decisions for John](#decisions-for-john). He chose a replacement tank when the crew's tank is knocked out (2026-12-02). The plan is written to the recommended answer for the other.
 
 ## The idea
 
@@ -41,7 +41,7 @@ So there are two layers:
 | Our flag taken | The carrier waits in the ring, and the board says "Our flag is taken: hold here until it's back". | |
 | Dropped | A carrier that is knocked out drops the flag beside its wreck. A tank of the flag's own side halting within 15 m of it for 3 s returns it home. A tank of the other side halting there for 3 s picks it up. A flag left alone for 60 s goes home by itself. | The classic rule. Halting keeps it a tank's action. |
 | Match | Short: first to 1 capture, 12 min. Standard (default): first to 2, 20 min. Long: first to 3, 30 min. Most captures when time runs out wins; level is a draw. | A capture is roughly a 1.1 km drive each way at about 25 km/h, so a round trip with fighting takes 6 to 9 minutes. |
-| The crew's tank knocked out | Fade out, then after 15 s a replacement tank at the farm, mended and with a full rack ([decision 1](#1-when-the-crews-tank-is-knocked-out)) | A long match shouldn't end on one shot. |
+| The crew's tank knocked out | Fade out, then after 15 s a replacement tank at the farm, mended and with a full rack (John's choice, [decision 1](#1-when-the-crews-tank-is-knocked-out)) | A long match shouldn't end on one shot. |
 | AI tanks knocked out | The wreck stays. A replacement drives out from the team's farm 30 s later. | Keeps both teams at strength. A "Reinforcements: off" row makes losses permanent. |
 | Friendly fire | Off at first: the crew's shells pass through allies, as through the convoy's trucks (F5.8) | Safer to start with. It can be a realism row later. |
 
@@ -243,6 +243,8 @@ Each feature is one thread and one pull request, built the usual way (the `build
 ## Decisions for John
 
 ### 1. When the crew's tank is knocked out
+
+**John chose a replacement tank after 15 s (2026-12-02).**
 
 - **A replacement tank (recommended):** fade out, and 15 s later the crew starts again in a fresh tank on the start line behind our farm. Any flag it carried drops where it stopped. The match goes on and the debrief counts the losses.
 - **One life:** knocked out ends the match for the crew. The allies fight on to the result, which the crew watches from the wreck. Each life matters more, but a long match can end in seconds.
