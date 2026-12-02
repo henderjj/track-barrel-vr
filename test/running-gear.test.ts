@@ -1,6 +1,8 @@
-import { Vector3 } from '@iwsdk/core';
+import { type BufferGeometry, Vector3 } from '@iwsdk/core';
 import { describe, expect, it } from 'vitest';
-import { enemyTankHullParts } from '../src/scene-assets/enemy-tank.scene-asset.js';
+import { allyHullParts, allyTurretParts } from '../src/scene-assets/ally-tank.scene-asset.js';
+import { enemyTankHullParts, enemyTankTurretParts } from '../src/scene-assets/enemy-tank.scene-asset.js';
+import { loft, roundedPlan, shell } from '../src/scene-assets/hull-shapes.js';
 import { mergeParts, triangleCount } from '../src/scene-assets/lowpoly.js';
 import { runningGearParts } from '../src/scene-assets/running-gear.js';
 import {
@@ -126,7 +128,53 @@ describe('AI tanks running gear', () => {
     });
   }
 
-  it('keeps the enemy hull under 3,600 triangles', () => {
-    expect(triangleCount(mergeParts(enemyTankHullParts()))).toBeLessThan(3600);
+  it('keeps each tank, hull and turret, under 3,700 triangles', () => {
+    expect(triangleCount(mergeParts([...enemyTankHullParts(), ...enemyTankTurretParts()]))).toBeLessThan(3700);
+    expect(triangleCount(mergeParts([...allyHullParts(), ...allyTurretParts()]))).toBeLessThan(3700);
+  });
+});
+
+/** Every triangle of a convex solid faces away from a point inside it. */
+function facesOut(geometry: BufferGeometry, inside: Vector3): number {
+  const pos = geometry.getAttribute('position');
+  const a = new Vector3();
+  const b = new Vector3();
+  const c = new Vector3();
+  let wrong = 0;
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    if (n.lengthSq() < 1e-12) continue;
+    if (n.dot(a.clone().add(b).add(c).divideScalar(3).sub(inside)) <= 0) wrong++;
+  }
+  return wrong;
+}
+
+describe('AI tanks hull shapes', () => {
+  it('lofts sections into a solid facing out, either way along z', () => {
+    const sections = [
+      { z: 2, bottom: 1, top: 1.1, half: 1, bevel: 0.03 },
+      { z: 1, bottom: 1, top: 1.8, half: 1.3, bevel: 0.08 },
+      { z: -2, bottom: 1, top: 1.8, half: 1.3, bevel: 0.08 },
+    ];
+    for (const list of [sections, [...sections].reverse()]) {
+      const g = loft(list);
+      expect(triangleCount(g)).toBe(2 * 6 * 2 + 2 * 4);
+      expect(facesOut(g, new Vector3(0, 1.3, 0))).toBe(0);
+    }
+  });
+
+  it('builds a shell round a plan outline facing out, roof up', () => {
+    for (const plan of [roundedPlan(0.95, 0.9, 1.1, 0.35, 0.5, 3), [...roundedPlan(0.9, 1, 1, 0.3, 0.3, 2)].reverse()]) {
+      const g = shell(plan, [
+        { y: 0, inset: 0.05 },
+        { y: 0.1, inset: 0 },
+        { y: 0.5, inset: 0 },
+        { y: 0.7, inset: 0.25 },
+      ]);
+      expect(facesOut(g, new Vector3(0, 0.3, 0))).toBe(0);
+    }
   });
 });

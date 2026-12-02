@@ -1,5 +1,6 @@
-import { BufferAttribute, BufferGeometry } from '@iwsdk/core';
+import type { BufferGeometry } from '@iwsdk/core';
 import { type GearWheel, LINK_SHAPE, type RunningGear, SAMPLES_A_LINK, sampleTrack } from '../sim/running-gear.js';
+import { Triangles, type V3 } from './hull-shapes.js';
 import type { Part } from './lowpoly.js';
 
 /**
@@ -24,41 +25,6 @@ export interface GearColors {
   rubber: number;
   /** The hubs, rollers and housings. */
   steel: number;
-}
-
-type V3 = readonly [number, number, number];
-
-/** Triangles built up one at a time, each wound to face the way it is given. */
-class Triangles {
-  readonly positions: number[] = [];
-
-  /** Triangle a, b, c facing along `out` (x, y, z). */
-  tri(a: V3, b: V3, c: V3, out: V3): void {
-    const ux = b[0] - a[0];
-    const uy = b[1] - a[1];
-    const uz = b[2] - a[2];
-    const vx = c[0] - a[0];
-    const vy = c[1] - a[1];
-    const vz = c[2] - a[2];
-    const nx = uy * vz - uz * vy;
-    const ny = uz * vx - ux * vz;
-    const nz = ux * vy - uy * vx;
-    const facing = nx * out[0] + ny * out[1] + nz * out[2];
-    if (facing >= 0) this.positions.push(...a, ...b, ...c);
-    else this.positions.push(...a, ...c, ...b);
-  }
-
-  /** Quad a, b, c, d (going round) facing along `out`. */
-  quad(a: V3, b: V3, c: V3, d: V3, out: V3): void {
-    this.tri(a, b, c, out);
-    this.tri(a, c, d, out);
-  }
-
-  geometry(): BufferGeometry {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array(this.positions), 3));
-    return g;
-  }
 }
 
 /**
