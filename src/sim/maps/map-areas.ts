@@ -121,6 +121,43 @@ export function linesOffset(lines: readonly MapLine[], x: number, z: number, til
   return best;
 }
 
+const near: [number, number] = [0, 0];
+
+/**
+ * How far (x, z) is from the nearest of the lines, m, and how far along
+ * them its nearest point is from the first line's start, m (the lines
+ * taken one after another, as a winding river's stretches are), into
+ * `out` [offset, along]. On a finite map only. A point more than `reach` m
+ * from the box round them gets [its distance from the box, 0].
+ */
+export function linesNearest(lines: readonly MapLine[], x: number, z: number, reach: number, out: [number, number]): [number, number] {
+  const b = boxOf(lines);
+  const outside = Math.hypot(Math.max(0, b.west - x, x - b.east), Math.max(0, b.north - z, z - b.south));
+  if (outside > reach) {
+    out[0] = outside;
+    out[1] = 0;
+    return out;
+  }
+  let best = Infinity;
+  let bestAlong = 0;
+  let start = 0;
+  for (const l of lines) {
+    const [fx, fz] = laneDirection(l, dir);
+    const dx = x - l.x;
+    const dz = z - l.z;
+    const along = Math.min(l.length, Math.max(0, dx * fx + dz * fz));
+    const off = Math.hypot(dx - fx * along, dz - fz * along);
+    if (off < best) {
+      best = off;
+      bestAlong = start + along;
+    }
+    start += l.length;
+  }
+  out[0] = best;
+  out[1] = bestAlong;
+  return out;
+}
+
 /** How far (x, z) is outside a ridge's footprint (its slopes and fading ends), m (0 on it). */
 export function outsideRidge(h: Extract<Relief, { kind: 'ridge' }>, x: number, z: number, tile: number | null): number {
   const wx = wrapBy(x, tile);
@@ -204,7 +241,7 @@ function waveInset(w: EdgeWiggle, side: number, along: number): number {
   for (let k = 0; k < WIGGLE_WAVES.length; k++) {
     const [length, share] = WIGGLE_WAVES[k];
     // Phases from the seed, the side and the wave, spread round the circle.
-    const phase = ((w.seed * 0.618034 + side * 0.381966 + k * 0.236068) % 1) * 2 * Math.PI;
+    const phase = ((w.seed * 0.618034 + (w.halfTurn ? side % 2 : side) * 0.381966 + k * 0.236068) % 1) * 2 * Math.PI;
     s += share * Math.sin((2 * Math.PI * along) / length + phase);
   }
   return w.amplitude * s;
@@ -308,6 +345,10 @@ export function reliefHeight(r: Relief, x: number, z: number, tile: number | nul
     return r.height * swell * t * t * (3 - 2 * t) * along;
   }
   if (r.kind === 'channel') {
+    if (r.swell) {
+      linesNearest(r.lines, x, z, r.half, near);
+      return near[0] >= r.half ? 0 : -r.depth * bendAt(r.swell, near[1]) * (1 - near[0] / r.half);
+    }
     const d = linesOffset(r.lines, x, z, tile, r.half);
     return d >= r.half ? 0 : -r.depth * (1 - d / r.half);
   }

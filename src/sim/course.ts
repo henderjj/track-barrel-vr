@@ -22,7 +22,7 @@ import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
 import { groundHeight, wrapTile } from './terrain.js';
 import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
-import { bridgeDeckHeight } from './map-bridges.js';
+import { bridgeDeckHeight, MAP_WATERS, waterAt } from './map-bridges.js';
 
 export type Vec2 = [number, number];
 
@@ -335,9 +335,19 @@ function inStreamBand(wx: number, wz: number): boolean {
   return Math.abs(wx - STREAM.x) < STREAM.half && wz > STREAM.from - STREAM.fade && wz < STREAM.to + STREAM.fade;
 }
 
-/** How deep the ford's water is at (x, z), m (0 dry). */
+/**
+ * How deep a map's own water (F5.16) is at (x, z), m (0 dry): a river's
+ * ford (F5.21), where the bed shoals under the water and a tank can drive
+ * through. Elsewhere its banks stop a tank short of the water.
+ */
+export function mapWaterDepth(x: number, z: number): number {
+  const w = waterAt(x, z);
+  return w === -Infinity ? 0 : Math.max(0, w - groundHeight(x, z));
+}
+
+/** How deep the ford's water is at (x, z), m (0 dry): the course's ford, or a map's own ford (F5.21). */
 export function waterDepth(x: number, z: number): number {
-  if (!courseHere) return 0;
+  if (!courseHere) return mapWaterDepth(x, z);
   const wx = wrapTile(x);
   const wz = wrapTile(z);
   if (!inStreamBand(wx, wz)) return 0;
@@ -414,7 +424,8 @@ export function fellOffBridge(x: number, z: number, heading: number): boolean {
 export function goingUnder(x: number, z: number, heading: number, out: Vec2): Vec2 {
   out[0] = 0;
   out[1] = 0;
-  if (outsideCourse(x, z)) return out;
+  // Off the course only a map's own water (a ford, F5.21) is anything but firm.
+  if (outsideCourse(x, z) && MAP_WATERS.length === 0) return out;
   const share = 1 / (2 * TRACK_POINTS.length);
   for (const side of [-1, 1]) {
     for (const back of TRACK_POINTS) {

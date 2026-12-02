@@ -18,7 +18,7 @@
  * SURFACES, a row in SURFACE_SOUND and a rule in surfaceAt: nothing else
  * needs to know it.
  */
-import { goingAt, onGravel, onTread } from './course.js';
+import { goingAt, mapWaterDepth, onGravel, onTread } from './course.js';
 import { BOGIES, TRACK } from './exterior.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { onBridge } from './map-bridges.js';
@@ -81,7 +81,8 @@ export function surfaceAt(x: number, z: number): Surface {
   // A map's own bridges' stone decks (F5.16), then its roads (F5.15).
   if (onBridge(x, z)) return 'gravel';
   if (onMapRoad(x, z)) return 'dirt';
-  if (!course) return 'grass';
+  // A map's own ford (F5.21).
+  if (!course) return mapWaterDepth(x, z) > 0.05 ? 'water' : 'grass';
   if (onTread(x, z)) return 'steel';
   const going = goingAt(x, z);
   if (going === 1) return 'mud';

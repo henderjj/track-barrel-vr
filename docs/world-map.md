@@ -1,6 +1,6 @@
 # World map
 
-The game has five maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)), the convoy road (F5.16, [escort-map.md](escort-map.md)) and the ambush ground (F5.15, [ambush-map.md](ambush-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
+The game has six maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)), the convoy road (F5.16, [escort-map.md](escort-map.md)), the ambush ground (F5.15, [ambush-map.md](ambush-map.md)) and Two Farms (F5.21, [two-farms-map.md](two-farms-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
 ## The training area
 
@@ -53,6 +53,12 @@ What it shows:
 - **The road**: across the north from woods to woods, and the farm road north from the farm into the woods. The red dashes are the column's way: in from the east, past the ambush, up the farm road to get away.
 - **The ambush** ([ambush.md](ambush.md)): the field wall line, its middle stretch the ambush wall with the spot behind it (purple), on a low rise; the flat, clear field in front of it down to the road; the spur to the north-east that hides the column until it is about 300 m off.
 - **The march** ([report-points.md](report-points.md)): blue dashes from the start (SP) through RP1 and RP2 to the ambush spot.
+
+## Two Farms
+
+![Top-down map of Two Farms: a walled farm with its flag at the top and the bottom, a winding river across the middle with a bridge in a village and a ford on each flank, woods on each team's left and a ridge on its right](images/world-map-two-farms.png)
+
+**Two Farms is finite** ([two-farms-map.md](two-farms-map.md), F5.21): the capture the flag map, a 1.9 km square that is the same turned half round its middle. Blue is the south team's (the crew's start), red the north's: each flag in its walled yard with the 25 m ring it is taken in, the start line behind it, its two guns, and the fighting positions as chevrons pointing the way they face (on the rise in front of each farm and the ridge on each team's right).
 
 ## Redrawing it
 

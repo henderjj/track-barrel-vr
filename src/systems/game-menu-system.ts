@@ -171,8 +171,8 @@ const CHOICE_ROWS: readonly ChoiceRow[] = [
     // Practice → Maps (F5.13): drive any map freely, the tank at its start; a mode's own buttons go to its map themselves.
     id: 'map',
     label: 'Map',
-    // Each map's first word, so all five fit on one row ("Training" for the Training area).
-    options: MAPS.map((m) => [m.id, m.name.split(' ')[0]] as const),
+    // Each map's short name or first word, so they fit three to a line ("Training" for the Training area, "Farms" for Two Farms).
+    options: MAPS.map((m) => [m.id, m.short ?? m.name.split(' ')[0]] as const),
     current: () => mapShown(),
     choose: (value) => {
       stopRide();
@@ -319,7 +319,7 @@ export class GameMenuSystem extends createSystem({}) {
     }
     for (const row of CHOICE_ROWS) {
       ui.setText(`row-${row.id}-label`, row.label);
-      // The map row has a button for each map (five since F5.16), on one row; the rest MAX_OPTIONS.
+      // The map row has a button for each map (six since F5.21), three to a line; the rest MAX_OPTIONS.
       for (let i = 0; i < Math.max(MAX_OPTIONS, row.options.length); i++) {
         const option = row.options[i];
         ui.show(`row-${row.id}-${i}`, option !== undefined);
