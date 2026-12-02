@@ -7,7 +7,7 @@ John's note (2026-12-01): the Practice tab had grown too big, and picking from t
 Three things, found by rendering the menu from the player's eyes with a controller aimed at a button:
 
 - **The panel was drawn over the ray.** The game's panels are drawn after the world with the depth test off (`PanelUi`, render order 20), so the tank's insides never cut through them. The ray was an ordinary see-through mesh (render order 0) drawn before them, so wherever it crossed the panel the panel painted over it. That is the "cut off by the menu" John saw.
-- **IWSDK's ray is a short stub.** IWSDK 1.2.0 (as 1.1.0) draws its ray at most about 25 cm long, fading out by 30 cm, however far away the hit is. The menu stands 1.3 m away, so the ray never reached it.
+- **IWSDK's ray is a short stub.** IWSDK 1.1.0 draws its ray at most about 25 cm long, fading out by 30 cm, however far away the hit is. The menu stands 1.3 m away, so the ray never reached it.
 - **The cursor was hidden and pale.** IWSDK's cursor is a white dot, depth-tested. The menu at 1.3 m stands beyond the cabin's walls and breech, which hid the dot, and where it did show it was white on the light panel.
 
 ## What common VR menu practice asks for

@@ -90,7 +90,7 @@ interface RayIntersection {
 interface IwsdkMultiPointer {
   getActiveKind(): string | null;
   getPointer(kind: 'ray'): { getEnabled(): boolean; getIntersection(): RayIntersection | undefined };
-  /** IWSDK's own ray and cursor visuals, hidden here (private in IWSDK 1.2.0; both looked for before use). */
+  /** IWSDK's own ray and cursor visuals, hidden here (private in IWSDK 1.1.0; both looked for before use). */
   ray?: { visual?: { ray?: Object3D } };
   cursorVisual?: { cursor?: Object3D };
 }
