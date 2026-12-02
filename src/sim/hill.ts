@@ -112,6 +112,15 @@ function open(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
  */
 export function holdView(t: Readonly<HoldTank>, fromX: number, fromZ: number): HoldView {
   if (!onHillMap() || outsideRidgeFootprint(t.x, t.z) > 0) return 'off';
+  return crestView(t, fromX, fromZ);
+}
+
+/**
+ * How a tank halted at t looks from an enemy tank at (fromX, fromZ), on
+ * any map (F5.21: Two Farms' fighting positions are tested with it):
+ * holdView's judgement without its ridge.
+ */
+export function crestView(t: Readonly<HoldTank>, fromX: number, fromZ: number): Exclude<HoldView, 'off'> {
   const ground = groundHeight(t.x, t.z);
   eye[0] = fromX;
   eye[1] = groundHeight(fromX, fromZ) + ENEMY_TANK.muzzleHeight;

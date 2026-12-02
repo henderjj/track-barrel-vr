@@ -96,8 +96,8 @@ function workOutCorner(ix: number, iz: number): number {
  */
 export function fieldHeight(x: number, z: number): number {
   let h = 0;
-  for (const [a, kx, kz] of waves) {
-    h += a * Math.sin(waveStep * (kx * x + kz * z));
+  for (const [a, kx, kz, phase] of waves) {
+    h += a * Math.sin(phase === undefined ? waveStep * (kx * x + kz * z) : waveStep * (kx * x + kz * z) + phase);
   }
   h *= roughness(x, z);
   for (const r of reliefs) h += reliefHeight(r, x, z, tile);

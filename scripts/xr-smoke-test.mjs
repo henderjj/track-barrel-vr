@@ -3985,7 +3985,7 @@ async function partThree() {
 }
 
 /**
- * Part 4: the turret, the periscopes, the biathlon's driving challenge, the map case and the marks on it.
+ * Part 4: the turret, the periscopes, the biathlon's driving challenge, the map case, the marks on it and Two Farms.
  */
 async function partFour() {
   // 6f. The turret (F1.8).
@@ -4004,6 +4004,44 @@ async function partFour() {
 
   // 6zg. Enemies seen, pencilled on the map (F2.11).
   await theMapMarks();
+
+  // 6zl. Two Farms, the capture the flag map (F5.21).
+  await theTwoFarms();
+  await toMap('training');
+}
+
+/**
+ * 6zl. Two Farms (F5.21, docs/two-farms-map.md): Practice → Map → Farms
+ *      builds the capture the flag map, the tank on the south team's start
+ *      line in the wood behind its farm, facing north; parked in the east
+ *      ford, its tracks are in the water.
+ */
+async function theTwoFarms() {
+  const map = () => evalInApp('window.__map.state()');
+  const before = map();
+  await menuButtonPress();
+  await menuClick('row-map-5');
+  await menuButtonPress();
+  const there = await waitFor('the Two Farms map drawn', () => {
+    const s = map();
+    return s.drawn === 'two-farms' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const tank = evalInApp('window.__drive.state()');
+  check('Practice → Map → Farms builds Two Farms, the tank on the south start line behind its farm, facing north',
+    there.id === 'two-farms' && !there.repeats && there.size === 1920 && there.gen === before.gen + 1 && Math.hypot(tank.x, tank.z - 730) < 1 && Math.abs(tank.heading) < 0.01,
+    `${there.id} (${there.size} m), ${Math.round(there.triangles)} triangles, switch ${there.gen}; tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}) heading ${tank.heading.toFixed(2)}`);
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-two-farms.png'], {});
+  // The east ford: the river's middle at x 440 is about 67 m south of the map's middle.
+  evalInApp('(window.__drive.place(440, 67, 0), true)');
+  const wading = await waitFor('the tracks in the ford', () => {
+    const t = evalInApp('window.__drive.state()');
+    return t.water > 0.5 && t;
+  }, 20000, 300).catch(() => evalInApp('window.__drive.state()'));
+  check('Parked in the east ford, the tank stands in its water',
+    wading.water > 0.5 && Math.hypot(wading.x - 440, wading.z - 67) < 1,
+    `tracks ${(wading.water * 100).toFixed(0)}% in water at (${wading.x.toFixed(0)}, ${wading.z.toFixed(0)})`);
+  evalInApp('(window.__drive.reset(), true)');
 }
 
 /**
