@@ -5214,12 +5214,13 @@ async function theCompasses() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   const north = await waitFor('both compasses on 000', () => { const s = state(); return s.driver.reads === '000' && s.gunner.reads === '000' && s; }, 8000).catch(() => state());
   evalInApp('(window.__drive.place(0, 0, -Math.PI / 2), true)');
-  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && s; }, 8000).catch(() => state());
+  // Wait for the card too: the bearing is read from the tank at once, the card only moves on the next frame.
+  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && Math.abs(s.driver.gyroDeg - 90) < 0.5 && s; }, 8000).catch(() => state());
   check("Both compasses read 000 facing north, and turned east the driver's gyro card slides round to show 090 on its lubber line",
     north.driver.reads === '000' && north.gunner.reads === '000' && east.driver.reads === '090' && Math.abs(east.driver.gyroDeg - 90) < 0.5,
     `north: driver ${north.driver.reads}, gunner ${north.gunner.reads}; east: driver ${east.driver.reads}, gyro card at ${east.driver.gyroDeg.toFixed(1)}°`);
   evalInApp('(window.__turretDial.toHour(9), true)');
-  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && s; }, 20000).catch(() => state());
+  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && Math.abs(((s.gunner.gyroDeg + 180) % 360) - 180) < 0.5 && s; }, 20000).catch(() => state());
   const gyroOff = Math.abs(((left.gunner.gyroDeg + 180) % 360) - 180);
   check("With the hull east and the turret at 9 o'clock the gunner's compass, turning with the turret, reads the gun's 000",
     left.gunner.reads === '000' && Math.round(left.gunner.hull) === 90 && gyroOff < 0.5,
