@@ -50,6 +50,7 @@ import { netLink } from './net-system.js';
 import { createLensMaterial, createScopeTarget, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
 import { seating } from './seating.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The reticle's texture, texels square: finer than the view so its marks stay crisp at 256² and 512². */
 const RETICLE_SIZE = 1024;
@@ -304,7 +305,8 @@ export class SightSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.stepDrill(delta);
     if (this.approachAfter >= 0 && seating.mine === 'gunner' && seating.placements > this.approachAfter) {
       this.approachAfter = -1;

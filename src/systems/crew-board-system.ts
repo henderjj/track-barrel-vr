@@ -34,6 +34,7 @@ import { shownNav } from './nav-course-system.js';
 import { navDone, navResult, navTasks } from '../sim/nav-course.js';
 import { shownReport } from './report-points-system.js';
 import { reportNextLine, reportTasks, ROUTES } from '../sim/report-points.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 interface CrewBoardDebug {
   /** What the boards say now. */
@@ -157,7 +158,8 @@ export class CrewBoardSystem extends createSystem({}) {
     this.redraw();
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += Math.min(delta, 0.25);
     if (this.time < this.lookAt) return;
     this.lookAt = this.time + LOOK_EVERY;

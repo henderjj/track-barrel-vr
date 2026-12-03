@@ -2,6 +2,7 @@ import { createSystem } from '@iwsdk/core';
 import { type BodyChoice, clampEyeRaise, glide, rigOffset, targetEyeHeight, UprightEye } from '../sim/body-height.js';
 import { saveSettings, settings } from '../settings.js';
 import { netLink } from './net-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Eye height in the seat, seated or standing play and calibration, for the HUD and menus. */
 export const body = {
@@ -66,7 +67,8 @@ export class BodyHeightSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.measureCrew(delta);
     const player = this.player;
     if (!this.world.session) {

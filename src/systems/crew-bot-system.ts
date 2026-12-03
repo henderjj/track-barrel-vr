@@ -64,6 +64,7 @@ import { FLAG_LEFT_TRACKED, FLAG_RIGHT_TRACKED, netLink } from './net-system.js'
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
 import { turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 type Vec3 = [number, number, number];
 type Side = 'left' | 'right';
@@ -356,7 +357,8 @@ export class CrewBotSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     this.dt = dt;
     this.time += dt;

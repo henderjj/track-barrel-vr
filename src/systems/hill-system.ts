@@ -30,6 +30,7 @@ import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
 import { HILL_MAP } from '../sim/maps/hill.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the run again this often while it runs, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -273,7 +274,8 @@ export class HillSystem extends createSystem({}) {
     }
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     if (netLink.isHost) this.host(dt);

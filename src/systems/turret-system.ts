@@ -46,6 +46,7 @@ import { addControl } from './mechanism-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const DEG = Math.PI / 180;
 const SEND_HZ = 45;
@@ -375,7 +376,8 @@ export class TurretSystem extends createSystem({}) {
     this.say('Laying the gun', vr ? ['Right grip: twist to traverse. Crank: fine aim', 'Left crank: clockwise raises. Triggers fire'] : ['In a headset: twist grip, crank, elevation wheel', 'Practice: Forward puts the turret back'], 'setup');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const owner = this.isOwner();

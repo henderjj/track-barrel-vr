@@ -32,6 +32,7 @@ import { loadingShown } from './loading-system.js';
 import { netLink } from './net-system.js';
 import { createTankVoices, TankSoundGraph } from './tank-sound-graph.js';
 import { turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The continuous sounds follow the tank this often, Hz (Web Audio glides between). */
 const PARAM_HZ = 20;
@@ -277,7 +278,8 @@ export class TankAudioSystem extends createSystem({}) {
     this.applySound();
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     this.time += dt;
     const ctx = this.ctx;

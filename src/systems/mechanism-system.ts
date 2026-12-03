@@ -6,6 +6,7 @@ import { reportFumble, squeezeNear } from './fumbles.js';
 import { fingerInputs, forcedRelease, grip, handCurls, handUse } from './grip-system.js';
 import { controlHoldKinds, HoldKind, type LockResolver, lockResolvers } from './hand-lock.js';
 import { buzz } from './haptics.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 export type Side = 'left' | 'right';
 const SIDES: readonly Side[] = ['left', 'right'];
@@ -316,7 +317,8 @@ export class MechanismSystem extends createSystem({}) {
     (window as unknown as { __mechanisms: MechanismsDebug }).__mechanisms = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     this.dt = dt;
     for (const side of SIDES) {

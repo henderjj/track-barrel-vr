@@ -13,6 +13,7 @@ import { showMapCheckpoints } from './map-case-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { crewPresence } from '../net/crew-presence.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the run again this often while one is shown, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -130,7 +131,8 @@ export class NavCourseSystem extends createSystem({}) {
     stopNav(this.shown);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     const s = this.shown;
     if (netLink.isHost) {

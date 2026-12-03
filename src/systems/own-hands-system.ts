@@ -5,6 +5,7 @@ import type { PosedHand } from '../scene-assets/hand.scene-asset.js';
 import { forcedRelease, handCurls, handUse } from './grip-system.js';
 import { LOCK_SLIP, LockedHand } from './hand-lock.js';
 import { crewLook, holdKindOf, NetSystem } from './net-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const SIDES = ['left', 'right'] as const;
 
@@ -66,7 +67,8 @@ export class OwnHandsSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     if (crewLook.color !== this.shownColor) {
       this.shownColor = crewLook.color;

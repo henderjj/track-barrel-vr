@@ -26,6 +26,7 @@ import { handUse } from './grip-system.js';
 import { netLink } from './net-system.js';
 import { shownRun } from './range-run-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Where the log is kept in this browser between visits. */
 const STORAGE_KEY = 'track-barrel.stats';
@@ -136,7 +137,8 @@ export class PlayStatsSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.seconds += dt;
     // A squeeze that nothing took hold of, near a control: a miss.

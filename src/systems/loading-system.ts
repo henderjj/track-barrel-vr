@@ -65,6 +65,7 @@ import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
 import { takeTriggerPulls, turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const SIDES = ['left', 'right'] as const;
 const SEND_HZ = 45;
@@ -406,7 +407,8 @@ export class LoadingSystem extends createSystem({}) {
     console.info('[Loading] Practice: loaded');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     this.time += dt;
     const owner = this.isOwner();

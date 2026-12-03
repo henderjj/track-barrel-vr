@@ -42,6 +42,7 @@ import { netLink } from './net-system.js';
 import { CONVOY, convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js';
 import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
 const RESYNC_SECONDS = 2;
@@ -289,7 +290,8 @@ export class EscortSystem extends createSystem({}) {
     }
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const paused = netLink.connected && crewPresence.paused;

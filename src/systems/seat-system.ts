@@ -23,6 +23,7 @@ import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { gameMenu } from './game-menu-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long the sign about a swap of seats stays up, s. */
 const SWAP_SIGN_SECONDS = 8;
@@ -217,7 +218,8 @@ export class SeatSystem extends createSystem({}) {
     (window as unknown as { __seats: SeatDebug }).__seats = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.shareSeats();
     this.updateSwap(delta);
     const player = this.player;

@@ -31,6 +31,7 @@ import { HoldKind } from './hand-lock.js';
 import { addControl } from './mechanism-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How often the host repeats the hatches while in a crew, s: a crewmate who joins late or missed one still sees them. */
 const RESEND_SECONDS = 2;
@@ -221,7 +222,8 @@ export class HatchSystem extends createSystem({}) {
     (window as unknown as { __hatches: HatchesDebug }).__hatches = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.clock += delta;
     // Raising the seat puts the driver's head out through their hatch: it opens, and stays open when they come down.
     const up = convoyUp();

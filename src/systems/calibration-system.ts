@@ -7,6 +7,7 @@ import { gameMenu } from './game-menu-system.js';
 import { grip } from './grip-system.js';
 import { seating } from './seating.js';
 import { startScreen } from './start-screen-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long "Calibrated" stays up once both steps are done, s. */
 const DONE_SECONDS = 2.5;
@@ -63,7 +64,8 @@ export class CalibrationSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     if (!this.world.session) {
       if (this.inVr) {
