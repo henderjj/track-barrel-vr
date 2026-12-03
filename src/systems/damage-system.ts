@@ -17,6 +17,7 @@ import { hitCue, type VoiceCue } from '../sim/commander-voice.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long a note stays on the sign, s. */
 const NOTE_SECONDS = 5;
@@ -223,7 +224,8 @@ export class DamageSystem extends createSystem({}) {
     this.notes.push({ text, say });
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     if (netLink.isHost) this.host();

@@ -76,6 +76,7 @@ import { handUse } from './grip-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
 const BAD_SIGNS = /thrown|straining|Bogged|stalled|overheating|drowned/;
@@ -702,7 +703,8 @@ export class DriveSystem extends createSystem({}) {
     this.say('Parking brake on', vr ? 'Lever by your left knee: hold its trigger, push it down' : 'P: parking brake off', 'setup');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const isHost = netLink.isHost;

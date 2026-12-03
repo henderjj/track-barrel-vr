@@ -7,6 +7,7 @@ import { HoldKind } from './hand-lock.js';
 import { addControl } from './mechanism-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The seat lever's `handUse` name. */
 export const SEAT_LEVER_NAME = 'driver-seat-lever';
@@ -118,7 +119,8 @@ export class ConvoySeatSystem extends createSystem({}) {
     (window as unknown as { __convoy: ConvoyDebug }).__convoy = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     if (seatLeverPulled(this.latch, this.lever.angle, this.lever.anyHeld) && seating.mine === 'driver') {
       seating.convoy = !seating.convoy;
     }

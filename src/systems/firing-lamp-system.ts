@@ -13,6 +13,7 @@ import { holdKindOf, netLink } from './net-system.js';
 import { readyToFire } from './range-run-system.js';
 import { seating } from './seating.js';
 import { ownsTurret, pullTrigger, sayAboutTheGun, turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The lamp's amber, lit; unlit it is LAMP_DARK of it; a flash is near white. */
 const AMBER = 0xffa21f;
@@ -143,7 +144,8 @@ export class FiringLampSystem extends createSystem({}) {
     console.info(`[FiringLamp] Practice: watch the lamp${alone ? ', firing by itself' : ''}`);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     if (this.testGrip) this.gripForTest();
     const loading = loadingShown();

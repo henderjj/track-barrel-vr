@@ -197,6 +197,7 @@ renderer imports; systems import the declarations, never the reverse.
 
 - Systems use queries, never manually tracked entity arrays.
 - Never allocate in `update()`. Allocate in `init()` as class properties.
+- Start every system's `update(iwsdkDelta, time)` with `const delta = frameDelta(iwsdkDelta, time);` (`src/sim/frame-clock.ts`) and use that, never IWSDK's `delta`: IWSDK 1.2.0 caps it at 0.1 s, which slows the game against the network's wall clock on long frames. Cap it yourself as before (0.25 s for game clocks, 0.1 s for easing). `test/frame-clock.test.ts` checks every system.
 - Prefer `queries.x.subscribe('qualify', ...)` over polling state each frame.
 - Register every subscription teardown in `this.cleanupFuncs`.
 - Use `signal.peek()` in `update()`; `.value` adds per-frame subscription overhead.

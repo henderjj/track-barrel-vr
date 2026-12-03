@@ -57,6 +57,7 @@ import { playTankSound } from './tank-audio-system.js';
 import { turretState } from './turret-system.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
 const SHELLS = 6;
@@ -889,7 +890,8 @@ export class EnemySystem extends createSystem({}) {
     return fireOrder(enemyBearing(gun, t.x, t.z, t.heading, turretState().yaw, this.along[gun], this.orderBearing), isTank(gun));
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const paused = netLink.connected && crewPresence.paused;

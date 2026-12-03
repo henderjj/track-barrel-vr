@@ -20,6 +20,7 @@ import { smokeClouds, smokeNow } from './smoke-system.js';
 import { aimTurret, turretState } from './turret-system.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Look for enemies this often, s: seeing takes SEE_TIME, so a tenth of a second is plenty and keeps the line checks cheap. */
 const LOOK_EVERY = 0.1;
@@ -130,7 +131,8 @@ export class MapMarksSystem extends createSystem({}) {
     this.say('Spot on the map', 'Find the guns through the sight or the periscope:', 'each one you see is pencilled on the map');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     this.sinceLook += delta;
     if (this.sinceLook >= LOOK_EVERY) {

@@ -45,6 +45,7 @@ import { netLink } from './net-system.js';
 import { shownRun, stopRun } from './range-run-system.js';
 import { shownReport, stopMarch } from './report-points-system.js';
 import { stopRide } from './ride-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The black round the tank while a map is built: big enough to hold the whole tank and a head out of a hatch, m. */
 const BLACK_RADIUS = 7;
@@ -287,7 +288,8 @@ export class MapSystem extends createSystem({}) {
     this.sw.begin(read.map);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     if (netLink.isHost && netLink.connected && !this.wasConnected) {
       // A guest joins: they play on the host's map (the one it is going to, if switching).

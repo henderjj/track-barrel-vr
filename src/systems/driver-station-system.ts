@@ -71,6 +71,7 @@ import { addControl, type Control, letGo } from './mechanism-system.js';
 import { convoyUp } from './convoy-seat-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 type Side = 'left' | 'right';
 const SIDES: readonly Side[] = ['left', 'right'];
@@ -396,7 +397,8 @@ export class DriverStationSystem extends createSystem({}) {
     return seating.mine === 'driver' && !seating.away && !ride.active;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     const { tillerLeft, tillerRight, gear, throttle, brake } = this.levers;
     const shown = shownDriverControls();

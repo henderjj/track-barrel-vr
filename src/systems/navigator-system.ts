@@ -14,6 +14,7 @@ import { onMapTouch, showMapFix, showMapGoal } from './map-case-system.js';
 import { zeroTripCounter } from './driver-station-system.js';
 import { shownNav } from './nav-course-system.js';
 import { netLink } from './net-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const SIGN_SECONDS = 6;
 
@@ -167,7 +168,8 @@ export class NavigatorSystem extends createSystem({}) {
     zeroTripCounter();
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     this.commandCourse(delta);
     if (this.sign.visible) {

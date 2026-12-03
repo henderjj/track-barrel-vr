@@ -10,6 +10,7 @@ import { grip, handUse } from './grip-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { HoldKind } from './hand-lock.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The map case's `handUse` name; holdKindOf maps it to HoldKind.MapCase. */
 export const MAP_USE = 'map-case';
@@ -311,7 +312,8 @@ export class MapCaseSystem extends createSystem({}) {
       vr ? 'North up, 100 m squares. Other hand\'s trigger on it: send the driver there' : 'North up, 100 m squares. Click on it: send the driver there');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     if (marksVersion !== this.paintedMarks) this.paintMarks();
     const turret = this.turret?.object3D;

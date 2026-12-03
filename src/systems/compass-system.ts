@@ -31,6 +31,7 @@ import { addControl } from './mechanism-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const DEG = Math.PI / 180;
 /** A card's edge, painted 0° to 360° left to right, px. */
@@ -239,7 +240,8 @@ export class CompassSystem extends createSystem({}) {
       `Then steer till the lower card's figures line up with it, ${HOLD_COURSE} s`);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     const t = tankState();
     const yaw = turretState().yaw;

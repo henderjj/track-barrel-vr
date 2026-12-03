@@ -381,7 +381,7 @@ async function rayClick(target, yaw = 0) {
 
 /**
  * The emulator's own clock moves on by a frame's time, but by no more than
- * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.1.0). A hold
+ * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.2.0). A hold
  * of `wallMs` on a page drawing a frame every `frameMs` is then this many of
  * the emulator's seconds: at 600 ms a frame a 1.5 s hold is 250 ms of its time.
  * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the ray's 5 s click
@@ -734,10 +734,12 @@ const flatGap = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
  *     80 cm up, and back.
  */
 async function seatStep() {
+  // Wait for the reseat itself (it happens on the next frame), so the checks below count reseats from after it.
+  const reseatsBefore = seated().fixes.reseat;
   evalInApp('(window.__seats.reseat(), true)');
   const start = await waitFor("the driver's seat", () => {
     const s = seated();
-    return s.mine === 'driver' && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    return s.mine === 'driver' && s.fixes.reseat > reseatsBefore && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
   check("Solo, the player sits in the driver's seat with their eyes on its eye point",
     start.mine === 'driver' && flatGap(start.head, start.eye) < 0.01 && Math.abs(start.head[1] - start.eye[1]) < 0.005 && Math.abs(start.rigY - start.offset) < 1e-6,
@@ -870,7 +872,11 @@ async function seatStep() {
   // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
   // accelerator, which ignores the trigger while the menu is open, works at once.
   evalInApp("(window.__seats.ask('gunner'), true)");
-  await waitFor("the gunner's seat", () => seated().mine === 'gunner', 5000).catch(() => null);
+  // The seat changes at once but the menu follows on the next frame: click it only once it is in front of the gunner.
+  await waitFor("the gunner's seat, the menu in front of them", () => {
+    const m = menuFollows();
+    return m.mine === 'gunner' && m.open && flatGap(m.at, followed.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+  }, 5000).catch(() => null);
   await menuClick('menu-swap');
   const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
     const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
@@ -5214,12 +5220,13 @@ async function theCompasses() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   const north = await waitFor('both compasses on 000', () => { const s = state(); return s.driver.reads === '000' && s.gunner.reads === '000' && s; }, 8000).catch(() => state());
   evalInApp('(window.__drive.place(0, 0, -Math.PI / 2), true)');
-  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && s; }, 8000).catch(() => state());
+  // Wait for the card too: the bearing is read from the tank at once, the card only moves on the next frame.
+  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && Math.abs(s.driver.gyroDeg - 90) < 0.5 && s; }, 8000).catch(() => state());
   check("Both compasses read 000 facing north, and turned east the driver's gyro card slides round to show 090 on its lubber line",
     north.driver.reads === '000' && north.gunner.reads === '000' && east.driver.reads === '090' && Math.abs(east.driver.gyroDeg - 90) < 0.5,
     `north: driver ${north.driver.reads}, gunner ${north.gunner.reads}; east: driver ${east.driver.reads}, gyro card at ${east.driver.gyroDeg.toFixed(1)}°`);
   evalInApp('(window.__turretDial.toHour(9), true)');
-  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && s; }, 20000).catch(() => state());
+  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && Math.abs(((s.gunner.gyroDeg + 180) % 360) - 180) < 0.5 && s; }, 20000).catch(() => state());
   const gyroOff = Math.abs(((left.gunner.gyroDeg + 180) % 360) - 180);
   check("With the hull east and the turret at 9 o'clock the gunner's compass, turning with the turret, reads the gun's 000",
     left.gunner.reads === '000' && Math.round(left.gunner.hull) === 90 && gyroOff < 0.5,

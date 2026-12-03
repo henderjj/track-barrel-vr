@@ -31,6 +31,7 @@ import { tankState } from './drive-system.js';
 import { aimEnemyAt, creditKill, enemyBattery, enemyFiredAt, enemyHoldingFire, enemyShotListeners } from './enemy-system.js';
 import { netLink } from './net-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
 const SEND_HZ = 15;
@@ -319,7 +320,8 @@ export class UnitsSystem extends createSystem({}) {
     this.shown = s;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const paused = netLink.connected && crewPresence.paused;

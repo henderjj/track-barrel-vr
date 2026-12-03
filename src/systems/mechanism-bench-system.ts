@@ -36,6 +36,7 @@ import {
 } from '../sim/mechanism-bench.js';
 import { HoldKind } from './hand-lock.js';
 import { addControl, type Control, letGo } from './mechanism-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const DEG = Math.PI / 180;
 /** The board's canvas, px. */
@@ -157,7 +158,8 @@ export class MechanismBenchSystem extends createSystem({}) {
     (window as unknown as { __bench: BenchDebug }).__bench = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     if (requested) {
       if (requested === 'show') this.place();
       else this.putAway();
