@@ -19,7 +19,10 @@
 
 import { BOGIES, OUTLINE_EXTENT, TRACK } from './exterior.js';
 import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
-import { COURSE_FIELD, DITCH, FIRING_LANES, groundHeight, HILL, laneDirection, STREAM, wrapTile } from './terrain.js';
+import { groundHeight, wrapTile } from './terrain.js';
+import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import { bridgeDeckHeight, MAP_WATERS, waterAt } from './map-bridges.js';
 
 export type Vec2 = [number, number];
 
@@ -309,8 +312,19 @@ export const BYPASS_PATH = new Path(BYPASS.from, COURSE.south, -QUARTER, BYPASS_
 export const BRIDGE_SPAN: readonly [number, number] = [westSideAt(BRIDGE.z - BRIDGE.length / 2), westSideAt(BRIDGE.z + BRIDGE.length / 2)];
 export const MUD_SPAN: readonly [number, number] = [southSideAt(MUD.from), southSideAt(MUD.to)];
 
+/**
+ * Whether the active map has the course on it (F5.13): off it, the course's
+ * mud, ford, ditch, bridge and gravel aren't there to drive on, though the
+ * course's numbers still are.
+ */
+let courseHere = activeMap().fixtures.includes('course');
+onMapChange((map) => {
+  courseHere = map.fixtures.includes('course');
+});
+
 /** Whether (x, z) (any copy) is in the mud. */
 export function onMud(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x);
   if (wx < MUD.from || wx > MUD.to) return false;
   return Math.abs(wrapTile(z - COURSE.south)) <= MUD.half;
@@ -321,8 +335,19 @@ function inStreamBand(wx: number, wz: number): boolean {
   return Math.abs(wx - STREAM.x) < STREAM.half && wz > STREAM.from - STREAM.fade && wz < STREAM.to + STREAM.fade;
 }
 
-/** How deep the ford's water is at (x, z), m (0 dry). */
+/**
+ * How deep a map's own water (F5.16) is at (x, z), m (0 dry): a river's
+ * ford (F5.21), where the bed shoals under the water and a tank can drive
+ * through. Elsewhere its banks stop a tank short of the water.
+ */
+export function mapWaterDepth(x: number, z: number): number {
+  const w = waterAt(x, z);
+  return w === -Infinity ? 0 : Math.max(0, w - groundHeight(x, z));
+}
+
+/** How deep the ford's water is at (x, z), m (0 dry): the course's ford, or a map's own ford (F5.21). */
 export function waterDepth(x: number, z: number): number {
+  if (!courseHere) return mapWaterDepth(x, z);
   const wx = wrapTile(x);
   const wz = wrapTile(z);
   if (!inStreamBand(wx, wz)) return 0;
@@ -337,6 +362,7 @@ export function goingAt(x: number, z: number): 0 | 1 | 2 {
 
 /** Whether (x, z) is down in the ditch (more than 30 cm below the field), where a tank off the bridge falls. */
 export function inDitch(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x);
   const wz = wrapTile(z);
   if (Math.abs(wz - DITCH.z) >= DITCH.half || wx < DITCH.from - DITCH.fade || wx > DITCH.to + DITCH.fade) return false;
@@ -345,6 +371,7 @@ export function inDitch(x: number, z: number): boolean {
 
 /** Whether (x, z) is on one of the bridge's treads. */
 export function onTread(x: number, z: number): boolean {
+  if (!courseHere) return false;
   const wx = wrapTile(x - BRIDGE.x);
   const wz = wrapTile(z - BRIDGE.z);
   return Math.abs(wz) <= BRIDGE.length / 2 && Math.abs(Math.abs(wx) - BRIDGE.gauge) <= BRIDGE.tread / 2;
@@ -352,6 +379,7 @@ export function onTread(x: number, z: number): boolean {
 
 /** The bridge deck's height at (x, z) (its whole width, between the treads too), m, or -Infinity off it. */
 export function deckHeight(x: number, z: number): number {
+  if (!courseHere) return -Infinity;
   const wx = wrapTile(x - BRIDGE.x);
   const wz = wrapTile(z - BRIDGE.z);
   const half = BRIDGE.length / 2;
@@ -359,9 +387,9 @@ export function deckHeight(x: number, z: number): number {
   return BRIDGE.height * Math.min(1, (half - Math.abs(wz)) / BRIDGE.ramp);
 }
 
-/** The height the tracks ride on at (x, z): the ground, or the bridge's deck over it. */
+/** The height the tracks ride on at (x, z): the ground, or the course's bridge's deck over it, or a map's own bridge's (F5.16). */
 export function driveHeight(x: number, z: number): number {
-  return Math.max(groundHeight(x, z), deckHeight(x, z));
+  return Math.max(groundHeight(x, z), deckHeight(x, z), bridgeDeckHeight(x, z));
 }
 
 /** Where a track lies on the ground (hull z of its ends, forward -z), and the points along it a fall and the going are judged at. */
@@ -396,7 +424,8 @@ export function fellOffBridge(x: number, z: number, heading: number): boolean {
 export function goingUnder(x: number, z: number, heading: number, out: Vec2): Vec2 {
   out[0] = 0;
   out[1] = 0;
-  if (outsideCourse(x, z)) return out;
+  // Off the course only a map's own water (a ford, F5.21) is anything but firm.
+  if (outsideCourse(x, z) && MAP_WATERS.length === 0) return out;
   const share = 1 / (2 * TRACK_POINTS.length);
   for (const side of [-1, 1]) {
     for (const back of TRACK_POINTS) {
@@ -658,6 +687,7 @@ export function onCourse(x: number, z: number): boolean {
 
 /** Quickly: whether (x, z) is nowhere near the course (outside its field). */
 function outsideCourse(x: number, z: number): boolean {
+  if (!courseHere) return true;
   const f = COURSE_FIELD;
   const midX = (f.west + f.east) / 2;
   const midZ = (f.north + f.south) / 2;

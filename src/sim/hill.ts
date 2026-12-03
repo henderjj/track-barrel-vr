@@ -1,8 +1,9 @@
 /**
  * "Hold the hill" (F5.9, docs/hold-the-hill.md): the crew takes up a
- * hull-down position on the crest of the hold hill (src/sim/terrain.ts,
- * HOLD_HILL) and holds it against four enemy tanks coming at it from the
- * north in two waves (src/sim/enemy-tanks.ts, HILL_TANKS). Hull down, only
+ * hull-down position on the crest of the hill ridge's ridge (its own map
+ * since F5.14, src/sim/maps/hill.ts, RIDGE) and holds it against four
+ * enemy tanks coming at it from the north in two waves (HILL_ATTACKERS
+ * there, the battery's HILL_TANKS on that map). Hull down, only
  * the turret shows over the crest: the enemy is slow to spot it and has a
  * third of the target, while the gun still clears the crest. Won when all
  * four are knocked out; lost when the tank is, or when an attacker reaches
@@ -11,7 +12,7 @@
  * The commander helps the driver find the spot: halted on the hill, a call
  * says whether the hull shows, only the turret (hull down), or the gun
  * can't clear the crest, judged from the nearest attacker (or, before any
- * comes, from the road 300 m north).
+ * comes, from the valley 300 m north).
  *
  * Engine-free and deterministic: the host runs it, the tests drive it.
  */
@@ -20,32 +21,46 @@ import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
 import { FIRST_HILL, groundBlocks, HULL_SIGHT, obstaclesBlock, TANK_SILHOUETTE } from './enemy-guns.js';
 import { ENEMY_TANK, HILL_TANKS } from './enemy-tanks.js';
-import { groundHeight, HOLD_HILL, outsideHoldHill } from './terrain.js';
+import { groundHeight } from './terrain.js';
+import { activeMap } from './maps/active-map.js';
+import { crestAt, HILL_MAP, outsideRidgeFootprint } from './maps/hill.js';
 
 /** The scenario's numbers. */
 export const HILL = {
   /** The battery's seed, so every run meets the same fall of shot for the same play. */
   seed: 5150,
-  /** Where the tank starts: on the reverse slope's lower half, in the middle of the crest's length, facing north up the slope. World x, z. */
-  startX: 192,
-  startZ: HOLD_HILL.crest + 64,
-  /** A hull-down spot behind the crest's middle (the Hull down button parks there), world z: 24 m behind the crest, the middle of the band (22 to 30 m) where only the turret shows to the whole approach and the gun clears the crest. */
-  hullDownZ: HOLD_HILL.crest + 24,
-  /** The first wave comes over the skyline this long after the start, s: time to drive up to the crest. */
-  firstWave: 15,
-  /** The second wave comes this long after the start, or once the first is all knocked out, s. */
-  secondWave: 100,
+  /**
+   * Where the tank starts: well back behind the ridge, out of sight of the
+   * valley, facing north towards the crest's middle 350 m off, so the crew
+   * drives up to take the hill before the enemy gets there (John,
+   * 2026-11-29). World x, z.
+   */
+  startX: 0,
+  startZ: 460,
+  /** The reverse slope below the crest's middle, out of its sight, where the approach march ends (RP3, src/sim/report-points.ts), world z. */
+  reverseZ: crestAt(0) + 100,
+  /** A hull-down spot behind the crest's middle (the Hull down button parks there), world z: 32 m behind the crest, in the band (28 to 36 m, wider in places as the crest winds) where only the turret shows to the whole approach and the gun clears the crest. */
+  hullDownZ: crestAt(0) + 32,
+  /** The first wave sets off this long after the start, s, from far back: it comes over the far ridge about a minute and a half later, nearly a minute after a crew driving up at 15 km/h is hull down. */
+  firstWave: 40,
+  /** The second wave sets off this long after the start, or once the first is all knocked out, s. */
+  secondWave: 80,
   /** Which of HILL_TANKS come in each wave: two from the north, then one each from the east and the west. */
   waves: [
     [0, 1],
     [2, 3],
   ] as readonly (readonly number[])[],
-  /** Before any attacker is in, the commander judges the crest from here, world x, z: the road 300 m north of the crest. */
-  lookFrom: [192, HOLD_HILL.crest - 300] as readonly [number, number],
+  /** Before any attacker is in, the commander judges the crest from here, world x, z: the valley 300 m north of the crest. */
+  lookFrom: [0, crestAt(0) - 300] as readonly [number, number],
   /** The tank is halted below this speed, m/s, for this long, s, before the commander judges where it stands. */
   still: 0.4,
   stillFor: 1.5,
 } as const;
+
+/** Whether the crew is on the hill ridge, the scenario's map (F5.14). */
+export function onHillMap(): boolean {
+  return activeMap().id === HILL_MAP.id;
+}
 
 /** The crew's gun's muzzle above the ground and ahead of the hull's middle, the gun level and laid ahead, m (turret.ts's muzzlePoint). */
 export const GUN_MUZZLE = { height: 2.24, ahead: 5.47 } as const;
@@ -96,7 +111,16 @@ function open(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
  * middle.
  */
 export function holdView(t: Readonly<HoldTank>, fromX: number, fromZ: number): HoldView {
-  if (outsideHoldHill(t.x, t.z) > 0) return 'off';
+  if (!onHillMap() || outsideRidgeFootprint(t.x, t.z) > 0) return 'off';
+  return crestView(t, fromX, fromZ);
+}
+
+/**
+ * How a tank halted at t looks from an enemy tank at (fromX, fromZ), on
+ * any map (F5.21: Two Farms' fighting positions are tested with it):
+ * holdView's judgement without its ridge.
+ */
+export function crestView(t: Readonly<HoldTank>, fromX: number, fromZ: number): Exclude<HoldView, 'off'> {
   const ground = groundHeight(t.x, t.z);
   eye[0] = fromX;
   eye[1] = groundHeight(fromX, fromZ) + ENEMY_TANK.muzzleHeight;
@@ -246,7 +270,7 @@ export function hullDownShare(s: Readonly<HillSnapshot>): number {
 }
 
 /** The briefing, on the sign as the scenario starts. */
-export const HILL_BRIEFING = ['Hold the hill: take up a hull-down position on the crest', 'Four enemy tanks coming from the north. Knock them out before they reach the hill'] as const;
+export const HILL_BRIEFING = ['Hold the hill: take up a hull-down position on the crest', 'Four enemy tanks coming from the north. Get there first, and knock them out before they reach the hill'] as const;
 
 /** The debrief: the result, then the counts. */
 export function hillDebrief(s: Readonly<HillSnapshot>): [string, string] {

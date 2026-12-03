@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { useMap } from '../src/sim/maps/active-map.js';
 import { decodeTankState, encodeTankState, TANK_STATE_BYTES, TANK_STATE_V4_BYTES, TANK_STATE_V5_BYTES } from '../src/net/tank-codec.js';
 import { penaltySeconds, raceClockLines, raceLine } from '../src/sim/biathlon.js';
 import {
@@ -25,25 +26,35 @@ import {
   westSideAt,
 } from '../src/sim/course.js';
 import {
+  biting,
   DROWN_SECONDS,
   GEAR_GRADE,
   GEAR_PUSH,
   groundPull,
   loadStrain,
+  MUD_DRAG,
+  mudDrag,
+  PLOUGH_FREE,
   REFIT_SECONDS,
   spareShare,
+  spinShare,
   stepSink,
   stepStrain,
   THROW_LIMIT,
   THROW_SECONDS,
 } from '../src/sim/going.js';
 import { MAX_SPEED } from '../src/sim/comfort.js';
+import { wheelRpm } from '../src/sim/gearbox.js';
 import { headingTo, steer } from '../src/sim/crew-bot.js';
 import { BARRIER, BYPASS_WALLS, SOUTH_Z } from '../src/sim/mud-bypass.js';
 import { type CourseFeed, formatRunTime, RangeRun, readRunEvent, runEvent, createRunSnapshot } from '../src/sim/range-run.js';
 import { coolantTarget, createControls, createTankDrive, FALL_BACK, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
-import { courseRelief, groundHeight, HILL, obstacleDistance, OBSTACLES, STREAM } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
+import { BIATHLON, courseRelief, HILL, STREAM } from '../src/sim/maps/biathlon.js';
 import { fastestLine } from './support/fastest-line.js';
+
+// The course is the biathlon ground's (F5.13).
+useMap(BIATHLON);
 
 /**
  * The biathlon's driving challenge (F5.3d, docs/biathlon-driving.md): the
@@ -114,6 +125,30 @@ describe('the going (src/sim/going.ts)', () => {
     for (let i = 0; i < 45; i++) sink = stepSink(sink, 1, 0.5, -1, false, DT);
     expect(sink).toBeLessThan(1);
     expect(stepSink(0.8, 0, 1, 0.5, true, DT)).toBe(0);
+    // Backing floored digs in too; gently in a low gear the tracks bite and it works free, standing still.
+    expect(stepSink(0.5, 1, 1, -0.1, true, 1)).toBeGreaterThan(0.5);
+    expect(stepSink(1, 1, 0.5, 0, true, 1, true)).toBeLessThan(1);
+    expect(stepSink(1, 1, 0.5, 0, true, 1, false)).toBe(1);
+    expect(biting(1, 0.5)).toBe(true);
+    expect(biting(2, 0.3)).toBe(true);
+    expect(biting(6, 0.6)).toBe(true);
+    expect(biting(3, 0.5)).toBe(false);
+    expect(biting(1, 0.8)).toBe(false);
+    expect(biting(1, 0)).toBe(false);
+  });
+
+  it('ploughs a bow of mud that pushes back harder the faster the tank goes, hardly at all at 3rd gear\'s speed', () => {
+    expect(mudDrag(1, 0)).toBe(MUD_DRAG);
+    expect(mudDrag(1, 14 / 3.6)).toBe(MUD_DRAG);
+    expect(mudDrag(1, -PLOUGH_FREE - 1)).toBeCloseTo(mudDrag(1, PLOUGH_FREE + 1), 9);
+    expect(mudDrag(1, 35 / 3.6)).toBeGreaterThan(3 * MUD_DRAG);
+    expect(mudDrag(0.5, 35 / 3.6)).toBeCloseTo(mudDrag(1, 35 / 3.6) / 2, 9);
+    expect(mudDrag(0, 35 / 3.6)).toBe(0);
+    // The tracks spin past 60% throttle, all the way at full; only on mud.
+    expect(spinShare(1, 0.6)).toBe(0);
+    expect(spinShare(1, 0.8)).toBeCloseTo(0.5, 9);
+    expect(spinShare(1, 1)).toBe(1);
+    expect(spinShare(0.2, 1)).toBe(0);
   });
 
   it('throws a track only past the limit for a while, and eases off below it', () => {
@@ -190,6 +225,101 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     const took = drive(gentle.t, gentle.c, 60, (s) => s.x > MUD.to + 5);
     expect(took).toBeLessThan(60);
     expect(gentle.t.sink).toBeLessThan(1);
+  });
+
+  describe("floored into the mud from full speed (John's play test of 2026-11-28: it slid right across)", () => {
+    /** A tank 150 m short of the mud, flat out with the automatic box, switched to `mode` 30 m short (Stick shift keeps its gear), floored until it stops bogged. */
+    const floored = (mode: 'auto' | 'stick') => {
+      const t = createTankDrive(MUD.from - 150, COURSE.south, OBSTACLE_SPOTS.mud.heading);
+      const c = createControls();
+      c.left = c.right = 1;
+      let entry = 0;
+      let at15 = Infinity;
+      let spun = 0;
+      let revs = 0;
+      for (let n = 0; n < 40 * 45 && !(t.sink >= 1 && Math.abs(t.speed) < 0.05); n++) {
+        if (mode === 'stick' && c.mode === 'auto' && t.x > MUD.from - 30 && t.toGear === 0 && t.gear !== 0) {
+          c.mode = 'stick';
+          c.gear = t.gear;
+          c.accel = 1;
+          c.left = c.right = 0;
+        }
+        const before = t.x;
+        stepDrive(t, c, DT, OBSTACLES);
+        if (before <= MUD.from && t.x > MUD.from) entry = t.speed;
+        if (before <= MUD.from + 15 && t.x > MUD.from + 15) at15 = t.speed;
+        if (t.x > MUD.from) {
+          spun = Math.max(spun, Math.min(t.leftTrack, t.rightTrack) - t.speed);
+          if (t.gear !== 0 && t.toGear === 0) revs = Math.max(revs, t.rpm - wheelRpm(t.speed, t.gear));
+        }
+      }
+      return { t, c, entry, at15, spun, revs };
+    };
+
+    for (const mode of ['auto', 'stick'] as const) {
+      it(`slows it hard within 15 m and bogs it short of the far side, the tracks spinning and the engine revving (${mode})`, () => {
+        const run = floored(mode);
+        expect(run.entry * 3.6).toBeGreaterThan(30);
+        expect(run.at15 * 3.6).toBeLessThan(12);
+        expect(run.t.sink).toBe(1);
+        expect(Math.abs(run.t.speed)).toBeLessThan(0.05);
+        expect(run.t.x).toBeLessThan(MUD.to - 4);
+        // The tracks ran on ahead of the hull, and the engine revved with them.
+        expect(run.spun).toBeGreaterThan(1.5);
+        expect(run.revs).toBeGreaterThan(300);
+      });
+    }
+
+    it('bogged, more throttle only spins the tracks, forwards or back', () => {
+      const { t, c } = floored('auto');
+      const at = t.x;
+      drive(t, c, 5);
+      expect(Math.abs(t.x - at)).toBeLessThan(0.1);
+      c.left = c.right = -1;
+      drive(t, c, 5);
+      expect(Math.abs(t.x - at)).toBeLessThan(0.3);
+      expect(t.sink).toBe(1);
+      // Its tracks still turn (and are heard).
+      expect(Math.abs(t.leftTrack)).toBeGreaterThan(1);
+    });
+
+    it('bogged, backs out gently in reverse with either box', () => {
+      const auto = floored('auto');
+      auto.c.left = auto.c.right = -0.5;
+      expect(drive(auto.t, auto.c, 30, (s) => s.x < MUD.from - 3)).toBeLessThan(30);
+      const stick = floored('stick');
+      stick.c.accel = 0.5;
+      expect(drive(stick.t, stick.c, 30, (s) => s.x < MUD.from - 3, (s) => {
+        if (Math.abs(s.speed) < 0.15) stick.c.gear = 6;
+      })).toBeLessThan(30);
+    });
+
+    it('bogged, works free gently in 1st and drives on, but not in 3rd', () => {
+      const third = floored('stick');
+      third.c.gear = 3;
+      third.c.accel = 0.5;
+      const at = third.t.x;
+      drive(third.t, third.c, 6);
+      expect(third.t.sink).toBe(1);
+      expect(Math.abs(third.t.x - at)).toBeLessThan(0.1);
+      third.c.gear = 1;
+      expect(drive(third.t, third.c, 30, (s) => s.x > MUD.to + 3)).toBeLessThan(30);
+    });
+
+    it('bogged, rocks free sooner than easing on gently alone', () => {
+      const free = (rock: boolean) => {
+        const { t, c } = floored('auto');
+        let time = 0;
+        return drive(t, c, 20, (s) => s.sink === 0, () => {
+          time += DT;
+          c.left = c.right = rock && Math.floor(time / 1.2) % 2 === 1 ? -0.5 : 0.5;
+        });
+      };
+      const easing = free(false);
+      const rocking = free(true);
+      expect(easing).toBeLessThan(6);
+      expect(rocking).toBeLessThan(easing - 0.5);
+    });
   });
 
   describe('the mud against the walled bypass (John: the mud quicker if done well, the bypass not cut)', () => {

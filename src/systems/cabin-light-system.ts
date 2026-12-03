@@ -4,7 +4,7 @@ import { interiorUniforms, setCabinLook, setInteriorLighting, setInteriorTurret 
 import { HATCH_LID_NAMES } from '../scene-assets/cabin.scene-asset.js';
 import { settings } from '../settings.js';
 import { type CabinLook, cabinLook, interiorLight, lookFor } from '../sim/interior.js';
-import { convoyUp } from './convoy-seat-system.js';
+import { hatchLetsLightIn } from './hatch-system.js';
 import { seating } from './seating.js';
 
 interface InteriorDebug {
@@ -20,14 +20,15 @@ interface InteriorDebug {
  * Keeps the cabin's lighting (src/scene-assets/cabin-light.ts) turned with
  * the turret: its hatch's daylight and its dome lamp, and where its inside
  * is. After TurretSystem, which sets the turret's angle as drawn. Keeps the
- * cabin's look to the settings too: the hatches' lids open or shut, the
- * ambient and the lamps as the game menu's Sound and view tab sets them.
+ * cabin's look to the settings too: the ambient and the lamps as the game
+ * menu's Sound and view tab sets them, and the daylight through each hatch
+ * whose lid HatchSystem has swung half open or more.
  */
 export class CabinLightSystem extends createSystem({}) {
   private yaw = Number.NaN;
-  /** The driver's seat stood in the convoy position at the last look. */
-  private convoy = false;
-  /** Each hatch's lids: drawn open, and drawn shut. */
+  /** The daylight came in through each hatch at the last look. */
+  private lit = { driver: false, gunner: false };
+  /** Each hatch's lids: drawn open (swinging), and drawn shut (HatchSystem shows one), for the test hook. */
   private lids: { open: Object3D | null; closed: Object3D | null; hatch: 'driver' | 'gunner' }[] = [];
 
   init(): void {
@@ -56,23 +57,20 @@ export class CabinLightSystem extends createSystem({}) {
   }
 
   update(): void {
-    // The driver's convoy position opens their hatch on both pages (docs/convoy-seat.md).
-    if (convoyUp() !== this.convoy) this.applyLook();
+    // The lids swinging past half way let the daylight in or shut it out (docs/hatches.md).
+    if (hatchLetsLightIn('driver') !== this.lit.driver || hatchLetsLightIn('gunner') !== this.lit.gunner) this.applyLook();
     if (seating.turretYaw === this.yaw) return;
     this.yaw = seating.turretYaw;
     setInteriorTurret(this.yaw);
   }
 
-  /** Light and draw the cabin as the settings ask. */
+  /** Light the cabin as the settings ask, with daylight through each hatch that stands open. */
   private applyLook(): void {
     lookFor(settings.hatches, settings.cabin, settings.lamps, cabinLook);
-    this.convoy = convoyUp();
-    if (this.convoy) cabinLook.driverHatch = true;
+    this.lit.driver = hatchLetsLightIn('driver');
+    this.lit.gunner = hatchLetsLightIn('gunner');
+    cabinLook.driverHatch = this.lit.driver;
+    cabinLook.gunnerHatch = this.lit.gunner;
     setCabinLook(cabinLook);
-    for (const lid of this.lids) {
-      const open = lid.hatch === 'driver' ? cabinLook.driverHatch : cabinLook.gunnerHatch;
-      if (lid.open) lid.open.visible = open;
-      if (lid.closed) lid.closed.visible = !open;
-    }
   }
 }

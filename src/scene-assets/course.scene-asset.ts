@@ -28,7 +28,8 @@ import {
   DITCH_WATER_Y,
 } from '../sim/course.js';
 import { COURSE_SIGNS, type CourseSign, type CourseSignKind, FORD_LIMIT_KMH } from '../sim/course-signs.js';
-import { CELL, DITCH, groundHeight, STREAM } from '../sim/terrain.js';
+import { CELL, groundHeight } from '../sim/terrain.js';
+import { DITCH, STREAM } from '../sim/maps/biathlon.js';
 import { beam, mergeParts, type Part } from './lowpoly.js';
 
 /**

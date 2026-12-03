@@ -115,6 +115,16 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
   { key: 'card', label: 'Callout card', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.card) },
   // The hull direction mark in the gunner's sights (F2.4): in the Sights tab.
   { key: 'hullmark', label: 'Hull in sights', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.hullmark) },
+  // How the commander's map orders are measured (docs/navigator.md): in the Tank tab's Commander section.
+  {
+    key: 'mapnav',
+    label: 'Map orders',
+    options: [
+      ['easy', 'Easy: 1 touch'],
+      ['real', 'Realistic: 2 touches'],
+    ],
+    current: (s) => s.mapnav,
+  },
   // The crew board (F6.5): news floats in front of the player too, as before the board.
   { key: 'popups', label: 'Pop-ups', options: [['0', 'Off'], ['1', 'On']], current: (s) => onOff(s.popups) },
   { key: 'fog', label: 'Range fog', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.fog) },
@@ -205,5 +215,17 @@ export function changeSetting(item: LiveItem, value: string): void {
   console.info(`[Settings] ${item.key} = ${value}`);
   for (const listener of listeners) {
     listener(item.key);
+  }
+}
+
+/**
+ * Tell the systems and the menu that `key`'s setting changed while playing
+ * without the player choosing it in the menu (the hatches, moved by their
+ * levers or by the crewmate): the settings everyone reads already hold the
+ * new value, and it isn't kept for next time.
+ */
+export function announceSetting(key: keyof Settings): void {
+  for (const listener of listeners) {
+    listener(key);
   }
 }

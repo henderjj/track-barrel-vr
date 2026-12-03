@@ -173,6 +173,8 @@ export interface GearboxState {
   cranking: boolean;
   /** The ground's load against the tank's way last step, m/s² (F5.3d, src/sim/going.ts): the automatic box won't change up into a gear that can't carry it. */
   against?: number;
+  /** How much faster than the hull the tracks spin in mud, m/s (src/sim/going.ts): the engine revs with the tracks, not the hull. */
+  slip?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -409,7 +411,9 @@ export function stepRpm(s: GearboxState, c: GearboxControls, dt: number): number
   let coupled = free;
   let pull = 1;
   if (s.gear !== NEUTRAL) {
-    const wheels = wheelRpm(s.speed, s.gear);
+    // Tracks spinning in mud let the engine run up with them, but no faster than it runs free.
+    const hull = wheelRpm(s.speed, s.gear);
+    const wheels = s.slip ? Math.max(hull, Math.min(wheelRpm(Math.abs(s.speed) + s.slip, s.gear), free)) : hull;
     if (c.mode === 'clutch') {
       coupled = Math.max(wheels, BOGGED_RPM);
       s.bogging = e >= 1 && wheels < BOG_RPM;
@@ -433,6 +437,27 @@ export function stepRpm(s: GearboxState, c: GearboxControls, dt: number): number
 export function pullRate(s: GearboxState, c: GearboxControls, enginePull: number): number {
   const throttle = IDLE_PULL + (1 - IDLE_PULL) * demandOf(c);
   return MAX_ACCEL * GEAR_PULL[s.gear] * throttle * engagement(s, c) * enginePull;
+}
+
+/**
+ * The governor's band, rpm: the engine's pull fades over its last this many
+ * rpm below where it heads (the governor at full throttle, or the revs the
+ * accelerator and the hand throttle ask for), so the revs ease into the top
+ * as a real governor's do rather than stopping dead (John's choice,
+ * 28 November 2026: a low gear at full throttle reached the top abruptly).
+ */
+export const GOVERNOR_BAND = 150;
+
+/**
+ * How much of its pull the engine keeps with the hull at `speed` heading
+ * for `target` (m/s) in the gear engaged, 0 to 1: all of it until the gap
+ * is within GOVERNOR_BAND rpm, then fading as the square root of the gap,
+ * so the revs slow smoothly and still arrive. 1 in neutral.
+ */
+export function governorShare(gear: Gear, speed: number, target: number): number {
+  if (gear === NEUTRAL) return 1;
+  const gap = ((Math.abs(target) - Math.abs(speed)) / GEARS[gear].top) * MAX_RPM;
+  return gap >= GOVERNOR_BAND ? 1 : Math.sqrt(Math.max(0, gap) / GOVERNOR_BAND);
 }
 
 /**

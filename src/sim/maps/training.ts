@@ -1,0 +1,259 @@
+/**
+ * The training area (F5.12, docs/map-framework.md): the one world every
+ * mode played on before maps, moved here unchanged. An 800 m square of
+ * rolling ground that repeats in every direction, so a drive of any length
+ * never reaches an edge, holding the test range up the middle (F1.7), the
+ * cover walls along the lane (F3.10) and the wall the ambush (F5.10) was
+ * fought from, to the north-west (the ambush has its own map since F5.15,
+ * and Hold the hill since F5.14).
+ * test/map-hash.test.ts proves every height, obstacle, target, enemy and
+ * route is where it was, but for the biathlon course east of the range
+ * (F5.3a to F5.3d), which moved to its own map in F5.13
+ * (src/sim/maps/biathlon.ts), and the hold hill to the north-east (F5.9),
+ * which moved to its own in F5.14 (src/sim/maps/hill.ts).
+ *
+ * The plan (docs/maps-plan.md) moves the missions onto maps of their own
+ * too (F5.14 to F5.16); each takes its ground out of here as it goes, and
+ * this module keeps free drive, the range, Battle and the map course.
+ *
+ * Engine-free. It imports only the map's types, its sums, its look and
+ * the biathlon ground's numbers (which import nothing at run time but the
+ * mud bypass's walls), so every mode can import its numbers from here
+ * without a cycle.
+ */
+
+import type { RouteLeg } from '../crew-bot.js';
+import type { EnemyGunSpot } from '../enemy-guns.js';
+import type { EnemyTankRoute } from '../enemy-tanks.js';
+import type { NavPlace } from '../nav-course.js';
+import type { RangeTarget } from '../range.js';
+import { COURSE_FIELD, FIRING_LANES } from './biathlon.js';
+import { SUMMER_DAY } from './looks.js';
+import { linesOffset, outsideRect, outsideRidge } from './map-areas.js';
+import { block, type MapDef, type Obstacle, rock } from './map-def.js';
+
+/** The ground repeats every TRAINING_TILE metres in x and z. */
+export const TRAINING_TILE = 800;
+const T = TRAINING_TILE;
+
+/** Spacing of the height field's samples, m. */
+const CELL = 16;
+
+/** Ground waves: amplitude (m) and how many waves fit across a tile in x and z. Wavelengths of 100 m and more, six cells or more each. */
+const WAVES = [
+  [1.1, 3, 2],
+  [0.6, 2, -5],
+  [0.35, -6, 4],
+] as const;
+
+/** The start field: flat within this radius of the start, rolling fully this much further out, m. */
+export const FLAT_RADIUS = 40;
+const FLAT_BLEND = 35;
+/**
+ * The lane: a flat strip along z through the start (x ≡ 0 each tile), this
+ * half-width, rolling fully this much further out, m. Only cells with every
+ * corner flat are flat, so the start field is flat out to about 18 m and
+ * the lane 16 m either side of its middle. It gives a straight,
+ * clear run to drive on; the range's road is laid up its middle and its
+ * targets stand on it (src/sim/range.ts).
+ */
+export const LANE_HALF = 17;
+const LANE_BLEND = 28;
+/**
+ * The same, across the start (z ≡ 0 each tile): the corridor the range's
+ * second road is laid in, so a crew can drive across the range as well as
+ * up it. m.
+ */
+export const CROSS_HALF = 17;
+const CROSS_BLEND = 28;
+
+/**
+ * Where the hill "Hold the hill" was fought from stood (F5.9,
+ * docs/hold-the-hill.md), before the scenario moved to a map of its own in
+ * F5.14 (src/sim/maps/hill.ts): a 6 m ridge east of the range road beyond
+ * the 500 m board, its crest at z = `crest` from x = `west` to `east`,
+ * fading `fade` m beyond each end, its slopes `ahead` m north and `behind`
+ * m south. The ridge itself is gone from the ground; the random obstacles
+ * that would have stood on it stay taken out until F5.17 tidies the
+ * training area, so every other one keeps its place.
+ */
+export const HOLD_HILL = { crest: -496, west: 128, east: 256, fade: 48, height: 6, ahead: 64, behind: 80, blend: 32 } as const;
+const HOLD_RIDGE = { kind: 'ridge', ...HOLD_HILL } as const;
+
+/** How far (x, z) is outside where the hold hill's footprint was (its slopes and fading ends), m (0 on it). */
+export function outsideHoldHill(x: number, z: number): number {
+  return outsideRidge(HOLD_RIDGE, x, z, T);
+}
+
+/**
+ * Obstacles near the start, placed so a headset check reaches each in a
+ * minute: a boulder left of the lane, a wall to its right and a house
+ * further on. The lane itself stays clear.
+ */
+const NEAR_START: readonly Obstacle[] = [
+  rock(-10, -45, 1.5),
+  block('wall', 17, -70, 6, 0.35, 0.3, 1.2),
+  block('house', -26, -110, 3, 4, -0.2, 3),
+];
+
+/**
+ * Random obstacles keep this far clear of where the biathlon course's field
+ * stood (F5.3a), m, beyond their own size: the course moved to its own map
+ * in F5.13, and the obstacles that would have stood on its field and its
+ * firing lanes stay taken out until F5.17 tidies the training area, so
+ * every other one keeps its place.
+ */
+const COURSE_CLEAR = 4;
+/** Obstacles keep this far clear of where the hold hill's slopes were (F5.9; its own map since F5.14), m, beyond their own size. */
+const HILL_CLEAR = 4;
+/** Nothing stands within this of a firing lane's middle line, m: the outer boards stand 6 m off it, so 8 m clear of them. */
+const LANE_CLEAR = 14;
+
+/**
+ * Cover along the lane (F3.10, docs/combat-scenario.md): stretches of dry
+ * stone wall just off the lane's flat strip, 30 m long and 1.5 m high, so a
+ * tank halted behind one shows the enemy only its turret (hull down). Five
+ * on the left, facing the guns, and two on the right, facing tank A's
+ * route, with gaps where each Meet parks the tank (an enemy's line to it
+ * crosses the walls' line there), so a Meet still shows the whole tank.
+ * Added after the random obstacles, so those stay where they stood.
+ */
+export const LANE_WALLS: readonly Obstacle[] = [
+  ...[-135, -190, -275, -350, -425].map((z) => block('wall', -21, z, 15, 0.35, Math.PI / 2, 1.5)),
+  ...[-300, -420].map((z) => block('wall', 21, z, 15, 0.35, Math.PI / 2, 1.5)),
+];
+
+/**
+ * Where the ambush's wall stood (F5.10): 30 m of dry stone wall, 1.5 m
+ * high. The ambush moved to its own map in F5.15 (src/sim/maps/ambush.ts,
+ * with a wall of its own); this one stays, a wall like any other, until
+ * F5.17 tidies the training area. Added after the random obstacles, so
+ * those stay where they stood.
+ */
+export const AMBUSH_WALL: Obstacle = block('wall', -160, -569, 15, 0.35, 0, 1.5);
+
+/**
+ * The three static targets (plan §4.7). Each is within the sight's field
+ * (±6°) with the sight looking straight ahead, so the gunner sees all three
+ * at once, and each is far enough off the road's middle for the tank to
+ * drive past it without clipping it.
+ */
+const RANGE_TARGETS: readonly RangeTarget[] = [
+  { range: 100, across: -7, kind: 'tank' },
+  { range: 250, across: 11, kind: 'gun' },
+  { range: 500, across: 7, kind: 'tank' },
+];
+
+/** The yaw that turns a model's +Z from (x, z) towards (tx, tz), as targetYaw does for the range's boards. */
+function facing(x: number, z: number, tx: number, tz: number): number {
+  return Math.atan2(tx - x, tz - z);
+}
+
+function gunSpot(name: string, x: number, z: number, coverX: number, coverZ: number, meetZ: number): EnemyGunSpot {
+  return { name, x, z, yaw: facing(x, z, coverX, coverZ), meetZ };
+}
+
+/**
+ * The three guns (F3.2), in the order the tank driving up the lane from its start
+ * comes into their sight, all dug in on the lane's left (the right is too
+ * open to hide a gun from the start): A out at about 240 m, seeing the lane
+ * from 80 m up it; B further up at about 230 m, from 160 m up; C close to
+ * the lane, about 120 m off, from 240 m up. None sees the start; each stands
+ * on open ground clear of the obstacles, with no rise between it and the
+ * lane where it first sees the tank, so its whole shield is in the crew's
+ * view (test/enemy-guns.test.ts).
+ */
+const ENEMY_GUNS: readonly EnemyGunSpot[] = [
+  gunSpot('Gun A', -200, -220, 0, -120, -80),
+  gunSpot('Gun B', -90, -370, 0, -220, -160),
+  gunSpot('Gun C', -110, -280, 0, -260, -240),
+];
+
+/**
+ * The two patrol routes (F3.3), both well off the lane and clear of the obstacles, the
+ * biathlon course's field and the guns, and out of a tank's spot range of
+ * the range's start (test/enemy-tanks.test.ts): tank A patrols east and
+ * west beyond the course's field, about 380 m up the range; tank B
+ * north-east and south-west on the far left, beyond the guns. Seen from the
+ * lane, both mostly cross the line of sight, so the gunner must lead them
+ * while they move.
+ */
+const ENEMY_TANKS: readonly EnemyTankRoute[] = [
+  { name: 'Tank A', points: [[330, -380], [140, -380]], meetZ: -230, meetD: 80 },
+  { name: 'Tank B', points: [[-310, -305], [-190, -395]], meetZ: -300, meetD: 40 },
+];
+
+/**
+ * The map-reading course's places (F2.12), from what the commander's map
+ * draws (src/sim/field-map.ts mapFeatures): each a little off its feature,
+ * clear of houses, walls and water.
+ */
+const NAV_PLACES: readonly NavPlace[] = [
+  { name: 'the 400 m marker', x: 13, z: -400 },
+  { name: 'the 200 m marker', x: 13, z: -200 },
+  { name: 'the house by the range road', x: 50, z: -320 },
+  { name: 'the house in the west', x: -300, z: -257 },
+  { name: 'the cross roads in the north', x: 0, z: -800 },
+  { name: 'the field wall in the north-west', x: -160, z: -530 },
+  { name: 'the house east of the range', x: 230, z: -402 },
+  { name: 'the house in the north-west', x: -80, z: -680 },
+  { name: 'the 600 m marker', x: 13, z: -600 },
+  { name: 'the cross road 300 m east of the start', x: 300, z: 0 },
+];
+
+/**
+ * The practice crewmate's route (F1.13): up the range road at 11 km/h with three firing
+ * halts (each with all three targets in front of the gunner, the nearest
+ * 50 m off), then back to the start at 30 km/h, round and round. It
+ * stays on the road's corridor, where the ground keeps no obstacles.
+ */
+const CREW_ROUTE: readonly RouteLeg[] = [
+  { x: 0, z: -50, kmh: 11, halt: 15 },
+  { x: 0, z: -180, kmh: 11, halt: 15 },
+  { x: 0, z: -300, kmh: 11, halt: 10 },
+  { x: 0, z: -20, kmh: 30, halt: 5 },
+];
+
+export const TRAINING: MapDef = {
+  id: 'training',
+  name: 'Training area',
+  size: T,
+  repeats: true,
+  start: { x: 0, z: 0, heading: 0 },
+  look: SUMMER_DAY,
+  ground: {
+    cell: CELL,
+    waves: WAVES,
+    flats: [
+      { kind: 'circle', x: 0, z: 0, radius: FLAT_RADIUS, blend: FLAT_BLEND },
+      { kind: 'strip', axis: 'x', at: 0, half: LANE_HALF, blend: LANE_BLEND },
+      { kind: 'strip', axis: 'z', at: 0, half: CROSS_HALF, blend: CROSS_BLEND },
+    ],
+    reliefs: [],
+  },
+  obstacles: {
+    seed: 4417,
+    rocks: 40,
+    walls: 10,
+    houses: 8,
+    spacing: 8,
+    first: NEAR_START,
+    // Random ones keep off the start field and both roads' corridors.
+    placeable: (o) => Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
+    // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or the hold hill was (F5.9; its own map since F5.14) are taken out afterwards.
+    keep: (o) =>
+      outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR && linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR && outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
+    fixed: [...LANE_WALLS, AMBUSH_WALL],
+  },
+  scatter: { seed: 91, count: 160 },
+  fixtures: ['range'],
+  targets: RANGE_TARGETS,
+  enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, hill: [] },
+  commander: {
+    // The range and the cross road's copy to the north (and the ground where the course, the hold hill and the column's road were).
+    fieldMap: { west: -360, east: 660, north: -860, south: 100 },
+    gridOrigin: { x: -400, z: 200 },
+    navPlaces: NAV_PLACES,
+  },
+  crewRoute: CREW_ROUTE,
+};

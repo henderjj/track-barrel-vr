@@ -1,6 +1,7 @@
 import { createSystem, VisibilityState } from '@iwsdk/core';
 import type { Vec3 } from '../sim/ballistics.js';
 import { smokeBlocks } from '../sim/ammo.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { ENEMY_COUNT, ENEMY_GUNS, enemyName, gunNear, groundBlocks, obstaclesBlock } from '../sim/enemy-guns.js';
 import { createViewer, inField, kindOf, type MapMark, MarkBook, type MarkSeenEvent, parseMarkSeen, SeeingClocks, sightHeight, type Viewer } from '../sim/map-marks.js';
 import { HALF_FIELD_X, HALF_FIELD_Y, PITCH } from '../sim/periscope.js';
@@ -17,6 +18,8 @@ import { seating } from './seating.js';
 import { sightStats } from './sight-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
 import { aimTurret, turretState } from './turret-system.js';
+import { TRAINING } from '../sim/maps/training.js';
+import { needMap } from './map-need.js';
 
 /** Look for enemies this often, s: seeing takes SEE_TIME, so a tenth of a second is plenty and keeps the line checks cheap. */
 const LOOK_EVERY = 0.1;
@@ -32,7 +35,9 @@ let active: MapMarksSystem | null = null;
 
 /** Practice → Commander → Spot on the map: alone, the gunner's seat, the enemy guns out (holding their fire) and the tank parked where gun A is ahead. */
 export function spotOnTheMap(): void {
-  active?.practice();
+  needMap(TRAINING.id, () => {
+    active?.practice();
+  });
 }
 
 interface MapMarksDebug {
@@ -76,6 +81,14 @@ export class MapMarksSystem extends createSystem({}) {
 
   init(): void {
     active = this;
+    // A new map has its own enemies (F5.13): what was seen of the old map's is forgotten (the book rubs out what isn't there).
+    this.cleanupFuncs.push(
+      onMapChange(() => {
+        this.clocks = new SeeingClocks();
+        this.wasRevealed = new Uint8Array(ENEMY_COUNT);
+        this.wasAlive = new Uint8Array(ENEMY_COUNT).fill(1);
+      }),
+    );
     this.sign = new FloatingSign('Map Marks Sign', 0.75, [600, 200], 1.1, 0.3);
     this.world.createTransformEntity(this.sign.mesh);
     netLink.events.set('mark-seen', (e) => {

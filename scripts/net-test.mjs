@@ -363,7 +363,8 @@ async function waitForPoses(pages, count = 30) {
  * cushion plus hipPoint's offset (src/sim/cabin.ts), the gunner's turned
  * with the turret (facing forward until F1.8) about its ring at z = 0.2.
  */
-const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.27, 0.16] };
+// The gunner's 4 cm higher since its seat sits up over the eye point (GUNNER_SIT_UP, 2026-11-28).
+const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.31, 0.16] };
 
 /**
  * Seats (F1.1): the host decides. The host keeps the seat they had
@@ -374,7 +375,6 @@ const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.27, 0.16] };
  */
 async function seatChecks(host, guest, label, hostSeat = 'driver') {
   const other = { driver: 'gunner', gunner: 'driver' };
-  const ids = { driver: 'row-seat-0', gunner: 'row-seat-1' };
   const seats = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({
     mine: window.__seats.mine,
     crew: window.__seats.crew,
@@ -390,7 +390,7 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
     start !== null, JSON.stringify(start ?? await seats()));
   // A swap needs both players (F1.2): the guest asks, the host's page says so, and nothing moves until the host agrees.
   const swaps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ swap: window.__seats.swap, sign: window.__seats.swapSign, button: window.__gameMenu.text('menu-swap'), mine: window.__seats.mine }))));
-  await guest.page.evaluate((id) => window.__gameMenu.click(id), ids[hostSeat]);
+  await guest.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
   const offered = await waitFor('the host to hear the guest\'s ask', async () => {
     const [h, g] = await swaps();
     // The menu redraws on its next frame.
@@ -406,7 +406,7 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
   check(`When the host agrees, both players swap (${label})`, swapped !== null && cleared, JSON.stringify(swapped ?? await seats()));
   // And the other way round: the host asks, the guest agrees from the menu's Swap seats.
   // The host now sits in the guest's old seat: they ask for their own back.
-  await host.page.evaluate((id) => window.__gameMenu.click(id), ids[hostSeat]);
+  await host.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
   const asked = await waitFor('the guest to hear the host\'s ask', async () => {
     const [h, g] = await swaps();
     return h.swap === 'asked' && g.swap === 'offered' ? [h, g] : null;
@@ -446,6 +446,33 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
       await gunner.page.evaluate(() => window.__turret.forward());
     }
   }
+
+  // The hatches (docs/hatches.md): the host decides. Raising the seat opened the driver's hatch, and it stays open on
+  // both pages; each player's latch (here its hook, as the latch calls it) opens and shuts their own hatch on both
+  // pages; the guest's menu opens both and shuts both.
+  const hatchesOn = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => {
+    const h = window.__hatches.state();
+    return { wanted: h.wanted, lids: h.lids, lit: window.__interior.state().look };
+  })));
+  const bothShow = (label2, driverOpen, gunnerOpen) => waitFor(label2, async () => {
+    const all = await hatchesOn();
+    return all.every((h) => h.wanted.driver === driverOpen && h.wanted.gunner === gunnerOpen && h.lids.driver === (driverOpen ? 1 : 0) &&
+      h.lids.gunner === (gunnerOpen ? 1 : 0) && h.lit.driverHatch === driverOpen && h.lit.gunnerHatch === gunnerOpen) ? all : null;
+  }, 8000).catch(() => null);
+  const leftOpen = await bothShow("the driver's hatch open on both pages", true, false);
+  check(`Raising the seat opened the driver's hatch, and it stays open on both pages once the seat is down (${label})`,
+    leftOpen !== null, JSON.stringify(leftOpen ?? await hatchesOn()));
+  await driver.page.evaluate(() => window.__hatches.set('driver', false));
+  await gunner.page.evaluate(() => window.__hatches.set('gunner', true));
+  const levers = await bothShow("the driver's hatch shut and the gunner's open on both pages", false, true);
+  check(`The driver's latch shuts their hatch and the gunner's opens theirs, the lids and daylight the same on both pages (${label})`,
+    levers !== null, JSON.stringify(levers ?? await hatchesOn()));
+  await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-0'));
+  const allOpen = await bothShow('both hatches open on both pages', true, true);
+  await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-3'));
+  const allShut = await bothShow('both hatches shut on both pages', false, false);
+  check(`The guest's menu opens both hatches and shuts both, on both pages (${label})`,
+    allOpen !== null && allShut !== null, JSON.stringify(allShut ?? allOpen ?? await hatchesOn()));
 }
 
 /**
@@ -462,7 +489,7 @@ async function driveChecks(host, guest, label) {
   await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me'
     && (await guest.page.evaluate(() => window.__drive.driver())) === 'crew', 8000);
   // A swap needs both (F1.2): the guest asks, the host agrees.
-  await guest.page.evaluate(() => window.__gameMenu.click('row-seat-0'));
+  await guest.page.evaluate(() => window.__practice.sitIn('driver'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   await waitFor('the guest in the driver\'s seat', async () => (await guest.page.evaluate(() => window.__drive.driver())) === 'me'
@@ -580,7 +607,7 @@ async function driveChecks(host, guest, label) {
   check(`The guest's Back to start parks the host's tank (${label})`, home !== null);
 
   // Back as they were: the host drives, and the guest sees it.
-  await guest.page.evaluate(() => window.__gameMenu.click('row-seat-1'));
+  await guest.page.evaluate(() => window.__practice.sitIn('gunner'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me', 8000);
@@ -681,7 +708,7 @@ async function turretChecks(host, guest, label) {
   check(`Stopped and elevated, both see the turret and gun laid the same (${label})`, laid !== null,
     laid ? `turret ${laid.h.yawDeg.toFixed(2)}°, gun ${laid.h.elevationDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([turret(host), turret(guest)])));
   await guest.page.evaluate(() => window.__turret.set(null));
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-forward'));
+  await host.page.evaluate(() => window.__practice.turretForward());
   const home = await waitFor('the turret forward', async () => {
     const [h, g] = await Promise.all([turret(host), turret(guest)]);
     return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3 && Math.abs(h.elevation) < 1e-3 && g.elevation === 0 ? h : null;
@@ -692,14 +719,14 @@ async function turretChecks(host, guest, label) {
   // The driver's turret dial (F2.3): the driver's Practice To 3 o'clock asks the gunner's page, which turns the
   // turret there by itself; both dials read 3, the driver's following the gunner's turret.
   const dial = (p) => p.page.evaluate(() => window.__turretDial.state());
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-dial'));
+  await host.page.evaluate(() => window.__practice.turretToThree());
   const atThree = await waitFor('both dials at 3 o\'clock', async () => {
     const [h, g] = await Promise.all([dial(host), dial(guest)]);
     return h.hour === 3 && g.hour === 3 && !g.traversing && Math.abs(g.turretDeg + 90) < 0.1 && Math.abs(h.pointerDeg - h.turretDeg) < 0.01 && Math.abs(h.turretDeg + 90) < 0.5 ? { h, g } : null;
   }, 20000).catch(() => null);
   check(`The driver's To 3 o'clock turns the gunner's turret there, and the driver's dial reads 3 o'clock (${label})`, atThree !== null,
     atThree ? `gunner ${atThree.g.turretDeg.toFixed(2)}°, driver's pointer ${atThree.h.pointerDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([dial(host), dial(guest)])));
-  await host.page.evaluate(() => window.__gameMenu.click('menu-turret-forward'));
+  await host.page.evaluate(() => window.__practice.turretForward());
   await waitFor('the turret forward again', async () => {
     const [h, g] = await Promise.all([turret(host), turret(guest)]);
     return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
@@ -873,6 +900,7 @@ async function ammoChecks(host, guest, label) {
   await enemyTankChecks(host, guest, label);
   await damageChecks(host, guest, label);
   await combatChecks(host, guest, label);
+  await troopChecks(host, guest, label);
   await escortChecks(host, guest, label);
   await missionChecks(host, guest, label);
   await hillChecks(host, guest, label);
@@ -888,6 +916,8 @@ async function ammoChecks(host, guest, label) {
  */
 async function escortChecks(host, guest, label) {
   const escort = (p) => p.page.evaluate(() => window.__escort.state());
+  // The escort plays on its own map, the convoy road (F5.16): both pages there first, so the waits below are for the convoy only.
+  await bothOn(host, guest, 'escort').catch(() => null);
   await guest.page.evaluate(() => window.__escort.start());
   const on = await waitFor('the convoy on both pages', async () => {
     const [h, g] = await Promise.all([escort(host), escort(guest)]);
@@ -898,7 +928,10 @@ async function escortChecks(host, guest, label) {
   check(`The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(escort))));
 
-  await host.page.evaluate(() => window.__drive.place(0, -150, 0));
+  await host.page.evaluate(() => {
+    const p = window.__escort.road(150);
+    window.__drive.place(p.x, p.z, p.heading);
+  });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
   // more than 15 s to close up, so the wait allows 40.
   const together = await waitFor('the trucks following on both pages', async () => {
@@ -910,7 +943,8 @@ async function escortChecks(host, guest, label) {
     together ? `lead ${together.h.d[0].toFixed(1)}/${together.g.d[0].toFixed(1)} m, apart ${together.apart.toFixed(2)} m` : JSON.stringify(await Promise.all([host, guest].map(escort))));
 
   await host.page.evaluate(() => window.__escort.ambush());
-  await waitFor('the ambush', async () => (await escort(host)).d[0] > 150, 8000).catch(() => null);
+  const { ambushD } = await host.page.evaluate(() => window.__escort.road(0));
+  await waitFor('the ambush', async () => (await escort(host)).d[0] > ambushD - 60, 8000).catch(() => null);
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
     await host.page.evaluate(() => window.__escort.fireAt(0, 1));
@@ -940,11 +974,13 @@ async function escortChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !e.on && drawn.every((d) => !d.visible) ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the convoy on both pages and takes the enemy and the trucks away (${label})`, off !== null);
+  await bothOn(host, guest, 'training').catch(() => null);
 }
 
 /**
- * The mission (F5.10): the guest's Ambush a column → Start puts the host's column on both
- * pages; the host's column moved up the road is drawn within a few metres
+ * The mission (F5.10): the guest's Ambush a column → Start takes both
+ * pages to the ambush ground (F5.15) and puts the host's column on both
+ * pages (the column's four the only enemies there, from index 0); the host's column moved up the road is drawn within a few metres
  * of it on the guest's page; a lorry the host knocks out shows as out in
  * both pages' ambush; the guest's Stop ends it and takes the column away.
  */
@@ -955,21 +991,22 @@ async function missionChecks(host, guest, label) {
   const on = await waitFor('the ambush on both pages', async () => {
     const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
     const e = await enemy(guest);
-    return h.phase === 'on' && g.phase === 'on' && e.present.slice(5, 9).every(Boolean) ? g : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Ambush a column → Start runs it on the host, the column in on both pages (${label})`, on !== null,
+    const [mh, mg] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+    return mh.id === 'ambush' && mg.id === 'ambush' && h.phase === 'on' && g.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) ? g : null;
+  }, 60000).catch(() => null);
+  check(`The guest's Ambush a column → Start takes both pages to the ambush ground and runs it on the host, the column in on both pages (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(ambush))));
 
   await host.page.evaluate(() => window.__enemy.placeColumn(340));
   const near = await waitFor('the column drawn where the host has it', async () => {
     const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    const apart = Math.hypot(h.guns[5].x - g.guns[5].x, h.guns[5].z - g.guns[5].z);
-    return g.guns[5].drawn && apart < 6 ? { apart, h: h.guns[5], g: g.guns[5] } : null;
+    const apart = Math.hypot(h.guns[0].x - g.guns[0].x, h.guns[0].z - g.guns[0].z);
+    return g.guns[0].drawn && apart < 6 ? { apart, h: h.guns[0], g: g.guns[0] } : null;
   }, 8000).catch(() => null);
   check(`The host's column up the road is drawn within a few metres of it on the guest's page (${label})`, near !== null,
-    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[5])));
+    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[0])));
 
-  await host.page.evaluate(() => window.__enemy.kill(6));
+  await host.page.evaluate(() => window.__enemy.kill(1));
   const out = await waitFor('the lorry out on both pages', async () => {
     const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
     return h.out[1] && g.out[1] ? g : null;
@@ -982,10 +1019,12 @@ async function missionChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !(await enemy(guest)).on ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the ambush on both pages and takes the column away (${label})`, off !== null);
+  // Back to the training area for the checks after.
+  await bothOn(host, guest, 'training').catch(() => null);
 }
 
 /**
- * Hold the hill (F5.9): the guest's Start asks the host, and both pages
+ * Hold the hill (F5.9, on its own map since F5.14): the guest's Start asks the host, and both pages
  * show it running with the tank on the hill; the host's first wave reaches
  * the guest's page, drawn there; the attackers knocked out bring the
  * second wave and then the win on both pages; the guest's Stop ends it on
@@ -994,13 +1033,15 @@ async function missionChecks(host, guest, label) {
 async function hillChecks(host, guest, label) {
   const hill = (p) => p.page.evaluate(() => window.__hill.state());
   const attackers = (p) => p.page.evaluate(() => window.__enemy.state().guns.map((g, i) => ({ ...g, i })).filter((g) => g.group === 'hill'));
+  // Hold the hill is on its own map (F5.14): the guest's Start asks the host to switch, both build the hill ridge, then it starts.
   await guest.page.evaluate(() => window.__hill.start());
   const on = await waitFor('the hill on both pages', async () => {
     const [h, g] = await Promise.all([hill(host), hill(guest)]);
+    const [hm, gm] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
     const t = await guest.page.evaluate(() => window.__drive.state());
-    return h.phase === 'on' && g.phase === 'on' && Math.abs(t.x - 192) < 2 ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Missions → Hold the hill → Start runs it on the host, both pages showing it with the tank on the hill (${label})`, on !== null,
+    return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z - 460) < 2 ? { h, g } : null;
+  }, 30000).catch(() => null);
+  check(`The guest's Missions → Hold the hill → Start takes both pages to the hill ridge and runs it on the host, both showing it with the tank on the ridge (${label})`, on !== null,
     on ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))));
 
   await host.page.evaluate(() => window.__hill.state().wave === 0 && window.__hill.nextWave());
@@ -1026,6 +1067,7 @@ async function hillChecks(host, guest, label) {
     return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the hill on both pages and takes the enemy away (${label})`, off !== null);
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
 }
 
@@ -1068,6 +1110,42 @@ async function combatChecks(host, guest, label) {
 }
 
 /**
+ * Allied tanks (F5.19): the guest's Advance with a troop → Contact asks the
+ * host, and both pages draw Baker and Charlie within a metre or two of each
+ * other (the units packet at 15 Hz); a shot the host's Baker fires reaches
+ * the guest with the same outcome; the guest's Stop takes the troop away on
+ * both pages.
+ */
+async function troopChecks(host, guest, label) {
+  const units = (p) => p.page.evaluate(() => window.__units.state());
+  await guest.page.evaluate(() => window.__combat.start(2, true));
+  const both = await waitFor('the troop drawn on both pages', async () => {
+    const [h, g] = await Promise.all([units(host), units(guest)]);
+    if (!h.on || !g.on || h.drawn.length !== 2 || g.drawn.length !== 2) return null;
+    const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
+    return apart < 3 ? { h, g, apart } : null;
+  }, 10000).catch(() => null);
+  check(`The guest's Advance with a troop → Contact brings Baker and Charlie out, drawn alike on both pages (${label})`, both !== null,
+    both ? `${both.g.names.join(', ')}, ${both.apart.toFixed(2)} m apart, ${both.g.packets} packets` : JSON.stringify(await Promise.all([host, guest].map(units))));
+
+  await host.page.evaluate(() => window.__units.fire(0, 0));
+  const shot = await waitFor("Baker's shot on the guest's page", async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.shots())));
+    const last = h[h.length - 1];
+    return last && g.some((s) => s.side === 'ally' && s.by === 0 && s.at === 0 && s.result === last.result && Math.abs(s.range - last.range) < 0.01) ? last : null;
+  }, 8000).catch(() => null);
+  check(`A shot the host's Baker fires reaches the guest with the same outcome (${label})`, shot !== null, shot ? `${shot.result} from ${Math.round(shot.range)} m` : '');
+
+  await guest.page.evaluate(() => window.__combat.stop());
+  const off = await waitFor('the troop gone on both pages', async () => {
+    const [h, g] = await Promise.all([units(host), units(guest)]);
+    return !h.on && !g.on && g.drawn.length === 0 ? g : null;
+  }, 8000).catch(() => null);
+  check(`The guest's Stop takes the troop away on both pages (${label})`, off !== null);
+  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+}
+
+/**
  * Enemy anti-tank guns (F3.2) with the guest in the gunner's seat: the host
  * starts the battery with the tank where gun A first sees it, and both
  * pages draw the guns; a shot the host's gun A fires reaches the guest's
@@ -1105,10 +1183,11 @@ async function enemyChecks(host, guest, label) {
     const t = await guest.page.evaluate(() => window.__drive.state());
     return Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
   }, 8000).catch(() => null);
-  await guest.page.evaluate(() => {
+  const gunA = await guest.page.evaluate(() => window.__firing.enemyFirst);
+  await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
-    window.__firing.aimAt(9, 'ap');
-  });
+    window.__firing.aimAt(t, 'ap');
+  }, gunA);
   await waitFor('the host to draw the gun laid on gun A', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1120,7 +1199,7 @@ async function enemyChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on gun A's shield knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 && out.g.alive[1] && out.g.alive[2],
+    out !== null && record?.counted === gunA && out.g.alive[1] && out.g.alive[2],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop());
@@ -1231,14 +1310,25 @@ async function navChecks(host, guest, label) {
   }, 8000).catch(() => null);
   check(`The guest's touch on the map is an order the host's page shows, the spot pencilled on both maps (${label})`, ordered !== null,
     JSON.stringify(ordered ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  // Realistic map orders (1 December 2026): the guest's fix and goal, the leg ordered on the host's page and pencilled on both from the fix.
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-1'));
+  await guest.page.evaluate(() => (window.__mapCase.touch(0, -100), window.__mapCase.touch(0, -400)));
+  const leg = await waitFor('the leg on both pages', async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
+    return h.from?.[1] === -100 && h.goal?.[1] === -400 && g.from?.[1] === -100 && /^Commander: Driver, go to \d{6}: steer 000°, 300 m$/.test(h.lastSign) ? { h, g } : null;
+  }, 8000).catch(() => null);
+  check(`Realistic map orders: the guest's fix and goal reach the host as the leg between them, pencilled on both maps (${label})`, leg !== null,
+    JSON.stringify(leg ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-0'));
   await guest.page.evaluate(() => window.__mapCase.holdFor(null));
   const putBack = await waitFor("the case back on its clips on the host's page", async () => (await host.page.evaluate(() => window.__mapCase.state())).holder === null, 8000).catch(() => false);
   check(`Let go on the guest's page, the case goes back to its clips on the host's (${label})`, putBack === true);
 }
 
 /**
- * Mission report points (F2.12b): the guest's March starts the host's
- * approach march to the ambush; the host's tank over the SL and on each RP
+ * Mission report points (F2.12b): the guest's March takes both pages to
+ * the ambush ground (F5.15) and starts the host's
+ * approach march to the ambush there; the host's tank over the SL and on each RP
  * reports them on both pages, the guest's map ticking them; the position
  * begins the ambush on both; the guest's Stop ends it and the route goes.
  */
@@ -1250,7 +1340,7 @@ async function reportChecks(host, guest, label) {
     const [h, g] = await Promise.all([host, guest].map(report));
     const b = await guest.page.evaluate(() => window.__crewBoard.text());
     return h.mission === 'ambush' && h.march && g.mission === 'ambush' && g.march && g.lastSign.startsWith('Approach march') && b.objective === 'Approach march: Ambush a column' ? { h, g } : null;
-  }, 8000).catch(() => null);
+  }, 60000).catch(() => null);
   check(`The guest's March starts the host's approach march: the briefing and the board on the guest's page (${label})`, started !== null,
     JSON.stringify(started ?? (await Promise.all([host, guest].map(report)))));
   const [, slZ] = await host.page.evaluate(() => window.__report.sl());
@@ -1287,6 +1377,8 @@ async function reportChecks(host, guest, label) {
     return h.mission === '' && g.mission === '' ? { h, g } : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop ends the ambush and the route goes from both pages (${label})`, stopped !== null);
+  // Back to the training area for the checks after.
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate(() => {
     window.__damage?.repair?.();
     window.__drive.place(0, 0, 0);
@@ -1332,7 +1424,7 @@ async function enemyTankChecks(host, guest, label) {
   await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
     window.__firing.aimAt(t, 'ap');
-  }, 9 + B);
+  }, (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B);
   await waitFor('the host to draw the gun laid on tank B', async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
     return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
@@ -1344,7 +1436,7 @@ async function enemyTankChecks(host, guest, label) {
   }, 15000).catch(() => null);
   const record = (await records(host))[before];
   check(`The guest gunner's AP on tank B knocks it out on both pages (${label})`,
-    out !== null && record?.counted === 9 + B && out.g.alive[A],
+    out !== null && record?.counted === (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B && out.g.alive[A],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
 
   await host.page.evaluate(() => window.__enemy.stop('tanks'));
@@ -1462,7 +1554,48 @@ async function runChecks(host, guest, label) {
  * bridge fades the guest's view out and in with the host's, and the guest
  * hears the +30 s penalty.
  */
+/**
+ * Both pages on map `id` (F5.13): `asker` chooses it (the host switches, a
+ * guest asks the host with `map-ask`) unless they are there already, and it
+ * waits for both pages to show it with the view clear, on the same switch,
+ * the host having heard the guest's `map-ready`.
+ */
+async function bothOn(host, guest, id, asker = host) {
+  const maps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+  const [now] = await maps();
+  if (now.id !== id || now.phase !== 'shown') await asker.page.evaluate((to) => window.__map.go(to), id);
+  return waitFor(`both pages on the ${id} map`, async () => {
+    const [h, g] = await maps();
+    return h.id === id && g.id === id && h.phase === 'shown' && g.phase === 'shown' && h.gen === g.gen && h.guestReady >= h.gen ? { h, g } : null;
+  }, 30000);
+}
+
+/**
+ * Switching maps (F5.13): the host's choice of the biathlon ground takes
+ * the guest with it (the `map` event, the guest's `map-ready`), the tank at
+ * the map's start on both pages; the guest's choice of the training area
+ * asks the host (`map-ask`) and both go back.
+ */
+async function mapChecks(host, guest, label) {
+  const before = await host.page.evaluate(() => window.__map.state());
+  const there = await bothOn(host, guest, 'biathlon').catch(() => null);
+  const seen = await waitFor("the guest to see the tank at the biathlon ground's start", async () => {
+    const t = await guest.page.evaluate(() => window.__drive.state());
+    return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
+  }, 8000).catch(() => null);
+  check(`The host's switch to the biathlon ground takes the guest with it, the guest ready and the tank at its start on both pages (${label})`,
+    there !== null && seen !== null && there.h.gen === before.gen + 1 && there.g.fixtures.join() === 'course' && there.g.version === there.h.version,
+    there ? `switch ${there.h.gen}, guest on ${there.g.id} (ready ${there.h.guestReady}), guest sees the tank at ${seen ? `${seen.x.toFixed(1)}, ${seen.z.toFixed(1)}` : 'the old place'}`
+      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+  const back = await bothOn(host, guest, 'training', guest).catch(() => null);
+  check(`The guest's Maps choice asks the host, and both pages go back to the training area together (${label})`,
+    back !== null && there !== null && back.h.gen === there.h.gen + 1 && back.g.repeats,
+    back ? `switch ${back.h.gen}` : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+}
+
 async function courseChecks(host, guest, label) {
+  // The course is on the biathlon ground (F5.13).
+  await bothOn(host, guest, 'biathlon').catch(() => null);
   const course = (p) => p.page.evaluate(() => window.__course.state());
   const wasRunning = (await host.page.evaluate(() => window.__drive.state())).running;
   const heard = await guest.page.evaluate(() => window.__course.received);
@@ -1526,13 +1659,16 @@ async function courseChecks(host, guest, label) {
   const fell = await waitFor('the guest to see the fall and its view clear again', async () => {
     const g = await guest.page.evaluate(() => ({ ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade, fall: window.__drive.state().fall }));
     return g.falls >= 1 && /\+30 s/.test(g.note) && g.darkest >= 0.5 && g.fade === 0 && g.fall === 0 ? g : null;
-  }, 12000).catch(() => null);
+    // The fall's 2.3 s run on the game clock, which moves a frame's worth at most at a time: at 390 ms a frame it takes
+    // the host and then the guest several seconds each (docs/testing.md, "A check must hold at any frame rate").
+  }, 30000).catch(() => null);
   const guestFall = await guest.page.evaluate(() => (clearInterval(window.__fallWatch.timer), { ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade }));
   check(`A fall off the bridge fades the guest's view to black and back with the host's, and the guest hears the +30 s (${label})`,
     fell !== null, `guest: darkest ${guestFall.darkest.toFixed(2)}, now ${guestFall.fade.toFixed(2)}, falls ${guestFall.falls}, note "${guestFall.note}"`);
 
-  // Back to the range start as the later checks expect, the ranges fixed again, the engine as it was (the fall stopped it).
+  // Back to the training area and the range start as the later checks expect, the ranges fixed again, the engine as it was (the fall stopped it).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate((running) => { window.__drive.engine(running ? 'start' : 'stop'); window.__drive.reset(); }, wasRunning);
   await waitFor('the guest to see the tank back', async () => {
     const t = await guest.page.evaluate(() => window.__drive.state());
@@ -1552,6 +1688,8 @@ async function courseChecks(host, guest, label) {
 async function raceChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   const places = (p) => p.page.evaluate(() => window.__loading.state().shells.map((s) => s.place));
+  // The race is on the biathlon ground (F5.13).
+  await bothOn(host, guest, 'biathlon').catch(() => null);
   const wasRunning = (await host.page.evaluate(() => window.__drive.state())).running;
   // The host picks this race's ranges, as in play (the pages load with them fixed).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(true));
@@ -1603,8 +1741,9 @@ async function raceChecks(host, guest, label) {
   check(`The guest's Stop ends the race on both pages, the rack full again (${label})`, stopped !== null,
     stopped ? '' : JSON.stringify({ h: await run(host), g: await run(guest), gp: await places(guest) }));
 
-  // Back to the range start as the later checks expect, the ranges fixed again.
+  // Back to the training area and the range start as the later checks expect, the ranges fixed again.
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate((running) => { if (!running) window.__drive.engine('stop'); window.__drive.reset(); window.__turret.forward(); }, wasRunning);
   await waitFor('the guest to see the tank back', async () => {
     const t = await guest.page.evaluate(() => window.__drive.state());
@@ -1887,6 +2026,13 @@ async function botChecks(browser) {
   const gunning = await sat('driver', 'gunner');
   check('Practice crewmate: sits in the gunner\'s seat while the player drives', gunning !== null, JSON.stringify(gunning ?? await botSeat()));
 
+  // F5.13: the bot is a page like any other: it follows the player's switch to the biathlon ground, says it is ready, and comes back.
+  const botMaps = await bothOn(me, bot, 'biathlon').catch(() => null);
+  const botBack = botMaps ? await bothOn(me, bot, 'training').catch(() => null) : null;
+  check('Practice crewmate: follows a switch of map, says it has built it, and comes back with the player',
+    botMaps !== null && botBack !== null, botMaps ? `switches ${botMaps.h.gen} and ${botBack?.h.gen}` : JSON.stringify(await bot.page.evaluate(() => window.__map.state())));
+  await sat('driver', 'gunner');
+
   // F1.13: as gunner the bot loads, lays on the nearest target (the 100 m tank, from the start) and fires
   // from the halt; the player sees its hands on the shell, the breech lever, the power grip and the
   // elevation wheel (their HoldKinds in its pose packets), the shot decided by the player's page (the
@@ -1942,7 +2088,7 @@ async function botChecks(browser) {
   check('Practice crewmate: calls "On the way!" and "Target!", and tells the player\'s menu what it is doing', heard !== null,
     JSON.stringify(heard ?? await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))));
 
-  await me.page.evaluate(() => window.__gameMenu.click('row-seat-1'));
+  await me.page.evaluate(() => window.__practice.sitIn('gunner'));
   const driving = await sat('gunner', 'driver');
   check('Practice crewmate: moves to the driver\'s seat when the player takes the gunner\'s', driving !== null, JSON.stringify(driving ?? await botSeat()));
 
@@ -2051,7 +2197,7 @@ async function botChecks(browser) {
     JSON.stringify(arrived ?? { tank: await tank(), driving: await bot.page.evaluate(() => window.__bot.driving), heard: heardOrder }));
 
   // F2.13: with the player driving the map course, the crewmate commander gives the next checkpoint's heading.
-  await me.page.evaluate(() => window.__gameMenu.click('row-seat-0'));
+  await me.page.evaluate(() => window.__practice.sitIn('driver'));
   await sat('driver', 'gunner');
   await me.page.evaluate(() => window.__nav.start(5));
   const headed = await waitFor("the crewmate's heading for CP1", async () => {
@@ -2124,7 +2270,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2143,6 +2289,11 @@ async function main() {
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
         await lifecycleChecks(a, b);
+        return;
+      }
+      if (process.env.ONLY_TROOP) {
+        // Quick loop for F5.19: the troop of allied tanks shared (ONLY_TROOP=lag at about 150 ms RTT).
+        await troopChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_SEATS) {
@@ -2166,13 +2317,25 @@ async function main() {
         await firingChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
+      if (process.env.ONLY_NAV) {
+        // Quick loop for F2.12/F2.13 and map orders: the map course, the case in the other's hand, Easy and Realistic orders shared.
+        await navChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
       if (process.env.ONLY_REPORT) {
         // Quick loop for F2.12b: the approach march's report points shared (ONLY_REPORT=lag at about 150 ms RTT).
         await reportChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
+      if (process.env.ONLY_MISSION) {
+        // Quick loop for F5.10/F5.15: the ambush on its own map, shared (ONLY_MISSION=lag at about 150 ms RTT).
+        await missionChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        await reportChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
       if (process.env.ONLY_COURSE) {
         // Quick loop for F5.3a: the biathlon course's progress shared (ONLY_COURSE=lag at about 150 ms RTT).
+        await mapChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         await courseChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
@@ -2311,6 +2474,7 @@ async function main() {
       await firingChecks(a, b, 'local network');
       await runChecks(a, b, 'local network');
       await statsChecks(a, b, 'local network');
+      await mapChecks(a, b, 'local network');
       await courseChecks(a, b, 'local network');
       await raceChecks(a, b, 'local network');
       await lobbyChecks(browser, a, b);

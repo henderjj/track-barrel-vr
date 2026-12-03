@@ -1,6 +1,6 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
 import { litInside } from './cabin-light.js';
-import { CASE_CLIPPED, CASE_HALF, MAP_CASE, RIGHT_WALL } from '../sim/map-case.js';
+import { CASE_CLIPPED, CASE_HALF, clippedEdges, MAP_CASE, rightWallAt } from '../sim/map-case.js';
 import { mergeParts, type Part } from './lowpoly.js';
 
 /**
@@ -54,20 +54,23 @@ export function createMapSheet(): Mesh {
 
 /**
  * The clips the case hangs on, in turret space, for the turret's mesh: two
- * small shelves under its bottom edge and a spring clip over its top edge,
- * each from the wall out past the case's front.
+ * small shelves under its bottom edge, from the wall out past the case's
+ * front, and a spring clip over its top edge from the roof's rounding (the
+ * case's top leans in from the wall, CASE_CLIPPED.tilt).
  */
 export function mapClipParts(): Part[] {
   const c = CASE_CLIPPED;
-  const caseFront = frameFront();
-  // Out from the wall (turret −x) to 4 mm past the case's frame.
-  const outer = c.x - caseFront - 0.004;
-  const reach = RIGHT_WALL + 0.01 - outer;
-  const midX = (RIGHT_WALL + 0.01 + outer) / 2;
-  const shelf = (z: number): Part => ({ geometry: new BoxGeometry(reach, 0.008, 0.03), color: CLIP, position: [midX, c.y - CASE_HALF - 0.004 - 0.001, z] });
-  return [
-    shelf(c.z - CASE_HALF * 0.6),
-    shelf(c.z + CASE_HALF * 0.6),
-    { geometry: new BoxGeometry(reach, 0.008, 0.04), color: CLIP, position: [midX, c.y + CASE_HALF + 0.004 + 0.001, c.z] },
-  ];
+  const e = clippedEdges(frameFront());
+  const thick = 0.008;
+  // Each from 1 cm into the wall to 4 mm past the case's frame, 5 mm clear of the case's lowest (highest) corner.
+  const clip = (y: number, front: number, z: number, width: number): Part => {
+    const inner = front - 0.004;
+    const wall = rightWallAt(y) + 0.01;
+    return { geometry: new BoxGeometry(wall - inner, thick, width), color: CLIP, position: [(wall + inner) / 2, y, z] };
+  };
+  const under = Math.min(e.bottomBack[1], e.bottomFront[1]) - 0.005 - thick / 2;
+  const over = Math.max(e.topBack[1], e.topFront[1]) + 0.005 + thick / 2;
+  const bottomFront = Math.min(e.bottomBack[0], e.bottomFront[0]);
+  const topFront = Math.min(e.topBack[0], e.topFront[0]);
+  return [clip(under, bottomFront, c.z - CASE_HALF * 0.6, 0.03), clip(under, bottomFront, c.z + CASE_HALF * 0.6, 0.03), clip(over, topFront, c.z, 0.04)];
 }

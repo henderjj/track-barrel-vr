@@ -63,7 +63,7 @@ Nothing to teach: the commander is heard, not worked.
 
 ## Headset check
 
-1. Play solo, Practice → Drive the tank. Game menu → Combat → Damage → Hit engine: the commander should say "We're hit! Engine's hit!" through the intercom, the tank's sound dropping under him. Every word should be clear over the engine.
+1. Play solo, the driver's seat (You → Swap seats). Game menu → Combat → Damage → Hit engine: the commander should say "We're hit! Engine's hit!" through the intercom, the tank's sound dropping under him. Every word should be clear over the engine.
 2. Damage → Repair: "Repairs done. We're fit to fight."
 3. Battle → Advance to contact → Start: the brief. Drive towards the guns; when one fires, a fire order. Turn the turret or the tank before the next: the traverse, clock and range should match where it is.
 4. Throw a track in a hard turn, or run the engine hot: his warning, once.

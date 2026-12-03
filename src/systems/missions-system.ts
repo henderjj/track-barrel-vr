@@ -25,6 +25,8 @@ import { shownHill, stopHill } from './hill-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
+import { AMBUSH_GROUND } from '../sim/maps/ambush.js';
+import { needMap } from './map-need.js';
 
 /** The host sends a mission again this often while it runs, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -60,12 +62,15 @@ export function startMissionInPlace(mission: Mission): void {
 
 /** Missions → Start (or Restart) a mission. The host does it; a guest asks. */
 export function startMissionRun(mission: Mission): void {
-  if (!netLink.isHost) {
-    const event = { t: `${mission}-ask`, start: true };
-    netLink.sendEvent(event);
-    return;
-  }
-  active?.startRun(mission);
+  // The ambush is fought on its own ground (F5.15).
+  needMap(AMBUSH_GROUND.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: `${mission}-ask`, start: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.startRun(mission);
+  });
 }
 
 /** Missions → Stop a mission: the enemy goes. */
@@ -83,6 +88,8 @@ interface MissionDebug<S> {
   start(): void;
   stop(): void;
   readonly sign: string;
+  /** Where the tank waits, world. */
+  readonly spot: { readonly x: number; readonly z: number };
 }
 
 /** The battery's groups each mission brings in. */
@@ -124,7 +131,8 @@ export class MissionsSystem extends createSystem({}) {
       netLink.events.set(`${mission}-ask`, (e) => {
         if (!netLink.isHost) return;
         const ask = e as { start?: unknown; stop?: unknown };
-        if (ask.start === true) this.startRun(mission);
+        // A guest asks once its own page is on the map; this page may still be switching, and its switch stops every mode as it builds: start once it is there.
+        if (ask.start === true) needMap(AMBUSH_GROUND.id, () => this.startRun(mission));
         else if (ask.stop === true) this.stopRun(mission);
       });
     }
@@ -142,6 +150,8 @@ export class MissionsSystem extends createSystem({}) {
       state: () => ({ ...self.ambushShown, out: [...self.ambushShown.out], away: [...self.ambushShown.away] }),
       start: () => startMissionRun('ambush'),
       stop: () => stopMissionRun('ambush'),
+      /** Where the tank waits behind the wall, world (F5.15: tests read it rather than its numbers). */
+      spot: { x: AMBUSH.x, z: AMBUSH.z },
       get sign() {
         return self.sign.visible ? self.signText : '';
       },

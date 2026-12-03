@@ -22,7 +22,8 @@ import {
 } from '../src/sim/range.js';
 import { SIGHT_STAND, TRUE_HALF_FIELD } from '../src/sim/sight.js';
 import { FOOTPRINT } from '../src/sim/tank-drive.js';
-import { CROSS_HALF, groundHeight, LANE_HALF, obstacleDistance, OBSTACLES, TILE } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES, TILE } from '../src/sim/terrain.js';
+import { CROSS_HALF, LANE_HALF } from '../src/sim/maps/training.js';
 
 describe('test range (F1.7)', () => {
   it('stands three targets at 100, 250 and 500 m up the range, on flat ground', () => {

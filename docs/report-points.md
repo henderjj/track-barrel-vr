@@ -21,7 +21,7 @@ Source files:
   - The board's third line, which was "Lead them in", shows the next report ("Report: RP1 at 040043") until both are passed.
   - Ambush starts the tank 210 m up the road. The SL counts as crossed, and RP1 is called as soon as it starts.
 - **Hold the hill and Ambush a column: March.** The Missions tab has a new **March** button next to each mission's Start.
-  - March puts the tank at SP, mended, engine warm and facing north, with the mission's rack. A sign gives the briefing: "Approach march: Hold the hill. Cross the SL, report RP1, RP2, take up position at RP3 (059063)".
+  - March puts the tank at SP, mended, engine warm and facing north, with the mission's rack. A sign gives the briefing: "Approach march: Hold the hill. Cross the SL, report RP1, RP2, take up position at RP3 (059063)" (on the training area, where the hill was until F5.14).
   - The board shows "Approach march: Hold the hill", what to cross or pass next and after that, and the tally ("Reports: SL, 1 of 3 RPs"). Its clock runs from SP.
   - The crew drives up the road, over the SL and past each RP in turn. The commander works out where each one is from the map and the compass.
   - The last RP is the mission's own starting position. Reaching it, within 15 m, begins the mission where the tank stands: the enemy comes in, and the mission's briefing goes on the sign. The tank isn't moved or reset.
@@ -38,7 +38,7 @@ Source files:
 | A report point counts within | 20 m of its middle | The map course's arrival distance: a crew finding it by map can be that far out |
 | The position counts within | 15 m | The tank has to be where the mission expects it, on the hill's reverse slope or behind the ambush wall |
 | Escort | RP1 at the 200 m marker, RP2 at the 400 m marker | On the convoy's road, short of the 600 m destination |
-| Hold the hill | RP1 (0, −250) on the road, RP2 (110, −360) in the field, RP3 the hill's start (192, −432) | Leaves the road where the hill's reverse slope is open going |
+| Hold the hill | On the hill ridge since F5.14 ([hill-map.md](hill-map.md)): SL 30 m north of its SP (0, 560), RP1 (30, 400), RP2 (40, 290) up between the hollows, RP3 on the reverse slope 100 m behind the crest's middle (0, 170) (the scenario's own Start is further back, at (0, 460)) | Open going up to the reverse slope, clear of the farm and the low hollows |
 | Ambush a column | RP1 (0, −300), RP2 (−90, −470), RP3 the ambush's start (−160, −560) | Comes up to the wall from the south, away from the column's road |
 
 Every point is on open ground, with a way to it from the previous one (unit-tested with the crewmate's path planner, `src/sim/nav-path.ts`).
@@ -92,7 +92,7 @@ Every point is on open ground, with a way to it from the previous one (unit-test
 ## Headset check
 
 1. Missions → Hold the hill → **March**. The tank should be at SP with the briefing sign, and the board should say "Approach march: Hold the hill", "Next: cross the SL".
-2. Take the map case (Practice isn't needed: it hangs behind the gunner's seat). Can you see the blue SL bar across the road just north of SP, and RP1 to RP3 circled, with RP3 by the red HOLD line?
+2. Take the map case (Practice isn't needed: it hangs on the wall to the gunner's right, over the shells). Can you see the blue SL bar across the road just north of SP, and RP1 to RP3 circled, with RP3 by the red HOLD line?
 3. Drive north over the SL. "Crossed the start line" should come up in the board's calls, and the SL should get a tick on the map.
 4. Find RP1 by the map and the compass and drive there. "Passing RP1" should come up, and its circle should get a tick. Try RP2 first on another march: it shouldn't count.
 5. Drive on to RP3. When you're within about 15 m, the hill's briefing should come up and the enemy should start coming. Was it clear when you had arrived?

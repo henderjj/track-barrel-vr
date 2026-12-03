@@ -18,8 +18,11 @@
  * SURFACES, a row in SURFACE_SOUND and a rule in surfaceAt: nothing else
  * needs to know it.
  */
-import { goingAt, onGravel, onTread } from './course.js';
+import { goingAt, mapWaterDepth, onGravel, onTread } from './course.js';
 import { BOGIES, TRACK } from './exterior.js';
+import { activeMap, onMapChange } from './maps/active-map.js';
+import { onBridge } from './map-bridges.js';
+import { onMapRoad } from './map-roads.js';
 import { onRoad } from './range.js';
 
 export const SURFACES = ['grass', 'dirt', 'gravel', 'mud', 'water', 'steel'] as const;
@@ -64,9 +67,22 @@ export const SURFACE_SOUND: Record<Surface, SurfaceSound> = {
   steel: { ring: 1.3, top: 1.4, thud: 1.2, grit: 0.15, gritHz: 2500, rumble: 1.1, rumbleOpen: 1.3, squeak: 1.2 },
 };
 
+/** Whether the active map has the range's roads and the biathlon course (src/sim/maps/): only then are their surfaces under the tracks. */
+let range = activeMap().fixtures.includes('range');
+let course = activeMap().fixtures.includes('course');
+onMapChange((map) => {
+  range = map.fixtures.includes('range');
+  course = map.fixtures.includes('course');
+});
+
 /** The surface at (x, z), world space: as drawn. */
 export function surfaceAt(x: number, z: number): Surface {
-  if (onRoad(x, z)) return 'dirt';
+  if (range && onRoad(x, z)) return 'dirt';
+  // A map's own bridges' stone decks (F5.16), then its roads (F5.15).
+  if (onBridge(x, z)) return 'gravel';
+  if (onMapRoad(x, z)) return 'dirt';
+  // A map's own ford (F5.21).
+  if (!course) return mapWaterDepth(x, z) > 0.05 ? 'water' : 'grass';
   if (onTread(x, z)) return 'steel';
   const going = goingAt(x, z);
   if (going === 1) return 'mud';

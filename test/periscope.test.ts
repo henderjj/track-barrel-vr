@@ -153,6 +153,18 @@ function eyesInto(id: 'driver' | 'gunner', back: number): Vec3[] {
 }
 
 describe('the crew periscopes (F1.6, F1.19)', () => {
+  it("seats the gunner 4 cm over the eye point so its periscope is met about as far up as the driver's, and the gunsight's eyepiece a short lean down (John, 2026-11-28)", () => {
+    const rise = (id: 'driver' | 'gunner') => lookingIn(PERISCOPES[id], 0.06, [0, 0, 0])[1] - (SEATS[id].eye[1] + SEATS[id].sitUp);
+    expect(SEATS.driver.sitUp).toBe(0);
+    expect(SEATS.gunner.sitUp).toBeCloseTo(0.04, 6);
+    expect(rise('gunner')).toBeLessThan(0.08);
+    expect(Math.abs(rise('gunner') - rise('driver'))).toBeLessThan(0.015);
+    // The gunsight's eyepiece stays where it was, at the eye point: 4 cm under the resting eyes.
+    expect(SEATS.gunner.eye[1] + SEATS.gunner.sitUp - EYEPIECE[1]).toBeCloseTo(0.04, 6);
+    // Still a hand's width and more under the turret roof.
+    expect(TURRET.roof - (SEATS.gunner.eye[1] + SEATS.gunner.sitUp)).toBeGreaterThan(0.3);
+  });
+
   it('puts each window just above its seat\'s main view: a short sit-up and lean, reachable inside the head box', () => {
     for (const id of PERISCOPE_IDS) {
       const s = PERISCOPES[id];

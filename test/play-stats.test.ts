@@ -24,7 +24,7 @@ import { RangeRun } from '../src/sim/range-run.js';
 import { SPEAKING_LEVEL } from '../src/sim/tank-audio.js';
 
 const DT = 1 / 90;
-const CONTEXT: RowContext = { at: '2026-10-28 12:00:00', seat: 'gunner', crewmate: 'player', vignette: 0.5, bumps: 'full', label: 'pair A' };
+const CONTEXT: RowContext = { at: '2026-10-28 12:00:00', seat: 'gunner', crewmate: 'player', vignette: 0.5, bumps: 'full', label: 'pair A', map: 'training' };
 const group = (name: string) => FUMBLE_GROUPS.indexOf(name as never);
 
 /** The run stepped `seconds` on, with the recorder watching it each frame and counting the seat; returns any end it saw. */
@@ -195,6 +195,10 @@ describe('play-test stats (F1.14)', () => {
     expect(cell(csv[2], 'fumbles')).toBe('');
     expect(cell(csv[3], 'kind')).toBe('visit');
     expect(cell(csv[3], 'time_s')).toBe('300.0');
+    // Each row says which map it was on (F5.13), the last column; a row kept from before maps leaves it empty.
+    for (const line of csv.slice(1)) expect(cell(line, 'map')).toBe('training');
+    expect(header.at(-1)).toBe('map');
+    expect(cell(csvLine({ ...log.rows[0], map: undefined }), 'map')).toBe('');
     expect(csvLine({ ...log.rows[0], label: 'a,b\nc' }).split(',')).toHaveLength(header.length);
 
     const kept = new StatsLog();

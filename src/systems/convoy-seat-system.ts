@@ -119,7 +119,7 @@ export class ConvoySeatSystem extends createSystem({}) {
   }
 
   update(delta: number): void {
-    if (seatLeverPulled(this.latch, this.lever.angle) && seating.mine === 'driver') {
+    if (seatLeverPulled(this.latch, this.lever.angle, this.lever.anyHeld) && seating.mine === 'driver') {
       seating.convoy = !seating.convoy;
     }
     this.placeLever();

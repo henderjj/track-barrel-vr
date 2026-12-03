@@ -1,7 +1,9 @@
 /**
- * Scenario: escort a convoy (F5.8, docs/escort.md). Four trucks follow the
- * crew's tank up the range road to the 600 m marker, past the guns dug in
- * on the left and, once the convoy is well up the road, the enemy tanks.
+ * Scenario: escort a convoy (F5.8, docs/escort.md; on its own map since
+ * F5.16, docs/escort-map.md). Four trucks follow the crew's tank up the
+ * convoy road (src/sim/maps/escort.ts) out of Long Wood, through the
+ * village and over the river's bridge to the farm, past three guns dug in
+ * along it and, once the convoy is past the village, the enemy tanks.
  * The trucks keep a set gap behind the tank, so where the crew halts, the
  * convoy halts: the crew decides how far into the guns' sight the trucks
  * come. The guns are laid for the convoy and fire on a truck they can see
@@ -11,11 +13,14 @@
  *
  * Engine-free and deterministic: the host runs it, the guest steps the same
  * trucks from the tank it sees and is corrected by the host's `escort`
- * event, and the tests drive it. Distances are along the range road (x 0),
- * d = -z (world; the range's start is 0).
+ * event, and the tests drive it. Distances are along the convoy road, d m
+ * from where the tank starts (convoyPoint, convoyD); the trucks wait at
+ * d < 0, behind it.
  */
 
 import { clock } from './combat.js';
+import { CONVOY, convoyPoint } from './maps/escort.js';
+import { rightOf, type RoadPoint } from './road-path.js';
 
 /** A truck as the enemy aims at it: its length, width and height to the top of its canvas tilt, m. */
 export const TRUCK = { length: 6.4, width: 2.25, height: 2.85 } as const;
@@ -24,9 +29,9 @@ export const TRUCK = { length: 6.4, width: 2.25, height: 2.85 } as const;
 export const ESCORT = {
   /** Trucks in the convoy. */
   trucks: 4,
-  /** They drive on the road's right half, x (world), m; a knocked-out truck slews off onto the verge. */
-  x: 1.6,
-  wreckX: 5.6,
+  /** They drive on the road's right half, this far right of its middle, m; a knocked-out truck slews off onto the verge, this far right. */
+  side: 1.6,
+  wreckSide: 5.6,
   /** Where the lead truck waits at the start, d (its gap behind the tank at the range's start), and the gap between trucks, m. */
   start: -50,
   spacing: 20,
@@ -38,18 +43,18 @@ export const ESCORT = {
   accel: 1.5,
   /** How eagerly a truck closes on where it wants to be: m/s per m off. */
   follow: 0.4,
-  /** The destination: the 600 m marker, d; once the tank is there, the trucks drive in past it. */
-  end: 600,
-  destination: 'the 600 m marker',
+  /** The destination: the farm's gateway, d (src/sim/maps/escort.ts); once the tank is there, the trucks drive in past it. */
+  end: CONVOY.end,
+  destination: CONVOY.destination,
   /** The trucks that must get through. */
   need: 2,
   /** The battery's seed. */
   seed: 5180,
-  /** The enemy tanks come up once the lead truck is this far up the road, or the crew has knocked out this many guns. */
-  tanksAtD: 250,
+  /** The enemy tanks come up once the lead truck is this far up the road (past the village), or the crew has knocked out this many guns. */
+  tanksAtD: CONVOY.tanksAtD,
   tanksAfterGuns: 2,
-  /** Missions → Escort a convoy → Ambush: the tank this far up the road, the convoy closed up behind it, gun A laid on the trucks. */
-  ambushD: 210,
+  /** Missions → Escort a convoy → Ambush: the tank this far up the road (out of Long Wood), the convoy closed up behind it, gun A laid on the trucks. */
+  ambushD: CONVOY.ambushD,
 } as const;
 
 /** The trucks' names, as the signs say them. */
@@ -113,12 +118,29 @@ export function noEscort(): EscortSnapshot {
 
 /**
  * Whether a truck `d` along the road is in sight of the enemy at all. Waiting
- * behind the start (d < 0) it is in the start field's cover, forming up: the
- * ground repeats every 800 m, and without this the copy of gun B in the tile
- * behind the start would see the last two trucks from 330 m.
+ * behind the start (d < 0) it is forming up in Long Wood's cover.
  */
 export function truckExposed(d: number): boolean {
   return d >= 0;
+}
+
+const road: RoadPoint = { x: 0, z: 0, heading: 0, s: 0 };
+const side: [number, number] = [0, 0];
+
+/**
+ * Where a truck `d` along the road stands, world x and z, and which way it
+ * faces (heading, as the tank's), into `out`: on the road's right half, or
+ * slewed off onto the verge if knocked out (but on the bridge).
+ */
+export function truckPlace(d: number, alive: boolean, out: { x: number; z: number; heading: number }): { x: number; z: number; heading: number } {
+  convoyPoint(d, road);
+  // On the bridge there is no verge: a wreck stays where it stopped, between the parapets.
+  const onBridge = Math.abs(d - CONVOY.bridgeD) < CONVOY.bridgeHalf + TRUCK.length / 2;
+  rightOf(road, alive || onBridge ? ESCORT.side : ESCORT.wreckSide, side);
+  out.x = side[0];
+  out.z = side[1];
+  out.heading = road.heading;
+  return out;
 }
 
 /** Trucks still running. */
@@ -262,8 +284,8 @@ export class EscortRun {
 
 /** The briefing, on the sign as the scenario starts. */
 export const ESCORT_BRIEFING = [
-  'Escort a convoy: four trucks to the 600 m marker',
-  'They follow 50 m behind you. Guns dug in on the left, tanks beyond',
+  'Escort a convoy: four trucks to the farm',
+  'They follow 50 m behind you. Guns expected at the village and the bridge, tanks beyond',
 ] as const;
 
 /** The debrief: the result, then the counts. */
@@ -300,7 +322,7 @@ export function convoyToGo(s: Readonly<EscortSnapshot>): number {
 export function escortBoard(s: Readonly<EscortSnapshot>): { objective: string; tasks: { text: string; done: boolean }[] } {
   if (s.phase === 'on') {
     return {
-      objective: `Convoy to the 600 m marker, ${convoyToGo(s)} m`,
+      objective: `Convoy to ${ESCORT.destination}, ${convoyToGo(s)} m`,
       tasks: [
         { text: `Trucks: ${trucksLeft(s)} of ${ESCORT.trucks} running`, done: false },
         { text: `Enemies: ${s.killed} of ${s.enemies} out`, done: s.enemies > 0 && s.killed >= s.enemies },

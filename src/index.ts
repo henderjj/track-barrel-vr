@@ -1,8 +1,13 @@
 import { PhysicsSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { preferHighPerformanceGpu } from './gpu-preference.js';
+import { settings } from './settings.js';
+import { useMap } from './sim/maps/active-map.js';
+import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
+import { MapSystem } from './systems/map-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
+import { HatchSystem } from './systems/hatch-system.js';
 import { CalloutCardSystem } from './systems/callout-card-system.js';
 import { CommanderVoiceSystem } from './systems/commander-voice-system.js';
 import { CrewBoardSystem } from './systems/crew-board-system.js';
@@ -22,6 +27,7 @@ import { GripSystem } from './systems/grip-system.js';
 import { LeverSystem } from './systems/lever-system.js';
 import { LoadingSystem } from './systems/loading-system.js';
 import { MechanismBenchSystem } from './systems/mechanism-bench-system.js';
+import { MenuPointerSystem } from './systems/menu-pointer-system.js';
 import { MechanismSystem } from './systems/mechanism-system.js';
 import { NetSystem } from './systems/net-system.js';
 import { OwnHandsSystem } from './systems/own-hands-system.js';
@@ -36,6 +42,7 @@ import { SeatSystem } from './systems/seat-system.js';
 import { SightSystem } from './systems/sight-system.js';
 import { SmokeSystem } from './systems/smoke-system.js';
 import { EnemySystem } from './systems/enemy-system.js';
+import { UnitsSystem } from './systems/units-system.js';
 import { DamageSystem } from './systems/damage-system.js';
 import { CombatSystem } from './systems/combat-system.js';
 import { EscortSystem } from './systems/escort-system.js';
@@ -55,6 +62,10 @@ import { TurretSystem } from './systems/turret-system.js';
 // On a two-GPU PC, start on the graphics card Link uses (src/gpu-preference.ts).
 preferHighPerformanceGpu();
 
+// The map to start on (F5.12, docs/map-framework.md; `?map=`). The `ground` asset holds the default map's ground; on
+// another, MapSystem builds its ground behind the black before the first view (F5.13, docs/map-switching.md).
+useMap(mapById(settings.map) ?? DEFAULT_MAP);
+
 World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
@@ -71,6 +82,9 @@ World.create(
   // After it (it reads both grips); the eye height it takes moves the player from the next frame.
   world.registerSystem(CalibrationSystem, { priority: -4 });
   world.registerSystem(NetSystem);
+  // Switching maps (F5.13): right after NetSystem, so a joining guest hears the map before any mode's word, and before
+  // DriveSystem, which places the ground for the map the switch has just made active.
+  world.registerSystem(MapSystem);
   // After NetSystem, which says who is host: the host drives the tank, a guest draws the host's. It moves the ground, not the cabin.
   world.registerSystem(DriveSystem);
   // Spike S2: before anything draws the hands on the moved rig. The seat system stands aside while it rides.
@@ -96,6 +110,8 @@ World.create(
   world.registerSystem(CompassSystem);
   // The commander's map case (F2.10): after the turret has turned this frame (it hangs on the turret's wall), before OwnHandsSystem draws the hand holding it.
   world.registerSystem(MapCaseSystem);
+  // The hatches (docs/hatches.md): after the kit has moved their levers and the convoy seat its wish; swings the lids before CabinLightSystem lets the daylight in through them.
+  world.registerSystem(HatchSystem);
   // The cabin's lighting (docs/interior.md): turns the turret's light with it, after TurretSystem sets its angle.
   world.registerSystem(CabinLightSystem);
   // Loading and firing (F1.10): after the turret (the gun's elevation, the power grip's trigger), before the throwables and the hands drawn on the lever.
@@ -106,6 +122,8 @@ World.create(
   world.registerSystem(SmokeSystem);
   // Enemy anti-tank guns (F3.2): after SmokeSystem, whose clouds hide the tank from them, and FiringSystem, whose decided shots knock them out.
   world.registerSystem(EnemySystem);
+  // Sides and allied tanks (F5.19): after EnemySystem, whose battery the allies fight and whose enemies fight them back.
+  world.registerSystem(UnitsSystem);
   // The tank's damage (F3.4): after EnemySystem, whose shells strike it; it sets the drive's damage for the next frame.
   world.registerSystem(DamageSystem);
   // The combat scenario and the fight's tuning (F3.10): after DamageSystem and EnemySystem, whose state it judges and whose numbers it sets.
@@ -157,6 +175,8 @@ World.create(
   // After NetSystem, which may have joined a crew from the page's link.
   world.registerSystem(StartScreenSystem);
   world.registerSystem(GameMenuSystem);
+  // The controller pointer's beam and reticle on the panels (docs/menu-pointer.md): after the panels have opened, closed or moved this frame.
+  world.registerSystem(MenuPointerSystem);
   world.registerSystem(PlatformSystem);
   // Handles for the automated XR tests.
   (window as unknown as { __debug: unknown }).__debug = { world, PhysicsSystem };

@@ -32,6 +32,7 @@ import {
   engineSpeed,
   gearCap,
   GEARS,
+  governorShare,
   IDLE_PULL,
   IDLE_RPM,
   MAX_RPM,
@@ -65,19 +66,26 @@ import {
   type GoingInput,
   LOAD_HEAT_SHARE,
   loadStrain,
+  biting,
   MUD_DECEL,
-  MUD_DRAG,
+  mudDrag,
+  ROCK_FREE,
+  ROCK_SECONDS,
   REFIT_SECONDS,
   RUN_ON,
   sidePush,
+  SINK_BACK_DRAG,
   SINK_DRAG,
+  SLIP_SECONDS,
   spareShare,
+  spinShare,
   stepSink,
   stepStrain,
   type ThrownSide,
   WATER_DRAG,
 } from './going.js';
-import { type Obstacle, obstacleDistance, OBSTACLES, TILE, wrapTile } from './terrain.js';
+import { obstaclesNear } from './obstacle-grid.js';
+import { type Obstacle, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
 import { OUTLINE_EXTENT } from './exterior.js';
 
 /** Height of the hull floor above the ground under the tracks, m. */
@@ -229,8 +237,13 @@ export interface TankDrive extends EngineState {
   /** A broken track or the transmission hit (F3.4): the tracks don't turn, as if the parking brake held them. */
   immobile: boolean;
   // The going (F5.3d, src/sim/going.ts).
-  /** How far the tracks have dug into mud, 0 to 1 (1: bogged, it only backs out). */
+  /** How far the tracks have dug into mud, 0 to 1 (1: bogged: driven gently in a low gear or reverse, or rocked, it works free). */
   sink: number;
+  /** How much faster than the hull spinning tracks run, m/s (the track speeds carry it; the engine revs with it). */
+  slip: number;
+  /** Rocking a bogged tank: the way it was last driven in the mud (1 on, -1 back, 0 none) and for how long, s. */
+  rockWay: number;
+  rockTime: number;
   /** How close a hard turn has come to throwing a track, 0 to 1 (1 throws it), and the sideways push on the tracks now, m/s². */
   strain: number;
   side: number;
@@ -262,7 +275,7 @@ export function createTankDrive(x = 0, z = 0, heading = 0): TankDrive {
     running: true, cranking: false, power: true, rough: false, crankTime: 0, starterRest: 0, runTime: 0, coldStart: false,
     chokeTime: 0, bogTime: 0, coldTime: 0, coughTimer: 0, heatTime: 0, stalls: 0, coughs: 0, stallCause: 'none', switchedOn: true,
     lastStart: 'starter', damage: 0, immobile: false,
-    sink: 0, strain: 0, side: 0, thrown: 0, refit: 0, wet: 0, falls: 0, fall: 0, against: 0, load: 0, mud: 0, water: 0,
+    sink: 0, slip: 0, rockWay: 0, rockTime: 0, strain: 0, side: 0, thrown: 0, refit: 0, wet: 0, falls: 0, fall: 0, against: 0, load: 0, mud: 0, water: 0,
   };
   settle(s);
   return s;
@@ -274,7 +287,7 @@ export function settle(s: TankDrive, feel: GroundFeel = FULL_BUMPS): TankDrive {
   s.pitch = clamp(g.pitch, -MAX_TILT, MAX_TILT) * feel.tilt;
   s.roll = clamp(g.roll, -MAX_TILT, MAX_TILT) * feel.tilt;
   s.y = g.height + CLEARANCE;
-  s.speed = s.accel = s.yawRate = s.pitchRate = s.rollRate = s.leftTrack = s.rightTrack = 0;
+  s.speed = s.accel = s.yawRate = s.pitchRate = s.rollRate = s.leftTrack = s.rightTrack = s.slip = 0;
   return s;
 }
 
@@ -388,19 +401,25 @@ export function stepDrive(
   const engaged = engagement(s, c);
   const coasting = engaged === 0;
   // The going (F5.3d): the slope and the mud or water the engine works against, or that run the tank on.
-  const drive = coasting ? 0 : gearDirection(s.gear);
+  // Which way the engine drives: the gear's, or with the automatic box the way the tillers ask (a forward gear backs too).
+  const drive = coasting ? 0 : realControls(c.mode) || speedTarget === 0 ? gearDirection(s.gear) : Math.sign(speedTarget);
   const demand = demandOf(c);
+  // The way the tracks are driven (none with the automatic box's tillers at rest).
+  const way = realControls(c.mode) || speedTarget !== 0 ? drive : 0;
+  // Bogged: the hull rests on the mud and the tracks can't drive it either way; worked free (stepGoing), it moves again.
   const stuck = s.sink >= 1;
-  const drag = MUD_DRAG * s.mud + WATER_DRAG * s.water + (s.speed >= 0 ? SINK_DRAG * s.sink : 0);
+  const backing = s.speed < -0.05 || (Math.abs(s.speed) <= 0.05 && way < 0);
+  const drag = mudDrag(s.mud, s.speed) + WATER_DRAG * s.water + (backing ? SINK_BACK_DRAG : SINK_DRAG) * s.sink;
   const gravity = coasting ? 0 : -GRAVITY * Math.sin(slope);
   const driving = drive !== 0 && speedTarget * drive > 0 && Math.abs(speedTarget) >= Math.abs(s.speed) - 0.05;
   // With the automatic box the engine opens up as far as it takes to hold the tillers' speed; with a Sherman's controls, the driver's throttle.
   const throttle = realControls(c.mode) ? IDLE_PULL + (1 - IDLE_PULL) * demand : 1;
-  const push = stuck && drive > 0 ? 0 : (GEAR_PUSH[s.gear] ?? 0) * throttle * engaged * enginePull;
+  const push = stuck ? 0 : (GEAR_PUSH[s.gear] ?? 0) * throttle * engaged * enginePull;
   const against = drive === 0 ? 0 : Math.max(0, -gravity * drive + drag);
   s.against = against;
   s.load = driving && demand > 0.2 ? loadStrain(against, s.gear) : 0;
-  const rise = speeding ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) : 0;
+  // The governor eases the revs into where the engine heads (GOVERNOR_BAND).
+  const rise = speeding ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) * governorShare(s.gear, s.speed, speedTarget) : 0;
   let speed = rise > 0
     ? approach(s.speed, speedTarget, rise * dt)
     : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
@@ -423,7 +442,7 @@ export function stepDrive(
     const top = (GEARS[s.gear]?.top ?? MAX_SPEED) * RUN_ON;
     speed = clamp(speed, -top, top);
   }
-  if (stuck && drive > 0 && speed > 0) speed = Math.min(speed, before);
+  if (stuck && Math.abs(speed) > Math.abs(before)) speed = before;
   let yawRate = approach(s.yawRate, yawTarget, MAX_YAW_ACCEL * dt);
 
   // Obstacles: no part of the outline may close on one faster than it could stop in the gap at BUMP_DECEL.
@@ -437,8 +456,12 @@ export function stepDrive(
   s.accel = (speed - before) / dt;
   s.speed = speed;
   s.yawRate = yawRate;
-  s.leftTrack = speed - (yawRate * TRACK_GAUGE) / 2;
-  s.rightTrack = speed + (yawRate * TRACK_GAUGE) / 2;
+  // Spun in mud, the tracks run on ahead of the hull, up to the speed the engine drives them at.
+  const spinning = way === 0 ? 0 : spinShare(s.mud, demand) * Math.max(0, Math.abs(engineSpeed(s, c)) - Math.abs(speed));
+  s.slip += (spinning - s.slip) * (1 - Math.exp(-dt / SLIP_SECONDS));
+  if (s.slip < 0.01 && spinning === 0) s.slip = 0;
+  s.leftTrack = speed - (yawRate * TRACK_GAUGE) / 2 + way * s.slip;
+  s.rightTrack = speed + (yawRate * TRACK_GAUGE) / 2 + way * s.slip;
   s.heading += yawRate * dt;
   // Forward is -Z turned by the heading.
   s.x += -Math.sin(s.heading) * speed * dt;
@@ -456,7 +479,7 @@ export function stepDrive(
   s.pitch = pitch;
   s.roll = roll;
   s.y += (g.height + CLEARANCE - s.y) * (1 - Math.exp(-dt / feel.heightSeconds));
-  stepGoing(s, demand, drive > 0, dt);
+  stepGoing(s, demand, way, dt);
   stepEngineGauges(s, dt);
   return s;
 }
@@ -467,8 +490,9 @@ export function stepDrive(
  * throwing the outside track, the ford drowning an engine pushed through
  * too fast, and a fall off the bridge putting the tank back at its start.
  */
-function stepGoing(s: TankDrive, demand: number, forwards: boolean, dt: number): void {
-  s.sink = stepSink(s.sink, s.mud, demand, s.speed, forwards, dt);
+function stepGoing(s: TankDrive, demand: number, way: number, dt: number): void {
+  s.sink = stepSink(s.sink, s.mud, demand, s.speed, way !== 0, dt, biting(s.gear, demand));
+  stepRock(s, demand > 0.1 ? way : 0, dt);
   s.side = sidePush(s.speed, s.yawRate, s.roll, s.mud);
   if (s.thrown === 0) {
     s.strain = stepStrain(s.strain, s.side, dt);
@@ -496,6 +520,27 @@ function stepGoing(s: TankDrive, demand: number, forwards: boolean, dt: number):
 }
 
 /**
+ * Rocking a dug-in tank (src/sim/going.ts): each change of the way it is
+ * driven in the mud, after ROCK_SECONDS driven the other way, knocks
+ * ROCK_FREE off its sink. `way` is the way it is driven now (0: not).
+ */
+function stepRock(s: TankDrive, way: number, dt: number): void {
+  if (s.sink === 0) {
+    s.rockWay = 0;
+    s.rockTime = 0;
+    return;
+  }
+  if (way === 0) return;
+  if (way === s.rockWay) {
+    s.rockTime += dt;
+    return;
+  }
+  if (s.rockWay !== 0 && s.rockTime >= ROCK_SECONDS) s.sink = Math.max(0, s.sink - ROCK_FREE);
+  s.rockWay = way;
+  s.rockTime = 0;
+}
+
+/**
  * A fall off the bridge `dt` s on: halfway through the black, the tank goes
  * back to BRIDGE_START, at rest. Halfway, not as the view turns black: the
  * fade drawn on a frame is the one worked out the frame before
@@ -517,6 +562,7 @@ function backToBridge(s: TankDrive): void {
   s.z += wrapTile(BRIDGE_START.z - s.z);
   s.heading = BRIDGE_START.heading;
   s.sink = 0;
+  s.rockWay = s.rockTime = 0;
   s.strain = 0;
   s.wet = 0;
   settle(s);
@@ -638,66 +684,6 @@ const OUTLINE_REACH = Math.max(...OUTLINE.map(([x, z]) => Math.hypot(x, z)));
 const normal: [number, number] = [0, 0];
 const slowed = { factor: 1, touching: false, closing: 0 };
 
-/**
- * The obstacles near a point, from a list bucketed into BUCKET m squares of
- * the tile (built once per list): the world has a couple of hundred, and
- * each step needs only the few within reach of the tank.
- */
-const BUCKET = 20;
-const BUCKETS = Math.round(TILE / BUCKET);
-interface ObstacleIndex {
-  /** Each bucket's obstacles, as indices into the list. */
-  buckets: number[][];
-  /** The query each obstacle was last gathered for, so one in several buckets is gathered once. */
-  seen: Int32Array;
-  stamp: number;
-}
-const indexes = new WeakMap<readonly Obstacle[], ObstacleIndex>();
-const near: Obstacle[] = [];
-
-function bucketOf(v: number): number {
-  return Math.min(BUCKETS - 1, Math.floor((wrapTile(v) + TILE / 2) / BUCKET));
-}
-
-function indexOf(list: readonly Obstacle[]): ObstacleIndex {
-  let index = indexes.get(list);
-  if (index) return index;
-  const buckets: number[][] = Array.from({ length: BUCKETS * BUCKETS }, () => []);
-  list.forEach((o, i) => {
-    // Every bucket its circle reaches into.
-    const span = Math.ceil(o.r / BUCKET);
-    const bx = bucketOf(o.x);
-    const bz = bucketOf(o.z);
-    for (let a = -span; a <= span; a++) {
-      for (let b = -span; b <= span; b++) buckets[((bx + a + BUCKETS) % BUCKETS) * BUCKETS + ((bz + b + BUCKETS) % BUCKETS)].push(i);
-    }
-  });
-  index = { buckets, seen: new Int32Array(list.length), stamp: 0 };
-  indexes.set(list, index);
-  return index;
-}
-
-/** The obstacles of `list` that could be within `radius` m of (x, z), into the shared `near` (no allocation once warm). */
-function nearby(list: readonly Obstacle[], x: number, z: number, radius: number): readonly Obstacle[] {
-  const index = indexOf(list);
-  const stamp = ++index.stamp;
-  near.length = 0;
-  const span = Math.ceil(radius / BUCKET);
-  const bx = bucketOf(x);
-  const bz = bucketOf(z);
-  for (let a = -span; a <= span; a++) {
-    for (let b = -span; b <= span; b++) {
-      const bucket = index.buckets[((bx + a + BUCKETS * 4) % BUCKETS) * BUCKETS + ((bz + b + BUCKETS * 4) % BUCKETS)];
-      for (let k = 0; k < bucket.length; k++) {
-        const i = bucket[k];
-        if (index.seen[i] === stamp) continue;
-        index.seen[i] = stamp;
-        near.push(list[i]);
-      }
-    }
-  }
-  return near;
-}
 
 /**
  * How much to scale the tank's speed and turn rate this step so that no
@@ -716,7 +702,7 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
   const vz = -c * speed;
   // Only obstacles the tank could reach within a couple of seconds.
   const reach = OUTLINE_REACH + Math.abs(speed) * 2 + Math.abs(yawRate) * OUTLINE_REACH * 2 + 0.5;
-  for (const o of nearby(obstacles, s.x, s.z, reach)) {
+  for (const o of obstaclesNear(obstacles, s.x, s.z, reach)) {
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
     // Squared, not Math.hypot: this runs for every obstacle in the world each step.
@@ -750,7 +736,7 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
 function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
   const c = Math.cos(s.heading);
   const sn = Math.sin(s.heading);
-  for (const o of nearby(obstacles, s.x, s.z, OUTLINE_REACH + 0.5)) {
+  for (const o of obstaclesNear(obstacles, s.x, s.z, OUTLINE_REACH + 0.5)) {
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
     if (Math.hypot(dx, dz) > OUTLINE_REACH + o.r + 0.5) continue;

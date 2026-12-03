@@ -28,7 +28,8 @@ type V3 = [number, number, number];
 function headIn(seat: SeatId, lean: V3, yaw = 0, pitch = 0, roll = 0, turretYaw = 0): [V3, [number, number, number, number]] {
   const s = SEATS[seat];
   const seatYaw = s.frame === 'turret' ? turretYaw : 0;
-  const eye = seatToHull(s, turretYaw, s.eye, [0, 0, 0]);
+  // Where the eyes rest: the gunner's seat sits a little above its eye point (`sitUp`).
+  const eye = seatToHull(s, turretYaw, [s.eye[0], s.eye[1] + s.sitUp, s.eye[2]], [0, 0, 0]);
   const up = new Vector3(0, 1, 0);
   const neckAtRest = new Vector3(...NECK_BASE).applyAxisAngle(up, seatYaw).add(new Vector3(...eye));
   const neck = neckAtRest.add(new Vector3(...lean).applyAxisAngle(up, seatYaw));

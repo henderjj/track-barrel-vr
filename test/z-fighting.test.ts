@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from '@iwsdk/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as cabin from '../src/scene-assets/cabin.scene-asset.js';
 import * as ride from '../src/scene-assets/ride.scene-asset.js';
 import * as loading from '../src/scene-assets/loading.scene-asset.js';
@@ -20,6 +20,8 @@ import { markerParts, targetParts } from '../src/scene-assets/range.scene-asset.
 import { MARKER_RANGES, RANGE_TARGETS } from '../src/sim/range.js';
 import * as sight from '../src/scene-assets/sight.scene-asset.js';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { DEFAULT_MAP, MAPS } from '../src/sim/maps/map-list.js';
 import { GROUND_Y } from '../src/sim/cabin.js';
 import { insideCabin } from '../src/sim/interior.js';
 import { hipPoint, SEATS } from '../src/sim/cabin.js';
@@ -176,6 +178,7 @@ function addLoading(turret: Object3D, gun: Object3D, load: Loading): void {
 }
 
 describe('no faces that flicker through each other (z-fighting)', () => {
+  afterEach(() => useMap(DEFAULT_MAP));
   // Add every new model here: static scenery with what stands on it, and
   // each moving part in each of the poses it is drawn in.
   it('in the tank: hull, and the turret facing every way it turns', () => {
@@ -228,6 +231,41 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('with the hatch latches (docs/hatches.md): each on its base shut, half way and open, its lid swung to match, the turret turned', async () => {
+    const { Matrix4, Vector3 } = await import('@iwsdk/core');
+    const hatches = await import('../src/sim/hatches.js');
+    const { createHatchLatchBase, createHatchLatchHandle } = await import('../src/scene-assets/hatch.scene-asset.js');
+    const { x, y, z } = hatches.LATCH_AXES;
+    const basis = new Matrix4().makeBasis(new Vector3(...x), new Vector3(...y), new Vector3(...z));
+    const withLatch = (root: Object3D, hatch: 'driver' | 'gunner', openness: number) => {
+      const names = cabin.HATCH_LID_NAMES[hatch];
+      const lid = root.getObjectByName(names.open)!;
+      lid.visible = openness > 0;
+      root.getObjectByName(names.closed)!.visible = openness <= 0;
+      if (hatch === 'driver') lid.rotation.y = hatches.driverLidTurn(openness);
+      else lid.rotation.x = hatches.gunnerLidTurn(openness);
+      const holder = new Group();
+      holder.position.set(...hatches.latchPivot(hatch, [0, 0, 0]));
+      holder.add(createHatchLatchBase());
+      const mount = new Group();
+      mount.position.y = -hatches.KNOB_DROP;
+      mount.quaternion.setFromRotationMatrix(basis);
+      const handle = createHatchLatchHandle();
+      handle.rotation.x = -(hatches.HATCH_SHUT + (hatches.HATCH_OPEN - hatches.HATCH_SHUT) * openness);
+      mount.add(handle);
+      holder.add(mount);
+      root.add(holder);
+      root.updateMatrixWorld(true);
+      return root;
+    };
+    for (const openness of [0, 0.5, 1]) {
+      const hull = withLatch(cabin.createHull(), 'driver', openness);
+      for (const yaw of [0, Math.PI / 4, -Math.PI / 3]) {
+        expectNone([hull, withLatch(turretWith(yaw, 0, 0), 'gunner', openness)], CABIN_GAP);
+      }
+    }
+  });
+
   it("in the turret: the gun at each end of its elevation, and the gunner's controls turned (F1.8)", () => {
     const hull = cabin.createHull();
     for (const [elevation, turn] of [[MIN_ELEVATION, 0], [MAX_ELEVATION, 1.3], [0.05, -2.2], [-0.1, Math.PI]]) {
@@ -238,7 +276,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it("on the driver's station (F1.5): its levers at both ends and in their notches, its needles, and the switch strip's caps in and out (F1.17) and its toggles both ways", async () => {
     const { Group } = await import('@iwsdk/core');
     const station = await import('../src/sim/driver-station.js');
-    const { createGearReadout, createLamp, createNeedle } = await import('../src/scene-assets/driver-station.scene-asset.js');
+    const { createGearReadout, createLamp, createNeedle, createTripCounter } = await import('../src/scene-assets/driver-station.scene-asset.js');
     const fittings = await import('../src/sim/interior-fittings.js');
     const { createClutchPushRod, createPedal } = await import('../src/scene-assets/interior-fittings.js');
     const hull = cabin.createHull();
@@ -288,6 +326,11 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       station.dialCentre(station.GEAR_PLATE, at);
       readout.position.set(at[0], at[1] + station.GEAR_READOUT.y, 0);
       panel.add(readout);
+      // The trip counter's window in the speedometer (map orders, 1 December 2026), under its needle at every reading.
+      const trip = createTripCounter();
+      station.dialCentre(station.DIALS.findIndex((d) => d.id === 'speed'), at);
+      trip.position.set(at[0], at[1] + station.TRIP_COUNTER.y, 0);
+      panel.add(trip);
       // The switch strip: the voltmeter's needle, the lamps, and each cap out, half in (a switch on) or fully in.
       const volt = createNeedle();
       station.onSwitchPanel(station.VOLTMETER.x, 0, at);
@@ -396,7 +439,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       turret.rotation.y = yaw;
       const clipped = mapCase();
       clipped.position.set(CASE_CLIPPED.x, CASE_CLIPPED.y, CASE_CLIPPED.z);
-      clipped.rotation.y = CASE_CLIPPED.yaw;
+      clipped.rotation.set(CASE_CLIPPED.tilt, CASE_CLIPPED.yaw, 0, 'YXZ');
       turret.add(clipped);
       turret.updateMatrixWorld(true);
       expectNone([turret], CABIN_GAP);
@@ -508,7 +551,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
-  /** The test range's ground (F1.4, F1.7) where the scene puts it, under the hull parked at the start. */
+  /** The active map's ground (F1.4, F1.7, F5.12) where the scene puts it, under the hull parked at the start. */
   const ground = () => {
     const terrain = createTerrain();
     terrain.position.y = GROUND_Y;
@@ -516,10 +559,18 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     return terrain;
   };
 
-  it('on the range: the ground with its roads, targets, markers, the biathlon course, rocks, walls and houses, and the tank parked on it', () => {
-    // Faces inside the crew compartment are only seen from inside it, from 0.3 to 3 m: the cabin's 3 mm rule (above) holds for them.
-    expectNone([ground(), cabin.createHull()], WORLD_GAP, (at) => insideCabin([at.x, at.y, at.z], 0));
-  });
+  // Every map's ground (F5.12, docs/map-framework.md), with what stands on it: a new map is checked by being in MAPS.
+  for (const map of MAPS) {
+    it(`on the ${map.name}: the ground with its fixtures (${map.fixtures.join(', ') || 'none'}), rocks, walls and houses, and the tank parked on it`, () => {
+      useMap(map);
+      try {
+        // Faces inside the crew compartment are only seen from inside it, from 0.3 to 3 m: the cabin's 3 mm rule (above) holds for them.
+        expectNone([ground(), cabin.createHull()], WORLD_GAP, (at) => insideCabin([at.x, at.y, at.z], 0));
+      } finally {
+        useMap(DEFAULT_MAP);
+      }
+    });
+  }
 
   it("on each of the test range's targets and markers on their own (F1.7)", () => {
     RANGE_TARGETS.forEach((target, i) => {
@@ -531,6 +582,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   });
 
   it('on the biathlon course (F5.3a): each gate, the start and finish, both firing boxes and every board on its own, and the tracks with them where they meet', async () => {
+    // On the biathlon ground, the course's own map (F5.13).
+    useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
     const { BOX_Z, COURSE_TARGETS, GATES, PENALTY_GATE } = await import('../src/sim/course.js');
     GATES.forEach((gate, i) => expectNone([mesh(mergeParts(course.gateParts(gate)), `Gate ${i}`)], WORLD_GAP));
@@ -543,6 +596,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   });
 
   it('on the biathlon\'s driving challenge (F5.3d): the bridge, the water, a slalom post standing and knocked over, and all of them on the course', async () => {
+    // On the biathlon ground, the course's own map (F5.13).
+    useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
     const { SLALOM_POSTS } = await import('../src/sim/course.js');
     const { groundHeight } = await import('../src/sim/terrain.js');
@@ -674,6 +729,20 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       expectNone([tank], WORLD_GAP);
     }
     expectNone([createEnemyTankWreck(0)], WORLD_GAP);
+  });
+
+  it('on an allied Sherman, its turret turned every way, and knocked out (F5.19)', async () => {
+    const { createAllyTank, createAllyTankWreck } = await import('../src/scene-assets/ally-tank.scene-asset.js');
+    for (const turn of [0, 0.8, Math.PI / 2, 2.4, Math.PI]) {
+      const { hull, turret } = createAllyTank();
+      turret.rotation.y = turn;
+      const tank = new Group();
+      tank.add(hull);
+      hull.add(turret);
+      tank.updateMatrixWorld(true);
+      expectNone([tank], WORLD_GAP);
+    }
+    expectNone([createAllyTankWreck()], WORLD_GAP);
   });
 
   it('on an enemy lorry, whole and knocked out (F5.10)', async () => {

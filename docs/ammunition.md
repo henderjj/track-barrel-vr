@@ -59,7 +59,7 @@ As gunner it loads AP, as before, until the driver calls a round (Calls → Gunn
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Stop at once if you feel unwell.
 
-1. Enter VR alone. Game menu (Y) → **Practice → Load and fire → Gunner**. Look right at the rack: two black shells with silver bands below, an olive one with a yellow band above nearest you, a grey one with a yellow band at the far end. Say if the three are easy to tell apart at a glance, and in the dark turret with the hatches shut.
+1. Enter VR alone. Game menu (Y) → **the gunner's seat (You → Swap seats)**. Look right at the rack: two black shells with silver bands below, an olive one with a yellow band above nearest you, a grey one with a yellow band at the far end. Say if the three are easy to tell apart at a glance, and in the dark turret with the hatches shut.
 2. Load the olive (HE) shell: the board says "Loaded HE: fire!".
 3. Lean in to the gunsight: there are two scales below the chevron, AP on the right and HE on the left. Say if they are readable and if it is clear which is which.
 4. Game menu → **Combat → Ready on the gun → HE**. You are laid on the 250 m gun with HE loaded. Fire: a big orange-and-black burst on the gun, and the board says "HE hit". Then lay a little to its right on the ground with the crank and the HE scale's 250 m mark, and fire HE again: a burst within a few metres still counts ("HE burst 3 m from ... hit").

@@ -38,7 +38,8 @@ import { INSTANT_SPOTTING } from '../src/sim/combat.js';
 import { rng } from '../src/sim/random.js';
 import { FOG } from '../src/sim/range.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
-import { COURSE_FIELD, groundHeight, LANE_HALF, OBSTACLES, outsideCourseField, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, wrapTile } from '../src/sim/terrain.js';
+import { LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */
@@ -61,10 +62,9 @@ function run(b: EnemyBattery, tank: TankTarget, seconds: number, clear = seeAll,
 
 // The laying and firing tests spot the tank at once, as F3.2 did: spotting (F3.10) has its own tests in test/combat.test.ts.
 describe('enemy anti-tank guns (F3.2)', () => {
-  it('stand on open ground off the lane, clear of the obstacles and the biathlon field', () => {
+  it('stand on open ground off the lane, clear of the obstacles', () => {
     for (const g of ENEMY_GUNS) {
       expect(Math.abs(g.x), g.name).toBeGreaterThan(LANE_HALF + 20);
-      expect(outsideCourseField(g.x, g.z), g.name).toBeGreaterThan(COURSE_FIELD.blend);
       for (const o of OBSTACLES) {
         expect(Math.hypot(wrapTile(o.x - g.x), wrapTile(o.z - g.z)) - o.r, `${g.name} by an obstacle`).toBeGreaterThan(10);
       }

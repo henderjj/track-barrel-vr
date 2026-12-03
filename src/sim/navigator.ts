@@ -66,17 +66,107 @@ export function headingOrder(cp: number, spot: SpotFrom): string {
 /** The crewmate gives the next heading this often while the course runs, s, and at once when a checkpoint is reached. */
 export const HEADING_EVERY = 12;
 
-/** A `nav-goto` event: the spot the commander touched, on the map's copy of the ground. */
+/**
+ * How the commander's map orders are measured (John, 2026-12-01: "Make it
+ * a difficulty setting"), the `mapnav` setting:
+ * - `easy`: one touch on the goal; the bearing, distance and turn are
+ *   measured from where the tank really is, which the map never shows.
+ * - `real`: two touches, first where the commander reckons the tank is
+ *   (the fix), then the goal; the bearing and distance are measured
+ *   between the two marks, as with a protractor and ruler on a real map,
+ *   so a wrong fix sends the tank the wrong way. No turn: the commander
+ *   can't see the hull's heading on the map; the driver steers the bearing
+ *   on the compass's course card.
+ */
+export type MapNav = 'easy' | 'real';
+export const MAP_NAVS: readonly MapNav[] = ['easy', 'real'];
+
+/** A second touch this close to the fix, m, rubs the fix out instead of ordering: the commander had it wrong. */
+export const FIX_RUB_OUT = 15;
+
+/** The commander's touches so far: in Realistic, the fix waiting for its goal. */
+export interface NavTouches {
+  fix: { x: number; z: number } | null;
+}
+
+/**
+ * What a touch at (x, z) on the map does, the touches updated:
+ * - `order`: an order to the driver, from the true tank (Easy) or from the fix (Realistic, `from` set; the fix is used up);
+ * - `fix`: the first of Realistic's two touches, the fix pencilled;
+ * - `unfix`: a touch on the fix again, rubbing it out.
+ */
+export function navTouch(mode: MapNav, touches: NavTouches, x: number, z: number): { kind: 'order' | 'fix' | 'unfix'; from: { x: number; z: number } | null } {
+  if (mode === 'easy') {
+    touches.fix = null;
+    return { kind: 'order', from: null };
+  }
+  const fix = touches.fix;
+  if (!fix) {
+    touches.fix = { x, z };
+    return { kind: 'fix', from: null };
+  }
+  touches.fix = null;
+  if (Math.hypot(x - fix.x, z - fix.z) < FIX_RUB_OUT) return { kind: 'unfix', from: null };
+  return { kind: 'order', from: fix };
+}
+
+/** The leg between two marks on the map: its bearing (degrees clockwise from north) and distance; `turn` is left 0. */
+export function legBetween(fx: number, fz: number, x: number, z: number, out: SpotFrom): SpotFrom {
+  spotFrom(fx, fz, 0, x, z, out);
+  out.turn = 0;
+  return out;
+}
+
+/** Realistic's order, measured between the fix and the goal: "Driver, go to 046036: steer 045°, 320 m". */
+export function legOrder(leg: SpotFrom, x: number, z: number): string {
+  return `Driver, go to ${gridRef(x, z, 6)}: steer ${bearingWords(leg.bearing)}, ${distanceWords(leg.distance)}`;
+}
+
+/** The leg's figures as pencilled beside its line on the map: "045° 320 m". */
+export function legLabel(leg: SpotFrom): string {
+  return `${bearingWords(leg.bearing)} ${distanceWords(leg.distance)}`;
+}
+
+/**
+ * Where a driver ends up steering the measured leg from where the tank
+ * really is (tx, tz): the tank's place plus the leg from the fix to the
+ * goal, kept on the map. With a true fix it is the goal; with a wrong one
+ * it is off by as much as the fix was.
+ */
+export function legEnd(tx: number, tz: number, fx: number, fz: number, x: number, z: number, bounds: Bounds, out: [number, number]): [number, number] {
+  out[0] = Math.min(bounds.east, Math.max(bounds.west, tx + x - fx));
+  out[1] = Math.min(bounds.south, Math.max(bounds.north, tz + z - fz));
+  return out;
+}
+
+/** The map's edges, world m (+X east, −Z north). */
+interface Bounds {
+  west: number;
+  east: number;
+  north: number;
+  south: number;
+}
+
+/** A `nav-goto` event: the spot the commander touched, on the map's copy of the ground, and in Realistic the fix it was measured from (fx, fz). */
 export interface GotoEvent {
   t: 'nav-goto';
   x: number;
   z: number;
+  fx?: number;
+  fz?: number;
 }
 
-/** A goto from the network, or null if it isn't one (a spot on the map's ground, finite). */
-export function parseGoto(e: unknown, bounds: { west: number; east: number; north: number; south: number }): { x: number; z: number } | null {
+function onMapBounds(x: unknown, z: unknown, b: Bounds): x is number {
+  return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z) && x >= b.west && x <= b.east && z >= b.north && z <= b.south;
+}
+
+/** A goto from the network, or null if it isn't one (a spot on the map's ground, finite, and its fix too if it has one). */
+export function parseGoto(e: unknown, bounds: Bounds): { x: number; z: number; from: { x: number; z: number } | null } | null {
   const o = e as Partial<GotoEvent> | null;
-  if (!o || typeof o.x !== 'number' || typeof o.z !== 'number' || !Number.isFinite(o.x) || !Number.isFinite(o.z)) return null;
-  if (o.x < bounds.west || o.x > bounds.east || o.z < bounds.north || o.z > bounds.south) return null;
-  return { x: o.x, z: o.z };
+  if (!o || !onMapBounds(o.x, o.z, bounds)) return null;
+  const x = o.x as number;
+  const z = o.z as number;
+  if (o.fx === undefined && o.fz === undefined) return { x, z, from: null };
+  if (!onMapBounds(o.fx, o.fz, bounds)) return null;
+  return { x, z, from: { x: o.fx as number, z: o.fz as number } };
 }

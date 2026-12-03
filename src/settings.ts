@@ -4,6 +4,8 @@ import { type Bumps, parseBumps, VIGNETTE_STRENGTHS } from './sim/comfort.js';
 import { type EngineStart, parseEngineStart } from './sim/engine.js';
 import { type GearboxMode, parseGearbox } from './sim/gearbox.js';
 import { type OpenHatches, parseHatches } from './sim/interior.js';
+import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
+import { MAP_NAVS, type MapNav } from './sim/navigator.js';
 
 /**
  * Runtime settings, read once when the page loads: first the ones saved from
@@ -135,6 +137,13 @@ export interface Settings {
    */
   hullmark: boolean;
   /**
+   * How the commander's map orders are measured (docs/navigator.md, John
+   * 2026-12-01): `easy` (the default), one touch on the goal, measured from
+   * where the tank really is; `real`, two touches, the fix then the goal,
+   * measured between them. The game menu's Tank tab changes it at once.
+   */
+  mapnav: MapNav;
+  /**
    * Pop-ups (F6.5, docs/crew-board.md): news of the fight and the drills
    * (hits, enemies firing, a thrown track) goes on the crew board in each
    * seat; with this on it also floats in front of the player as it used to.
@@ -152,6 +161,13 @@ export interface Settings {
    * `scatter=0` fires every round exactly along the bore, for the tests.
    */
   scatter: boolean;
+  /**
+   * The map to start on (F5.12, docs/map-framework.md): `map=<id>`, for
+   * development and the browser tests; an id no map has starts on the
+   * training area. Only the training area so far: F5.13 builds any other
+   * map's ground when it is chosen.
+   */
+  map: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -190,9 +206,11 @@ export const DEFAULT_SETTINGS: Settings = {
   lamps: 1,
   card: true,
   hullmark: true,
+  mapnav: 'easy',
   popups: false,
   boardRanges: true,
   scatter: true,
+  map: DEFAULT_MAP.id,
 };
 
 function num(params: URLSearchParams, key: string, fallback: number, min: number, max: number): number {
@@ -255,9 +273,11 @@ export function parseSettings(search: string): Settings {
     lamps: num(params, 'lamps', d.lamps, 0, 4),
     card: bool(params, 'card', d.card),
     hullmark: bool(params, 'hullmark', d.hullmark),
+    mapnav: (MAP_NAVS as readonly string[]).includes(params.get('mapnav') ?? '') ? (params.get('mapnav') as MapNav) : d.mapnav,
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),
     scatter: bool(params, 'scatter', d.scatter),
+    map: mapById(params.get('map') ?? '')?.id ?? d.map,
   };
 }
 

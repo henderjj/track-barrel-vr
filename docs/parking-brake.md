@@ -48,7 +48,7 @@ Driving with the brake on (after starting the engine, if it is stopped), its lef
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Stop at once if you feel unwell.
 
-1. Game menu (Y) → **Practice → Drive the tank → Drive**, and start the engine.
+1. Game menu (Y) → **the driver's seat (You → Swap seats)**, and start the engine.
 2. Take your left hand off the left tiller and find the parking brake lever by your left knee. Pull it up and back: feel the ratchet click, and see the BRAKE lamp light on the instrument box.
 3. Push both tillers forwards: the tank doesn't move, and a sign says the parking brake is on.
 4. Try pushing the lever down without the trigger: it won't go. Hold the left trigger and push it down: it goes, the lamp goes out, and the tank drives.

@@ -67,10 +67,16 @@ import { RANGE_TARGETS, sightLimit, targetFoot } from '../src/sim/range.js';
 import { SIGHT_STAND, TRUE_HALF_FIELD } from '../src/sim/sight.js';
 import { MAX_YAW_RATE } from '../src/sim/comfort.js';
 import { createTankDrive, FOOTPRINT } from '../src/sim/tank-drive.js';
-import { CELL, COURSE_FIELD, CROSS_HALF, courseRelief, FIRING_LANES, laneDirection, groundHeight, HILL, LANE_HALF, obstacleDistance, OBSTACLES, outsideCourseField, outsideFiringLanes, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import { CELL, groundHeight, obstacleDistance, OBSTACLES, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON, COURSE_FIELD, courseRelief, FIRING_LANES, laneDirection, HILL, outsideCourseField, outsideFiringLanes } from '../src/sim/maps/biathlon.js';
+import { CROSS_HALF, LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 const DEG = Math.PI / 180;
+
+// The course is the biathlon ground's (F5.13).
+useMap(BIATHLON);
 
 /** Drive a tank's middle along `points`, a metre at a time, into `progress`, standing still `stand` s at the end. */
 function driveAlong(progress: CourseProgress, points: readonly PathPoint[], speed = 5): void {
@@ -169,8 +175,8 @@ describe('biathlon course (F5.3a)', () => {
     expect(throughGate(g, g.x + 3, g.z - 1, g.x + 3, g.z + 1)).toBe(-1);
     expect(throughGate(g, g.x + g.half + 1, g.z + 1, g.x + g.half + 1, g.z - 1)).toBe(0);
     expect(throughGate(g, g.x, g.z + 3, g.x, g.z + 1)).toBe(0);
-    // The same gate a tile away.
-    expect(throughGate(g, g.x + 800, g.z - 799, g.x + 800, g.z - 801)).toBe(1);
+    // The biathlon ground doesn't repeat (F5.13): 800 m away is nowhere near the gate.
+    expect(throughGate(g, g.x + 800, g.z - 799, g.x + 800, g.z - 801)).toBe(0);
   });
 
   it('marks out two firing boxes on the east side, the tank\'s middle inside one counting as in it', () => {
@@ -274,7 +280,7 @@ describe('biathlon course (F5.3a)', () => {
     expect(faces[COURSE_TARGET_FIRST].z).toBeCloseTo(COURSE_TARGETS[0].z, 9);
   });
 
-  it('keeps each line\'s shots clear of the other line\'s boards, the range\'s targets and the enemies, at every range a race picks', () => {
+  it('keeps each line\'s shots clear of the other line\'s boards and of any range targets and enemies on its map, at every range a race picks', () => {
     const guns = ENEMY_GUNS.map((g) => [g.x, g.z]);
     const routes = ENEMY_TANKS.flatMap((t) => t.points);
     // No course sign or gate post stands in a line's view of its boards (the penalty loop lies under both lines).

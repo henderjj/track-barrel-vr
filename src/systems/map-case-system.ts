@@ -1,8 +1,9 @@
 import { CanvasTexture, createSystem, InputComponent, type Entity, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
 import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
 import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { contours, FIELD_MAP, gridLines, gridRef, type MapFeature, mapFeatures, MAP_HEIGHT, MAP_WIDTH, sampleGround } from '../sim/field-map.js';
-import { canGrab, CASE_CLIPPED, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
+import { canGrab, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
 import type { MapMark } from '../sim/map-marks.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { grip, handUse } from './grip-system.js';
@@ -61,13 +62,30 @@ export function showMapRoute(route: MapRoute | null): void {
 
 let shownCheckpoints: readonly MapCheckpoint[] = [];
 
-/** The spot the commander sent the driver to (F2.13, NavigatorSystem), pencilled in blue, or none. */
-let shownGoal: { x: number; z: number } | null = null;
+/** The spot the commander sent the driver to (F2.13, NavigatorSystem), pencilled in blue, or none; in Realistic, with the fix it was measured from and the leg's figures. */
+export interface MapGoal {
+  x: number;
+  z: number;
+  from: { x: number; z: number } | null;
+  /** The leg's bearing and distance, pencilled beside its line ("045° 320 m"); '' with no fix. */
+  label: string;
+}
+let shownGoal: MapGoal | null = null;
 
 /** Show the commander's goal on the map, or rub it out (null). */
-export function showMapGoal(goal: { x: number; z: number } | null): void {
+export function showMapGoal(goal: MapGoal | null): void {
   if (goal === null && shownGoal === null) return;
-  shownGoal = goal ? { x: goal.x, z: goal.z } : null;
+  shownGoal = goal ? { x: goal.x, z: goal.z, from: goal.from ? { ...goal.from } : null, label: goal.label } : null;
+  marksVersion++;
+}
+
+/** Realistic map orders: the fix the commander touched first, waiting for its goal, pencilled in blue, or none. */
+let shownFix: { x: number; z: number } | null = null;
+
+/** Show the commander's fix on the map, or rub it out (null). */
+export function showMapFix(fix: { x: number; z: number } | null): void {
+  if (fix === null && shownFix === null) return;
+  shownFix = fix ? { x: fix.x, z: fix.z } : null;
   marksVersion++;
 }
 
@@ -114,7 +132,7 @@ interface MapCaseDebug {
 /**
  * The commander's map case (F2.10, docs/map-case.md): the field map
  * (src/sim/field-map.ts), painted once, in a leather case clipped to the
- * turret's right wall behind the gunner. A hand that squeezes at it takes
+ * turret's right wall beside the gunner, over the ready rack. A hand that squeezes at it takes
  * it, held by its edge with its face to the eyes and turned by the wrist's
  * roll; let go, it springs back to its clips. The crewmate's page draws it
  * in their hand from the hand they hold it in (`HoldKind.MapCase` in the
@@ -211,6 +229,13 @@ export class MapCaseSystem extends createSystem({}) {
     this.world.createTransformEntity(this.sign.mesh);
     window.addEventListener('keydown', this.keyDown);
     window.addEventListener('pointerdown', this.pointerDown);
+    // Each map has its own field map (F5.13): painted afresh, its marks over it.
+    this.cleanupFuncs.push(
+      onMapChange(() => {
+        this.base = paintFieldMap();
+        this.paintedMarks = -1;
+      }),
+    );
     this.cleanupFuncs.push(() => {
       window.removeEventListener('keydown', this.keyDown);
       window.removeEventListener('pointerdown', this.pointerDown);
@@ -263,7 +288,8 @@ export class MapCaseSystem extends createSystem({}) {
       },
       at: (out = 0) => {
         const t = self.turret?.object3D;
-        const v = new Vector3(CASE_CLIPPED.x - out, CASE_CLIPPED.y, CASE_CLIPPED.z);
+        const pose = clippedPose(createHeldPose());
+        const v = new Vector3(pose.centre[0] + pose.out[0] * out, pose.centre[1] + pose.out[1] * out, pose.centre[2] + pose.out[2] * out);
         if (t) {
           t.updateMatrixWorld(true);
           v.applyMatrix4(t.matrixWorld);
@@ -281,7 +307,7 @@ export class MapCaseSystem extends createSystem({}) {
   practice(): void {
     if (!netLink.connected) seating.ask('gunner');
     const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say('Read the map', vr ? 'Map case on the wall behind your right shoulder: squeeze to take it' : 'G: hold the map up, G again to put it back',
+    this.say('Read the map', vr ? 'Map case on the wall to your right, over the shells: squeeze to take it' : 'G: hold the map up, G again to put it back',
       vr ? 'North up, 100 m squares. Other hand\'s trigger on it: send the driver there' : 'North up, 100 m squares. Click on it: send the driver there');
   }
 
@@ -484,6 +510,7 @@ export class MapCaseSystem extends createSystem({}) {
     if (shownRoute) paintRoute(ctx, shownRoute);
     for (const c of shownCheckpoints) paintCheckpoint(ctx, c);
     if (shownGoal) paintGoal(ctx, shownGoal);
+    if (shownFix) paintFix(ctx, shownFix, 'Here?');
     for (const m of shownMarks) paintMark(ctx, m);
     this.texture.needsUpdate = true;
   }
@@ -628,8 +655,81 @@ function paintRoute(ctx: CanvasRenderingContext2D, r: Readonly<MapRoute>): void 
   for (const p of r.points) paintCheckpoint(ctx, p);
 }
 
-/** The commander's goal for the driver (F2.13): a blue pencilled cross in a ring, and "Go". */
-function paintGoal(ctx: CanvasRenderingContext2D, g: { x: number; z: number }): void {
+/** A fix (Realistic map orders): a blue pencilled dot in a small ring, as a navigator marks where he reckons he is, and a word beside it. */
+function paintFix(ctx: CanvasRenderingContext2D, f: { x: number; z: number }, word: string): void {
+  const x = mapPx(f.x);
+  const y = mapPy(f.z);
+  ctx.save();
+  ctx.strokeStyle = BLUE_PENCIL;
+  ctx.fillStyle = BLUE_PENCIL;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(x, y, 20, 0, 2 * Math.PI);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y, 6, 0, 2 * Math.PI);
+  ctx.fill();
+  if (word) {
+    ctx.font = 'bold italic 44px serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    ctx.strokeStyle = '#f2ead4';
+    ctx.lineWidth = 10;
+    ctx.strokeText(word, x - 22, y + 14);
+    ctx.fillText(word, x - 22, y + 14);
+  }
+  ctx.restore();
+}
+
+/**
+ * A measured leg (Realistic map orders): a ruled blue line from the fix to
+ * the goal, stopping short of both marks, with its bearing and distance
+ * pencilled along it, upright whichever way it runs.
+ */
+function paintLeg(ctx: CanvasRenderingContext2D, from: { x: number; z: number }, g: { x: number; z: number }, label: string): void {
+  const ax = mapPx(from.x);
+  const ay = mapPy(from.z);
+  const bx = mapPx(g.x);
+  const by = mapPy(g.z);
+  const len = Math.hypot(bx - ax, by - ay);
+  if (len < 1) return;
+  const ux = (bx - ax) / len;
+  const uy = (by - ay) / len;
+  ctx.save();
+  ctx.strokeStyle = BLUE_PENCIL;
+  ctx.fillStyle = BLUE_PENCIL;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  if (len > 60) {
+    ctx.beginPath();
+    ctx.moveTo(ax + ux * 26, ay + uy * 26);
+    ctx.lineTo(bx - ux * 34, by - uy * 34);
+    ctx.stroke();
+  }
+  if (label) {
+    // Along the line, the right way up, on the paper's halo just above it.
+    let angle = Math.atan2(uy, ux);
+    if (angle > Math.PI / 2) angle -= Math.PI;
+    else if (angle < -Math.PI / 2) angle += Math.PI;
+    ctx.translate((ax + bx) / 2, (ay + by) / 2);
+    ctx.rotate(angle);
+    ctx.font = 'bold italic 40px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.strokeStyle = '#f2ead4';
+    ctx.lineWidth = 10;
+    ctx.strokeText(label, 0, -8);
+    ctx.fillText(label, 0, -8);
+  }
+  ctx.restore();
+}
+
+/** The commander's goal for the driver (F2.13): a blue pencilled cross in a ring, and "Go"; in Realistic, the fix and the measured leg too. */
+function paintGoal(ctx: CanvasRenderingContext2D, g: MapGoal): void {
+  if (g.from) {
+    paintLeg(ctx, g.from, g, g.label);
+    paintFix(ctx, g.from, '');
+  }
   const x = mapPx(g.x);
   const y = mapPy(g.z);
   ctx.save();
@@ -858,6 +958,40 @@ function paintFeature(ctx: CanvasRenderingContext2D, f: MapFeature, px: (x: numb
       ctx.moveTo(x + 12, y1 + 5);
       ctx.lineTo(x + 7, y1);
       ctx.stroke();
+      break;
+    }
+    case 'wood': {
+      // A wood (F5.16): a pale green fill, an inked edge and little tree rings over it, as a 1944 sheet shows one.
+      ctx.save();
+      ctx.beginPath();
+      f.outline.forEach(([x, z], k) => (k === 0 ? ctx.moveTo(px(x), py(z)) : ctx.lineTo(px(x), py(z))));
+      ctx.closePath();
+      ctx.fillStyle = '#cfe0b4';
+      ctx.fill();
+      ctx.strokeStyle = '#4f7a3a';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // The rings, on a grid over its outline's box, kept inside it.
+      ctx.clip();
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let y0 = Infinity;
+      let y1 = -Infinity;
+      for (const [x, z] of f.outline) {
+        x0 = Math.min(x0, px(x));
+        x1 = Math.max(x1, px(x));
+        y0 = Math.min(y0, py(z));
+        y1 = Math.max(y1, py(z));
+      }
+      ctx.beginPath();
+      for (let y = y0 + 12, row = 0; y < y1 - 6; y += 22, row++) {
+        for (let x = x0 + 12 + (row % 2 === 0 ? 0 : 11); x < x1 - 6; x += 22) {
+          ctx.moveTo(x + 4, y);
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'building':

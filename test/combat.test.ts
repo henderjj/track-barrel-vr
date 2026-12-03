@@ -36,7 +36,8 @@ import {
 import { ENEMY_TANKS } from '../src/sim/enemy-tanks.js';
 import { rng } from '../src/sim/random.js';
 import { markerFoot, MARKER_RANGES, RANGE_TARGETS, targetFoot } from '../src/sim/range.js';
-import { groundHeight, LANE_HALF, LANE_WALLS, obstacleDistance, OBSTACLES, outsideCourseField } from '../src/sim/terrain.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
+import { LANE_HALF, LANE_WALLS } from '../src/sim/maps/training.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */
 function onLane(z: number, speed = 0): TankTarget {
@@ -162,12 +163,11 @@ describe('spotting (F3.10)', () => {
 });
 
 describe('cover along the lane (F3.10)', () => {
-  it('stands just off the lane\'s flat strip, clear of the road\'s boards and markers, the course and the other obstacles', () => {
+  it('stands just off the lane\'s flat strip, clear of the road\'s boards and markers and the other obstacles', () => {
     expect(LANE_WALLS.length).toBe(7);
     for (const w of LANE_WALLS) {
       expect(OBSTACLES).toContain(w);
       expect(Math.abs(w.x) - w.hz).toBeGreaterThan(LANE_HALF + 3);
-      expect(outsideCourseField(w.x, w.z) - w.hz).toBeGreaterThan(4);
       for (const o of OBSTACLES) {
         if (o === w) continue;
         expect(obstacleDistance(w, o.x, o.z, [0, 0]) - o.r, `a wall at z ${w.z} by an obstacle`).toBeGreaterThan(1);

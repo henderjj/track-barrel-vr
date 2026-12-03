@@ -10,9 +10,12 @@ import {
   heldPose,
   MAP_CASE,
   RIGHT_WALL,
+  ROOF_ROUNDING,
+  clippedEdges,
+  rightWallAt,
 } from '../src/sim/map-case.js';
+import { BOARD } from '../src/scene-assets/loading.scene-asset.js';
 import { SEATS, TURRET } from '../src/sim/cabin.js';
-import { TURRET_INSIDE_ROUNDING } from '../src/sim/exterior.js';
 import { RACK_SLOTS, SHELL_LENGTH, SHELL_RADIUS } from '../src/sim/loading.js';
 import { rigOffset, targetEyeHeight } from '../src/sim/body-height.js';
 
@@ -22,29 +25,69 @@ const len = (a: V) => Math.hypot(a[0], a[1], a[2]);
 const eye = SEATS.gunner.eye;
 
 describe('map case on the wall (F2.10)', () => {
-  it('hangs 5 mm off the turret\'s right wall, face in, under the roof\'s rounding', () => {
-    const back = CASE_CLIPPED.x + MAP_CASE.thick / 2;
-    expect(RIGHT_WALL - back).toBeCloseTo(0.005, 6);
+  it('hangs on the turret\'s right wall, face in and tilted down to the eyes, its back 5 mm off the wall, under the roof\'s rounding', () => {
+    const e = clippedEdges(MAP_CASE.thick / 2 + MAP_CASE.sheetGap + MAP_CASE.frameGap);
+    expect(RIGHT_WALL - e.bottomBack[0]).toBeCloseTo(0.005, 6);
+    expect(e.bottomBack[1]).toBeCloseTo(CASE_CLIPPED.bottom, 6);
     const pose = clippedPose(createHeldPose());
-    expect(pose.out[0]).toBeCloseTo(-1, 9);
+    // Face in (−X), its right along +Z, and looking down by the tilt.
+    expect(pose.out[0]).toBeCloseTo(-Math.cos(CASE_CLIPPED.tilt), 9);
+    expect(pose.out[1]).toBeCloseTo(-Math.sin(CASE_CLIPPED.tilt), 9);
     expect(pose.right[2]).toBeCloseTo(1, 9);
-    expect(CASE_CLIPPED.y + CASE_HALF).toBeLessThan(TURRET.roof - TURRET_INSIDE_ROUNDING);
+    expect(len(pose.up)).toBeCloseTo(1, 9);
+    expect(dot(pose.up, pose.out)).toBeCloseTo(0, 9);
+    // Every corner at least 5 mm inside the wall and its rounding, and under the roof.
+    for (const c of [e.bottomBack, e.bottomFront, e.topBack, e.topFront]) {
+      expect(rightWallAt(c[1]) - c[0]).toBeGreaterThanOrEqual(0.005 - 1e-9);
+      const r = Math.hypot(c[0] - ROOF_ROUNDING.x, c[1] - ROOF_ROUNDING.y);
+      if (c[1] > ROOF_ROUNDING.y) expect(ROOF_ROUNDING.radius - r).toBeGreaterThan(0.005);
+      expect(c[1]).toBeLessThan(TURRET.roof - 0.03);
+    }
     expect(CASE_CLIPPED.z + CASE_HALF).toBeLessThan(TURRET.rear - 0.2);
   });
 
-  it('is clear of the ready rack\'s shells, so they neither hide it nor block the hand', () => {
-    const shellsEnd = Math.max(...RACK_SLOTS.map((s) => s[2] + SHELL_LENGTH / 2));
-    expect(CASE_CLIPPED.z - CASE_HALF - shellsEnd).toBeGreaterThan(0.02);
-    // And clear of the interphone box behind it (interior-fittings.ts: 9 cm deep at z 0.62).
-    expect(0.62 - 0.045 - (CASE_CLIPPED.z + CASE_HALF)).toBeGreaterThan(0.02);
-    // The shells are well in from the wall anyway.
-    const shellsOut = Math.max(...RACK_SLOTS.map((s) => s[0] + SHELL_RADIUS));
-    expect(CASE_CLIPPED.x - MAP_CASE.thick / 2 - 0.01 - shellsOut).toBeGreaterThan(0.03);
+  it('is straight out to the gunner\'s right, face to the eyes, so a turn of the head shows it', () => {
+    const pose = clippedPose(createHeldPose());
+    const view = [eye[0] - pose.centre[0], eye[1] + SEATS.gunner.sitUp - pose.centre[1], eye[2] - pose.centre[2]];
+    // Square on to within 5°.
+    expect(dot(view, pose.out) / len(view)).toBeGreaterThan(Math.cos((5 * Math.PI) / 180));
+    // At most 10° behind the eyes' line across the seat, and no more than 15 cm over them.
+    expect(Math.abs(pose.centre[2] - eye[2])).toBeLessThan(0.66 * Math.tan((10 * Math.PI) / 180));
+    expect(pose.centre[1] - eye[1]).toBeLessThan(0.15);
   });
 
-  it('is in a seated reach: its near edge within 80 cm of the eyes, between knee and chest', () => {
-    const near = [CASE_CLIPPED.x - MAP_CASE.thick / 2, CASE_CLIPPED.y, CASE_CLIPPED.z - CASE_HALF];
-    expect(Math.hypot(near[0] - eye[0], near[1] - eye[1], near[2] - eye[2])).toBeLessThan(0.8);
+  it('is above the ready rack\'s shells and uprights, so they neither hide it nor block the hand', () => {
+    const e = clippedEdges(MAP_CASE.thick / 2 + MAP_CASE.sheetGap + MAP_CASE.frameGap);
+    const lowest = Math.min(e.bottomBack[1], e.bottomFront[1]);
+    // The rack's uprights stand 2 cm over the top row's shells (loading.scene-asset.ts); the case's shelves 1.3 cm under it.
+    const shellsTop = Math.max(...RACK_SLOTS.map((s) => s[1] + SHELL_RADIUS));
+    expect(lowest - (shellsTop + 0.02)).toBeGreaterThan(0.02);
+    expect(lowest - 0.013 - shellsTop).toBeGreaterThan(0.02);
+    // A hand closing on the top row's shells (7 cm from them, as loading.ts takes them) is not at the case.
+    for (const s of RACK_SLOTS) {
+      for (const a of [0, Math.PI / 4, Math.PI / 2, (3 * Math.PI) / 4, Math.PI]) {
+        const fist = [s[0] - Math.cos(a) * (SHELL_RADIUS + 0.04), s[1] + Math.sin(a) * (SHELL_RADIUS + 0.04), s[2]];
+        expect(canGrab(fist)).toBe(false);
+      }
+    }
+    // Over the shells along the turret: within the rack's length.
+    const shellsFront = Math.min(...RACK_SLOTS.map((s) => s[2] - SHELL_LENGTH / 2));
+    const shellsBack = Math.max(...RACK_SLOTS.map((s) => s[2] + SHELL_LENGTH / 2));
+    expect(CASE_CLIPPED.z - CASE_HALF).toBeGreaterThan(shellsFront);
+    expect(CASE_CLIPPED.z + CASE_HALF).toBeLessThan(shellsBack);
+  });
+
+  it('is clear of the loading and range-run boards in the turret\'s front right corner', () => {
+    // The range-run board hangs over the loading board, turned the same way (range-run.scene-asset.ts). Their ends nearer
+    // the wall, backing included (1 cm wider), are along the board's own x, (cos yaw, 0, −sin yaw), from its middle.
+    const boardWallEnd = BOARD.z - Math.sin(BOARD.yaw) * (BOARD.width / 2 + 0.01);
+    expect(CASE_CLIPPED.z - CASE_HALF - boardWallEnd).toBeGreaterThan(0.05);
+  });
+
+  it('is in a seated reach: its near edge within 70 cm of the eyes, between knee and chest', () => {
+    const e = clippedEdges(MAP_CASE.thick / 2 + MAP_CASE.sheetGap + MAP_CASE.frameGap);
+    const near = [e.bottomFront[0], e.bottomFront[1], CASE_CLIPPED.z];
+    expect(Math.hypot(near[0] - eye[0], near[1] - eye[1], near[2] - eye[2])).toBeLessThan(0.7);
     const raised = rigOffset(targetEyeHeight({ raise: 0, seated: true }), 1.2);
     const y = CASE_CLIPPED.y - SEATS.gunner.floorY - raised;
     expect(y).toBeGreaterThan(0.45);
@@ -52,16 +95,18 @@ describe('map case on the wall (F2.10)', () => {
   });
 
   it('comes to a hand that closes on its face or near its edge, not one further off', () => {
-    const c = [CASE_CLIPPED.x, CASE_CLIPPED.y, CASE_CLIPPED.z];
+    const p = clippedPose(createHeldPose());
+    // A point `across` along its face, `up` it and `out` of it from its middle, turret space.
+    const at = (across: number, up: number, out: number) => [0, 1, 2].map((i) => p.centre[i] + p.right[i] * across + p.up[i] * up + p.out[i] * out);
     // On its face, 3 cm out.
-    expect(canGrab([c[0] - 0.03, c[1], c[2]])).toBe(true);
+    expect(canGrab(at(0, 0, 0.03))).toBe(true);
     // Just past its near edge, at its corner, and 5 cm out from its top.
-    expect(canGrab([c[0] - 0.02, c[1], c[2] - CASE_HALF - 0.04])).toBe(true);
-    expect(canGrab([c[0] - 0.02, c[1] + CASE_HALF, c[2] - CASE_HALF])).toBe(true);
-    expect(canGrab([c[0], c[1] + CASE_HALF + GRAB_REACH - 0.01, c[2]])).toBe(true);
+    expect(canGrab(at(-CASE_HALF - 0.04, 0, 0.02))).toBe(true);
+    expect(canGrab(at(-CASE_HALF, CASE_HALF, 0.02))).toBe(true);
+    expect(canGrab(at(0, CASE_HALF + GRAB_REACH - 0.01, 0))).toBe(true);
     // Too far: 10 cm out from its face, past its edge, and the seat's eyes.
-    expect(canGrab([c[0] - 0.1, c[1], c[2]])).toBe(false);
-    expect(canGrab([c[0], c[1], c[2] - CASE_HALF - GRAB_REACH - 0.01])).toBe(false);
+    expect(canGrab(at(0, 0, 0.1))).toBe(false);
+    expect(canGrab(at(-CASE_HALF - GRAB_REACH - 0.01, 0, 0))).toBe(false);
     expect(canGrab(eye)).toBe(false);
   });
 });

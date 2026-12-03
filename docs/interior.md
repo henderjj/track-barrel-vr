@@ -29,6 +29,7 @@ After the second pass John found all the controls in reach. In the gunner's seat
 - **The gaps.** The turret is a 2.3 m square on a hull 2.36 m wide outside, so once it turns more than about 1.5° two opposite corners overhang the hull's sides, and its foot was open there: through it the gunner saw the ground past the hull roof's edge. A plate now closes the turret's foot from its walls in to the ring (`TURRET_FOOT`), 1 cm over the hull roof, so it turns with the turret. A test casts rays down inside the turret at seven angles and finds the floor every time; without the plate, the front-left corner at 17° saw the ground.
 - **Settings → Sound and view** has three new rows, each player's own view and kept for next time:
   - **Open hatches**: Both (the default), Driver's, Gunner's or None (`?hatches=both`, `driver`, `gunner`, `none`). A shut hatch has its lid down in the hole, lets no daylight pool under it and takes 30% of the cabin's ambient with it (`HATCH_AMBIENT_SHARE`): with both shut the ambient is 40% of the open cabin's, the rest standing for the light through the slit, the periscopes and the sight, off the ivory paint.
+    Since the hatch latches ([hatches.md](hatches.md), 2026-12-01) the hatches are the crew's, the host deciding for both pages, each opened and shut by a latch on the roof by its crewman's hatch; this row sets both and shows them as they stand.
   - **Cabin light**: the ambient times 0.5 (Darker), 1 (Normal, about 6% of the sky's), 2 (Lighter) or 4 (Bright, about the first pass's 26%) (`?cabin=`).
   - **Dome lamps**: Off, Dim (half), Normal or Bright (twice) (`?lamps=`).
 
@@ -140,9 +141,9 @@ On a Quest 3 after the deploy, with the cache cleared, seated.
 
 The fifth pass (the missing parts, shapes and finishes):
 
-1. Practice → Sit in → Driver. Look down between the steering levers: the transmission's ribbed case under the gear lever, the differential's ribbed cover against the nose with a brake drum each side and the breather pipe across, the pedals under the levers. Work every lever, the gear lever through all its gears and the parking brake: nothing new is in a hand's way.
+1. You → Swap seats (to the driver's seat). Look down between the steering levers: the transmission's ribbed case under the gear lever, the differential's ribbed cover against the nose with a brake drum each side and the breather pipe across, the pedals under the levers. Work every lever, the gear lever through all its gears and the parking brake: nothing new is in a hand's way.
 2. Look back over your right shoulder into the turret basket: the propeller shaft's tunnel along the floor, the rack of rounds by the right wall and the armoured bin by the left.
-3. Practice → Sit in → Gunner. The recoil cylinders over the breech and the cage on its left, the machine gun on its right, the traverse motor low on the crank's right. Read the crew board on the front wall: the motor must not cover any of it. Load and fire a few rounds: the rods slide into the cylinders, the casings still drop into the bin, and the breech lever and the crank turn clear of everything.
+3. You → Swap seats (to the gunner's seat). The recoil cylinders over the breech and the cage on its left, the machine gun on its right, the traverse motor low on the crank's right. Read the crew board on the front wall: the motor must not cover any of it. Load and fire a few rounds: the rods slide into the cylinders, the casings still drop into the bin, and the breech lever and the crank turn clear of everything.
 4. Look at the steel, brass and rubber under the dome lamp: say whether the metal's sheen reads as metal or looks wrong (too shiny, too dark), and whether anything flickers.
 5. Perf HUD (X): the fps in both seats.
 
@@ -155,17 +156,17 @@ Steps 1 to 4 below are for the fourth pass; the third and second passes' follow.
 
 The third pass's:
 
-1. Practice → Sit in → Gunner, and turn the turret a little either way with the crank. Look down into the turret's front-left and rear-right corners: a floor at the foot of the walls, no ground showing through.
+1. You → Swap seats (to the gunner's seat), and turn the turret a little either way with the crank. Look down into the turret's front-left and rear-right corners: a floor at the foot of the walls, no ground showing through.
 2. Settings → Sound and view → **Open hatches**: try Both, Driver's, Gunner's and None. A shut hatch has its lid down and the pool of daylight under it goes; with None the cabin is darkest. Do it in both seats.
 3. **Cabin light** (Darker, Normal, Lighter, Bright) and **Dome lamps** (Off, Dim, Normal, Bright): try them with the hatches open and shut. Say which mix looks best; it can become the default.
 4. Perf HUD (X): the fps in the gunner's seat with the hatches open and shut.
 
 The second pass's:
 
-1. Enter VR in the driver's seat (Practice → Sit in → Driver). **Lighting**: away from the hatch the inside is dark, the daylight falls in a pool under your open hatch, and the dome lamp glows warm in the roof. Say whether it is now too dark to find the controls, or still too bright.
+1. Enter VR in the driver's seat (You → Swap seats). **Lighting**: away from the hatch the inside is dark, the daylight falls in a pool under your open hatch, and the dome lamp glows warm in the roof. Say whether it is now too dark to find the controls, or still too bright.
 2. Lean forward into the slit until your head goes past it: the view fades to black instead of being pushed back. Sit back: it clears and your seat is where it was. Stand up: it fades under the roof. Say whether the fade is easier to test with than the push.
 3. Hands on both tillers, push them fully forwards and pull them fully back without leaning. Say whether the handles are at a comfortable height now.
 4. Glance down at the instrument box between the tillers. Say whether the gauges read easily and whether your hands brush it on the tillers.
-5. Practice → Sit in → Gunner. Wind the traverse crank and the elevation wheel all the way round: nothing catches on the turret ring. Say whether the controls are now at an easy height seated.
+5. You → Swap seats (to the gunner's seat). Wind the traverse crank and the elevation wheel all the way round: nothing catches on the turret ring. Say whether the controls are now at an easy height seated.
 6. Look up at the turret roof: rounded edges and corners, the round hatch with its collar, the ventilator and the rib. Say whether it reads as a tank's turret.
 7. Perf HUD (X): report the fps in both seats (85 in the gunner's seat and 90 in the driver's before).

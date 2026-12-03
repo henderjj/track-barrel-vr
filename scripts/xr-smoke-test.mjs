@@ -441,6 +441,16 @@ const MENU_TAB_OF = (() => {
  * Ray-click element `id` on the open game menu, showing its tab first if
  * another is showing (step 0 presses the tabs themselves with the ray).
  */
+/**
+ * Do what a Practice shortcut cut from the menu on 2026-12-01 did
+ * (`window.__practice`, docs/menu-pointer.md): its handler runs as the
+ * button's did, closing the menu, then the page is given a moment.
+ */
+async function practice(name) {
+  evalInApp(`(window.__practice.${name}(), true)`);
+  await sleep(Math.max(600, 2 * slowestFrameMs()));
+}
+
 async function menuClick(id) {
   const tab = MENU_TAB_OF.get(id);
   if (tab !== undefined && evalInApp('window.__gameMenu.tab') !== tab) {
@@ -539,6 +549,7 @@ async function startScreenAndMenu() {
   await menuClick('coat-5');
   const coats = swatches();
   const ringed = coats.map((c, i) => (c.ring ? i : -1)).filter((i) => i >= 0);
+  await theMenuPointer();
   await menuButton();
   const closed = evalInApp('window.__gameMenu.open');
   check('The coat swatches are round, and only the colour picked last has a ring',
@@ -564,13 +575,54 @@ async function startScreenAndMenu() {
     await sleep(300);
   };
   await menuButton();
-  const reopened = evalInApp('({ open: window.__gameMenu.open, seats: window.__gameMenu.shown("row-seat-0") && window.__gameMenu.shown("row-seat-1"), driverLit: window.__gameMenu.selected("row-seat-0") })');
+  const reopened = evalInApp('({ open: window.__gameMenu.open, swap: window.__gameMenu.shown("menu-swap") })');
   await bButton();
   const backedOut = evalInApp('window.__gameMenu.open');
-  check("B closes the game menu, whose Practice row shows the driver's seat taken",
-    reopened.open && reopened.seats && reopened.driverLit && !backedOut,
+  check('B closes the game menu',
+    reopened.open && reopened.swap && !backedOut,
     `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`);
   iwsdk(['xr', 'set-device-state'], {});
+}
+
+/** The pages' fixed height in public/ui/menu.uikitml (`.pages` min-height): no page may be taller, or the panel grows and moves its buttons. */
+const PAGES_HEIGHT = (() => {
+  const source = readFileSync(new URL('../public/ui/menu.uikitml', import.meta.url), 'utf8');
+  return Number(/\.pages \{[^}]*min-height: (\d+)px/.exec(source)?.[1] ?? NaN);
+})();
+
+/**
+ * 0b. The controller pointer on the game menu (docs/menu-pointer.md): the
+ *     Practice page is no taller than the pages' fixed height; a ray aimed at
+ *     its Range run → Start button draws a beam all the way to it and a
+ *     reticle on it, both drawn over the panel (IWSDK's own short ray and
+ *     dot hidden), the button named as hovered; aimed off the panel, the beam
+ *     is a short one and the reticle goes.
+ */
+async function theMenuPointer() {
+  evalInApp("window.__gameMenu.showTab('practice')");
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const page = evalInApp("window.__debug.world.getSceneObject('menu-panel').getElementById('page-practice').size.value[1]");
+  check(`The Practice page fits the menu's ${PAGES_HEIGHT} px page height`, page <= PAGES_HEIGHT + 0.5, `${Math.round(page)} px`);
+
+  const target = elementPosition('menu-panel', 'menu-run-start');
+  const yaw = panelYaw('menu-panel');
+  const from = [target[0] + 0.2 * Math.cos(yaw) + 0.55 * Math.sin(yaw), target[1] - 0.45, target[2] - 0.2 * Math.sin(yaw) + 0.55 * Math.cos(yaw)];
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin(from) });
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(target) });
+  const want = Math.hypot(target[0] - from[0], target[1] - from[1], target[2] - from[2]);
+  const pointer = () => evalInApp('window.__menuPointer.state("right")');
+  const on = await waitFor('the pointer on Range run → Start', () => { const p = pointer(); return p.hover === 'menu-run-start' && p.reticleShown && p; }, 8000).catch(pointer);
+  const off = Math.hypot(on.reticleAt[0] - target[0], on.reticleAt[1] - target[1], on.reticleAt[2] - target[2]);
+  check('Aimed at a menu button, the beam reaches it and the reticle sits on it, drawn over the panel, the button hovered',
+    on.look === 'hit' && on.beamShown && Math.abs(on.length - want) < 0.03 && on.reticleShown && off < 0.03 && on.hover === 'menu-run-start' && on.drawnOver && on.iwsdkHidden,
+    `${on.look}, beam ${on.length.toFixed(3)} m of ${want.toFixed(3)}, reticle ${(off * 100).toFixed(1)} cm off, radius ${(on.radius * 1000).toFixed(1)} mm, hover ${on.hover}, over ${on.drawnOver}, IWSDK's hidden ${on.iwsdkHidden}`);
+
+  // Aimed up past the panel's top: a short beam to find it with, no reticle.
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin([target[0], target[1] + 3, target[2]]) });
+  const miss = await waitFor('the pointer off the panel', () => { const p = pointer(); return p.look === 'search' && p; }, 8000).catch(pointer);
+  check('Aimed off the open menu, the pointer draws a short beam and no reticle',
+    miss.look === 'search' && miss.beamShown && !miss.reticleShown && miss.hover === null && miss.length < 1,
+    `${miss.look}, beam ${miss.length.toFixed(2)} m, reticle ${miss.reticleShown}, hover ${miss.hover}`);
 }
 
 const toRig = toOrigin;
@@ -778,16 +830,16 @@ async function seatStep() {
   await sleep(300);
 
   await menuButtonPress();
-  await menuClick('row-seat-1');
+  await menuClick('menu-swap');
   const gunner = await waitFor("the gunner's seat", () => {
     const s = seated();
     return s.mine === 'gunner' && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
-  const lit = evalInApp('window.__gameMenu.selected("row-seat-1")');
-  await menuButtonPress();
-  check("The game menu's Practice row sits the player in the gunner's seat, on the turret basket's floor",
-    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.71) < 0.01 && lit,
-    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m, Gunner ${lit ? '' : 'not '}highlighted`);
+  const swapClosed = await waitFor('the menu to close', () => !evalInApp('window.__gameMenu.open'), 3000).catch(() => false);
+  check("The game menu's You → Swap seats sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
+    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && swapClosed,
+    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), menu ${swapClosed ? 'closed' : 'still open'}`);
+  if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   const g = gunner.eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 1.2, g[1] - 0.5, g[2] - 2.5]) });
   await sleep(500);
@@ -795,9 +847,39 @@ async function seatStep() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 0.6, g[1] - 1.3, g[2] - 2.2]) });
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-gunner-to-driver.png'], {});
-  evalInApp("(window.__seats.ask('driver'), true)");
+
+  // The menu comes with a player sat down afresh while it is open (a crewmate's swap, a recentre): in front of their eyes
+  // in the new seat, not left at the old one.
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor("the driver's seat again", () => seated().mine === 'driver', 5000).catch(() => null);
+  await sleep(300);
+  await menuButtonPress();
+  const menuFollows = () => {
+    const s = evalInApp('({ open: window.__gameMenu.open, at: window.__gameMenu.position(), head: window.__seats.head(), mine: window.__seats.mine })');
+    return { ...s, gap: flatGap(s.at, s.head) };
+  };
+  const opened = menuFollows();
+  evalInApp("(window.__seats.ask('driver'), true)");
+  const followed = await waitFor('the menu in front of the driver', () => {
+    const m = menuFollows();
+    return m.mine === 'driver' && m.open && flatGap(m.at, opened.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+  }, 5000).catch(() => menuFollows());
+  check('A player moved to another seat with the game menu open finds it open in front of them there',
+    opened.open && followed.mine === 'driver' && followed.open && flatGap(followed.at, opened.at) > 0.3 && Math.abs(followed.gap - opened.gap) < 0.05,
+    `${followed.mine}, menu ${followed.open ? 'open' : 'closed'}, moved ${flatGap(followed.at, opened.at).toFixed(2)} m, ${followed.gap.toFixed(2)} m from the head (${opened.gap.toFixed(2)} m when opened)`);
+
+  // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
+  // accelerator, which ignores the trigger while the menu is open, works at once.
+  evalInApp("(window.__seats.ask('gunner'), true)");
+  await waitFor("the gunner's seat", () => seated().mine === 'gunner', 5000).catch(() => null);
+  await menuClick('menu-swap');
+  const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
+    const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
+    return s.mine === 'driver' && !s.open ? s : null;
+  }, 5000).catch(() => ({ mine: seated().mine, open: evalInApp('window.__gameMenu.open') }));
+  check("The game menu's Swap seats moves a lone player to the other seat and closes the menu",
+    swappedBack.mine === 'driver' && !swappedBack.open, `${swappedBack.mine}, menu ${swappedBack.open ? 'still open' : 'closed'}`);
+  if (swappedBack.open) await menuButtonPress();
+  iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 }
 
@@ -910,7 +992,7 @@ async function loadingAndFiring() {
   await sleep(300);
   evalInApp('(window.__drive.reset(), true)');
   await menuButtonPress();
-  await menuClick('menu-loading');
+  await practice('loadAndFire');
   const drill = () => evalInApp('window.__loading.state()');
   const seatedHere = await waitFor("the gunner's seat", () => evalInApp('window.__seats.mine') === 'gunner', 5000).catch(() => false);
   evalInApp('(window.__turret.forward(), window.__loading.reset(), true)');
@@ -1573,7 +1655,7 @@ async function drivingTheTank() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-drive-go');
+  await practice('drive');
   const seated = await waitFor('the driver\'s seat and the sign', () => {
     const s = evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })');
     return s.seat === 'driver' && s.sign.startsWith('Start the engine') && s;
@@ -1734,6 +1816,12 @@ async function theTestRange() {
     laid.targets.map((t) => t.range).join() === '100,250,500' && laid.markers.join() === '100,200,300,400,500,600' &&
       laid.tank.nearest === 0 && Math.abs(laid.tank.distance - 100) < 12,
     `targets ${laid.targets.map((t) => `${t.kind} at ${t.range} m`).join(', ')}; nearest ${Math.round(laid.tank.distance)} m away; markers ${laid.markers.join(', ')} m`);
+  // The map framework (F5.12, docs/map-framework.md): the page starts on the training area, today's world.
+  const map = evalInApp('window.__map.state()');
+  check('The crew is on the training area, the repeating map with the range (the biathlon has its own map since F5.13)',
+    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range' && map.obstacles > 50 && map.maps.includes('training') &&
+      map.maps.includes('biathlon'),
+    `${map.name} (${map.id}), ${map.size} m ${map.repeats ? 'repeating' : 'finite'}, ${map.fixtures.join(' and ')}, ${map.obstacles} obstacles; maps ${map.maps.join(', ')}`);
   check('The fog is on, thick enough to hide the ground\'s drawn edge and thin enough to leave the 500 m target clear',
     laid.fog.on && laid.fog.at500 < 0.25 && laid.fog.far < 800 && laid.fog.limit > 650 && laid.fog.limit < 750,
     `fog ${laid.fog.near}–${laid.fog.far} m, ${(laid.fog.at500 * 100).toFixed(0)}% of the 500 m target, seen to about ${Math.round(laid.fog.limit)} m`);
@@ -1766,7 +1854,7 @@ async function theTestRange() {
     `first ${JSON.stringify(shutFirst.lids)}, opened ${JSON.stringify(opened.lids)}, shut ${JSON.stringify(shut.lids)}`);
 
   // Practice → Up the range: parked 200 m up the road facing the far target.
-  await menuClick('menu-range-up');
+  await practice('upTheRange');
   const up = await waitFor('the tank parked up the range', () => {
     const r = range();
     return r.tank.nearest === 1 && Math.abs(r.tank.distance - 51) < 10 && r;
@@ -2012,7 +2100,7 @@ async function layingWithTheSight() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-range-up');
+  await practice('upTheRange');
   await waitFor('the tank parked up the range', () => evalInApp('window.__range.tank().nearest') === 1, 8000).catch(() => null);
   await menuButtonPress();
   await menuClick('menu-sight-go');
@@ -2270,7 +2358,7 @@ async function layingTheGun() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-turret-go');
+  await practice('gunner');
   const seated = await waitFor('the gunner\'s seat and the sign', () => {
     const s = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })');
     return s.seat === 'gunner' && s.sign.startsWith('Laying') && s;
@@ -2417,7 +2505,7 @@ async function layingTheGun() {
   await sleep(300);
 
   await menuButtonPress();
-  await menuClick('menu-turret-forward');
+  await practice('turretForward');
   await menuButtonPress();
   const home = await waitFor('the turret forward', () => { const s = turret(); return Math.abs(s.yaw) < 1e-6 && s.elevation === 0 && s; }, 5000).catch(() => turret());
   const headHome = evalInApp('window.__turret.headInTurret()');
@@ -2470,7 +2558,7 @@ async function tankSounds() {
       + `final drives ${driving.finalDrive.toFixed(2)}, rumble ${driving.rumble.toFixed(2)}, links ${driving.leftHz.toFixed(1)} and ${driving.rightHz.toFixed(1)} a second`);
 
   // What each track is on (docs/audio.md, "What the tracks run on"): the tank put on the road up the range, astride
-  // its east edge, on the grass beside it and on the course's gravel, facing north each time.
+  // its east edge, on the grass beside it and on the course's gravel (on the biathlon ground since F5.13), facing north each time.
   const groundAt = async (x, z, want) => {
     evalInApp(`(window.__drive.place(${x}, ${z}, 0), true)`);
     return waitFor(`the tracks on ${want}`, () => { const a = audio(); return `${a.ground.left}/${a.ground.right}` === want && a; }, 5000).catch(() => audio());
@@ -2478,6 +2566,7 @@ async function tankSounds() {
   const onRoad = await groundAt(0, -100, 'dirt/dirt');
   const astride = await groundAt(4, -100, 'dirt/grass');
   const onGrass = await groundAt(30, -100, 'grass/grass');
+  await toMap('biathlon');
   const onGravel = await groundAt(320, -150, 'gravel/gravel');
   const grounds = [onRoad, astride, onGrass, onGravel].map((a) => `${a.ground.left}/${a.ground.right}`);
   check('Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
@@ -2489,7 +2578,9 @@ async function tankSounds() {
   // Driving up the course's east side: the gravel crunches under both tracks.
   evalInApp('(window.__drive.set({ left: 1, right: 1, gear: 1, throttle: 0 }), true)');
   const crunching = await waitFor('the gravel to crunch', () => { const a = audio(); return a.grit.left > 0.1 && a.grit.right > 0.1 && a; }, 8000).catch(() => audio());
-  evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
+  evalInApp('(window.__drive.set(null), true)');
+  await toMap('training');
+  evalInApp('(window.__drive.reset(), true)');
   check("Driving on the gravel, the ground's own noise comes in under both tracks",
     crunching.ground.left === 'gravel' && crunching.ground.right === 'gravel' && crunching.grit.left > 0.1 && crunching.grit.right > 0.1 && onGravel.grit.left === 0,
     `standing ${onGravel.grit.left.toFixed(2)}, driving ${crunching.grit.left.toFixed(2)} and ${crunching.grit.right.toFixed(2)} on ${crunching.ground.left}`);
@@ -2995,7 +3086,9 @@ async function partOne() {
   if (EXTRAS) await ridingTheTank();
 
   // 6r. The biathlon race (F5.3b).
+  await toMap('biathlon');
   await theBiathlonRace();
+  await toMap('training');
 
   // 6s. Ammunition types (F3.1).
   await theAmmunition();
@@ -3279,7 +3372,7 @@ async function theEnemyTanks() {
     hit !== null && /^Hit! Tank A, \d+ o'clock, \d+ m$/.test(hitSign), `${fired} shots, sign "${hitSign}"`);
 
   // HE on its armour does nothing; AP knocks it out.
-  const target = 9 + A;
+  const target = evalInApp('window.__firing.enemyFirst') + A;
   const fireAt = async (round) => {
     const records = evalInApp('window.__firing.records().length');
     evalInApp(`(window.__loading.loadNow('${round}'), window.__firing.aimAt(${target}, '${round}'), true)`);
@@ -3428,14 +3521,15 @@ async function theEnemyGuns() {
 
   // The gunner's AP on gun A's shield.
   const records = evalInApp('window.__firing.records().length');
-  evalInApp("(window.__loading.loadNow('ap'), window.__firing.aimAt(9, 'ap'), true)");
+  const gunA = evalInApp('window.__firing.enemyFirst');
+  evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${gunA}, 'ap'), true)`);
   await sleep(300);
   evalInApp("(window.__firing.fire('ap'), true)");
   const out = await waitFor('gun A knocked out', () => { const e = enemy(); return !e.alive[0] && e; }, 10000).catch(() => enemy());
   const shot = evalInApp('window.__firing.records()')[records];
   const outSign = await waitFor('the knock-out on the sign', () => /^Gun A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign'));
   check('AP on gun A\'s shield knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
-    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === 9 && /^Gun A knocked out/.test(outSign),
+    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === gunA && /^Gun A knocked out/.test(outSign),
     `${shot ? `"${shot.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`);
 
   // Smoke between the tank and gun B hides it from the gun.
@@ -3680,7 +3774,7 @@ async function theConvoySeat() {
   evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
   const downEye = evalInApp('window.__seats.eye("driver")');
   await menuButtonPress();
-  await menuClick('menu-head-out');
+  await practice('headOut');
   const up = await waitFor('the seat raised and the view clear', () => {
     const c = convoy();
     const s = seated();
@@ -3723,11 +3817,12 @@ async function theConvoySeat() {
   evalInApp('(window.__turret.forward(), true)');
 
   await menuButtonPress();
-  await menuClick('menu-head-out');
+  await practice('headOut');
   const down = await waitFor('the seat lowered', () => { const c = convoy(); const s = seated(); return !c.shown && s.fade === 0 && s.head[1] < roofTop - 0.1 && { c, s }; }, 10000)
     .catch(() => ({ c: convoy(), s: seated() }));
-  check('Head out again lowers the seat: the eyes back under the roof, the lid back as set',
-    !down.c.shown && down.s.head[1] < roofTop - 0.1 && !evalInApp('window.__interior.state().lids.driver'),
+  // Raising the seat opened the hatch (docs/hatches.md): it stays open until its lever shuts it ("Lower seat ... Close hatch").
+  check('Head out again lowers the seat: the eyes back under the roof, the hatch left open for its latch to shut',
+    !down.c.shown && down.s.head[1] < roofTop - 0.1 && evalInApp('window.__interior.state().lids.driver') && evalInApp('window.__hatches.state().wanted.driver'),
     `head ${fmt(down.s.head)}, lid open ${evalInApp('window.__interior.state().lids.driver')}`);
 
   // The seat lever, right of the cushion: drawn leaning forward where the hand finds it; pull it back to raise the seat, and again to lower it.
@@ -3735,6 +3830,7 @@ async function theConvoySeat() {
   check('The seat lever is drawn leaning forward at rest, where its grip is',
     Math.abs(resting.drawn - resting.lever) < 0.01 && resting.lever > 40 * Math.PI / 180,
     `lever ${(resting.lever * 180 / Math.PI).toFixed(1)}°, drawn ${(resting.drawn * 180 / Math.PI).toFixed(1)}°`);
+  const settled = [];
   for (const want of [true, false]) {
     const lever = evalInApp('window.__convoy.lever()');
     handTo('controller-right', lever);
@@ -3747,7 +3843,117 @@ async function theConvoySeat() {
     check(`Pulling the seat lever back ${want ? 'raises' : 'lowers'} the seat, the lever drawn where the hand has it`, moved.shown === want && Math.abs(moved.drawn - moved.lever) < 0.01, `lever ${(moved.lever * 180 / Math.PI).toFixed(1)}°, drawn ${(moved.drawn * 180 / Math.PI).toFixed(1)}°, held ${moved.held}, seat ${moved.shown ? 'up' : 'down'}`);
     iwsdk(['xr', 'set-device-state'], {});
     await waitFor('the view clear', () => seated().fade === 0, 5000).catch(() => {});
+    // One pull, one move: the seat moving under the hand still holding the lever doesn't move it back.
+    await sleep(1000);
+    settled.push(convoy());
   }
+  check('Each pull of the seat lever moves the seat once: it stays where the pull left it once let go',
+    settled[0].wanted && settled[0].shown && !settled[1].wanted && !settled[1].shown,
+    `after raising: wanted ${settled[0].wanted}, shown ${settled[0].shown}; after lowering: wanted ${settled[1].wanted}, shown ${settled[1].shown}`);
+}
+
+/**
+ * 6e‴. The hatch latches (docs/hatches.md): the driver's hatch, left open by
+ *     the convoy seat, is shut by turning its latch's knob back along the
+ *     rim and opened again by turning it out, the lid swinging and the latch
+ *     left in its notch; it can't be shut with the seat raised. Then in the
+ *     gunner's seat, their latch opens and shuts theirs. Back to the
+ *     driver's seat.
+ */
+async function theHatchLatches() {
+  const hatches = () => evalInApp('window.__hatches.state()');
+  const lids = () => evalInApp('window.__interior.state()');
+  const latch = (hatch, deg) => evalInApp(`window.__hatches.latch(${JSON.stringify(hatch)}${deg === undefined ? '' : `, ${deg}`})`);
+  const squeeze = (device, value) => iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value }] });
+  const handTo = (device, p, duration = 0.4) => iwsdk(['xr', 'animate-to'], { device, position: toOrigin(p), duration });
+  const deg = (r) => (r * 180) / Math.PI;
+  /** Take `hatch`'s latch with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
+  const work = async (device, hatch, toDeg, open) => {
+    const side = device === 'controller-left' ? 'left' : 'right';
+    const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces.${side}; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
+    // Squeeze only once the hand has stopped on the handle: taken on the way there, the latch keeps the hand's angle
+    // off it (the kit never makes a lever jump to the hand). The grip pose ends a few cm off the point it is sent to.
+    let sent = latch(hatch);
+    handTo(device, sent);
+    let last = null;
+    await waitFor(`the ${side} hand still at the ${hatch}'s hatch latch`, () => {
+      const g = grip();
+      const still = last !== null && Math.hypot(g[0] - last[0], g[1] - last[1], g[2] - last[2]) < 0.001;
+      last = g;
+      return still && Math.hypot(g[0] - sent[0], g[1] - sent[1], g[2] - sent[2]) < 0.08;
+    }, 10000, 1000).catch(() => {});
+    squeeze(device, 1);
+    await waitFor(`the hand on the ${hatch}'s hatch latch`, () => hatches().held[hatch], 3000, 100).catch(() => {});
+    const held = hatches().held[hatch];
+    // Along its arc a step at a time, the hand moved as far as the handle has to go from where the lever is now (so any
+    // angle the hand took hold at doesn't matter), each step waited for (the emulator's clock is slow on a slow page).
+    const trace = [];
+    for (let step = 0; step < 4; step++) {
+      const now = deg(hatches().latches[hatch]);
+      if (Math.abs(now - toDeg) < 2 || !hatches().held[hatch]) break;
+      const next = Math.abs(toDeg - now) > 30 ? (now + toDeg) / 2 : toDeg;
+      const a = latch(hatch, now);
+      const b = latch(hatch, next);
+      sent = [sent[0] + b[0] - a[0], sent[1] + b[1] - a[1], sent[2] + b[2] - a[2]];
+      handTo(device, sent, 0.3);
+      trace.push(`${now.toFixed(0)}→${next.toFixed(0)}`);
+      await waitFor(`the ${hatch}'s hatch latch on to ${next.toFixed(0)}°`, () => Math.abs(deg(hatches().latches[hatch]) - next) < 4, 5000, 200).catch(() => {});
+    }
+    const moved = await waitFor(`the ${hatch}'s hatch ${open ? 'open' : 'shut'}`, () => { const h = hatches(); return h.wanted[hatch] === open && h; }, 5000).catch(() => hatches());
+    squeeze(device, 0);
+    iwsdk(['xr', 'set-device-state'], {});
+    const swung = await waitFor(`the ${hatch}'s lid ${open ? 'open' : 'shut'} and its latch in its notch`, () => {
+      const h = hatches();
+      const l = lids();
+      return h.lids[hatch] === (open ? 1 : 0) && l.lids[hatch] === open && !h.held[hatch] && Math.abs(h.latches[hatch] - (open ? 90 : 0) * Math.PI / 180) < 0.01 && { h, l };
+    }, 5000).catch(() => ({ h: hatches(), l: lids() }));
+    return { held, moved, swung, trace: trace.join(' ') };
+  };
+
+  iwsdk(['xr', 'set-device-state'], {});
+  await sleep(300);
+  const start = hatches();
+  const shut = await work('controller-left', 'driver', 3, false);
+  check("Turning the driver's hatch latch back along the rim shuts their hatch: the lid swings shut, the daylight goes, the latch left in its notch",
+    start.wanted.driver && shut.held && !shut.moved.wanted.driver && !shut.swung.l.lids.driver && !shut.swung.l.look.driverHatch &&
+      Math.abs(shut.swung.h.drawn.driver - shut.swung.h.latches.driver) < 0.01 && shut.swung.h.choice !== 'both',
+    `held ${shut.held}, wanted ${shut.moved.wanted.driver}, lid ${shut.swung.h.lids.driver}, latch ${deg(shut.swung.h.latches.driver).toFixed(1)}° (drawn ${deg(shut.swung.h.drawn.driver).toFixed(1)}°), menu shows ${shut.swung.h.choice}; steps ${shut.trace}`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(latch('driver')) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-driver.png'], {});
+  const opened = await work('controller-left', 'driver', 87, true);
+  check("Turning it out from the hatch opens it again: the lid swings aside and the daylight comes in",
+    opened.held && opened.moved.wanted.driver && opened.swung.l.lids.driver && opened.swung.l.look.driverHatch && opened.swung.h.lids.driver === 1,
+    `held ${opened.held}, wanted ${opened.moved.wanted.driver}, lid ${opened.swung.h.lids.driver}, latch ${deg(opened.swung.h.latches.driver).toFixed(1)}°; steps ${opened.trace}`);
+
+  // Head out, the hatch can't be shut under the driver's head.
+  evalInApp('(window.__convoy.headOut(true), true)');
+  await waitFor('the seat raised', () => evalInApp('window.__convoy.state().shown') && seated().fade === 0, 10000).catch(() => {});
+  const refused = evalInApp("window.__hatches.set('driver', false)");
+  await sleep(500);
+  const stillOpen = hatches();
+  check("With the seat raised, the driver's hatch won't shut",
+    refused === false && stillOpen.open.driver && stillOpen.lids.driver === 1, `set gave ${refused}, open ${stillOpen.open.driver}, lid ${stillOpen.lids.driver}`);
+  evalInApp('(window.__convoy.headOut(false), true)');
+  await waitFor('the seat lowered', () => !evalInApp('window.__convoy.state().shown') && seated().fade === 0, 10000).catch(() => {});
+
+  // The gunner's latch, from the gunner's seat: open, then shut.
+  evalInApp("(window.__seats.ask('gunner'), true)");
+  await waitFor("the gunner's seat", () => seated().mine === 'gunner' && seated().fade === 0, 8000).catch(() => {});
+  await sleep(300);
+  const gunnerOpen = await work('controller-left', 'gunner', 87, true);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(latch('gunner')) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-gunner.png'], {});
+  const gunnerShut = await work('controller-left', 'gunner', 3, false);
+  check("In the gunner's seat, their hatch latch turned out opens their hatch and turned back shuts it",
+    gunnerOpen.held && gunnerOpen.swung.l.lids.gunner && gunnerOpen.swung.l.look.gunnerHatch && gunnerShut.held && !gunnerShut.swung.l.lids.gunner &&
+      !gunnerShut.swung.l.look.gunnerHatch,
+    `opened: held ${gunnerOpen.held}, lid ${gunnerOpen.swung.h.lids.gunner}; shut: held ${gunnerShut.held}, lid ${gunnerShut.swung.h.lids.gunner}; steps ${gunnerOpen.trace} / ${gunnerShut.trace}`);
+  // Leave both hatches shut, as the game starts, and the driver's seat.
+  evalInApp("(window.__hatches.set('driver', false), window.__seats.ask('driver'), true)");
+  await waitFor("the driver's seat again", () => seated().mine === 'driver' && seated().fade === 0, 8000).catch(() => {});
+  iwsdk(['xr', 'set-device-state'], {});
 }
 
 /** Part 3: driving the tank, the driver's station and controls, and the convoy seat. */
@@ -3761,6 +3967,8 @@ async function partThree() {
   await driverFeedback();
   // 6e''. The driver's convoy position: head out of the hatch (docs/convoy-seat.md).
   await theConvoySeat();
+  // 6e‴. The hatch latches (docs/hatches.md).
+  await theHatchLatches();
 
   // The driving steps' sounds (the rest are checked in part 5 with the
   // tank's sounds).
@@ -3777,7 +3985,7 @@ async function partThree() {
 }
 
 /**
- * Part 4: the turret, the periscopes, the biathlon's driving challenge, the map case and the marks on it.
+ * Part 4: the turret, the periscopes, the biathlon's driving challenge, the map case, the marks on it and Two Farms.
  */
 async function partFour() {
   // 6f. The turret (F1.8).
@@ -3787,13 +3995,53 @@ async function partFour() {
   await thePeriscopes();
 
   // 6x. The biathlon's driving challenge (F5.3d).
+  await toMap('biathlon');
   await theDrivingChallenge();
+  await toMap('training');
 
   // 6zf. The map case (F2.10).
   await theMapCase();
 
   // 6zg. Enemies seen, pencilled on the map (F2.11).
   await theMapMarks();
+
+  // 6zl. Two Farms, the capture the flag map (F5.21).
+  await theTwoFarms();
+  await toMap('training');
+}
+
+/**
+ * 6zl. Two Farms (F5.21, docs/two-farms-map.md): Practice → Map → Farms
+ *      builds the capture the flag map, the tank on the south team's start
+ *      line in the wood behind its farm, facing north; parked in the east
+ *      ford, its tracks are in the water.
+ */
+async function theTwoFarms() {
+  const map = () => evalInApp('window.__map.state()');
+  const before = map();
+  await menuButtonPress();
+  await menuClick('row-map-5');
+  await menuButtonPress();
+  const there = await waitFor('the Two Farms map drawn', () => {
+    const s = map();
+    return s.drawn === 'two-farms' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const tank = evalInApp('window.__drive.state()');
+  check('Practice → Map → Farms builds Two Farms, the tank on the south start line behind its farm, facing north',
+    there.id === 'two-farms' && !there.repeats && there.size === 1920 && there.gen === before.gen + 1 && Math.hypot(tank.x, tank.z - 730) < 1 && Math.abs(tank.heading) < 0.01,
+    `${there.id} (${there.size} m), ${Math.round(there.triangles)} triangles, switch ${there.gen}; tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}) heading ${tank.heading.toFixed(2)}`);
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-two-farms.png'], {});
+  // The east ford: the river's middle at x 440 is about 67 m south of the map's middle.
+  evalInApp('(window.__drive.place(440, 67, 0), true)');
+  const wading = await waitFor('the tracks in the ford', () => {
+    const t = evalInApp('window.__drive.state()');
+    return t.water > 0.5 && t;
+  }, 20000, 300).catch(() => evalInApp('window.__drive.state()'));
+  check('Parked in the east ford, the tank stands in its water',
+    wading.water > 0.5 && Math.hypot(wading.x - 440, wading.z - 67) < 1,
+    `tracks ${(wading.water * 100).toFixed(0)}% in water at (${wading.x.toFixed(0)}, ${wading.z.toFixed(0)})`);
+  evalInApp('(window.__drive.reset(), true)');
 }
 
 /**
@@ -4264,6 +4512,9 @@ async function partFive() {
   // 6h. The test range (F1.7).
   await theTestRange();
 
+  // 6zf. Switching maps (F5.13).
+  await switchingMaps();
+
   // 6i. The gunsight (F1.9).
   await layingWithTheSight();
 
@@ -4293,11 +4544,18 @@ async function partSix() {
   // 6ze. The compasses (F2.9).
   await theCompasses();
 
-  // 6q. The biathlon course (F5.3a).
-  await theBiathlonCourse();
+  // 6zk. Allied tanks: Advance with a troop (F5.19).
+  await theTroop();
 
-  // 6zb. Escort a convoy (F5.8).
+  // 6q. The biathlon course (F5.3a).
+  await toMap('biathlon');
+  await theBiathlonCourse();
+  await toMap('training');
+
+  // 6zb. Escort a convoy (F5.8) on its own map, the convoy road (F5.16).
+  await toMap('escort');
   await theConvoyEscort();
+  await toMap('training');
 
   // 6zc. The mission: ambush a column (F5.10).
   await theMissions();
@@ -4307,19 +4565,177 @@ async function partSix() {
 }
 
 /**
- * 6zb. Escort a convoy (F5.8, docs/escort.md): Missions → Escort a convoy
- *      → Start puts the tank at the start with the guns in, four trucks
+ * 6zk. Allied tanks (F5.19, docs/allied-tanks.md): Battle → Advance with a
+ *      troop → Contact starts the scenario with Baker and Charlie drawn in
+ *      their wedge behind the tank where gun A first sees the lane; within
+ *      half a minute an ally lays on gun A and fires; a hit knocks gun A
+ *      out, the sign crediting the ally; gun B's hit through an ally's
+ *      armour leaves it a wreck, the menu's line saying so; Battle →
+ *      Allies' skill → Veteran lights its button; Stop takes the troop away.
+ */
+async function theTroop() {
+  const units = () => evalInApp('window.__units.state()');
+  const combat = () => evalInApp('window.__combat.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-troop-contact');
+  const out = await waitFor('the troop out at contact', () => {
+    const u = units();
+    const c = combat();
+    return u.on && u.drawn.length === 2 && c.phase === 'on' && c.troop === 2 && u;
+  }, 10000).catch(() => units());
+  const tank = evalInApp('window.__drive.state()');
+  const drawnHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
+  check('Battle → Advance with a troop → Contact: the scenario on, Baker and Charlie drawn behind the tank, left and right, where gun A sees the lane',
+    out.on && out.names.join(',') === 'Baker,Charlie' && drawnHulls === 2 && Math.abs(tank.z + 80) < 2
+      && out.drawn[0].x < tank.x - 20 && out.drawn[1].x > tank.x + 20 && out.drawn.every((d) => d.z > tank.z + 15),
+    `names ${out.names?.join(',')}, hulls ${drawnHulls}, tank z ${tank.z.toFixed(1)}, drawn ${JSON.stringify(out.drawn?.map((d) => [Math.round(d.x), Math.round(d.z)]))}`);
+
+  const fired = await waitFor('an ally to fire on gun A', () => evalInApp('window.__units.shots()').find((s) => s.side === 'ally' && s.at === 0), 45000)
+    .catch(() => null);
+  check('An ally lays on gun A and fires within half a minute (or so, on a slow runner)', fired !== null,
+    fired ? `${fired.by === 0 ? 'Baker' : 'Charlie'} from ${Math.round(fired.range)} m: ${fired.result}` : JSON.stringify(units().fight));
+
+  // Baker's shots until one knocks gun A out (each a die roll).
+  for (let n = 0; n < 40 && !evalInApp("window.__units.shots().some((s) => s.side === 'ally' && s.at === 0 && s.result === 'out')"); n++) {
+    evalInApp('(window.__units.fire(0, 0), true)');
+  }
+  const credited = await waitFor('gun A knocked out, credited', () => {
+    const sign = evalInApp('window.__enemy.sign');
+    return !evalInApp('window.__enemy.state()').alive[0] && /^Gun A knocked out by (Baker|Charlie)/.test(sign) && sign;
+  }, 8000).catch(() => evalInApp('window.__enemy.sign'));
+  check("An ally's hit knocks gun A out, the sign crediting it", /^Gun A knocked out by (Baker|Charlie)/.test(credited), `sign "${credited}"`);
+
+  // Gun B fires on Baker until a hit goes through.
+  for (let n = 0; n < 60 && units().alive[0]; n++) {
+    evalInApp('(window.__units.foeFire(1, 0), true)');
+    await sleep(100);
+  }
+  const wreck = await waitFor('Baker a wreck', () => { const u = units(); return !u.alive[0] && !u.drawn[0].alive && u; }, 8000).catch(() => units());
+  const line = evalInApp("window.__gameMenu.text('menu-troop-status')");
+  check("Gun B's hit through Baker's armour leaves it a wreck, the menu's line saying so",
+    !wreck.alive[0] && wreck.drawn[0] && !wreck.drawn[0].alive && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count") === 1,
+    `alive ${wreck.alive?.join('/')}, "${line}"`);
+
+  await menuButtonPress();
+  await menuClick('menu-skill-veteran');
+  const veteran = await waitFor('veteran crews', () => units().skill === 'veteran' && evalInApp('window.__gameMenu.selected("menu-skill-veteran")'), 5000).catch(() => false);
+  await menuClick('menu-skill-regular');
+  await menuClick('menu-troop-stop');
+  const gone = await waitFor('the troop gone', () => { const u = units(); return !u.on && u.drawn.length === 0 && combat().phase === 'off' && u; }, 8000).catch(() => units());
+  check("Battle → Allies' skill → Veteran reaches the troop and lights its button; Stop takes the troop away",
+    veteran !== false && !gone.on && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
+    `veteran ${veteran !== false}, on ${gone.on}, drawn ${gone.drawn?.length}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
+}
+
+/**
+ * Go to map `id` (F5.13) as the Practice tab's Maps row does, and wait for
+ * its ground to be drawn and the view clear again. The biathlon's steps go
+ * to its map first and back to the training area after, so the steps
+ * round them play where they always did.
+ */
+async function toMap(id) {
+  evalInApp(`(window.__map.go('${id}'), true)`);
+  const state = await waitFor(`the ${id} map`, () => {
+    const s = evalInApp('window.__map.state()');
+    return s.id === id && s.drawn === id && s.phase === 'shown' && s;
+  }, 240000, 500);
+  return state;
+}
+
+/**
+ * 6zf. Switching maps (F5.13, docs/map-switching.md): Practice → Map →
+ *      Biathlon ground fades the view to black round the tank (the cabin
+ *      still drawn), says it is loading the map, builds the biathlon
+ *      ground's own finite square (no range, no enemies, the course's
+ *      boards), puts the tank at its start and fades back; the tank stops
+ *      against the edge of its woods; a range run started there goes back
+ *      to the training area first and starts once it is built.
+ */
+async function switchingMaps() {
+  const map = () => evalInApp('window.__map.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp("(window.__seats.ask('driver'), true)");
+  const before = map();
+  await menuButtonPress();
+  await menuClick('row-map-1');
+  await menuButtonPress();
+  const black = await waitFor('the view black, loading the map', () => {
+    const s = map();
+    return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
+  }, 30000, 100).catch(() => map());
+  if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
+  const there = await waitFor('the biathlon ground drawn', () => {
+    const s = map();
+    return s.drawn === 'biathlon' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const tank = evalInApp('window.__drive.state()');
+  const enemies = evalInApp('window.__enemy.state().guns.length');
+  check('Practice → Map → Biathlon ground fades to black, says it is loading, and builds the biathlon ground in place of the training area',
+    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
+      there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
+    `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} with "${black.sign}"` : 'over between two looks'}; switch ${there.gen}`);
+  check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
+    Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
+    `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
+
+  // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.
+  const line = there.size / 2 - 72;
+  evalInApp(`(window.__drive.place(0, ${-(line - 25)}, 0), window.__drive.engine('start'), true)`);
+  await sleep(300);
+  evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
+  const stopped = await waitFor('the tank against the edge', () => {
+    const t = evalInApp('window.__drive.state()');
+    return t.z < -(line - 12) && Math.abs(t.speed) < 0.3 && t;
+  }, 60000, 300).catch(() => evalInApp('window.__drive.state()'));
+  evalInApp('(window.__drive.set(null), true)');
+  check("The tank can't drive out of the biathlon ground: it stops against the edge's woods",
+    stopped.z > -line && stopped.z < -(line - 12) && Math.abs(stopped.speed) < 0.3,
+    `stopped at z ${stopped.z.toFixed(1)}, the edge's line at ${(-line).toFixed(0)}, ${stopped.speed.toFixed(2)} m/s`);
+
+  // The mode picks its map: a range run started on the biathlon ground goes back to the training area, then starts.
+  evalInApp('(window.__drive.reset(), true)');
+  await menuButtonPress();
+  await menuClick('menu-run-start');
+  const home = await waitFor('the training area drawn again', () => {
+    const s = map();
+    return s.drawn === 'training' && s.phase === 'shown' && s;
+  }, 240000, 500).catch(() => map());
+  const run = await waitFor('the range run counting down', () => { const r = evalInApp('window.__rangeRun.state()'); return r.phase === 'running' && r; }, 30000, 300)
+    .catch(() => evalInApp('window.__rangeRun.state()'));
+  const atStart = evalInApp('window.__drive.state()');
+  check("Practice → Range run → Start on the biathlon ground goes back to the training area first, then the run starts at the range's start",
+    home.id === 'training' && home.repeats && home.gen === there.gen + 1 && run.phase === 'running' && Math.hypot(atStart.x, atStart.z) < 1,
+    `${home.id}, switch ${home.gen}; run ${run.phase}; tank at (${atStart.x.toFixed(1)}, ${atStart.z.toFixed(1)})`);
+  evalInApp('(window.__rangeRun.stop(), window.__drive.reset(), true)');
+}
+
+/**
+ * 6zb. Escort a convoy (F5.8, docs/escort.md) on the convoy road (F5.16,
+ *      docs/escort-map.md): Missions → Escort a convoy → Start puts the
+ *      tank at the road's start in Long Wood with the guns in, four trucks
  *      waiting on the road behind it and the briefing on the sign; driven
- *      up the road, the trucks follow; Ambush puts the tank where gun A
- *      sees the convoy closed up behind it, and a truck gun A hits is
- *      knocked out (drawn as a wreck on the verge, the sign naming it and
- *      the gun) while the tank takes no hit; with the tank past the 600 m
- *      marker the trucks drive in and the convoy is through, the debrief on
- *      the sign and the enemy holding its fire; Stop takes it all away.
+ *      up the road, the trucks follow; Ambush puts the tank just out of the
+ *      wood where gun A sees the convoy closed up behind it, and a truck
+ *      gun A hits is knocked out (drawn as a wreck on the verge, the sign
+ *      naming it and the gun) while the tank takes no hit; with the tank at
+ *      the farm the trucks drive in and the convoy is through, the debrief
+ *      on the sign and the enemy holding its fire; Stop takes it all away.
  */
 async function theConvoyEscort() {
   const escort = () => evalInApp('window.__escort.state()');
   const enemy = () => evalInApp('window.__enemy.state()');
+  const road = (d) => evalInApp(`window.__escort.road(${d})`);
+  const start = road(0);
+  const { ambushD, end } = start;
+  // How far the tank is from the road `d` m along.
+  const fromRoad = (t, d) => { const p = road(d); return Math.hypot(t.x - p.x, t.z - p.z); };
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp("(window.__damage.repair(), window.__seats.ask('driver'), true)");
   await menuButtonPress();
@@ -4335,16 +4751,17 @@ async function theConvoyEscort() {
     const e = enemy();
     const t = evalInApp('window.__drive.state()');
     const drawn = evalInApp('window.__escort.drawn()');
-    return s.phase === 'on' && e.present.slice(0, 3).every(Boolean) && Math.hypot(t.x, t.z) < 1 && drawn.every((d) => d.visible && !d.wreck && d.z > 40) && s;
+    return s.phase === 'on' && e.present.slice(0, 3).every(Boolean) && fromRoad(t, 0) < 1 && drawn.every((d) => d.visible && !d.wreck && d.z > start.z + 40) && s;
   }, 10000).catch(() => escort());
   const briefing = await waitFor('the briefing on the sign', () => /^Escort a convoy/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
     .catch(() => evalInApp('window.__escort.sign'));
   check('Missions → Escort a convoy → Start: the tank at the start with the guns in, four trucks waiting behind it, and the briefing on the sign',
-    started.phase === 'on' && started.alive.every(Boolean) && /^Escort a convoy: four trucks to the 600 m marker/.test(briefing),
+    started.phase === 'on' && started.alive.every(Boolean) && /^Escort a convoy: four trucks to the farm/.test(briefing),
     `phase ${started.phase}, trucks ${started.d.map((d) => d.toFixed(0)).join('/')}, sign "${briefing}"`);
 
   // Up the road, the trucks follow.
-  evalInApp('(window.__drive.place(0, -150, 0), true)');
+  const up = road(150);
+  evalInApp(`(window.__drive.place(${up.x}, ${up.z}, ${up.heading}), true)`);
   const following = await waitFor('the trucks to follow', () => { const s = escort(); return s.d[0] > -30 && s.speed[0] > 0.5 && s; }, 12000).catch(() => escort());
   check('With the tank up the road, the trucks follow it', following.d[0] > -30 && following.speed[0] > 0.5,
     `lead at ${following.d[0].toFixed(1)} m, ${following.speed[0].toFixed(1)} m/s`);
@@ -4352,13 +4769,13 @@ async function theConvoyEscort() {
   // The ambush: gun A on the trucks.
   await menuButtonPress();
   await menuClick('menu-escort-ambush');
-  const ambush = await waitFor('the convoy closed up behind the tank 210 m up the road', () => {
+  const ambush = await waitFor(`the convoy closed up behind the tank ${ambushD} m up the road`, () => {
     const s = escort();
     const t = evalInApp('window.__drive.state()');
-    return s.phase === 'on' && Math.abs(t.z + 210) < 1 && Math.abs(s.d[0] - 160) < 3 && enemy().guns[0].convoySpot >= 1 && s;
+    return s.phase === 'on' && fromRoad(t, ambushD) < 1 && Math.abs(s.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1 && s;
   }, 10000).catch(() => escort());
-  check('Missions → Escort a convoy → Ambush: the tank 210 m up the road, the convoy closed up behind it, gun A laid on it',
-    ambush.phase === 'on' && Math.abs(ambush.d[0] - 160) < 3 && enemy().guns[0].convoySpot >= 1, `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`);
+  check(`Missions → Escort a convoy → Ambush: the tank ${ambushD} m up the road, out of Long Wood, the convoy closed up behind it, gun A laid on it`,
+    ambush.phase === 'on' && Math.abs(ambush.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1, `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`);
   // Gun A fires on the trucks until one is hit (each shot its layer corrects).
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
@@ -4370,22 +4787,24 @@ async function theConvoyEscort() {
     .catch(() => evalInApp('window.__escort.sign'));
   const drawn = evalInApp('window.__escort.drawn()');
   check('A truck gun A hits is knocked out: drawn as a wreck on the verge, the sign naming it and the gun, and no hit on the tank',
-    k >= 0 && drawn[k].wreck && drawn[k].x > 5 && /^Truck \d knocked out by Gun A/.test(sign) && evalInApp('window.__damage.state().hits') === 0 && enemy().shots >= 0,
+    k >= 0 && drawn[k].wreck && fromRoad(drawn[k], lost.d[k]) > 4 && /^Truck \d knocked out by Gun A/.test(sign) && evalInApp('window.__damage.state().hits') === 0 && enemy().shots >= 0,
     `lost ${k}, drawn ${JSON.stringify(drawn[k] ?? null)}, sign "${sign}", tank hits ${evalInApp('window.__damage.state().hits')}`);
 
-  // Past the 600 m marker: the trucks drive in, and the convoy is through.
-  evalInApp('(window.__drive.place(0, -700, 0), window.__escort.closeUp(700), true)');
+  // At the farm: the trucks drive in, and the convoy is through.
+  const farm = road(end + 100);
+  evalInApp(`(window.__drive.place(${farm.x}, ${farm.z}, ${farm.heading}), window.__escort.closeUp(${end + 100}), true)`);
   const won = await waitFor('the convoy through', () => { const s = escort(); return s.phase === 'won' && s; }, 40000).catch(() => escort());
   const debrief = await waitFor('the debrief on the sign', () => /^Convoy through/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
     .catch(() => evalInApp('window.__escort.sign'));
   const shots = enemy().shots;
   await sleep(3000);
-  check('Past the 600 m marker the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
+  check('At the farm the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
     won.phase === 'won' && won.released && /^Convoy through in \d+:\d\d: [234] of 4 trucks\. \d of \d enemies out/.test(debrief) && enemy().shots === shots,
     `phase ${won.phase}, trucks ${won.d.map((d) => d.toFixed(0)).join('/')}, sign "${debrief}", "${evalInApp("window.__gameMenu.text('menu-escort-status')")}"`);
 
-  // The trucks through, seen from the road behind them (screenshot: the convoy and the wreck on the verge).
-  evalInApp('(window.__drive.place(0, -560, 0), true)');
+  // The trucks through, seen from the road behind them (screenshot: the convoy in the farmyard).
+  const behind = road(end - 140);
+  evalInApp(`(window.__drive.place(${behind.x}, ${behind.z}, ${behind.heading}), true)`);
   await sleep(1500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-escort-through.png'], {});
 
@@ -4398,14 +4817,16 @@ async function theConvoyEscort() {
 
 /**
  * 6zd. Hold the hill (F5.9, docs/hold-the-hill.md): Missions → Hold the
- *      hill → Start puts the tank on the hill's reverse slope, mended,
+ *      hill → Start goes to the hill ridge (its own map since F5.14,
+ *      docs/hill-map.md) and puts the tank well back behind the ridge, mended,
  *      with nothing in yet and the briefing on the sign; Hull down parks it
  *      behind the crest, and halted there the commander's call says only
  *      the turret shows (screenshot from the gunner's sight line over the
  *      crest); the first wave comes (two tanks, seeing only the turret);
  *      knocking them out brings the second at once, and knocking those out
  *      wins, the debrief on the sign. Restarted, an attacker at the end of
- *      its route takes the hill. Stop takes the enemy away.
+ *      its route takes the hill. Stop takes the enemy away, and the step
+ *      goes back to the training area.
  */
 async function holdTheHill() {
   const hill = () => evalInApp('window.__hill.state()');
@@ -4417,14 +4838,20 @@ async function holdTheHill() {
   evalInApp("(window.__damage.repair(), window.__seats.ask('gunner'), true)");
   await openMenu();
   await menuClick('menu-hill-start');
+  // Hold the hill is on its own map (F5.14, docs/hill-map.md): Start goes there first, and starts once it is built.
+  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.drawn === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
+    .catch(() => evalInApp('window.__map.state()'));
   const started = await waitFor('the hill on, nothing in yet', () => {
     const h = hill();
     const t = evalInApp('window.__drive.state()');
-    return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x - 192) < 1 && Math.abs(t.z + 432) < 1 && h;
+    return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x) < 1 && Math.abs(t.z - 460) < 1 && h;
   }, 10000).catch(() => hill());
+  check('Missions → Hold the hill → Start goes to the hill ridge first: its four attackers and nothing else',
+    onHill.id === 'hill' && onHill.phase === 'shown' && attackers().length === 4 && enemy().guns.length === 4,
+    `map ${JSON.stringify(onHill)}, enemies ${enemy().guns.length}`);
   const briefing = await waitFor('the briefing on the sign', () => /^Hold the hill/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'), 5000)
     .catch(() => evalInApp('window.__hill.sign'));
-  check('Missions → Hold the hill → Start: the tank on the reverse slope with nothing in yet, and the briefing on the sign',
+  check('Missions → Hold the hill → Start: the tank well back behind the ridge with nothing in yet, and the briefing on the sign',
     started.phase === 'on' && started.wave === 0 && /^Hold the hill: take up a hull-down position/.test(briefing),
     `phase ${started.phase}, wave ${started.wave}, tank ${JSON.stringify(evalInApp('window.__drive.state()')).slice(0, 60)}, sign "${briefing}"`);
 
@@ -4437,6 +4864,9 @@ async function holdTheHill() {
 
   // The first wave may have come already while the slow page took its screenshot.
   evalInApp('(window.__hill.state().wave === 0 && window.__hill.nextWave(), true)');
+  // They come in behind the far ridge, out of sight: put each where it sees the crest (tank C over the fold, tank D down the open side).
+  const entered = await waitFor('the first wave entered', () => { const a = attackers(); return a[0].present && a[1].present && a; }, 10000).catch(() => attackers());
+  evalInApp(`(window.__enemy.place(${entered[0].i}, 720), window.__enemy.place(${entered[1].i}, 480), true)`);
   const first = await waitFor('the first wave in', () => { const a = attackers(); return a[0].present && a[1].present && !a[2].present && a.slice(0, 2).every((g) => g.view === 'turret') && a; }, 10000).catch(() => attackers());
   check('The first wave comes: two tanks, each seeing only the turret over the crest',
     first[0].present && first[1].present && !first[2].present && first[0].view === 'turret' && first[1].view === 'turret' && hill().wave === 1,
@@ -4471,12 +4901,16 @@ async function holdTheHill() {
   const stopped = await waitFor('the enemy gone', () => { const e = enemy(); return !e.on && hill().phase === 'off' && e; }, 5000).catch(() => enemy());
   check('Missions → Hold the hill → Stop takes the enemy away', !stopped.on && hill().phase === 'off', `on ${stopped.on}, phase ${hill().phase}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  // Back to the training area for the steps after.
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
 }
 
 /**
  * 6zc. The mission (F5.10, docs/ambush.md). Missions → Ambush a column
- *      → Start puts the tank behind
+ *      → Start on the training area goes to the ambush ground first
+ *      (F5.15, docs/ambush-map.md: the column the only enemy there, its
+ *      own road drawn) and puts the tank behind
  *      the ambush wall with the column in and the briefing; the column
  *      moved up the road is drawn there, the lead seeing only the turret
  *      over the wall (screenshot from the gunner's sight line); three
@@ -4497,13 +4931,22 @@ async function theMissions() {
   evalInApp('(window.__damage.repair(), true)');
 
   await menuFreshOpen();
+  const spot = evalInApp('window.__ambush.spot');
+  const t0 = Date.now();
   await menuClick('menu-ambush-start');
-  const waiting = await waitFor('the ambush on, the column in, the tank behind the wall', () => {
+  // The ambush ground (F5.15): its only enemies are the column's four, from index 0.
+  const waiting = await waitFor('the ambush ground built, the ambush on, the column in, the tank behind the wall', () => {
     const a = ambush();
     const e = enemy();
     const t = tank();
-    return a.phase === 'on' && e.present.slice(5, 9).every(Boolean) && !e.present[0] && Math.hypot(t.x + 160, t.z + 560) < 1 && a;
-  }, 10000).catch(() => ambush());
+    const m = evalInApp('window.__map.state()');
+    return m.id === 'ambush' && m.drawn === 'ambush' && a.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) && Math.hypot(t.x - spot.x, t.z - spot.z) < 1 && a;
+  }, 240000, 500).catch(() => ambush());
+  const ground = evalInApp('window.__map.state()');
+  console.log(`  (the ambush ground's switch took ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  check('Missions → Ambush a column → Start goes to the ambush ground first, with its own road and the column its only enemy',
+    ground.id === 'ambush' && !ground.repeats && waiting.phase === 'on' && evalInApp('window.__enemy.state()').present.length === 4,
+    `map ${JSON.stringify(ground)}, phase ${waiting.phase}`);
   const brief = await waitFor('the ambush briefing', () => /^Ambush: a column/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'), 5000)
     .catch(() => evalInApp('window.__ambush.sign'));
   check('Missions → Ambush a column → Start: the tank behind the ambush wall, the column in, and the briefing on the sign',
@@ -4513,17 +4956,17 @@ async function theMissions() {
   evalInApp('(window.__enemy.placeColumn(340), window.__turret.aim(-13, 0), true)');
   const inView = await waitFor('the column drawn on the road, the lead seeing the turret', () => {
     const e = enemy();
-    const lead = e.guns[5];
-    return lead.drawn && e.guns[6].drawn && lead.view === 'turret' && e;
+    const lead = e.guns[0];
+    return lead.drawn && e.guns[1].drawn && lead.view === 'turret' && e;
   }, 10000).catch(() => enemy());
   await sleep(1500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-ambush-column.png'], {});
   check('The column drawn on the road ahead, the lead tank seeing only the turret over the wall (hull down)',
-    inView.guns[5].drawn && inView.guns[6].drawn && inView.guns[5].view === 'turret',
-    `drawn ${inView.guns.slice(5).map((g) => g.drawn).join('/')}, lead view ${inView.guns[5].view}, along ${inView.guns[5].along}`);
+    inView.guns[0].drawn && inView.guns[1].drawn && inView.guns[0].view === 'turret',
+    `drawn ${inView.guns.map((g) => g.drawn).join('/')}, lead view ${inView.guns[0].view}, along ${inView.guns[0].along}`);
 
   // Three knocked out, the last away off the road's end: won.
-  evalInApp('(window.__enemy.kill(5), window.__enemy.kill(6), window.__enemy.kill(7), true)');
+  evalInApp('(window.__enemy.kill(0), window.__enemy.kill(1), window.__enemy.kill(2), true)');
   await sleep(1000);
   evalInApp('(window.__enemy.placeColumn(1200), true)');
   const won = await waitFor('the ambush won', () => { const a = ambush(); return a.phase === 'won' && a; }, 10000).catch(() => ambush());
@@ -4538,6 +4981,8 @@ async function theMissions() {
   const stopped = await waitFor('the column gone', () => { const e = enemy(); return !e.on && ambush().phase === 'off' && e; }, 5000).catch(() => enemy());
   check('Missions → Ambush a column → Stop takes the column away', !stopped.on && ambush().phase === 'off', `on ${stopped.on}, phase ${ambush().phase}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  // Back to the training area for the steps after.
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__turret.aim(0, 0), window.__drive.place(0, 0, 0), true)');
 }
 
@@ -4607,8 +5052,10 @@ async function theBiathlonCourse() {
     `box ${inBox.box + 1}, halted ${inBox.halted}, started ${inBox.started}, engine ${engine.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`);
   // Line practice (docs/biathlon-signs.md): with no race on, the line's board flags show as in one.
   const practiceBefore = evalInApp('window.__rangeRun.boardFlags()');
-  evalInApp('(window.__firing.aimAt(3), true)');
-  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === 3 && p; }, 8000)
+  // The line 1 left board: the first of the biathlon ground's targets, which has no range targets (F5.13).
+  const board = evalInApp('window.__firing.boardFirst');
+  evalInApp(`(window.__firing.aimAt(${board}), true)`);
+  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === board && p; }, 8000)
     .catch(() => evalInApp('window.__firing.predict()'));
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course-line.png'], {});
@@ -4619,7 +5066,7 @@ async function theBiathlonCourse() {
     return r.length === shots + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
   }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   check("A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
-    predicted.target === 3 && shot?.kind === 'target' && shot.target === 3 && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[3] >= 1,
+    predicted.target === board && shot?.kind === 'target' && shot.target === board && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[board] >= 1,
     `would: ${predicted.line}; shot: ${shot?.line}`);
   const practiceAfter = await waitFor('the line 1 practice flags to move on', () => {
     const f = evalInApp('window.__rangeRun.boardFlags()');
@@ -4637,7 +5084,7 @@ async function theBiathlonCourse() {
       return r.length === n + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
     }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
   };
-  evalInApp("(window.__firing.aimAt(3, 'ap', 0.55, 0.55), true)");
+  evalInApp(`(window.__firing.aimAt(${board}, 'ap', 0.55, 0.55), true)`);
   await sleep(300);
   const white = await fireOnce('the shot at the white to land');
   // Called where it passed the board, in words (docs/biathlon-race.md, "Calling a miss"): not "150 m over", where it landed far behind.
@@ -4646,7 +5093,7 @@ async function theBiathlonCourse() {
   check('The commander calls the miss as it lands: "Missed! Just high!", "Just right!"',
     evalInApp('window.__firing.missCall()') === 'missed-just-high just-right', `call: ${evalInApp('window.__firing.missCall()')}`);
   // The gun's scatter (on for this check): two rounds on one lay land apart, both close to it.
-  evalInApp('(window.__firing.scatter(true), window.__firing.aimAt(3), true)');
+  evalInApp(`(window.__firing.scatter(true), window.__firing.aimAt(${board}), true)`);
   await sleep(300);
   const first = await fireOnce('the first scattered shot');
   const second = await fireOnce('the second scattered shot');
@@ -4672,7 +5119,7 @@ async function theTurretDial() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), true)');
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-turret-dial');
+  await practice('turretToThree');
   const turning = await waitFor('the turret turning by itself', () => { const s = dial(); return s.traversing && s.turretDeg < -5 && s; }, 8000).catch(() => dial());
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
   check("Practice → Lay the gun → To 3 o'clock puts the player in the driver's seat, and the turret turns by itself with the dial's pointer on it",
@@ -4690,7 +5137,7 @@ async function theTurretDial() {
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-turret-dial.png'], {});
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
-  await menuClick('menu-turret-forward');
+  await practice('turretForward');
   await menuButtonPress();
   const home = await waitFor('the turret forward', () => { const s = dial(); return s.hour === 12 && Math.abs(s.pointerDeg) < 0.1 && s; }, 8000).catch(() => dial());
   check('Practice → Lay the gun → Forward brings the turret back and the dial reads 12', home.hour === 12 && Math.abs(home.pointerDeg) < 0.1,
@@ -4712,7 +5159,7 @@ async function theFiringLamp() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), true)');
   await sleep(300);
   await menuButtonPress();
-  await menuClick('menu-ready-lamp');
+  await practice('driversLamp');
   const lit = await waitFor('the firing lamp lit', () => { const s = lamp(); return s.look === 'lit' && s; }, 15000).catch(() => lamp());
   const litAt = Date.now();
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
@@ -4790,7 +5237,7 @@ async function theCompasses() {
 
   // The drill: an order on the board and a sign, in the driver's seat.
   await menuButtonPress();
-  await menuClick('menu-course');
+  await practice('steerACourse');
   const ordered = await waitFor('the course order', () => { const s = state(); return s.drill && s.lastSign && s; }, 8000).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   const board = JSON.stringify(evalInApp('window.__crewBoard.text().calls'));
@@ -4866,7 +5313,7 @@ async function theMapCase() {
   const told = await waitFor('the map sign', () => { const s = state(); return s.lastSign.startsWith('Read the map') && s; }, 8000).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   check('Practice → Commander → Read the map seats the player as gunner, the case on its clips and a sign saying where it hangs',
-    seat === 'gunner' && told.clipped && told.holder === null && told.lastSign.includes('behind your right shoulder'),
+    seat === 'gunner' && told.clipped && told.holder === null && told.lastSign.includes('to your right, over the shells'),
     `seat ${seat}, ${JSON.stringify(told)}`);
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
@@ -4993,7 +5440,7 @@ async function theMapCourse() {
 
 /**
  * 6zj. Mission report points (F2.12b, docs/report-points.md): Missions →
- * Hold the hill → March puts the tank at SP with the briefing, the route
+ * Hold the hill → March goes to the hill ridge (F5.14) and puts the tank at SP with the briefing, the route
  * in blue on the map and the board's next reports; the start line counts
  * crossed going north, each RP in turn as the tank gets there, and the
  * last, the position, begins the hill. Stop rubs the route off the map.
@@ -5006,12 +5453,15 @@ async function theApproachMarch() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-hill-march');
+  // The march is on the hill ridge (F5.14): March goes there first, SP its start.
+  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
+    .catch(() => evalInApp('window.__map.state()'));
   const started = await waitFor('the march begun', () => { const s = state(); return s.mission === 'hill' && s.march && s.lastSign.startsWith('Approach march') && s; }, 8000).catch(() => state());
-  const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z]; })()');
+  const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z - 560]; })()');
   const first = await waitFor('the board on the march', () => { const b = board(); return b.objective === 'Approach march: Hold the hill' && b; }, 8000, 250).catch(() => board());
   const drawn = await waitFor('the route on the map', () => { const r = route(); return r && r.points.length === 3 && r; }, 8000, 200).catch(() => route());
-  check('Missions → Hold the hill → March: the tank at SP, the briefing, the board\'s next reports, the SL and three RPs on the map',
-    started.march && Math.hypot(at[0], at[1]) < 5 && evalInApp('window.__hill.state().phase') === 'off'
+  check('Missions → Hold the hill → March: on the hill ridge, the tank at SP, the briefing, the board\'s next reports, the SL and three RPs on the map',
+    onHill.id === 'hill' && started.march && Math.hypot(at[0], at[1]) < 5 && evalInApp('window.__hill.state().phase') === 'off'
       && first.tasks[0]?.text === 'Next: cross the SL' && /^Then: RP1 at \d{6}$/.test(first.tasks[1]?.text ?? '')
       && drawn?.sl.crossed === false && drawn.points.every((p, k) => p.label === `RP${k + 1}` && !p.done),
     `tank ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}, board ${JSON.stringify(first.tasks)}, map ${JSON.stringify(drawn)}`);
@@ -5052,6 +5502,7 @@ async function theApproachMarch() {
   check('Missions → Hold the hill → Stop ends the hill and rubs the route off the map', rubbed && evalInApp('window.__hill.state().phase') === 'off',
     `route ${JSON.stringify(route())}, ${JSON.stringify(state())}`);
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  await toMap('training');
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -5061,6 +5512,8 @@ async function theApproachMarch() {
  * the left controller's ray on the map shows the pencil point, and its
  * trigger touches the map there: alone, the order shows on a sign ("No
  * driver aboard"), goes on the board and the spot is pencilled on the map.
+ * Then Realistic map orders: a fix, then the goal, ordered as the leg
+ * between them, and the trip counter zeroed.
  */
 async function touchingTheMap() {
   const nav = () => evalInApp('window.__navigator.state()');
@@ -5098,6 +5551,18 @@ async function touchingTheMap() {
     expected !== null && Math.hypot(goal[0] - expected[0], goal[1] - expected[1]) < 60 && ordered.lastSign.startsWith('No driver aboard: Driver, go to')
       && board.calls.some((c) => c.text.startsWith('You: Driver, go to')),
     `goal ${JSON.stringify(ordered.goal)}, expected ${JSON.stringify(expected)}, "${ordered.lastSign}"`);
+  // Map orders → Realistic (1 December 2026): the first touch is the fix, the second the goal, the order the leg between them; the trip counter zeroed.
+  evalInApp("(window.__gameMenu.click('row-mapnav-1'), true)");
+  const realOn = await waitFor('Realistic map orders', () => nav().mode === 'real', 4000, 100).catch(() => false);
+  evalInApp('(window.__mapCase.touch(0, -100), true)');
+  const fixed = await waitFor('the fix', () => { const s = nav(); return s.fix && s.lastSign.startsWith('Fix pencilled') && s; }, 4000, 100).catch(() => nav());
+  evalInApp('(window.__mapCase.touch(0, -400), true)');
+  const leg = await waitFor('the leg ordered', () => { const s = nav(); return s.from && s.goal?.[1] === -400 && s; }, 4000, 100).catch(() => nav());
+  const trip = await waitFor('the trip counter zeroed', () => evalInApp('window.__driverStation.state().trip') === '0000' || null, 4000, 100).catch(() => evalInApp('window.__driverStation.state().trip'));
+  check('Map orders → Realistic: the first touch pencils a fix, the second orders the leg between them (bearing and distance, no turn) and zeroes the trip counter',
+    realOn && fixed.fix?.[1] === -100 && leg.from?.[1] === -100 && /: steer 000°, 300 m$/.test(leg.lastSign) && leg.fix === null && trip === true,
+    `fix ${JSON.stringify(fixed.fix)}, from ${JSON.stringify(leg.from)}, "${leg.lastSign}", trip ${trip}`);
+  evalInApp("(window.__gameMenu.click('row-mapnav-0'), true)");
   evalInApp('(window.__mapCase.holdFor(null), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }

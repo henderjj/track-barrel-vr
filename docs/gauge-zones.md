@@ -37,7 +37,7 @@ Colours: blue `#2f6fd0`, amber `#e0a020`, green `#2f9a3c` and red `#d02a22` on t
 
 ## Headset check
 
-1. Enter VR alone. Game menu (Y) → **Tank → Driving → Engine start: Full procedure**, then **Practice → Drive the tank → Back to start**. Look down at the instrument box: every dial but the speedometer has coloured bands round its rim, and they read clearly in the dim hull without hiding the marks or numbers. Nothing flickers.
+1. Enter VR alone. Game menu (Y) → **Tank → Driving → Engine start: Full procedure**, then **Practice → Tank → Back to start**. Look down at the instrument box: every dial but the speedometer has coloured bands round its rim, and they read clearly in the dim hull without hiding the marks or numbers. Nothing flickers.
 2. With the engine stopped and the battery on: the oil needle sits in the red, the voltmeter in the amber, the water needle in the blue.
 3. Start the engine (choke out, starter): the voltmeter swings into the green, the oil needle into the green.
 4. Open the hand throttle to a third and wait: the water needle climbs out of the blue in under a minute and settles in the plain middle, well short of the red. With the hand throttle full open in neutral, the RPM needle stops on the red line.

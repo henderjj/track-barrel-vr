@@ -56,6 +56,24 @@ const centroid = new Vector3();
  * with such a material must always have it.
  */
 export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish | undefined): BufferGeometry {
+  const steps = mergePartsSteps(parts, finishOf);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** How many vertices mergePartsSteps prepares before it yields: a millisecond or two on Quest 3. */
+const VERTICES_A_STEP = 4000;
+
+/**
+ * mergeParts a piece at a time (F5.13): it yields after preparing each few
+ * thousand vertices and before the normals, so the map system can build a
+ * map's ground behind the fade with no long frame. The same geometry as
+ * mergeParts, which runs it to the end.
+ */
+export function* mergePartsSteps(parts: Part[], finishOf?: (color: number) => Finish | undefined): Generator<void, BufferGeometry, void> {
+  let sinceYield = 0;
   const prepared: BufferGeometry[] = [];
   const finishes: Float32Array[] = [];
   let vertexCount = 0;
@@ -74,6 +92,11 @@ export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish |
       if (finish && part.finish) for (let i = 0; i < pos.count; i++) finish.set(part.finish, i * 2);
       prepared.push(g);
       vertexCount += pos.count;
+      sinceYield += pos.count;
+      if (sinceYield >= VERTICES_A_STEP) {
+        sinceYield = 0;
+        yield;
+      }
       continue;
     }
     const colors = new Float32Array(pos.count * 3);
@@ -104,6 +127,11 @@ export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish |
     g.setAttribute('color', new BufferAttribute(colors, 3));
     prepared.push(g);
     vertexCount += pos.count;
+    sinceYield += pos.count;
+    if (sinceYield >= VERTICES_A_STEP) {
+      sinceYield = 0;
+      yield;
+    }
   }
 
   const positions = new Float32Array(vertexCount * 3);
@@ -129,6 +157,7 @@ export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish |
     }
     merged.setAttribute('finish', new BufferAttribute(all, 2));
   }
+  yield;
   merged.computeVertexNormals();
   merged.computeBoundingBox();
   merged.computeBoundingSphere();

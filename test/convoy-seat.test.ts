@@ -106,8 +106,12 @@ describe('the convoy position (docs/convoy-seat.md)', () => {
     expect(seatLeverPulled(latch, SEAT_LEVER_PULL - 0.01)).toBe(true);
     expect(seatLeverPulled(latch, SEAT_LEVER_PULL - 0.05)).toBe(false);
     expect(seatLeverPulled(latch, SEAT_LEVER_PULL + 0.05)).toBe(false);
+    // Still held, swung forward and back (the seat moving under the hand): no second move.
+    expect(seatLeverPulled(latch, SEAT_LEVER_RESET + 0.01, true)).toBe(false);
+    expect(seatLeverPulled(latch, SEAT_LEVER_PULL - 0.01, true)).toBe(false);
+    // Let go, it springs back and the next pull moves the seat again.
     expect(seatLeverPulled(latch, SEAT_LEVER_RESET + 0.01)).toBe(false);
-    expect(seatLeverPulled(latch, SEAT_LEVER_PULL - 0.01)).toBe(true);
+    expect(seatLeverPulled(latch, SEAT_LEVER_PULL - 0.01, true)).toBe(true);
     // Short, leaning forward 45° like the parking brake, pulled back to move the seat.
     expect(SEAT_LEVER.rest).toBeCloseTo(45 * DEG, 6);
     expect(SEAT_LEVER.length).toBeLessThan(0.25);

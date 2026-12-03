@@ -37,7 +37,8 @@ import {
 import { ENEMY_TANK, ENEMY_TANKS, routeLength, routePose, wrapRoute } from '../src/sim/enemy-tanks.js';
 import { FOG } from '../src/sim/range.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
-import { COURSE_FIELD, groundHeight, LANE_HALF, OBSTACLES, outsideCourseField, TILE, wrapTile } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 /** The tank on the lane at z, facing up it, moving at `speed`. */
@@ -77,14 +78,13 @@ function tanksAt(i: number, d: number): EnemyBattery {
 }
 
 describe('enemy tanks on fixed routes (F3.3)', () => {
-  it('drive on open ground well off the lane, clear of the obstacles, the biathlon field and the guns', () => {
+  it('drive on open ground well off the lane, clear of the obstacles and the guns', () => {
     ENEMY_TANKS.forEach((r, j) => {
       expect(routeLength(r), r.name).toBeGreaterThan(100);
       for (const p of along(j)) {
         expect(Math.abs(p.x), r.name).toBeGreaterThan(LANE_HALF + 60);
         expect(Math.abs(p.x)).toBeLessThan(TILE / 2);
         expect(Math.abs(p.z)).toBeLessThan(TILE / 2);
-        expect(outsideCourseField(p.x, p.z), `${r.name} by the course`).toBeGreaterThan(COURSE_FIELD.blend + 20);
         for (const o of OBSTACLES) {
           expect(Math.hypot(wrapTile(o.x - p.x), wrapTile(o.z - p.z)) - o.r, `${r.name} by an obstacle at ${p.d} m`).toBeGreaterThan(12);
         }
@@ -226,8 +226,8 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
     const armoured = armouredTargets();
     expect(soft[ENEMY_TARGET_FIRST + TANK_A]).toBe(false);
     expect(armoured[ENEMY_TARGET_FIRST + TANK_A]).toBe(true);
-    // These two, the ambush column's two tanks (F5.10) and the hill's four attackers (F5.9).
-    expect(armoured.filter(Boolean)).toHaveLength(4 + ENEMY_COUNT - FIRST_HILL);
+    // These two and the hill's four attackers (F5.9); the ambush column is on its own map (F5.15).
+    expect(armoured.filter(Boolean)).toHaveLength(2 + ENEMY_COUNT - FIRST_HILL);
     expect(armoured[ENEMY_TARGET_FIRST]).toBe(false);
 
     // The crew parked where Meet A puts it, tank A halted at its meeting place, its face square to the crew.

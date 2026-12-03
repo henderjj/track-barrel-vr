@@ -1,5 +1,7 @@
 # Ambush a column (F5.10)
 
+**Since F5.15 it is fought on its own map, the ambush ground** ([ambush-map.md](ambush-map.md)): the same fight, wall and column, on a road of its own. The places below are the training area's, where it was first built.
+
 A scenario on the **Missions** tab, built on the combat scenario's enemy and spotting (F3.2, F3.3, F3.10): wait hull down behind a wall while an enemy column (a tank, two lorries, a tank) drives down a road across the front, then knock out three of the four before they get away or knock the tank out.
 
 The logic is engine-free in [`src/sim/ambush.ts`](../src/sim/ambush.ts) and [`src/sim/column.ts`](../src/sim/column.ts) (the column's road and how it moves), with the column added to the enemy battery in [`src/sim/enemy-guns.ts`](../src/sim/enemy-guns.ts). The system is [`src/systems/missions-system.ts`](../src/systems/missions-system.ts); the column is drawn and driven by [`src/systems/enemy-system.ts`](../src/systems/enemy-system.ts); the lorry is [`src/scene-assets/enemy-truck.scene-asset.ts`](../src/scene-assets/enemy-truck.scene-asset.ts).

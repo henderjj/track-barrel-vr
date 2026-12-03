@@ -1,11 +1,16 @@
 import { BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial } from '@iwsdk/core';
 import { ENEMY_TANK } from '../sim/enemy-tanks.js';
+import { ENEMY_GEAR } from '../sim/running-gear.js';
+import { loft, type Section, shell } from './hull-shapes.js';
 import { beam, mergeParts, type Part, shade } from './lowpoly.js';
+import { runningGearParts } from './running-gear.js';
 
 /**
  * An enemy tank (F3.3, docs/enemy-tanks.md): a generic late-war medium
- * tank, a boxy hull over its tracks with a sloped glacis, a box turret with
- * a cupola and a long gun, in dark yellow. Low poly, vertex coloured. Its
+ * tank (docs/ai-tank-tracks.md): a superstructure with bevelled edges over
+ * its tracks (four pairs of small road wheels a side), a sloped nose
+ * between them, a welded turret with faces sloping in, a cupola and a long
+ * gun, in dark yellow. Low poly, vertex coloured. Its
  * own space: the ground at y = 0 under its middle, the front along +Z. The
  * hull and the turret are two meshes so the turret can traverse: the
  * turret's own space has its ring's middle at the origin, set on the hull
@@ -19,10 +24,46 @@ const WHEEL = 0x4a4535;
 /** How much darker a wrecked tank is. */
 const SCORCH = 0.4;
 
+/**
+ * The lower hull's cross-sections between the tracks, front to back, m: the
+ * nose's edge, where its upper and lower plates meet the sides, the rear.
+ */
+const LOWER_HULL: Section[] = [
+  { z: 3.02, bottom: 0.62, top: 0.9, half: ENEMY_GEAR.hullSide - 0.05, bevel: 0.02 },
+  { z: 2.72, bottom: 0.35, top: 1.24, half: ENEMY_GEAR.hullSide, bevel: 0.05 },
+  { z: -2.7, bottom: 0.35, top: 1.24, half: ENEMY_GEAR.hullSide, bevel: 0.05 },
+  { z: -2.95, bottom: 0.5, top: 1.1, half: ENEMY_GEAR.hullSide - 0.05, bevel: 0.04 },
+];
+/** The superstructure over the tracks, front to back, m: its upright front plate, the deck's end, the sloped rear. */
+const SUPERSTRUCTURE: Section[] = [
+  { z: 1.9, bottom: 1.05, top: 1.66, half: 1.42, bevel: 0.05 },
+  { z: -2.35, bottom: 1.05, top: 1.67, half: 1.45, bevel: 0.07 },
+  { z: -2.8, bottom: 1.08, top: 1.42, half: 1.42, bevel: 0.05 },
+];
+
 /** The turret ring's middle on the hull, hull space, m. */
 export const TURRET_RING = [0, 1.65, -0.3] as const;
 /** The muzzle in the turret's own space, m: ENEMY_TANK.muzzleAhead ahead of the ring's middle, at ENEMY_TANK.muzzleHeight above the ground. */
 export const TANK_MUZZLE = [0, ENEMY_TANK.muzzleHeight - TURRET_RING[1], ENEMY_TANK.muzzleAhead] as const;
+
+/** The turret seen from above, its own space (x, z), going round: the front narrow at the mantlet, the sides angled in to it, m. */
+const TURRET_PLAN: [number, number][] = [
+  [0.55, 1.15],
+  [-0.55, 1.15],
+  [-0.9, 0.55],
+  [-0.9, -0.95],
+  [-0.6, -1.2],
+  [0.6, -1.2],
+  [0.9, -0.95],
+  [0.9, 0.55],
+];
+/** The turret's sides: a short upright foot, then sloping in to the roof. */
+const TURRET_RINGS = [
+  { y: -0.04, inset: 0 },
+  { y: 0.06, inset: 0 },
+  { y: 0.62, inset: 0.13 },
+  { y: 0.7, inset: 0.2 },
+];
 
 /** The hull's parts. */
 export function enemyTankHullParts(wrecked = false): Part[] {
@@ -30,24 +71,16 @@ export function enemyTankHullParts(wrecked = false): Part[] {
   const track = wrecked ? shade(TRACK, 0.8) : TRACK;
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
-  // The tracks either side, and the road wheels on their outsides.
-  for (const side of [-1, 1]) {
-    parts.push({ geometry: new BoxGeometry(0.5, 0.95, 5.9), color: track, position: [side * 1.2, 0.48, 0] });
-    for (let k = 0; k < 4; k++) {
-      const w = new CylinderGeometry(0.34, 0.34, 0.1, 8, 1);
-      w.rotateZ(Math.PI / 2);
-      parts.push({ geometry: w, color: wheel, position: [side * 1.48, 0.38, -1.95 + k * 1.3] });
-    }
-  }
-  // The lower hull between the tracks, the superstructure over them, and the sloped glacis.
-  parts.push({ geometry: new BoxGeometry(1.86, 0.7, 5.5), color: shade(paint, 0.9), position: [0, 0.8, 0] });
-  parts.push({ geometry: new BoxGeometry(2.9, 0.6, 4.6), color: paint, position: [0, 1.35, -0.4] });
-  parts.push({ geometry: new BoxGeometry(2.86, 0.06, 1.15), color: paint, position: [0, 1.25, 2.2], rotation: [0.45, 0, 0] });
-  // The driver's visor and the hull gun's ball on the superstructure's front.
-  parts.push({ geometry: new BoxGeometry(0.5, 0.14, 0.06), color: shade(paint, 0.55), position: [0.6, 1.47, 1.88] });
-  parts.push({ geometry: new BoxGeometry(0.2, 0.2, 0.08), color: shade(paint, 0.7), position: [-0.6, 1.4, 1.89] });
-  // The engine deck's grilles at the back.
-  parts.push({ geometry: new BoxGeometry(1.6, 0.04, 1.0), color: shade(paint, 0.6), position: [0, 1.67, -2.1] });
+  // The tracks either side round their sprockets, road wheels, rollers and idlers (src/sim/running-gear.ts).
+  parts.push(...runningGearParts(ENEMY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
+  // The lower hull between the tracks with its sloped nose plates, and the superstructure over the tracks, its top edges bevelled.
+  parts.push({ geometry: loft(LOWER_HULL), color: shade(paint, 0.9) });
+  parts.push({ geometry: loft(SUPERSTRUCTURE), color: paint });
+  // The driver's visor and the hull gun's ball on the superstructure's front plate.
+  parts.push({ geometry: new BoxGeometry(0.5, 0.14, 0.06), color: shade(paint, 0.55), position: [0.6, 1.47, SUPERSTRUCTURE[0].z + 0.02] });
+  parts.push({ geometry: new BoxGeometry(0.2, 0.2, 0.08), color: shade(paint, 0.7), position: [-0.6, 1.4, SUPERSTRUCTURE[0].z + 0.03] });
+  // The engine deck's grilles.
+  parts.push({ geometry: new BoxGeometry(1.6, 0.04, 0.7), color: shade(paint, 0.6), position: [0, 1.685, -1.95] });
   return parts;
 }
 
@@ -55,15 +88,21 @@ export function enemyTankHullParts(wrecked = false): Part[] {
 export function enemyTankTurretParts(wrecked = false, droop = 0): Part[] {
   const paint = wrecked ? shade(PAINT, SCORCH) : PAINT;
   const parts: Part[] = [];
-  // The turret and its cupola, a little to the left at the back.
-  parts.push({ geometry: new BoxGeometry(1.8, 0.74, 2.4), color: paint, position: [0, 0.33, 0] });
-  const cupola = new CylinderGeometry(0.3, 0.32, 0.25, 8, 1);
-  parts.push({ geometry: cupola, color: shade(paint, 0.85), position: [-0.4, 0.82, -0.6] });
-  // The mantlet and the long gun with its muzzle brake.
+  // The welded turret, its faces sloping in to the roof, narrower at the front; its cupola, a little to the left at the back.
+  parts.push({ geometry: shell(TURRET_PLAN, TURRET_RINGS), color: paint });
+  const cupola = new CylinderGeometry(0.28, 0.32, 0.25, 10, 1);
+  parts.push({ geometry: cupola, color: shade(paint, 0.85), position: [-0.4, 0.81, -0.6] });
+  // The mantlet, bevelled, and the long gun with its muzzle brake.
   const y = TANK_MUZZLE[1];
-  parts.push({ geometry: new BoxGeometry(0.7, 0.5, 0.3), color: shade(paint, 0.85), position: [0, y, 1.33] });
+  parts.push({
+    geometry: loft([
+      { z: 1.0, bottom: y - 0.25, top: y + 0.25, half: 0.36, bevel: 0.1 },
+      { z: 1.45, bottom: y - 0.22, top: y + 0.22, half: 0.32, bevel: 0.09 },
+    ]),
+    color: shade(paint, 0.85),
+  });
   const end = TANK_MUZZLE[2];
-  const from = 1.45;
+  const from = 1.43;
   parts.push(beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.07, shade(paint, 0.8), 8));
   parts.push({
     geometry: new BoxGeometry(0.2, 0.2, 0.3),

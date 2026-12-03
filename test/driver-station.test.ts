@@ -18,6 +18,9 @@ import {
   panelToHull,
   SLIT_FRAME,
   throttleAngle,
+  TRIP_COUNTER,
+  tripFigures,
+  tripMetres,
   throttleOf,
   tillerAngle,
   TILLER_PEDESTAL,
@@ -366,6 +369,37 @@ describe('the driver\'s gauges (F1.5)', () => {
     expect(oilPressure(IDLE_RPM, COOLANT_IDLE)).toBeCloseTo(1.5, 6);
     expect(oilPressure(MAX_RPM, COOLANT_IDLE)).toBeCloseTo(5, 6);
     expect(oilPressure(MAX_RPM, COOLANT_FULL)).toBeLessThan(5);
+  });
+});
+
+describe('the trip counter (docs/navigator.md)', () => {
+  it('counts whole metres since it was zeroed, four figures, rolling over past 9999', () => {
+    expect(tripFigures(tripMetres(1520.7, 1200))).toBe('0320');
+    expect(tripFigures(tripMetres(100, 200))).toBe('0000');
+    expect(tripMetres(12345.5, 0)).toBe(2345);
+  });
+
+  it('sits inside the speedometer, below its middle, where the needle never sweeps', () => {
+    const speed = DIALS.find((d) => d.id === 'speed')!;
+    const r = PANEL.dialRadius;
+    const top = TRIP_COUNTER.y + TRIP_COUNTER.height / 2;
+    const bottom = TRIP_COUNTER.y - TRIP_COUNTER.height / 2;
+    const half = TRIP_COUNTER.width / 2;
+    // Every corner inside the dial's rim.
+    for (const [x, y] of [[-half, top], [half, top], [-half, bottom], [half, bottom]]) expect(Math.hypot(x, y)).toBeLessThan(r * 0.9);
+    // The needle (4 mm wide, from its hub to past the marks) at every reading misses the window by a margin.
+    const needleHalf = 0.002;
+    for (let v = speed.min; v <= speed.max; v += 0.5) {
+      const a = needleAngle(speed, v);
+      const dx = Math.sin(a);
+      const dy = Math.cos(a);
+      for (let d = 0; d <= r; d += 0.0005) {
+        const x = dx * d;
+        const y = dy * d;
+        const inside = x > -half - needleHalf && x < half + needleHalf && y > bottom - needleHalf && y < top + needleHalf;
+        expect(inside, `needle at ${v} km/h, ${(d * 1000).toFixed(1)} mm out`).toBe(false);
+      }
+    }
   });
 });
 

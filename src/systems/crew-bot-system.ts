@@ -8,6 +8,7 @@ import { boxAt, LINE_ACROSS } from '../sim/course.js';
 import { FIRST_COLUMN, FIRST_TANK, isColumn, isTank } from '../sim/enemy-guns.js';
 import { columnPose, onRoad } from '../sim/column.js';
 import { wrapTile } from '../sim/terrain.js';
+import { onMapChange } from '../sim/maps/active-map.js';
 import { RANGE_TARGETS } from '../sim/range.js';
 import { hullToSeat, SEATS, seatToHull, type SeatId } from '../sim/cabin.js';
 import { NECK_BASE, NOD_SHARE } from '../sim/seated-body.js';
@@ -275,6 +276,20 @@ export class CrewBotSystem extends createSystem({}) {
 
   init(): void {
     active = this;
+    // A new map has its own targets (F5.13): the gunner's lists afresh, nothing laid on.
+    this.cleanupFuncs.push(
+      onMapChange(() => {
+        this.faces = targetFaces();
+        this.boardsSeen = -1;
+        this.hit = this.faces.map(() => false);
+        this.skip = this.faces.map(() => false);
+        this.foeSkip = this.faces.map(() => true);
+        this.foe = -1;
+        this.target = -1;
+        // Off any route of the old map: it waits for a call on the new one.
+        this.driver.call('halt', this.tank.heading);
+      }),
+    );
     this.sign = new FloatingSign('Crew Call Sign', 0.6, [560, 140], 1.1, 0.12);
     this.world.createTransformEntity(this.sign.mesh);
     netLink.events.set('crew-call', (e) => this.onCall(e));
@@ -359,7 +374,8 @@ export class CrewBotSystem extends createSystem({}) {
     }
     const seat = SEATS[seating.mine];
     const leaning = this.started && this.seat === 'gunner' && seating.mine === 'gunner' && this.phase === 'lay' && !ride.active && !seating.away;
-    for (let i = 0; i < 3; i++) this.p[i] = seat.eye[i] + (leaning ? SIGHT_LEAN[i] : 0);
+    // Sat up as a player's eyes rest (the gunner's seat is a little over its eye point), or leant in to the sight from the eye point.
+    for (let i = 0; i < 3; i++) this.p[i] = seat.eye[i] + (leaning ? SIGHT_LEAN[i] : i === 1 ? seat.sitUp : 0);
     seatToHull(seat, seating.turretYaw, this.p, this.headGoal);
     if (!this.started) {
       this.started = true;
