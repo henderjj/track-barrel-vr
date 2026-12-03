@@ -734,10 +734,12 @@ const flatGap = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
  *     80 cm up, and back.
  */
 async function seatStep() {
+  // Wait for the reseat itself (it happens on the next frame), so the checks below count reseats from after it.
+  const reseatsBefore = seated().fixes.reseat;
   evalInApp('(window.__seats.reseat(), true)');
   const start = await waitFor("the driver's seat", () => {
     const s = seated();
-    return s.mine === 'driver' && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    return s.mine === 'driver' && s.fixes.reseat > reseatsBefore && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
   check("Solo, the player sits in the driver's seat with their eyes on its eye point",
     start.mine === 'driver' && flatGap(start.head, start.eye) < 0.01 && Math.abs(start.head[1] - start.eye[1]) < 0.005 && Math.abs(start.rigY - start.offset) < 1e-6,
@@ -870,7 +872,11 @@ async function seatStep() {
   // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
   // accelerator, which ignores the trigger while the menu is open, works at once.
   evalInApp("(window.__seats.ask('gunner'), true)");
-  await waitFor("the gunner's seat", () => seated().mine === 'gunner', 5000).catch(() => null);
+  // The seat changes at once but the menu follows on the next frame: click it only once it is in front of the gunner.
+  await waitFor("the gunner's seat, the menu in front of them", () => {
+    const m = menuFollows();
+    return m.mine === 'gunner' && m.open && flatGap(m.at, followed.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+  }, 5000).catch(() => null);
   await menuClick('menu-swap');
   const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
     const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
