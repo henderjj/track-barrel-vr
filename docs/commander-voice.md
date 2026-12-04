@@ -25,6 +25,8 @@ The rules live in [`src/sim/commander-voice.ts`](../src/sim/commander-voice.ts);
 
 - **One call at a time.** A call waits for the one before; one that has waited 6 s is old news and dropped, no more than 3 wait, and a call he has just made (within 8 s) isn't made again (a knock-out ends the fight too, and he says "Bail out!" once). A fire order on each enemy is its own call.
 - **The tank ducks 12 dB under him**, as it does under the crew's own voices.
+- **Easy on the turn, once a session.** The tracks straining is called the first time only (John, 4 December 2026: the warning came too often, and the tracks' groan and squeal already tell the driver). The board still notes it each time.
+- **Quiet in a lesson.** While a training lesson is on ([training.md](training.md)), the driver's and turret's warnings go on the board but aren't called, so they don't talk over the lesson's steps (John, 4 December 2026); a miss on a biathlon board still is, as the Gunner course corrects by it.
 - Not everything the board logs is called: the range run's, the race's and the course's notes, the crewmate's calls, gears grinding, the engine labouring or not starting (the driver hears and feels those), and the gunner's view blocked by the driver's head.
 - **Game menu → Sound and view → Commander**: a slider, 0 to 100% (full by default), under Master, each player's own, kept for next time (`?commander=0` at load; [volume.md](volume.md)). Off, the board still logs every note. It was On, Quiet or Off buttons until John asked for sliders (2026-11-15).
 
