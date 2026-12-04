@@ -200,8 +200,8 @@ describe('switching the active map', () => {
     expect(COURSE_TARGET_FIRST).toBe(1);
     expect(ENEMY_TARGET_FIRST).toBe(1);
     expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT + AI_TARGETS);
-    // Then the AI fight's enemy tanks (F5.20), on every map.
-    expect(TARGET_NAMES).toEqual(['the 150 m tank', 'gun X', 'lead tank', 'lorry 1', 'lorry 2', 'rear tank', 'tank A', 'tank B', 'tank C', 'tank D', 'tank E']);
+    // Then the AI fight's enemy tanks (F5.20) and guns (F5.22), on every map.
+    expect(TARGET_NAMES).toEqual(['the 150 m tank', 'gun X', 'lead tank', 'lorry 1', 'lorry 2', 'rear tank', 'tank A', 'tank B', 'tank C', 'tank D', 'tank E', 'their gun 1', 'their gun 2']);
   });
 
   it('gives the commander its map and places, and the crewmate its route', () => {

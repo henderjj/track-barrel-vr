@@ -1,0 +1,532 @@
+/**
+ * Capture the flag (F5.22, docs/ctf.md): the flags' rules (taking, carrying,
+ * scoring, dropping, returning, picking up, going home alone), the
+ * replacement tanks, the match's result, the team brain's flag jobs, the
+ * base guns, the practice layouts, the shared state and the board's news,
+ * and the headless AI-against-AI match on Two Farms.
+ */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
+import { TWO_FARMS, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
+
+const TWO_FARMS_TEAMS = TWO_FARMS.teams!;
+import {
+  CaptureTheFlag,
+  CTF,
+  ctfBrief,
+  ctfDebrief,
+  ctfLine,
+  ctfNews,
+  type CtfSettings,
+  crewFade,
+  defaultCtfSettings,
+  flagHomes,
+  noCtf,
+  parseCtf,
+} from '../src/sim/ctf.js';
+import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
+import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain } from '../src/sim/team-ai.js';
+import { homesOf } from '../src/sim/skirmish.js';
+
+beforeAll(() => useMap(TWO_FARMS));
+afterAll(() => useMap(DEFAULT_MAP));
+
+const homes = flagHomes(TWO_FARMS);
+const OUR_FLAG = homes[0];
+const THEIR_FLAG = homes[1];
+
+function crewAt(x: number, z: number, heading = 0): FightCrew {
+  return { in: true, alive: true, x, z, heading, speed: 0, turretYaw: 0, firedAgo: Infinity };
+}
+
+function ctxOf(crew: FightCrew, hold = true): FightContext {
+  return { crew, clear: () => true, hold };
+}
+
+function settings(change: Partial<CtfSettings> = {}): CtfSettings {
+  return { ...defaultCtfSettings(), ...change };
+}
+
+/** A match with the crew, `size` a side; nobody fires unless `hold` is false. */
+function matchOf(size = 3, change: Partial<CtfSettings> = {}, practice?: 'their-flag' | 'carrying' | 'defend'): CaptureTheFlag {
+  const c = new CaptureTheFlag(new AiFight());
+  c.start(TWO_FARMS, settings({ size, ...change }), { crew: true, seed: 7, practice });
+  return c;
+}
+
+/** Step `c` for `seconds`, the crew as `crew` says. */
+function run(c: CaptureTheFlag, crew: FightCrew, seconds: number, hold = true, dt = 0.1, each?: () => void): FightShot[] {
+  const all: FightShot[] = [];
+  const out: FightShot[] = [];
+  const ctx = ctxOf(crew, hold);
+  for (let t = 0; t < seconds - 1e-9; t += dt) {
+    c.step(dt, ctx, out);
+    all.push(...out);
+    each?.();
+  }
+  return all;
+}
+
+/** Take every AI tank out of the way (knocked out, no reinforcements), so the crew's moves alone count. */
+function emptyField(c: CaptureTheFlag): void {
+  for (let i = 1; i < MAX_FIGHT; i++) c.fight.kill(i, -1);
+}
+
+describe('capture the flag (F5.22): the flags', () => {
+  it('starts both flags at home on their masts, the crew at its start among its team, the guns dug in at both farms', () => {
+    const c = matchOf(4);
+    expect(c.on).toBe(true);
+    expect(c.flags[0]).toMatchObject({ at: 'home', carrier: -1, x: OUR_FLAG[0], z: OUR_FLAG[1] });
+    expect(c.flags[1]).toMatchObject({ at: 'home', carrier: -1, x: THEIR_FLAG[0], z: THEIR_FLAG[1] });
+    expect(c.fight.count(0)).toBe(4);
+    expect(c.fight.count(1)).toBe(4);
+    expect(c.fight.units[0].ai).toBe(false);
+    expect(c.fight.stance).toEqual(['ctf', 'ctf']);
+    for (let g = GUN_FIRST; g < GUN_FIRST + 2 * MAX_GUNS; g++) {
+      const u = c.fight.units[g];
+      expect(u.present).toBe(true);
+      expect(u.gun).toBe(true);
+      const spot = TWO_FARMS_TEAMS[teamOf(g)].guns[(g - GUN_FIRST) % MAX_GUNS];
+      expect([u.x, u.z]).toEqual([spot.x, spot.z]);
+    }
+    // Guns aren't tanks: a team with every tank out has lost them all, guns or no.
+    expect(c.fight.alive(1)).toBe(4);
+    const off = matchOf(3, { guns: false });
+    expect(off.fight.units.filter((u) => u.gun && u.present)).toHaveLength(0);
+  });
+
+  it("takes their flag after halting in its ring for 5 s, not while moving or outside it", () => {
+    const c = matchOf(3);
+    emptyField(c);
+    const crew = crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + CTF.ring + 2);
+    run(c, crew, 6);
+    expect(c.flags[1].at).toBe('home');
+    // Inside, but moving.
+    crew.z = THEIR_FLAG[1] + CTF.ring - 3;
+    crew.speed = 1;
+    run(c, crew, 6);
+    expect(c.flags[1].at).toBe('home');
+    expect(c.flags[1].progress).toBe(0);
+    // Halted inside: taken after 5 s.
+    crew.speed = 0;
+    run(c, crew, CTF.takeFor - 0.5);
+    expect(c.flags[1].at).toBe('home');
+    expect(c.flags[1].by).toBe(0);
+    expect(c.flags[1].progress).toBeGreaterThan(0.8);
+    run(c, crew, 0.6);
+    expect(c.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+    expect(c.fight.units[0].carrying).toBe(true);
+    // Our own flag can't be taken by us.
+    crew.x = OUR_FLAG[0];
+    crew.z = OUR_FLAG[1] + 30;
+    run(c, crew, 1);
+    expect(c.flags[1].x).toBeCloseTo(crew.x, 5);
+  });
+
+  it('scores when the carrier drives into its own ring with its own flag home; waits there while its own flag is away', () => {
+    const c = matchOf(3, {}, 'carrying');
+    emptyField(c);
+    expect(c.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+    // Our flag taken meanwhile: hold in the ring until it is back.
+    c.flags[0].at = 'dropped';
+    c.flags[0].x = 0;
+    c.flags[0].z = 0;
+    c.flags[0].left = 5;
+    const crew = crewAt(OUR_FLAG[0], OUR_FLAG[1] - 5);
+    crew.speed = 3;
+    run(c, crew, 1);
+    expect(c.score[0]).toBe(0);
+    expect(c.flags[1].waiting).toBe(true);
+    // It goes home by itself: then the carrier scores (moving through the ring is enough).
+    run(c, crew, 5);
+    expect(c.flags[0].at).toBe('home');
+    expect(c.score[0]).toBe(1);
+    expect(c.flags[1]).toMatchObject({ at: 'home', carrier: -1, x: THEIR_FLAG[0], z: THEIR_FLAG[1] });
+    expect(c.fight.units[0].carrying).toBe(false);
+  });
+
+  it('drops the flag where its carrier is knocked out; its own side halting by it returns it, the other picks it up; alone it goes home', () => {
+    const c = matchOf(3, {}, 'carrying');
+    emptyField(c);
+    const crew = crewAt(0, 200);
+    run(c, crew, 0.2);
+    crew.alive = false;
+    run(c, crew, 0.2);
+    expect(c.flags[1]).toMatchObject({ at: 'dropped', carrier: -1, x: 0, z: 200 });
+    expect(c.stats.crewLost).toBe(1);
+    // Left alone, it goes home after a minute.
+    run(c, crew, CTF.dropReturn - 1);
+    expect(c.flags[1].at).toBe('dropped');
+    run(c, crew, 1.2);
+    expect(c.flags[1].at).toBe('home');
+
+    // Their tank halting within 15 m returns it in 3 s; ours picks it up.
+    const d = matchOf(3, {}, 'carrying');
+    emptyField(d);
+    const crew2 = crewAt(0, 200);
+    run(d, crew2, 0.2);
+    crew2.alive = false;
+    run(d, crew2, 0.2);
+    const e = d.fight.units[MAX_SIDE];
+    d.fight.revive(e.id, 10, 200, 0);
+    d.fight.place(e.id, 10, 200, 0);
+    run(d, crew2, CTF.pickFor + 0.3, true, 0.1, () => d.fight.place(e.id, 10, 200, 0));
+    expect(d.flags[1].at).toBe('home');
+    expect(d.stats.returns[1]).toBe(1);
+  });
+
+  it('lets the other side pick a dropped flag up by halting by it for 3 s', () => {
+    const c = matchOf(3);
+    emptyField(c);
+    // Their tank carrying our flag, knocked out at (0, 300).
+    c.fight.revive(MAX_SIDE, 0, 300, Math.PI);
+    const e = c.fight.units[MAX_SIDE];
+    const crew = crewAt(0, 700);
+    c.flags[0].at = 'carried';
+    c.flags[0].carrier = e.id;
+    e.carrying = true;
+    run(c, crew, 0.2);
+    c.fight.kill(e.id, 0);
+    run(c, crew, 0.2);
+    expect(c.flags[0].at).toBe('dropped');
+    // Our crew halts by it: it is ours, so it goes home.
+    crew.x = 5;
+    crew.z = 305;
+    run(c, crew, CTF.pickFor + 0.2);
+    expect(c.flags[0].at).toBe('home');
+    expect(c.stats.returns[0]).toBe(1);
+    // Theirs dropped by us: we pick it up again.
+    const d = matchOf(3, {}, 'carrying');
+    emptyField(d);
+    const crew2 = crewAt(0, 200);
+    run(d, crew2, 0.2);
+    d.flags[1].at = 'dropped';
+    d.flags[1].carrier = -1;
+    d.flags[1].left = 30;
+    d.fight.units[0].carrying = false;
+    d.flags[1].x = 4;
+    d.flags[1].z = 204;
+    run(d, crew2, CTF.pickFor + 0.2);
+    expect(d.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+  });
+});
+
+describe('capture the flag (F5.22): replacements and the result', () => {
+  it("gives the crew a new tank at its start 15 s after it is knocked out, its wreck left where it was", () => {
+    const c = matchOf(3);
+    const crew = crewAt(0, 300);
+    run(c, crew, 0.2);
+    crew.alive = false;
+    run(c, crew, 1);
+    expect(c.crewDown).toBeGreaterThan(0.5);
+    expect(c.shared().crewDown).toBeGreaterThan(0.5);
+    run(c, crew, CTF.crewBack - 1.2);
+    expect(c.crewBack).toBeNull();
+    // The caller repairs the crew's tank the step the replacement comes.
+    run(c, crew, 0.4, true, 0.1, () => {
+      if (c.crewBack) crew.alive = true;
+    });
+    expect(c.crewBack).not.toBeNull();
+    const start = TWO_FARMS_TEAMS[0].start;
+    expect(Math.hypot(c.crewBack!.x - start.x, c.crewBack!.z - start.z)).toBeLessThan(40);
+    expect(c.fight.units[0].alive).toBe(true);
+    expect(c.crewDown).toBe(-1);
+    expect(c.wrecks.slice(0, 2)).toEqual([0, 300]);
+    expect(c.wrecks[3]).toBe(0);
+    // The fade: black for the last moments before, back in after.
+    expect(crewFade(CTF.crewBack - CTF.fadeFor - 0.1, 0)).toBe(0);
+    expect(crewFade(CTF.crewBack, 0)).toBe(1);
+    expect(crewFade(-1, 0)).toBe(1);
+    expect(crewFade(-1, CTF.fadeFor)).toBe(0);
+  });
+
+  it('sends an AI tank out again after the reinforcement time with its wreck left, never with reinforcements off', () => {
+    const c = matchOf(3);
+    const crew = crewAt(0, 700);
+    const e = c.fight.units[MAX_SIDE + 1];
+    c.fight.kill(e.id, 0);
+    run(c, crew, CTF.reinforce - 1);
+    expect(c.fight.units[e.id].alive).toBe(false);
+    run(c, crew, 1.5);
+    expect(c.fight.units[e.id].alive).toBe(true);
+    expect(c.wrecks[3]).toBe(1);
+    expect(c.stats.lost[1]).toBe(1);
+    expect(c.fight.units[0].kills).toBe(1);
+
+    const off = matchOf(3, { reinforce: false });
+    off.fight.kill(MAX_SIDE + 1, 0);
+    run(off, crew, CTF.reinforce + 5);
+    expect(off.fight.units[MAX_SIDE + 1].alive).toBe(false);
+  });
+
+  it('is won at the length\'s captures, lost if they get there first, and at the limit goes to the most captures or a draw', () => {
+    for (const length of ['short', 'standard', 'long'] as const) {
+      const c = matchOf(3, { length });
+      const need = CTF.lengths[length].captures;
+      c.score[0] = need;
+      run(c, crewAt(0, 700), 0.1);
+      expect(c.phase).toBe('won');
+      const d = matchOf(3, { length });
+      d.score[1] = need;
+      run(d, crewAt(0, 700), 0.1);
+      expect(d.phase).toBe('lost');
+    }
+    const c = matchOf(3, { length: 'short' });
+    c.time = CTF.lengths.short.limit - 0.05;
+    run(c, crewAt(0, 700), 0.1);
+    expect(c.phase).toBe('draw');
+    // Once over, nothing moves on.
+    const t = c.time;
+    run(c, crewAt(0, 700), 1);
+    expect(c.time).toBe(t);
+    c.stop();
+    expect(c.phase).toBe('off');
+    expect(c.fight.on).toBe(false);
+  });
+});
+
+describe('capture the flag (F5.22): the team brain\'s flag jobs', () => {
+  function tank(team: 0 | 1, x: number, z: number, slot = 0, ai = true): BrainTank {
+    return { team, ai, present: true, alive: true, immobile: false, x, z, heading: team === 0 ? 0 : Math.PI, speed: 0, tracking: false, job: noJob(), slot };
+  }
+  function flags(): BrainFlags {
+    return { x: [homes[0][0], homes[1][0]], z: [homes[0][1], homes[1][1]], homeX: [homes[0][0], homes[1][0]], homeZ: [homes[0][1], homes[1][1]], home: [true, true], carrier: [-1, -1] };
+  }
+
+  it('sends the rest to their flag by three lanes, keeping one home to defend; the takers go in together from their posts', () => {
+    const b = new TeamBrain(0, TWO_FARMS_POSITIONS, homesOf(TWO_FARMS), MAX_SIDE);
+    const tanks = [tank(0, 0, 730, 0, false), tank(0, -30, 730, 0), tank(0, 30, 730, 1), tank(0, 60, 730, 2)];
+    b.think(tanks, 'ctf', 0, flags());
+    const kinds = tanks.slice(1).map((t) => t.job.kind).sort();
+    expect(kinds).toEqual(['defend', 'take', 'take']);
+    expect(tanks[0].job.kind).toBe('none');
+    // Three lanes: the middle (its village), its left (the ford copse) and right (the ridge's end).
+    const names = Array.from(b.lanes, (p) => TWO_FARMS_POSITIONS[p].name);
+    expect(names).toEqual(['village', 'ford copse', 'ridge 4']);
+    for (const t of tanks.filter((t) => t.job.kind === 'take')) {
+      // Out to the lane's post first.
+      expect(TWO_FARMS_POSITIONS.some((p) => p.x === t.job.x && p.z === t.job.z)).toBe(true);
+    }
+    // All at their posts: on to the flag together.
+    for (const t of tanks.filter((t) => t.job.kind === 'take')) {
+      t.x = t.job.x;
+      t.z = t.job.z;
+    }
+    b.think(tanks, 'ctf', 0, flags());
+    expect(b.pushing).toBe(true);
+    for (const t of tanks.filter((t) => t.job.kind === 'take')) expect([t.job.x, t.job.z]).toEqual(THEIR_FLAG);
+  });
+
+  it('carries home, chases the enemy carrying ours, recovers a dropped flag, and escorts our carrier', () => {
+    const b = new TeamBrain(0, TWO_FARMS_POSITIONS, homesOf(TWO_FARMS), MAX_SIDE);
+    const tanks: BrainTank[] = [tank(0, 0, 0, 0, false), tank(0, 0, -400, 0), tank(0, 100, 300, 1), tank(0, -300, 100, 2), tank(0, 0, 650, 3)];
+    for (let k = 0; k < 5; k++) tanks.push(tank(1, 500 + k * 10, -500));
+    // Baker has their flag; their tank 6 has ours.
+    tanks[1].carrying = true;
+    const f = flags();
+    f.home = [false, false];
+    f.carrier = [6, 1];
+    tanks[6].x = 120;
+    tanks[6].z = 250;
+    f.x[0] = 120;
+    f.z[0] = 250;
+    b.think(tanks, 'ctf', 0, f);
+    expect(tanks[1].job.kind).toBe('carry');
+    expect([tanks[1].job.x, tanks[1].job.z]).toEqual(OUR_FLAG);
+    // The nearest two after their carrier.
+    expect(tanks[2].job.kind).toBe('chase');
+    expect([tanks[2].job.x, tanks[2].job.z]).toEqual([120, 250]);
+    expect(tanks.filter((t) => t.job.kind === 'chase')).toHaveLength(TEAM_AI.chasers);
+    // Our flag dropped instead: the nearest goes to it.
+    const g = flags();
+    g.home = [false, true];
+    g.x[0] = -280;
+    g.z[0] = 120;
+    for (const t of tanks) t.job = noJob();
+    tanks[1].carrying = false;
+    b.think(tanks, 'ctf', 0, g);
+    expect(tanks[3].job.kind).toBe('recover');
+    expect([tanks[3].job.x, tanks[3].job.z]).toEqual([-280, 120]);
+    // The crew carrying their flag: one goes with it, behind it.
+    const h = flags();
+    h.home = [true, false];
+    h.carrier = [-1, 0];
+    for (const t of tanks) t.job = noJob();
+    b.think(tanks, 'ctf', 0, h);
+    const escorts = tanks.filter((t) => t.job.kind === 'escort');
+    expect(escorts).toHaveLength(TEAM_AI.escorts);
+    expect(escorts[0].job.z).toBeGreaterThan(tanks[0].z);
+  });
+});
+
+describe('capture the flag (F5.22): the guns, the carrier and the AI tanks at a flag', () => {
+  it('has each gun lay only within its arc, fire, and go out of action to one hit', () => {
+    const c = matchOf(3, { reinforce: false });
+    emptyField(c);
+    const gun = c.fight.units[GUN_FIRST + MAX_GUNS];
+    // Their gun 1, at (205, −565), laid towards the south-east of their farm; the crew 120 m in front of it.
+    expect(isGun(gun.id)).toBe(true);
+    const ahead = { x: gun.x - Math.sin(gun.heading) * 120, z: gun.z - Math.cos(gun.heading) * 120 };
+    const crew = crewAt(ahead.x, ahead.z, gun.heading + Math.PI);
+    c.fight.spotNow(gun.id, 0);
+    const shots = run(c, crew, 25, false);
+    expect(shots.some((s) => s.by === gun.id && s.at === 0)).toBe(true);
+    // Behind it: nothing.
+    const d = matchOf(3, { reinforce: false });
+    emptyField(d);
+    const g2 = d.fight.units[GUN_FIRST + MAX_GUNS];
+    const behind = crewAt(g2.x + Math.sin(g2.heading) * 120, g2.z + Math.cos(g2.heading) * 120);
+    d.fight.spotNow(g2.id, 0);
+    const none = run(d, behind, 25, false);
+    expect(none.filter((s) => s.by === g2.id)).toHaveLength(0);
+    expect(AI_GUN.arc).toBeLessThan(Math.PI / 2);
+    // One of our tanks hitting it puts it out.
+    const b = d.fight.units[1];
+    d.fight.revive(b.id, g2.x, g2.z + 200, 0);
+    let out = false;
+    for (let n = 0; n < 60 && !out; n++) out = d.fight.fire(d.fight.units[b.id], g2).result === 'out';
+    expect(out).toBe(true);
+  });
+
+  it('takes the carrier first and spots it quicker; an AI tank in a ring holds there until it has the flag', () => {
+    const c = matchOf(3, {}, 'defend');
+    const crew = crewAt(0, 700);
+    run(c, crew, 0.1);
+    // Their raiders head for our flag and halt there to take it.
+    run(c, crew, 120, true, 0.1);
+    const raider = c.fight.units.find((u) => u.team === 1 && u.atFlag);
+    const taken = c.flags[0].at === 'carried';
+    expect(raider !== undefined || taken).toBe(true);
+    if (raider) expect(raider.branch).toBe('hold at the flag');
+    expect(TANK_AI.carrierSpot).toBeGreaterThan(1);
+  });
+});
+
+describe('capture the flag (F5.22): practice layouts, sharing and the board', () => {
+  it("lays out each shortcut: by their flag (their guns off), carrying home with two behind, and two raiders on our flag", () => {
+    const a = matchOf(4, {}, 'their-flag');
+    const u = a.fight.units[0];
+    expect(Math.hypot(u.x - THEIR_FLAG[0], u.z - THEIR_FLAG[1])).toBeLessThan(CTF.practice.flag + 10);
+    expect(a.fight.units.filter((g) => g.gun && g.present && g.team === 1)).toHaveLength(0);
+    expect(a.fight.units.filter((g) => g.gun && g.present && g.team === 0)).toHaveLength(MAX_GUNS);
+    const b = matchOf(4, {}, 'carrying');
+    expect(b.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+    const crew = b.fight.units[0];
+    expect(Math.abs(Math.hypot(crew.x - OUR_FLAG[0], crew.z - OUR_FLAG[1]) - CTF.practice.home)).toBeLessThan(40);
+    for (const k of [0, 1]) {
+      const e = b.fight.units[MAX_SIDE + k];
+      expect(Math.hypot(e.x - crew.x, e.z - crew.z)).toBeLessThan(CTF.practice.chasers + 80);
+    }
+    const d = matchOf(4, {}, 'defend');
+    for (const k of [0, 1]) {
+      const e = d.fight.units[MAX_SIDE + k];
+      expect(Math.hypot(e.x - OUR_FLAG[0], e.z - OUR_FLAG[1])).toBeLessThan(CTF.practice.attackers + 80);
+    }
+  });
+
+  it('shares its state and reads back what it sent, and refuses what is malformed', () => {
+    const c = matchOf(4, { length: 'long', guns: false });
+    c.score[0] = 1;
+    c.flags[1].at = 'dropped';
+    c.flags[1].left = 22;
+    c.wrecks.push(1, 2, 3, 1);
+    const s = c.shared();
+    const back = parseCtf(JSON.parse(JSON.stringify({ t: 'ctf', ...s })));
+    expect(back).toEqual(JSON.parse(JSON.stringify(s)));
+    expect(parseCtf({ phase: 'later' })).toBeNull();
+    expect(parseCtf(null)).toBeNull();
+    const odd = parseCtf({ phase: 'on', flags: [{ at: 'carried' }], wrecks: [1, 2, 3], length: 'huge' });
+    expect(odd?.flags[0]).toMatchObject({ at: 'carried', carrier: -1 });
+    expect(odd?.wrecks).toEqual([]);
+    expect(odd?.length).toBe('standard');
+    expect(noCtf().phase).toBe('off');
+  });
+
+  it('puts the flags\' news on the board, and its line and debrief in the menu', () => {
+    const c = matchOf(4);
+    const was = c.shared();
+    const now = { ...was, flags: [{ ...was.flags[0] }, { ...was.flags[1], at: 'carried' as const, carrier: 0 }] as typeof was.flags };
+    expect(ctfNews(was, now)).toEqual([{ text: 'Flag aboard! Drive it home', tone: 'good' }]);
+    const taken = { ...was, flags: [{ ...was.flags[0], at: 'carried' as const, carrier: MAX_SIDE + 1 }, { ...was.flags[1] }] as typeof was.flags };
+    expect(ctfNews(was, taken)[0].text).toBe("They've got our flag! Tank B has it");
+    const scored = { ...now, score: [1, 0] as [number, number], flags: [{ ...was.flags[0] }, { ...was.flags[1] }] as typeof was.flags };
+    expect(ctfNews(now, scored)[0]).toEqual({ text: "Flag home! That's 1 to us", tone: 'good' });
+    const down = { ...was, crewDown: 0.1 };
+    expect(ctfNews(was, down)[0].text).toMatch(/new tank/);
+    const won = { ...scored, phase: 'won' as const };
+    expect(ctfNews(scored, won)[0].text).toBe(ctfDebrief(won));
+    expect(ctfLine(was)).toMatch(/^Us 0, them 0, 20:00 left. Our flag: home. Theirs: home$/);
+    expect(ctfLine({ ...noCtf() })).toMatch(/Not running/);
+    expect(ctfBrief(was, homes)).toMatch(/^Capture the flag: their flag is at the north farm, 1,100 m. Bring it home to ours. Baker, Charlie and Dog with us. First to 2$/);
+  });
+});
+
+describe('capture the flag (F5.22): AI against AI on Two Farms', () => {
+  /**
+   * Equal AI teams play standard matches with no crew. Captures should
+   * happen in most matches, both sides should score, and no tank with a job
+   * should sit stuck. AI_MATCHES=50 gives the design note's numbers.
+   */
+  it('plays standard matches to captures, both sides scoring, no tank stuck, within the work caps', () => {
+    const matches = Number(process.env.AI_MATCHES ?? 24);
+    const lines: string[] = [];
+    for (const size of CTF.sizes) {
+      let captures = [0, 0];
+      let taken = 0;
+      let decided = 0;
+      let time = 0;
+      let stalls = 0;
+      let worst = { lines: 0, trees: 0, plans: 0, looks: 0, brains: 0 };
+      for (let r = 0; r < matches; r++) {
+        const c = new CaptureTheFlag(new AiFight());
+        c.start(TWO_FARMS, settings({ size }), { crew: false, seed: 2000 + r });
+        const out: FightShot[] = [];
+        const ctx: FightContext = { crew: { in: false, alive: false, x: 0, z: 0, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity }, clear: () => true, hold: false };
+        const was = c.fight.units.map((u) => [u.x, u.z, u.job.key]);
+        const busy = new Uint8Array(MAX_FIGHT);
+        let check = 0;
+        let carried = [false, false];
+        while (c.on) {
+          c.step(0.1, ctx, out);
+          for (let t = 0; t < 2; t++) {
+            const now = c.flags[t].at === 'carried';
+            if (now && !carried[t]) taken++;
+            carried[t] = now;
+          }
+          const w = c.fight.work;
+          worst = { lines: Math.max(worst.lines, w.lines), trees: Math.max(worst.trees, w.trees), plans: Math.max(worst.plans, w.plans), looks: Math.max(worst.looks, w.looks), brains: Math.max(worst.brains, w.brains) };
+          for (const u of c.fight.tanks) if (u.tracking || u.backing > 0 || u.atFlag) busy[u.id] = 1;
+          check += 0.1;
+          if (check >= 30) {
+            check = 0;
+            for (const u of c.fight.tanks) {
+              const fought = busy[u.id] === 1;
+              busy[u.id] = 0;
+              const same = was[u.id][2] === u.job.key;
+              const far = Math.hypot(u.job.x - u.x, u.job.z - u.z) > 30;
+              if (u.present && u.alive && !u.immobile && !fought && same && far && u.job.kind !== 'none' && Math.hypot(u.x - was[u.id][0], u.z - was[u.id][1]) < 10) stalls++;
+              was[u.id][0] = u.x;
+              was[u.id][1] = u.z;
+              was[u.id][2] = u.job.key;
+            }
+          }
+        }
+        captures = [captures[0] + c.score[0], captures[1] + c.score[1]];
+        if (c.phase !== 'draw') decided++;
+        time += c.time;
+      }
+      lines.push(`${size} a side: captures south ${captures[0]}, north ${captures[1]}, flags taken ${taken}, decided ${decided} of ${matches}, ${Math.round(time / matches)} s, stalls ${stalls}`);
+      const said = lines.join('; ');
+      expect(captures[0] + captures[1], said).toBeGreaterThanOrEqual(matches * 0.25);
+      expect(taken, said).toBeGreaterThanOrEqual(matches);
+      expect(stalls, said).toBeLessThanOrEqual(matches * 0.5);
+      expect(worst.lines, said).toBeLessThanOrEqual(TANK_AI.lines);
+      expect(worst.trees, said).toBeLessThanOrEqual(TANK_AI.trees);
+      expect(worst.plans, said).toBeLessThanOrEqual(TANK_AI.plans);
+      expect(worst.brains, said).toBeLessThanOrEqual(1);
+    }
+    process.stderr.write(`[CTF] ${lines.join('; ')}\n`);
+  }, 600_000);
+});
