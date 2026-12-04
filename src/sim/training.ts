@@ -23,6 +23,7 @@ import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
 import { THROW_WARN } from './going.js';
 import { GUNNER_LESSONS } from './training-gunner.js';
+import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
 
 /** The courses, in the order the Training page lists them (John's pick, 2026-12-04: courses by seat). */
 export type CourseId = 'driver' | 'gunner' | 'commander' | 'crew';
@@ -103,6 +104,8 @@ export interface TrainingProbe {
   lastCounted: number;
   /** Line practice at a biathlon firing line: its boards down now. */
   boardsDown: number;
+  /** The Commander course's (F4.5c, src/sim/training-commander.ts): the gun's direction, where the player looks, the map case, orders and calls. */
+  commander: CommanderProbe;
 }
 
 /** How many of a map's range boards the probe follows (the training ground has three). */
@@ -120,6 +123,7 @@ export function createProbe(): TrainingProbe {
     across: new Array<number>(PROBE_BOARDS).fill(Number.NaN), up: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
     shellInHand: false, inBreech: false, rammed: false, loaded: false, round: '',
     shots: 0, hits: 0, lastRound: '', lastCounted: -1, boardsDown: 0,
+    commander: createCommanderProbe(),
   };
 }
 
@@ -141,8 +145,13 @@ export interface StepMemory {
   crank: number;
 }
 
-/** Where the marker points: a control of the mechanism kit by its name, or a scene object by its name; none for a step done without a control (a trigger, a look). */
-export type StepTarget = { control: string } | { object: string } | null;
+/**
+ * Where the marker points: a control of the mechanism kit by its name, or a
+ * scene object by its name (the arrow `lift` m over its middle, for a thing
+ * as big as a card or the map case); none for a step done without a
+ * control (a trigger, a call).
+ */
+export type StepTarget = { control: string } | { object: string; lift?: number } | null;
 
 /** What a step changes as it begins: a setting tried, the engine stopped cold or started warm, the coolant set back to a warm idle's or hot. */
 export interface StepEnter {
@@ -192,6 +201,8 @@ export interface Lesson {
   steps: readonly TrainingStep[];
   /** The setting the lesson ends by offering, or none. */
   choice?: TrialKey;
+  /** The lesson teaches the menu's Calls (C4): they show while it is on, even alone. */
+  calls?: boolean;
 }
 
 /**
@@ -539,8 +550,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** Every lesson, course by course. The Commander and Crew drill courses follow in F4.5c and F4.5d. */
-export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...GUNNER_LESSONS];
+/** Every lesson, course by course: the Driver, Gunner (F4.5b) and Commander (F4.5c) courses. The Crew drills follow in F4.5d. */
+export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...GUNNER_LESSONS, ...COMMANDER_LESSONS];
 
 export function lessonById(id: string): Lesson | null {
   return LESSONS.find((l) => l.id === id) ?? null;

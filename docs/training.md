@@ -2,13 +2,13 @@
 
 John's ask (2026-12-04): "a path to learn all the various mechanics so a player can make an informed choice on settings/difficulty. Try to keep tutorials moving by supplying information in small chunks that are relevant." The plan is the Claude Doc *Training path plan*; John chose **courses by seat** on 2026-12-04 and said the plan looked good. It replaces the concept's five staged missions (§7.1), which leaned on the travel lock and autoloader (F4.1, F4.2, both parked), and takes in F4.7 (the callout words) as part of the Commander course.
 
-The first part (F4.5a) is the lesson runner and the **Driver course**; the second (F4.5b) the **Gunner course**, on the same runner. The Commander course with the callout words (F4.5c) and the crew drills (F4.5d) follow.
+The first part (F4.5a) is the lesson runner and the **Driver course**; the second (F4.5b) the **Gunner course**, and the third (F4.5c) the **Commander course** with the callout words, all on the same runner. The crew drills (F4.5d) follow.
 
-The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/training.ts), the Gunner course in [`src/sim/training-gunner.ts`](../src/sim/training-gunner.ts) (apart, so the courses can be built side by side), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
+The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/training.ts), the Gunner course in [`src/sim/training-gunner.ts`](../src/sim/training-gunner.ts) and the Commander course in [`src/sim/training-commander.ts`](../src/sim/training-commander.ts) (apart, so the courses can be built side by side), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
 
 ## What players experience
 
-- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches and hull in sights chosen so far. Pressing a lesson closes the menu and starts it.
+- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range; Commander: Directions, Map case, Orders, Calls), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches, hull in sights, callout card and map orders chosen so far. Pressing a lesson closes the menu and starts it.
 - **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (facing east along the cross road for Moving, so its fast turn has open fields ahead; short of the biathlon ground's mud for Mud, or halted at its first firing line for At range), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. A gunner's lesson also turns the turret forward, puts every shell back in the rack with the breech open, and loads the mixed rack (two AP, an HE, a smoke), whose rows the steps name; the player's own rack comes back at the end. Getting there takes a moment; the board says *Getting ready...*.
 - **One small step at a time.** The crew board's OBJECTIVE says *Training: Start the engine (1 of 7)*; its TASKS show the step just done crossed off and the step on now, in ten words or fewer (*Hold the green STARTER button*). An amber arrow bobs just above the control the step is about, with the same words on a tag above it, drawn over the cabin so a housing never hides it. A step done by a trigger or by driving has no arrow.
 - **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud, the turret swung 30°, a board laid within half a mil, the breech closed, a round fired). The step done stays on the board for 3 s, crossed off with its why, before the next shows and the arrow moves (John's headset try, 4 December 2026: moving on at once was a bit quick). A step done within a second of showing (the player was already doing it, as a shell rammed in one go ticks off the loading steps) moves on without the rest, and so does the hard turn, whose next step says to ease it before a track comes off.
@@ -29,6 +29,22 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 | D5 Mud and heat | Into the mud (half the tracks on it); out the far side and 15 m on; the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
 
 The hard turn was D5's until John's headset try (4 December 2026): after the mud the tank faces the ford with 50 m to spare, too little to reach the speed a turn strains the tracks at (about 27 km/h, 150 m flat out in Automatic). It moved to D2 on the training area's open fields, where it belongs with the other turns, and D5 became Mud and heat.
+
+## The Commander course
+
+In the gunner's seat, where the gunner commands the tank ([navigator.md](navigator.md)). Each lesson starts at the training area's start with the engine warm (for the power traverse), the parking brake on and the gun straight ahead.
+
+| Lesson | Steps (ticked off by) | Setup | Choice |
+| --- | --- | --- | --- |
+| C1 Directions | Look at the compass over the crew board (1 s); traverse until it reads 090 (within 5° for 1 s); the gun on 9 o'clock; back to 12 o'clock (within 10° for 1 s each); read the callout card (a 2 s look); card off now: look where it hung (1 s) | Callout card on | Callout card |
+| C2 The map case | Take the map from its case; point the free hand at it (the pencil dot); point at the 200 m marker; point into grid square 0606 (the pencil resting there half a second, or a touch); put the map back | | |
+| C3 Orders to the driver | Take the map; Easy: touch the 400 m marker (an order within 30 m of it); Realistic now: touch where the tank is (a fix); then the house by the range road (the leg's order within 30 m of it); put the map back | Map orders Easy | Map orders |
+| C4 The calls | Get the tank moving: call Driver, advance; Driver, left; Driver, halt (each the call, from Crew → Calls, or the driver doing it: moving, turned 30° left, stopped after moving); "Target, tank, 2 o'clock": traverse onto it (1 s); read your replies on the card (a 2 s look) | Callout card on | |
+
+- **Looking at a thing** is the head pointing within 15° of its middle: the arrow is over it, so a player looks where it points.
+- **Pointing at the map** counts the pencil point resting on the spot (a sweep of the ray across it doesn't), or a touch on it since the step began: a touch on a PC page, where there is no pencil point, or a player who pulls the trigger. In C2 a touch is an order as always ("No driver aboard" alone), so the hint warns that the trigger sends one.
+- **The calls** (C4, F4.7's callout words): alone, Crew → Calls shows while the lesson is on, though nobody hears them, so the words are practised on the menu the practice crewmate takes them from; with the practice crewmate driving, it does what each call says; with a human driver, who hears them by voice, the tank moving, turning and stopping ticks the steps off. The voice-only target call is the driver's, so the commander answers it by laying the gun on 2 o'clock; *On the way!* and *Target!* are read off the card, since firing is the Gunner course's.
+- **The places** are the training map's own: its range markers and the house by the range road (the map course's places), and the square the house east of the range stands in, 0606 by the map's grid.
 
 Two steps shorten a wait honestly: D1's last step warms the engine at once (*Warmed up for you*), since a real warm-up to 40 °C takes about 90 s, and D5's heat step sets the coolant hot (as Combat → Engine heat → Hot does), since cooking it by labouring takes two minutes.
 
@@ -70,7 +86,7 @@ Nothing new goes over the network. Each page runs its own lesson, for its own se
 
 ## The practice crewmate
 
-Nothing to learn for the Driver or Gunner course: the other seat is free or the crewmate sits in it, halted until called. The crew drills (F4.5d) will need it.
+Nothing to learn for the Driver or Gunner course: the other seat is free or the crewmate sits in it, halted until called. In the Commander course the crewmate driving drives to each map order (C3) and does each call (C4), as it always has; alone, both lessons tick off from the order or call itself. The crew drills (F4.5d) will need more.
 
 ## Test hooks
 
@@ -78,13 +94,18 @@ Nothing to learn for the Driver or Gunner course: the other seat is free or the 
 
 XR step 6zl (part 1): Training → Load, fire by a ray click seats the gunner with the breech open and the arrow over a shell in the rack; a Practice load ticks the four loading steps off in turn, the sight's lay on the 100 m tank the fifth, and the trigger the last; then The sight, skipped through, tries Hull in sights off, puts the player's own back and offers Your hull in sights.
 
+XR step 6zm (part 1): Training → Directions by a ray click seats the gunner with the gun ahead and an arrow over the compass; the headset looking at the compass, the gun laid to 090, 9 and 12 o'clock and a look at the card tick C1 off, its last step trying the card off and the setting back after; Training offers Your callout card. Then Training → Orders: the case held, Easy's touch on the 400 m marker, Realistic's fix and the leg to the house, the case let go; Map orders back to the player's own. `state()` also gives `entering` (a step's settings still being applied) and the probe's `commander` part.
+
 `test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
+
+`test/training-commander.test.ts` runs C1 to C4 from probes: a ray sweeping past a spot or a look that wanders doesn't tick, an order or touch from before the step doesn't count, the wrong square doesn't, a human driver's moves tick C4's calls; and checks the places against the training map's and its grid, the clock hours, the settings tried and the controls pointed at.
 
 ## Departures from the building skill
 
 - No Practice shortcut: the Training tab is the shortcut.
 - The Gunner course's lessons are in a file of their own beside the runner (the skill puts a feature's logic in one `src/sim` file), so the Commander course can be built at the same time without the two touching the same lines.
 - No net test: nothing new is shared.
+- The Calls lesson (C4) shows Crew → Calls alone, where the menu otherwise hides them: the calls go nowhere, but the words are practised on the buttons the practice crewmate takes them from.
 
 ## Headset check
 
@@ -113,3 +134,14 @@ XR step 6zl (part 1): Training → Load, fire by a ray click seats the gunner wi
 13. Training → Ammunition. Say whether the colours and rows the steps name (black AP below, olive HE and grey smoke above) match what you see, whether the AP and HE scales were clear, and whether the smoke bank hid the 500 m tank.
 14. Training → At range. You should land halted at the biathlon's first firing line, the boards ahead and right with a yellow flag. Fire, listen for the commander's call, correct and bring boards down. Say whether the calls taught you to correct.
 15. The perf HUD's frame time with the arrow on the grip, compared with none.
+
+### The Commander course
+
+In the gunner's seat (F4.5c):
+
+20. Training → Directions. You should be in the gunner's seat, the gun ahead, an arrow and tag over the compass above the crew board. Look at it: the step should tick off after a second. Say whether the tag reads and whether "look at it" ticked when you did.
+21. Traverse with the power grip until the compass reads 090, then lay on 9 o'clock and back to 12. Say whether holding a second on each felt right, or slow.
+22. Read the callout card, then the card goes for the last step. At the end, Training should offer Your callout card, your own setting highlighted.
+23. Training → Map case. Take the map, point with the other hand, then at the 200 m marker and into square 0606. Say whether the steps teach the grid well enough, and whether the pencil point resting half a second ticks reliably.
+24. Training → Orders. Touch the 400 m marker (Easy), then your fix and the house by the range road (Realistic). Say whether the order's words on the board and sign make the difference between Easy and Realistic clear enough to choose. With the practice crewmate driving, it should drive to each.
+25. Training → Calls, alone: Menu → Crew → Calls should show though you are alone; Advance, Left and Halt tick the steps off. With the practice crewmate driving, the tank should move, turn and halt. Then lay on 2 o'clock and read the card.
