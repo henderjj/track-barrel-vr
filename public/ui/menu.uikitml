@@ -25,7 +25,7 @@
   - Tank: the drive's state and gearbox, the range's state, and spike
     S2's ride options while riding.
   - Training (F4.5, docs/training.md): the training path's lessons by
-    course, Next lesson, Skip step and Stop, the setting the lesson on (or
+    course (Driver, then Commander in the gunner's seat), Next lesson, Skip step and Stop, the setting the lesson on (or
     just done) lets the player choose, and the choices made so far.
   - Practice, Sights and Test rigs hold shortcuts straight to a situation
     worth testing, so a headset check never has to play its way there.
@@ -692,6 +692,15 @@
             <div class="choices">
               <Button id="menu-lesson-g4" class="choice" size="sm" variant="secondary">Ammunition</Button>
               <Button id="menu-lesson-g5" class="choice" size="sm" variant="secondary">At range</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Commander</div>
+            <div class="choices">
+              <Button id="menu-lesson-c1" class="choice" size="sm" variant="secondary">Directions</Button>
+              <Button id="menu-lesson-c2" class="choice" size="sm" variant="secondary">Map case</Button>
+              <Button id="menu-lesson-c3" class="choice" size="sm" variant="secondary">Orders</Button>
+              <Button id="menu-lesson-c4" class="choice" size="sm" variant="secondary">Calls</Button>
             </div>
           </div>
           <div class="setting">

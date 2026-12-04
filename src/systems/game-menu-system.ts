@@ -51,7 +51,7 @@ import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
 import { stepVolume, volumeAt, volumeText } from '../sim/volume.js';
-import { chooseTrainingSetting, LESSON_BUTTON_IDS, shownLesson, skipStep, startLesson, startNextLesson, stopLesson, trainingChoice, trainingStatus, yourTankLine } from './training-system.js';
+import { chooseTrainingSetting, LESSON_BUTTON_IDS, shownLesson, skipStep, startLesson, startNextLesson, stopLesson, trainingChoice, trainingStatus, trainingWantsCalls, yourTankLine } from './training-system.js';
 
 /** The range's anti-tank gun's board (src/sim/range.ts RANGE_TARGETS, the 250 m one): the Combat tab's Ready on the gun lays on it, a soft target for HE's blast. */
 const GUN_TARGET = 1;
@@ -978,16 +978,18 @@ export class GameMenuSystem extends createSystem({}) {
     }
     const c = crewControls;
     const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
+    // The Calls lesson (F4.5c) shows the Crew tab's Calls even alone, to practise them on.
+    const callsLesson = trainingWantsCalls();
     ui.show('menu-crew', crewLine !== '');
-    ui.show('tab-crew', crewLine !== '');
-    this.tab = menuTab(this.wantedTab, crewLine !== '');
+    ui.show('tab-crew', crewLine !== '' || callsLesson);
+    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsLesson);
     for (const tab of MENU_TABS) {
       ui.show(`page-${tab}`, tab === this.tab);
       this.select(`tab-${tab}`, tab === this.tab);
     }
     ui.setText('menu-crew-status', crewLine);
     // Calls go to the crewmate in the other seat: the gunner calls the driver, the driver the gunner.
-    const calls = c.state === 'connected' && !settings.bot;
+    const calls = (c.state === 'connected' && !settings.bot) || callsLesson;
     ui.show('menu-calls', calls);
     ui.show('row-calls-drive', seating.mine === 'gunner');
     ui.show('row-calls-turn', seating.mine === 'gunner');

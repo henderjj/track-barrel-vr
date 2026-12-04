@@ -135,13 +135,19 @@ function createHand(): BotHand {
   };
 }
 
+/** The calls this page has made (sent or, alone, only made), and the last: for the training path's Calls lesson (F4.5c). */
+export const callsMade = { count: 0, last: '' as CrewCall | '' };
+
 /** Send a call to the crewmate (the game menu's Calls; the practice crewmate's reports). */
 export function sendCrewCall(call: CrewCall): void {
+  callsMade.count++;
+  callsMade.last = call;
+  // Alone (the Calls lesson, F4.5c) it goes nowhere, but the menu still says what was called.
+  if (active) active.lastSent = call;
   if (!netLink.connected) return;
   const event = { t: 'crew-call', call };
   netLink.sendEvent(event);
   console.info(`[Bot] call: ${CALL_WORDS[call]}`);
-  if (active) active.lastSent = call;
 }
 
 /** One line for the menu's Calls: what the practice crewmate says it is doing, or the last call. */
