@@ -121,9 +121,8 @@ export const TEAM_AI = {
   returners: 1,
   pickers: 2,
   escorts: 1,
-  /** Defenders kept at home: one in a team of this many or more, two of this many or more, one more while the crew is out past the middle. */
+  /** Defenders kept at home: one in a team of this many or more, and one more in a team of `keepHome` or more while the crew is out past the middle. */
   defendFrom: 3,
-  defendTwo: 6,
   /** An escort's place: this far behind the carrier and to its side, m; a chaser's or escort's goal follows once it is this far off, m. */
   escortBack: 40,
   escortSide: 20,
@@ -410,7 +409,7 @@ export class TeamBrain {
     // Defenders: the nearest home, more while the crew is out past the middle.
     const crewTank = crew >= 0 ? tanks[crew] : null;
     const crewOut = crewTank !== null && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
-    const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (size >= TEAM_AI.defendTwo ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
+    const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
     for (let n = 0; n < defenders; n++) {
       const i = this.nearestFree(tanks, home[0], home[1], 'defend');
       if (i < 0) break;

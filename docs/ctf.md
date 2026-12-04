@@ -1,0 +1,116 @@
+# Capture the flag (F5.22)
+
+The fourth step of [ctf-plan.md](ctf-plan.md), after [allied tanks](allied-tanks.md) (F5.19), the [tank AI](tank-ai.md) (F5.20) and the [Two Farms map](two-farms-map.md) (F5.21): a match of capture the flag on Two Farms, the crew's tank in a team of AI tanks against an equal AI team, each farm's flag on a mast in its yard and two dug-in guns covering it. The commander's orders to allies (F5.23) build on it.
+
+Terms used here: the **ring** is the circle round a flag's mast where a tank halts to take it; a **carrier** is the tank with a flag aboard; a **lane** is one of the three ways across the map (the bridge in the middle, a ford on each flank).
+
+## What players experience
+
+- **Missions → Capture the flag** has **Start** and **Stop**. Start takes both players to Two Farms (the map switch, if they are elsewhere) and lines both teams up in the woods behind their farms: the crew's tank among its team, mended, warm and with a mixed rack. While a match runs, Start reads **Restart**.
+- **Flag practice** has the plan's three shortcuts for headset checks: **At their flag** (the crew's tank parked 22 m from their flag on our side of its mast, their guns left out), **Carrying home** (their flag aboard, 300 m from home, two of theirs 250 m behind and coming on) and **Defend** (the crew at our farm, two of theirs 220 m out and coming for our flag).
+- **Team size** (3, 4 or 5 a side, the crew's tank counted; 4 by default), **Match length** (Short: first to 1 capture, 12 minutes; Standard: first to 2, 20 minutes; Long: first to 3, 30 minutes), **Base guns** (on or off) and **Reinforcements** (on or off) set the next match. Battle → Allies' skill and the Battle tab's tuning apply as in a skirmish. The line under the rows reads, for example, "Us 1, them 0, 14:20 left. Our flag: home. Theirs: Charlie has it, 400 m out".
+- **The flags.** Each farm has a 6 m mast with its team's flag (ours blue, theirs red) and a ring of 24 white stones 25 m across round it. A tank that halts (under 0.5 m/s) inside the enemy's ring for 5 s takes the flag: it leaves the mast, and an AI carrier flies it as a pennant from its aerial. A carrier is spotted 1.5 times quicker, and every enemy that can see it takes it as its target first.
+- **Scoring.** The carrier scores by driving into its own ring while its own flag is on its mast. If its own flag is away, it waits there ("Our flag is taken: hold here until it's back").
+- **Dropped.** A carrier knocked out drops the flag where it stands, on a short stake. A tank of the flag's own side halting within 15 m of it for 3 s sends it home; a tank of the other side halting there for 3 s picks it up. Left alone for 60 s it goes home by itself.
+- **Knocked out.** The crew's view fades to black over the last 1.5 s of 15 s, then the crew is in a new tank at the start line, mended and with a full rack, fading back in; the old tank stays as a wreck. An AI tank knocked out is replaced at its team's start line 90 s later, its wreck staying (Reinforcements off: never).
+- **The base guns.** Two dug-in anti-tank guns at each farm, where Two Farms placed them, each laying only on what comes into its 0.6 rad arc either side of where it points. One hit puts a gun out of action for the rest of the match. Ours are on our side: they fire on the enemy, and the enemy's tanks fire back. Theirs are the crew's targets, two more faces in the gunsight's list, soft (HE takes them).
+- **The AI teams** play the flag (below). The board posts the brief ("Capture the flag: their flag is at the north farm, 1,100 m. Bring it home to ours. Baker, Charlie and Dog with us. First to 2") and each flag's news: "Flag aboard! Drive it home", "Their flag's ours! Charlie has it", "They've got our flag! Tank B has it", "Our flag is dropped: get to it to send it home", "Our flag's back home", "Flag home! That's 1 to us", the crew's replacement and the result.
+- **The end.** The first team to the length's captures wins; when the time runs out the team with the most captures wins, and level is a draw. The debrief on the board and in the menu: "Won 2 to 1 in 17:42. Flags returned 1. Knocked out: you 3, allies 5. You were knocked out 1 time, carried their flag 2:10".
+
+## How the AI plays it
+
+Everything is engine-free in `src/sim/`, so it runs headless in the tests.
+
+- **`ctf.ts`** (`CaptureTheFlag`): the flags, the rules above, the replacements, the clock, the result, the shared state, the board's news (`ctfNews`) and the menu's line. It shares the skirmish's `AiFight`, so starting one stops the other.
+- **The team brain's flag jobs** (`team-ai.ts`, stance `ctf`), handed out every 2 s, or at once when a flag changes hands:
+  1. a carrier: **carry** it home;
+  2. the enemy has our flag: the two nearest **chase** its carrier;
+  3. our flag dropped: the nearest goes to **recover** it;
+  4. we carry theirs: one **escorts** the carrier, 40 m behind and 20 m to its side;
+  5. one tank **defends** at our farm (two in a team of four or five while the crew is past the middle), the same tanks each time unless a much nearer one is free;
+  6. the rest **take** their flag by the three lanes (the middle, our left and our right), each first to a fighting position on its lane on our side of the river, then, once all are posted or after 40 s, on to the flag together;
+  7. their flag already away: the rest **advance** to forward positions.
+- **The tree** (`tank-ai.ts`) gained two branches: a tank halted at a flag holds there (taking, returning or picking it up) before anything else but being knocked out, and a carrier drives home before fighting. A tank on a take, chase or recover job never halts to fight: it fires on the move at what is within 200 m, its aim 2.5 times wider, and it doesn't bound on a long trip.
+- **The base guns** are units of the fight (ids 10 to 13 after the ten tanks), so the same spotting, sight lines and fall of shot serve them. They never move or join a brain; a gun shows only 1.1 m above the ground and is a smaller target than a tank (its hit box 0.55 of a tank's). Guns aren't tanks: a team with no tank left has none, guns or no.
+
+## The numbers
+
+| What | Value |
+| --- | --- |
+| Sizes | 3, 4 (default) or 5 a side, the crew's tank counted |
+| Lengths | Short 1 capture, 12 min; Standard 2, 20 min; Long 3, 30 min |
+| Ring | 12.5 m radius round the mast |
+| Halted | under 0.5 m/s |
+| Take; return or pick up | 5 s in the ring; 3 s within 15 m |
+| Dropped flag goes home | after 60 s alone |
+| Crew's replacement | 15 s, fading over the last 1.5 s |
+| AI replacement | 90 s, at most 16 wrecks kept |
+| Carrier | spotted 1.5× quicker, targeted first |
+| Chasers, recoverers, escorts | 2, 1, 1 |
+| Defenders | 1; 2 in a team of 4 or 5 while the crew is past the middle |
+| Take by the lanes | positions within 260 m of the map's middle, on our side; on together after 40 s |
+| Firing on the move | take, chase, recover and carry jobs, within 200 m, aim 2.5× wider |
+| Base guns | 2 a farm, arc ±0.6 rad, one hit puts one out |
+
+## Headless balance
+
+`test/ctf.test.ts` plays standard matches between equal AI teams on Two Farms, no crew, with different seeds. With 24 matches a size (as CI runs it, about 35 s):
+
+| Size | South captures | North captures | Flags taken | Decided | Mean length |
+| --- | --- | --- | --- | --- | --- |
+| 3 a side | 15 | 10 | 65 | 16 of 24 | 19:06 |
+| 4 a side | 11 | 10 | 54 | 14 of 24 | 19:40 |
+| 5 a side | 6 | 4 | 34 | 9 of 24 | 19:42 |
+
+Without a crew a standard match usually runs its full 20 minutes: about one flag in three taken reaches home, and the rest are dropped and returned. A crew that drives for the flag shortens it. CI checks that captures come to at least a quarter of a match each, every match sees at least one flag taken on average, stuck tanks stay rare and the work caps hold.
+
+## Sharing
+
+- **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings, clock, score, both flags, the crew's time down, the wrecks, the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
+- **`ctf-ask`** (new, in `MAP_EVENTS`): the guest's Start, practice shortcut, Stop and settings go to the host, which waits for Two Farms first.
+- **PacketType 11 `Units`** carries the AI tanks' places as in a skirmish, the `Carrying` flag set on a carrier, and the guns' places never (they don't move). The fight's roster in the `units` event says which guns are in action.
+- The guest's shells at an AI tank or gun are decided on the host like any other shot.
+
+## The Quest budget
+
+- **Draw calls**: two masts with their flags, two carrier pennants, two dropped flags, four guns and four gun wrecks, most hidden at a time; the AI tanks and their wrecks are the skirmish's instanced meshes, which now hold 16 more for the wrecks.
+- **Game JavaScript**: a 5-a-side match step took 41 µs on average and 0.14 ms at the 99th percentile on the cloud CPU at 72 steps a second (4 matches, 345,600 steps); 19 steps took over 5 ms (most with no capped work in them, so garbage collection or compiling, the rest long sight lines over new ground). The work caps hold in every step.
+- Nothing allocated per frame in the match's step, the brains or the drawing, except the shot records and events, which are rare.
+
+## Departures from the plan
+
+- **AI replacements after 90 s, not 30.** With 30 s, a team that lost tanks taking a flag had them back before the carrier got home, and the headless matches ended with almost no captures; at 90 s attacks can succeed while a lost defence still costs something.
+- **No new commander voice lines yet.** New lines are listened to by John before they ship, so the flag's calls are board notes for now; the voice lines are a follow-up.
+- **The board shows the news, not a standing score.** The score, clock and where each flag is are in the menu's line under the rows, and the board posts each change.
+- **The map case** doesn't show the flags or the allies yet: that comes with the orders on the map case (F5.23).
+- **Both sides' guns are the enemy gun model**, ours too.
+- **The crew's own tank shows no pennant** (it is drawn from inside); the board says the flag is aboard.
+
+## Known gaps
+
+- The carrier drives home by the quickest way, not the safest.
+- Wrecks are drawn but aren't obstacles to drive round.
+- Guns fire with no muzzle flash of their own; their shots show as the tracer.
+- Standard matches between AI teams alone often go the full 20 minutes (above).
+
+## Tests
+
+- `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the board's news and lines, and the headless matches (`AI_MATCHES=50` for more).
+- `test/z-fighting.test.ts`: the masts, flags, pennants and dropped flags.
+- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, placed in the ring and the flag aboard in 5 s and on the board, Stop.
+- `scripts/net-test.mjs` `ctfChecks`: the guest's size reaching the host, the guest's practice shortcut starting the match on both pages, the host taking the flag and the guest's page showing it carried with the board's note, the guest's Stop. `ONLY_CTF=1` (or `=lag` for 150 ms) runs just these.
+
+## Headset check
+
+On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. Stop at once if you feel unwell.
+
+1. Enter VR alone, driver's seat. Game menu (Y) → **Missions → Team size → 3 a side**, then **Flag practice → At their flag**. The view fades to Two Farms with their farm ahead. Look out through the periscope: their red flag on its mast in the yard, the ring of white stones round it. Say whether you can tell where the ring is from the seat.
+2. Drive into the ring and halt. After 5 s the board should say "Flag aboard! Drive it home" and the red flag leave the mast.
+3. **Flag practice → Carrying home**. Drive for our farm with their two tanks behind. Say whether they chase and fire, and whether the board's notes are clear.
+4. Reach our blue flag's ring: the board should say "Flag home! That's 1 to us" and their flag go back on its mast. Say whether you could find our ring easily.
+5. **Flag practice → Defend**. Watch their two tanks come for our flag; knock one out (HE or AP) and say whether it is clear when they have it.
+6. Let a tank knock you out (or stay in front of a gun): the view fades to black, then 15 s after you're back at the start line in a new tank, fading in. Say whether the fade is comfortable.
+7. **Team size → 4 a side**, **Start** and play a standard match for 5 minutes: say whether Baker, Charlie and Dog look purposeful (one staying home, the rest splitting by the lanes and going in together).
+8. Gunner's seat: find their base guns at their farm through the gunsight and knock one out with HE. Say whether the guns are easy to see.
+9. **Team size → 5 a side**, **Start**, press **X** for the perf HUD with several tanks in view: report the frame time.
+10. With two players: the guest presses **Flag practice → At their flag**; both should see the same match, the host halting takes the flag on both pages, and the guest's **Stop** ends it for both.

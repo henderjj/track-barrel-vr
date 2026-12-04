@@ -4167,7 +4167,61 @@ async function partFour() {
   await theTwoFarms();
   // 6zm. Tank AI: Battle → Skirmish on Two Farms (F5.20).
   await theSkirmish();
+  // 6zn. Capture the flag: Missions → Flag practice → At their flag (F5.22).
+  await theCaptureTheFlag();
   await toMap('training');
+}
+
+/**
+ * 6zn. Capture the flag (F5.22, docs/ctf.md): Missions → Team size → 3 a
+ *      side lights its button; Flag practice → At their flag starts a match
+ *      on Two Farms with the tank parked by their flag, both masts and their
+ *      flag drawn, our two guns dug in and theirs left out; placed in the
+ *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
+ *      says so; Stop ends the match and every AI tank and gun goes.
+ */
+async function theCaptureTheFlag() {
+  const ctf = () => evalInApp('window.__ctf.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-ctf-size-3');
+  const sized = await waitFor('3 a side', () => ctf().settings.size === 3 && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
+  const calls = evalInApp('window.__crewBoard.calls().length');
+  await menuClick('menu-ctf-practice-their-flag');
+  const on = await waitFor('the match on, by their flag', () => {
+    const s = ctf();
+    const m = evalInApp('window.__map.state()');
+    return m.drawn === 'two-farms' && s.phase === 'on' && s.size === 3 && s;
+  }, 60000, 500).catch(() => ctf());
+  const tank = evalInApp('window.__drive.state()');
+  const theirs = on.flags?.[1] ?? { x: 0, z: 0 };
+  const near = Math.hypot(tank.x - theirs.x, tank.z - theirs.z);
+  const guns = (on.drawn?.guns ?? []).map((g) => `${g.team}${g.alive ? '+' : '-'}`).join(',');
+  check('Missions → Team size 3 → Flag practice → At their flag: the tank parked by their flag on Two Farms, both masts flying, our guns in, theirs out',
+    sized !== false && on.phase === 'on' && near < 30 && on.flags[1].at === 'home' && on.drawn.mastFlag.every(Boolean) && guns === '0+,0+,1-,1-',
+    `phase ${on.phase}, ${near.toFixed(1)} m from their flag, masts ${on.drawn?.mastFlag}, guns ${guns}, "${on.line}"`);
+
+  // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
+  evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
+  const aboard = await waitFor('their flag aboard', () => {
+    const s = ctf();
+    return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
+  }, 20000, 250).catch(() => ctf());
+  const said = evalInApp(`window.__crewBoard.calls().slice(${calls}).map((c) => c.text)`);
+  check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
+    aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
+    `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);
+
+  await menuButtonPress();
+  await menuClick('menu-ctf-stop');
+  const gone = await waitFor('the match stopped', () => { const s = ctf(); return s.phase === 'off' && s; }, 8000).catch(() => ctf());
+  const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
+  check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
+    gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
+    `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), true)');
 }
 
 /**
