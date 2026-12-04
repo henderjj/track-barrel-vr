@@ -3104,6 +3104,9 @@ async function partOne() {
 
   // 6zk. The training path (F4.5): Training → Engine.
   await theTrainingPath();
+
+  // 6zl. The training path's Gunner course (F4.5b): Training → Load, fire, then The sight's choice.
+  await theGunnerCourse();
 }
 
 /**
@@ -3262,6 +3265,75 @@ async function theTrainingPath() {
     `${JSON.stringify(offered)}, setting ${engineSetting()}`);
   evalInApp(`(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`);
   check('Stop puts the Training page back', engineSetting() === before && training().phase === 'idle', `setting ${engineSetting()}, phase ${training().phase}`);
+}
+
+/**
+ * 6zl. The Gunner course (F4.5b, docs/training.md): Training → Load, fire
+ * (lesson G3) by a ray click seats the player as gunner with the breech
+ * open, the first step on the board and an arrow over a shell in the rack;
+ * a Practice load ticks the four loading steps off in turn, the sight's lay
+ * on the 100 m tank the fifth, and the trigger the last. Then The sight
+ * (G2), skipped through, tries Hull in sights off, puts the player's own
+ * back and offers Your hull in sights.
+ */
+async function theGunnerCourse() {
+  const training = () => evalInApp('window.__training.state()');
+  evalInApp('(window.__training.clear(), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  await menuClick('menu-lesson-g3');
+  const on = await waitFor('lesson G3 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Load, fire starts lesson G3 in the gunner\'s seat, the breech open, its first step on the crew board',
+    on.lesson === 'g3' && on.step === 0 && on.probe.seat === 'gunner' && !on.probe.loaded && !on.probe.inBreech &&
+      board.objective.startsWith('Training: Load and fire (1 of') && board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, loaded ${on.probe.loaded}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  await sleep(300);
+  const marker = training().marker;
+  const shell = evalInApp("(() => { const o = window.__debug.world.scene.getObjectByName('Shell 1'); o.updateWorldMatrix(true, false); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); return o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld).toArray(); })()");
+  const gap = Math.hypot(marker.at[0] - shell[0], marker.at[2] - shell[2]);
+  const above = marker.at[1] - shell[1];
+  check('An arrow points down at a shell in the rack, just above it',
+    marker.shown && on.target === 'Shell 1' && gap < 0.01 && above > 0.02 && above < 0.06,
+    `shown ${marker.shown}, at the sight ${training().probe.atSight}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(shell) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-rack.png'], {});
+
+  // A Practice load goes straight to loaded: each loading step counts the ones after it, so they tick off one a frame.
+  evalInApp("(window.__loading.loadNow('ap'), true)");
+  const loaded = await waitFor('the loading steps ticked off', () => { const t = training(); return t.step >= 4 && t; }, 10000).catch(() => training());
+  check('A Practice load ticks off take, breech, ram and close in turn; the next step lays on the 100 m tank with the handwheel',
+    loaded.step === 4 && loaded.probe.loaded && loaded.target === 'turret-elevation',
+    `step ${loaded.step}, loaded ${loaded.probe.loaded}, target ${loaded.target}`);
+  evalInApp('(window.__sight.lay(0), true)');
+  const laid = await waitFor('laid on the 100 m tank', () => { const t = training(); return t.step >= 5 && t; }, 10000).catch(() => training());
+  check('Laid on the 100 m tank by the sight\'s sums, the step ticks off; the last says to fire',
+    laid.step === 5 && Math.abs(laid.probe.across[0]) <= 1 && Math.abs(laid.probe.up[0]) <= 1 && laid.target === 'turret-twist',
+    `step ${laid.step}, ${laid.probe.across[0]?.toFixed(2)} mils across, ${laid.probe.up[0]?.toFixed(2)} up, target ${laid.target}`);
+  evalInApp('(window.__turret.pullTrigger(), true)');
+  const done = await waitFor('lesson G3 done', () => { const t = training(); return t.phase === 'done' && t; }, 10000).catch(() => training());
+  check('The trigger fires the gun: the shot ticks the last step off and the lesson is done and kept',
+    done.phase === 'done' && done.done.includes('g3') && done.skipped === 0 && done.probe.shots > on.probe.shots,
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], shots ${on.probe.shots} → ${done.probe.shots}`);
+
+  // The sight (G2) tries Hull in sights each way, then offers it.
+  const hullmark = () => Boolean(evalInApp('window.__settings.hullmark'));
+  const before = hullmark();
+  evalInApp("(window.__training.start('g2'), true)");
+  const g2 = await waitFor('lesson G2 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  for (let i = g2.step; i < g2.steps - 1; i++) evalInApp('(window.__training.skip(), true)');
+  const without = await waitFor('Hull in sights off', () => !hullmark() && training().step === g2.steps - 1, 5000).catch(() => false);
+  check('The sight\'s last step tries the sight without the hull mark', without && !hullmark(), `step ${training().step} of ${g2.steps}, hull mark ${hullmark()}`);
+  evalInApp('(window.__training.skip(), true)');
+  await waitFor('lesson G2 done', () => training().phase === 'done', 5000).catch(() => false);
+  check('Done, Hull in sights goes back to the player\'s own', hullmark() === before && training().phase === 'done', `hull mark ${hullmark()} (was ${before}), phase ${training().phase}`);
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), on: window.__gameMenu.text('row-trainchoice-0'), off: window.__gameMenu.text('row-trainchoice-1') })");
+  check('Training then offers Your hull in sights: On or Off',
+    offered.row && offered.label === 'Your hull in sights' && offered.on === 'On' && offered.off === 'Off',
+    JSON.stringify(offered));
+  evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
 }
 
 /**

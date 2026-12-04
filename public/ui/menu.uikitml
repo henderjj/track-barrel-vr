@@ -680,6 +680,21 @@
             </div>
           </div>
           <div class="setting">
+            <div class="label">Gunner</div>
+            <div class="choices">
+              <Button id="menu-lesson-g1" class="choice" size="sm" variant="secondary">Traverse</Button>
+              <Button id="menu-lesson-g2" class="choice" size="sm" variant="secondary">Sight</Button>
+              <Button id="menu-lesson-g3" class="choice" size="sm" variant="secondary">Load, fire</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label"></div>
+            <div class="choices">
+              <Button id="menu-lesson-g4" class="choice" size="sm" variant="secondary">Ammunition</Button>
+              <Button id="menu-lesson-g5" class="choice" size="sm" variant="secondary">At range</Button>
+            </div>
+          </div>
+          <div class="setting">
             <div class="label">Lesson</div>
             <div class="choices">
               <Button id="menu-lesson-next" class="choice" size="sm" variant="secondary">Next lesson</Button>
