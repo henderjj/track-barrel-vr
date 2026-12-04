@@ -3,6 +3,7 @@ import { INSTANT_SPOTTING } from '../src/sim/combat.js';
 import { AMMO } from '../src/sim/ammo.js';
 import {
   aimAt,
+  AI_TARGETS,
   armouredTargets,
   createShotResult,
   decideShot,
@@ -217,7 +218,7 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
 
   it('are among the shells\' targets, off until started, armoured: AP knocks one out, HE does not', () => {
     const faces = targetFaces();
-    expect(faces).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT);
+    expect(faces).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS);
     expect(faces[ENEMY_TARGET_FIRST + TANK_A].off).toBe(true);
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + TANK_A]).toBe('tank A');
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + TANK_B]).toBe('tank B');
@@ -226,8 +227,8 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
     const armoured = armouredTargets();
     expect(soft[ENEMY_TARGET_FIRST + TANK_A]).toBe(false);
     expect(armoured[ENEMY_TARGET_FIRST + TANK_A]).toBe(true);
-    // These two and the hill's four attackers (F5.9); the ambush column is on its own map (F5.15).
-    expect(armoured.filter(Boolean)).toHaveLength(2 + ENEMY_COUNT - FIRST_HILL);
+    // These two and the hill's four attackers (F5.9); the ambush column is on its own map (F5.15); then the AI fight's tanks (F5.20).
+    expect(armoured.filter(Boolean)).toHaveLength(2 + ENEMY_COUNT - FIRST_HILL + AI_TARGETS);
     expect(armoured[ENEMY_TARGET_FIRST]).toBe(false);
 
     // The crew parked where Meet A puts it, tank A halted at its meeting place, its face square to the crew.

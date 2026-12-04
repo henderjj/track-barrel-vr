@@ -1,0 +1,1219 @@
+/**
+ * Tank AI (F5.20, docs/tank-ai.md; the plan is docs/ctf-plan.md, "How the
+ * AI tanks work"): two teams of AI tanks that think for themselves, the
+ * players' tank one of the first team. Every tank is a unit on one side:
+ * each AI tank spots, lays on and fires at the other side's tanks (the
+ * players' too), and drives where its behaviour tree sends it, the tree
+ * doing the job its team's brain gives it (src/sim/team-ai.ts) unless
+ * something more pressing comes first.
+ *
+ * The tree, top first; the first branch that applies runs (docs/tank-ai.md):
+ *
+ * 1. knocked out: nothing;
+ * 2. (F5.22: taking or returning a flag);
+ * 3. a track off: it fights where it stands;
+ * 4. (F5.22: carrying the flag home);
+ * 5. shot at from somewhere it can't see: it backs off, turret to the flash;
+ * 6. an order from the commander (F5.23's slot, read from `order`);
+ * 7. an enemy in its sight: into cover if a position is near, else halt,
+ *    lay and fire;
+ * 8. its job: there by the road graph (src/sim/road-graph.ts), in bounds,
+ *    halting to watch every so often, and at its place halts facing out;
+ * 9. nothing: it watches, its turret scanning.
+ *
+ * Shots are die rolls with the battery's fall of shot (fallOfShot,
+ * src/sim/enemy-guns.ts), and a hit on any tank goes through the Sherman's
+ * damage model (resolveDamage): a bounce, a broken track or a knock-out.
+ * A hit on the players' tank is handed back as a crew hit (the damage
+ * system takes it when the shell arrives).
+ *
+ * The Quest's budget (docs/ctf-plan.md): per step at most TANK_AI.lines
+ * sight lines (round-robin over the pairs in range), TANK_AI.trees trees
+ * asked, TANK_AI.plans trips planned, TANK_AI.looks look-aheads and one
+ * team brain. Everything is made at construction for MAX_FIGHT tanks, so a
+ * step allocates nothing but the shots it fires (rare). Engine-free and
+ * deterministic for a seed: the host steps it; the guest draws what it is
+ * sent; the tests drive it. World space as src/sim/terrain.ts (heading 0
+ * faces −z); maps with an AI fight are finite, so no wrapping.
+ */
+
+import { AMMO } from './ammo.js';
+import type { Vec3 } from './ballistics.js';
+import { action, RUNNING, selector, SUCCESS, type TreeContext, type TreeNode, when } from './behaviour-tree.js';
+import { SPOTTING, spotRate, type TankView } from './combat.js';
+import { type DamageHit, resolveDamage, type TankPose } from './damage.js';
+import { fallOfShot, groundBlocks, HULL_SIGHT, obstaclesBlock, type SightCheck, TANK_SILHOUETTE, type TankTarget } from './enemy-guns.js';
+import { waterDepth } from './course.js';
+import { onBridgeWay } from './map-bridges.js';
+import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
+import { activeMap } from './maps/active-map.js';
+import { pastEdgeLine } from './maps/map-areas.js';
+import { rng } from './random.js';
+import { createTrip, RoadPlanner, type Trip } from './road-graph.js';
+import { headingTo, noJob, type Job, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
+import { groundHeight } from './terrain.js';
+import { wrapAngle } from './turret.js';
+import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
+
+export type Team = 0 | 1;
+
+/** Most tanks a side, the players' included (docs/ctf-plan.md: the menu's top size). */
+export const MAX_SIDE = 5;
+/** Every tank in a fight: team 0's first (the players' tank, when in, is 0), then team 1's. */
+export const MAX_FIGHT = 2 * MAX_SIDE;
+
+/** Team 0's call signs, the players' tank first (Able); team 1's are its tanks' names. */
+export const TEAM_NAMES: readonly (readonly string[])[] = [
+  ['Able', 'Baker', 'Charlie', 'Dog', 'Easy'],
+  ['Tank A', 'Tank B', 'Tank C', 'Tank D', 'Tank E'],
+];
+
+/** The AI's numbers. */
+export const TANK_AI = {
+  /** Each tank's tree is asked this often, s, and at most this many trees a step. */
+  treeEvery: 0.25,
+  trees: 2,
+  /** At most this many trips planned a step. */
+  plans: 1,
+  /** At most this many sight lines a step (a look is one or two). */
+  lines: 6,
+  /** At most this many look-aheads for a clear way a step (each up to 55 ground tests). */
+  looks: 3,
+  /** A tank's eye (commander head out), m, and how far it spots, m. */
+  eye: ALLY.eye,
+  spotRange: ALLY.spotRange,
+  /** A fighting position within this when it spots an enemy: it gets into it first, m. */
+  coverReach: 30,
+  /** On a long trip it halts to watch every so far, m, for between these, s; not within `boundNear` m of its goal. */
+  bound: 260,
+  boundHalt: [8, 14] as const,
+  boundNear: 150,
+  /** A trip's point counts as reached within this, m; the last within `arrive`. */
+  waypoint: 10,
+  arrive: 4,
+  /** Backing off from an unseen shooter: this fast, m/s, this long, s, and it stays wary this long, s. */
+  reverseSpeed: 3,
+  reverseFor: 4,
+  waryFor: 10,
+  /** A shell landing within this of it, m, is a shot at it. */
+  nearMiss: 30,
+  /** Stuck: driving but moved less than `stuckMove` m in `stuckAfter` s; it backs up and plans again. */
+  stuckAfter: 8,
+  stuckMove: 3,
+  /** In water this deep, m, it crawls at `wadeSpeed` m/s. */
+  wade: 0.3,
+  wadeSpeed: 2,
+  /** Uphill steeper than this (rise over run), it slows to `climbShare` of its speed. */
+  climb: 0.12,
+  climbShare: 0.6,
+  /** Halting, it keeps this far from friends, m; on the move it steers off anyone nearer than `keepClear` m, and follows a friend driving within `follow` m ahead. */
+  keepApart: ALLY.keepApart,
+  keepClear: 9,
+  follow: 16,
+  /** Its turret scans this far either side of its way while watching, rad, at this rate, rad/s. */
+  scan: 0.6,
+  scanRate: 0.25,
+} as const;
+
+/** How AI tanks lay and fire: the allies' numbers (F5.19) for both sides, so equal teams are equal. */
+export const AI_SPEC = ALLY_SPEC;
+
+/** What the tree asks the tank to do until it's asked again. */
+const HALT = 0;
+const DRIVE = 1;
+const REVERSE = 2;
+const DIRECT = 3;
+
+/** One tank of a fight as the host keeps it. */
+export interface AiTank {
+  id: number;
+  team: Team;
+  name: string;
+  /** Driven by the AI (false: the players' tank, moved by the players). */
+  ai: boolean;
+  present: boolean;
+  alive: boolean;
+  immobile: boolean;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  turret: number;
+  moving: boolean;
+  /** Its place in the crew's wedge, if it follows (team 0's AI tanks: 0 Baker...). */
+  slot: number;
+  job: Job;
+  /** The commander's order (F5.23 fills it): a job that comes before the brain's. */
+  order: Job | null;
+  /** What it is doing (the tree's last branch), for the hook and the tests. */
+  branch: string;
+  /** What the tree asked: HALT, DRIVE (its trip), REVERSE or DIRECT (to goal); the way to face halted (NaN: as it is). */
+  intent: number;
+  face: number;
+  goalX: number;
+  goalZ: number;
+  trip: Trip;
+  tripAt: number;
+  /** The job's key its trip was planned for (-1 none), and whether it waits for a plan. */
+  tripKey: number;
+  wantsPlan: boolean;
+  /** Bounds: metres left before its next halt to watch, and how long it has left halted, s. */
+  boundLeft: number;
+  haltFor: number;
+  /** Until its tree is asked again, s. */
+  treeIn: number;
+  /** The tank of the other side it has (-1), laying on it, until its next shot, out of sight for, shots on it, since it fired. */
+  target: number;
+  tracking: boolean;
+  ready: number;
+  blind: number;
+  shots: number;
+  firedAgo: number;
+  /** Shot at from out of sight: where from, how long it stays wary, s, and how long it still backs, s. */
+  alarmX: number;
+  alarmZ: number;
+  wary: number;
+  backing: number;
+  /** Stuck: where it was when it last checked, and since, s. */
+  checkX: number;
+  checkZ: number;
+  checkFor: number;
+  /** Times it found itself stuck (the tests read it), and the turn it adds to its way while it gets clear, rad, for how long, s. */
+  stuck: number;
+  /** Backing up to get unstuck, s. */
+  unstick: number;
+  bias: number;
+  biasFor: number;
+  /** Its look-ahead: until the next, s, the turn it chose, and how cramped the way is (0 clear, 1 slow, 2 blocked). */
+  lookIn: number;
+  steer: number;
+  cramped: number;
+  /** Tanks it has knocked out, and who knocked it out (-1). */
+  kills: number;
+  by: number;
+}
+
+/** A shot in an AI fight (the `unit-shot` event with `side: 'fight'`). */
+export interface FightShot {
+  by: number;
+  at: number;
+  from: Vec3;
+  to: Vec3;
+  hit: boolean;
+  /** What it did: 'miss', 'bounce', 'tracked' or 'out'; at the players' tank, what the damage model says it will do. */
+  result: 'miss' | 'bounce' | 'tracked' | 'out';
+  flight: number;
+  range: number;
+  /** A hit on the players' tank: where it struck and what it does (taken when it arrives). */
+  damage?: DamageHit;
+}
+
+/** The players' tank as a fight sees it. */
+export interface FightCrew {
+  /** In this fight at all. */
+  in: boolean;
+  alive: boolean;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  turretYaw: number;
+  /** Since the crew last fired, s (its flash gives it away). */
+  firedAgo: number;
+}
+
+/** What a step reads from the rest of the game. */
+export interface FightContext {
+  crew: Readonly<FightCrew>;
+  /** The smoke's check on a line. */
+  clear: SightCheck;
+  /** Nobody fires (the crewmate stepped away is the caller's pause, not this). */
+  hold: boolean;
+}
+
+/** How each team is tuned: team 0 by the allies' skill, team 1 by the Battle tab's tuning (spot, aim, reactions, the crew's size and armour). */
+export interface FightTuning {
+  skill: AllySkill;
+  spot: number;
+  aim: number;
+  react: number;
+  box: number;
+  armour: number;
+}
+
+export const DEFAULT_FIGHT_TUNING: Readonly<FightTuning> = { skill: 'regular', spot: 1, aim: 1, react: 1, box: 1, armour: 1 };
+
+/** How a fight is laid out: each team's size and its tanks' places, and the map's positions, homes and graph. */
+export interface FightSetup {
+  sizes: readonly [number, number];
+  /** Team 0's first tank is the players'. */
+  crew: boolean;
+  /** Each tank's start, by team, in order: x, z, heading. */
+  places: readonly (readonly (readonly [number, number, number])[])[];
+  positions: readonly MapPosition[];
+  homes: readonly [readonly [number, number], readonly [number, number]];
+  graph?: MapRoadGraph;
+  seed: number;
+  tuning?: Readonly<FightTuning>;
+}
+
+/** A shell on its way, applied when it gets there. */
+interface Arrival {
+  at: number;
+  shot: FightShot | null;
+}
+
+const VIEW_NONE = 0;
+const VIEW_TURRET = 1;
+const VIEW_FULL = 2;
+const VIEWS: readonly TankView[] = ['none', 'turret', 'full'];
+
+/** The tree's context: the fight and the tank being asked. */
+interface AiContext extends TreeContext {
+  f: AiFight;
+  u: AiTank;
+}
+
+function freshTank(id: number): AiTank {
+  const team: Team = id < MAX_SIDE ? 0 : 1;
+  return {
+    id,
+    team,
+    name: TEAM_NAMES[team][id % MAX_SIDE],
+    ai: true,
+    present: false,
+    alive: true,
+    immobile: false,
+    x: 0,
+    z: 0,
+    heading: 0,
+    speed: 0,
+    turret: 0,
+    moving: false,
+    slot: 0,
+    job: noJob(),
+    order: null,
+    branch: '',
+    intent: HALT,
+    face: NaN,
+    goalX: 0,
+    goalZ: 0,
+    trip: createTrip(),
+    tripAt: 0,
+    tripKey: -1,
+    wantsPlan: false,
+    boundLeft: TANK_AI.bound,
+    haltFor: 0,
+    treeIn: 0,
+    target: -1,
+    tracking: false,
+    ready: 0,
+    blind: 0,
+    shots: 0,
+    firedAgo: Infinity,
+    alarmX: 0,
+    alarmZ: 0,
+    wary: 0,
+    backing: 0,
+    checkX: 0,
+    checkZ: 0,
+    checkFor: 0,
+    stuck: 0,
+    unstick: 0,
+    bias: 0,
+    biasFor: 0,
+    lookIn: 0,
+    steer: 0,
+    cramped: 0,
+    kills: 0,
+    by: -1,
+  };
+}
+
+/** Past a finite map's edge, or in water deeper than a ford: never driven onto. */
+function hardBlocked(x: number, z: number): boolean {
+  const map = activeMap();
+  if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
+  if (onBridgeWay(x, z, 2)) return false;
+  return waterDepth(x, z) > FORDING;
+}
+
+/** The tree every AI tank runs (docs/tank-ai.md). Built once; stateless. */
+export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
+  'tank',
+  when('knocked out', (c) => !c.u.alive, action('knocked out', (c) => c.f.halt(c.u, NaN))),
+  when('track off', (c) => c.u.immobile, action('fight where it stands', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
+  when('stuck', (c) => c.u.unstick > 0, action('back up, stuck', (c) => c.f.backOff(c.u))),
+  when('shot at unseen', (c) => c.u.backing > 0, action('back off from the flash', (c) => c.f.backOff(c.u))),
+  when('ordered', (c) => c.u.order !== null, action('carry out the order', (c) => c.f.doJob(c.u, c.u.order as Job))),
+  when(
+    'enemy in sight',
+    (c) => c.u.tracking && c.u.target >= 0 && c.f.fightsHere(c.u),
+    selector('fight', when('cover near', (c) => c.f.coverNear(c.u), action('into cover', (c) => c.f.intoCover(c.u))), action('halt and fire', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
+  ),
+  when('job', (c) => c.u.job.kind !== 'none', action('do its job', (c) => c.f.doJob(c.u, c.u.job))),
+  action('watch', (c) => c.f.halt(c.u, NaN)),
+);
+
+/**
+ * An AI fight: up to MAX_SIDE tanks a side, the players' tank the first of
+ * team 0 if it is in. The host steps it.
+ */
+export class AiFight {
+  readonly units: AiTank[] = Array.from({ length: MAX_FIGHT }, (_, i) => freshTank(i));
+  readonly brains: [TeamBrain, TeamBrain];
+  /** What each team's mode asks of it. */
+  readonly stance: [Stance, Stance] = ['hold', 'hold'];
+  tuning: FightTuning = { ...DEFAULT_FIGHT_TUNING };
+  on = false;
+  /** Bumped on every change both pages must agree on (who's in, alive, tracked, kills). */
+  version = 0;
+  time = 0;
+  /** Work done on the last step (the caps' test reads them). */
+  readonly work = { lines: 0, trees: 0, plans: 0, looks: 0, brains: 0 };
+  /** Hits on the players' tank that have arrived, for the caller to take (cleared each step). */
+  readonly crewHits: FightShot[] = [];
+  /** Shots fired, all told. */
+  shotsFired = 0;
+  private positions: readonly MapPosition[] = [];
+  private homes: readonly [readonly [number, number], readonly [number, number]] = [
+    [0, 0],
+    [0, 0],
+  ];
+  private planner: RoadPlanner | null = null;
+  private random: () => number = rng(1);
+  /** Per viewer and target (viewer × MAX_FIGHT + target): what it sees, how far it has got to spotting it. */
+  private readonly view = new Uint8Array(MAX_FIGHT * MAX_FIGHT);
+  private readonly spotted = new Float32Array(MAX_FIGHT * MAX_FIGHT);
+  private cursor = 0;
+  private treeCursor = 0;
+  private planCursor = 0;
+  private lookCursor = 0;
+  private brainTurn = 0;
+  private readonly arrivals: Arrival[] = Array.from({ length: 24 }, () => ({ at: 0, shot: null }));
+  private readonly ctx: AiContext = { branch: '', f: this, u: this.units[0] };
+  private readonly eyeAt: Vec3 = [0, 0, 0];
+  private readonly toAt: Vec3 = [0, 0, 0];
+  private readonly target: TankTarget = { x: 0, ground: 0, z: 0, heading: 0, speed: 0 };
+  private readonly pose: TankPose = { x: 0, z: 0, ground: 0, heading: 0, turretYaw: 0 };
+  private readonly situation = { range: 0, view: 'none' as TankView, moving: false, fired: false, alert: false, driving: false };
+  private crewFiredAgo = Infinity;
+  private flip = false;
+
+  constructor() {
+    this.brains = [new TeamBrain(0, [], this.homes, MAX_SIDE, 0), new TeamBrain(1, [], this.homes, MAX_SIDE, 1)];
+  }
+
+  /** Lay out a fight afresh and start it. */
+  start(setup: Readonly<FightSetup>): void {
+    this.random = rng(setup.seed);
+    this.positions = setup.positions;
+    this.homes = setup.homes;
+    this.planner = setup.graph ? new RoadPlanner(setup.graph, allyBlocked) : null;
+    // Both brains due together: one thinks this step and the other the next, each first in turn.
+    this.brains[0] = new TeamBrain(0, setup.positions, setup.homes, MAX_SIDE, 0);
+    this.brains[1] = new TeamBrain(1, setup.positions, setup.homes, MAX_SIDE, 0);
+    if (setup.tuning) this.tuning = { ...setup.tuning };
+    this.stance[0] = 'hold';
+    this.stance[1] = 'hold';
+    this.time = 0;
+    this.shotsFired = 0;
+    this.cursor = 0;
+    this.view.fill(0);
+    this.spotted.fill(0);
+    for (const a of this.arrivals) a.shot = null;
+    for (let i = 0; i < MAX_FIGHT; i++) {
+      const u = freshTank(i);
+      const team = u.team;
+      const k = i % MAX_SIDE;
+      const n = Math.max(0, Math.min(MAX_SIDE, Math.floor(setup.sizes[team])));
+      u.present = k < n;
+      u.ai = !(team === 0 && k === 0 && setup.crew);
+      u.slot = Math.max(0, k - (setup.crew ? 1 : 0));
+      const place = setup.places[team]?.[k];
+      if (place) {
+        u.x = place[0];
+        u.z = place[1];
+        u.heading = place[2];
+      }
+      u.checkX = u.x;
+      u.checkZ = u.z;
+      // Spread the trees and looks over the steps.
+      u.treeIn = ((i % MAX_SIDE) % 4) * (TANK_AI.treeEvery / 4);
+      u.lookIn = (i % 5) * 0.05;
+      this.units[i] = u;
+    }
+    this.on = true;
+    this.version++;
+  }
+
+  /** The fight ends: every tank goes. */
+  stop(): void {
+    if (!this.on) return;
+    this.on = false;
+    for (const u of this.units) u.present = false;
+    this.version++;
+  }
+
+  /** Tanks of `team` there and in action. */
+  alive(team: Team): number {
+    let n = 0;
+    for (const u of this.units) if (u.team === team && u.present && u.alive) n++;
+    return n;
+  }
+
+  /** Tanks of `team` there at all. */
+  count(team: Team): number {
+    let n = 0;
+    for (const u of this.units) if (u.team === team && u.present) n++;
+    return n;
+  }
+
+  /** Tanks `team`'s AI tanks have knocked out (the players' own kills apart). */
+  kills(team: Team, ai = true): number {
+    let n = 0;
+    for (const u of this.units) if (u.team === team && u.present && (!ai || u.ai)) n += u.kills;
+    return n;
+  }
+
+  /** What tank `v` sees of tank `t`, and how far it has got to spotting it (tests and the hook). */
+  sees(v: number, t: number): { view: TankView; spot: number } {
+    const i = v * MAX_FIGHT + t;
+    return { view: VIEWS[this.view[i] ?? 0], spot: this.spotted[i] ?? 0 };
+  }
+
+  /** Tank `v` has tank `t` spotted already (tests, shortcuts). */
+  spotNow(v: number, t: number): void {
+    this.spotted[v * MAX_FIGHT + t] = 1;
+  }
+
+  /** The players fired (their flash gives them away for a while). */
+  crewFired(): void {
+    this.crewFiredAgo = 0;
+  }
+
+  /** A shell knocked tank `i` out (the players' shell: `by` is their tank, 0). Returns whether it was there and alive. */
+  kill(i: number, by: number): boolean {
+    const u = this.units[i];
+    if (!u?.present || !u.alive) return false;
+    this.knockOut(u, by);
+    return true;
+  }
+
+  /** Put tank `i` at (x, z) facing `heading`, halted (shortcuts and tests). */
+  place(i: number, x: number, z: number, heading: number): void {
+    const u = this.units[i];
+    if (!u) return;
+    u.x = x;
+    u.z = z;
+    u.heading = heading;
+    u.speed = 0;
+    u.checkX = x;
+    u.checkZ = z;
+    u.tripKey = -1;
+    this.version++;
+  }
+
+  /**
+   * `dt` s on: shells arriving, the round-robin looks, spotting, the brains,
+   * the trees, trips planned, laying and firing, and driving. Shots fired go
+   * into `out` (cleared first); returns how many. Hits on the players' tank
+   * that arrived are in crewHits.
+   */
+  step(dt: number, ctx: Readonly<FightContext>, out: FightShot[]): number {
+    out.length = 0;
+    this.crewHits.length = 0;
+    const w = this.work;
+    w.lines = w.trees = w.plans = w.looks = w.brains = 0;
+    if (!this.on) return 0;
+    this.time += dt;
+    this.crewFiredAgo += dt;
+    this.takeCrew(ctx.crew);
+    this.arrive();
+    this.look(ctx);
+    this.spot(dt);
+    this.think(dt);
+    // The trees, round-robin, each about four times a second, at most TANK_AI.trees a step.
+    for (const u of this.units) if (u.present && u.ai) u.treeIn -= dt;
+    for (let n = 0; n < MAX_FIGHT && w.trees < TANK_AI.trees; n++) {
+      // Team 0's and team 1's tanks in turn (0, 5, 1, 6...), so neither side thinks first.
+      const c = this.treeCursor;
+      this.treeCursor = (this.treeCursor + 1) % MAX_FIGHT;
+      const u = this.units[(c >> 1) + (c & 1) * MAX_SIDE];
+      if (!u.present || !u.ai || u.treeIn > 0) continue;
+      u.treeIn += TANK_AI.treeEvery;
+      if (u.treeIn < 0) u.treeIn = 0;
+      this.ctx.u = u;
+      this.ctx.branch = '';
+      TANK_TREE.tick(this.ctx);
+      u.branch = this.ctx.branch;
+      w.trees++;
+    }
+    this.plan();
+    // Each team first on alternate steps, so neither always fires or moves first.
+    this.flip = !this.flip;
+    for (let n = 0; n < MAX_FIGHT; n++) {
+      const u = this.units[this.flip ? (n + MAX_SIDE) % MAX_FIGHT : n];
+      if (u.present && u.ai) this.fight(u, dt, ctx, out);
+    }
+    for (const u of this.units) if (u.present && u.ai) this.move(u, dt);
+    return out.length;
+  }
+
+  /** The players' tank where it is now. */
+  private takeCrew(crew: Readonly<FightCrew>): void {
+    const u = this.units[0];
+    if (u.ai || !u.present) return;
+    u.x = crew.x;
+    u.z = crew.z;
+    u.heading = crew.heading;
+    u.speed = crew.speed;
+    u.turret = crew.turretYaw;
+    u.moving = Math.abs(crew.speed) > 0.3;
+    u.firedAgo = Math.min(crew.firedAgo, this.crewFiredAgo);
+    if (u.alive && !crew.alive) {
+      u.alive = false;
+      this.version++;
+    }
+  }
+
+  // --- what the tree's actions do -------------------------------------------------
+
+  /** Halt, turning to face `face` (NaN: as it is). */
+  halt(u: AiTank, face: number): typeof SUCCESS {
+    u.intent = HALT;
+    u.face = face;
+    return SUCCESS;
+  }
+
+  /** The way to tank `u`'s target, or NaN. */
+  targetHeading(u: AiTank): number {
+    const t = this.units[u.target];
+    if (!t) return NaN;
+    return headingTo(u.x, u.z, t.x, t.z);
+  }
+
+  /** Back off from an unseen shooter: reverse a few seconds, the turret on the flash. */
+  backOff(u: AiTank): typeof RUNNING {
+    u.intent = REVERSE;
+    u.face = NaN;
+    return RUNNING;
+  }
+
+  /** Whether the tank fights where it is: one following the crew breaks off beyond breakOff from its place. */
+  fightsHere(u: AiTank): boolean {
+    if (u.job.kind !== 'follow' || u.order) return true;
+    return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
+  }
+
+  /** A fighting position within coverReach, not where it is already, and not a friend's: its index, or -1. */
+  private coverOf(u: AiTank): number {
+    let best = -1;
+    let bestD: number = TANK_AI.coverReach;
+    for (let p = 0; p < this.positions.length; p++) {
+      const pos = this.positions[p];
+      const d = Math.hypot(pos.x - u.x, pos.z - u.z);
+      if (d >= bestD) continue;
+      let friend = false;
+      for (const f of this.units) if (f !== u && f.present && f.alive && f.team === u.team && Math.hypot(f.x - pos.x, f.z - pos.z) < 8) friend = true;
+      if (friend) continue;
+      best = p;
+      bestD = d;
+    }
+    return best;
+  }
+
+  coverNear(u: AiTank): boolean {
+    const p = this.coverOf(u);
+    return p >= 0 && Math.hypot(this.positions[p].x - u.x, this.positions[p].z - u.z) > TANK_AI.arrive;
+  }
+
+  /** Drive straight into the nearest cover. */
+  intoCover(u: AiTank): typeof RUNNING {
+    const p = this.coverOf(u);
+    const pos = this.positions[p];
+    u.intent = DIRECT;
+    u.goalX = pos.x;
+    u.goalZ = pos.z;
+    u.face = pos.heading;
+    return RUNNING;
+  }
+
+  /** Go to the job's place by its trip, in bounds; there, halt facing its way. */
+  doJob(u: AiTank, job: Job): typeof SUCCESS | typeof RUNNING {
+    const d = Math.hypot(job.x - u.x, job.z - u.z);
+    if (d <= TANK_AI.arrive) return this.halt(u, job.heading);
+    if (u.tripKey !== job.key) {
+      u.wantsPlan = true;
+      // Until the trip is planned it drives straight at the place.
+      u.intent = DIRECT;
+      u.goalX = job.x;
+      u.goalZ = job.z;
+      u.face = job.heading;
+      return RUNNING;
+    }
+    if (u.haltFor > 0) {
+      // A bound: halted, watching ahead.
+      u.intent = HALT;
+      u.face = NaN;
+      return RUNNING;
+    }
+    u.intent = DRIVE;
+    u.face = job.heading;
+    return RUNNING;
+  }
+
+  // --- each step --------------------------------------------------------------------
+
+  /** Shells that have got there. */
+  private arrive(): void {
+    for (const a of this.arrivals) {
+      const shot = a.shot;
+      if (!shot || this.time < a.at) continue;
+      a.shot = null;
+      const t = this.units[shot.at];
+      if (!t?.present || !t.alive) continue;
+      // A shell landing near it from someone it hasn't spotted: it backs off from the flash.
+      if (t.ai && this.spotted[t.id * MAX_FIGHT + shot.by] < 1) {
+        const near = shot.hit || Math.hypot(shot.to[0] - t.x, shot.to[2] - t.z) < TANK_AI.nearMiss;
+        if (near && t.wary <= 0 && !t.immobile) {
+          t.alarmX = shot.from[0];
+          t.alarmZ = shot.from[2];
+          t.wary = TANK_AI.waryFor;
+          t.backing = TANK_AI.reverseFor;
+          t.treeIn = 0;
+        }
+      }
+      if (!t.ai) {
+        if (shot.hit) this.crewHits.push(shot);
+        continue;
+      }
+      if (shot.result === 'out') this.knockOut(t, shot.by);
+      else if (shot.result === 'tracked' && !t.immobile) {
+        t.immobile = true;
+        this.version++;
+      }
+    }
+  }
+
+  private knockOut(t: AiTank, by: number): void {
+    t.alive = false;
+    t.by = by;
+    t.tracking = false;
+    t.target = -1;
+    t.speed = 0;
+    t.moving = false;
+    const killer = this.units[by];
+    if (killer) killer.kills++;
+    this.version++;
+  }
+
+  /** Whether tank `u` has tank `t` (an id, -1 none) in view now. */
+  private seesNow(u: AiTank, t: number): boolean {
+    return t >= 0 && this.view[u.id * MAX_FIGHT + t] !== VIEW_NONE;
+  }
+
+  private send(shot: FightShot): void {
+    // A free slot, else the one landing soonest.
+    let slot = this.arrivals[0];
+    for (const a of this.arrivals) {
+      if (a.shot === null) {
+        slot = a;
+        break;
+      }
+      if (a.at < slot.at) slot = a;
+    }
+    slot.at = this.time + shot.flight;
+    slot.shot = shot;
+  }
+
+  /**
+   * The round-robin looks: each pair of tanks on opposite sides in turn,
+   * team 0's look then team 1's back (so neither side looks first), skipping
+   * pairs out of range or out of the fight at no cost, until the step's
+   * sight lines are spent.
+   */
+  private look(ctx: Readonly<FightContext>): void {
+    const total = 2 * MAX_SIDE * MAX_SIDE;
+    let lines = 0;
+    for (let n = 0; n < total && lines + 2 <= TANK_AI.lines; n++) {
+      const q = this.cursor;
+      this.cursor = (this.cursor + 1) % total;
+      const pair = q >> 1;
+      const a = this.units[Math.floor(pair / MAX_SIDE)];
+      const b = this.units[MAX_SIDE + (pair % MAX_SIDE)];
+      const v = q & 1 ? b : a;
+      const t = q & 1 ? a : b;
+      const p = v.id * MAX_FIGHT + t.id;
+      if (!v.present || !v.ai) continue;
+      if (!v.alive || !t.present || !t.alive) {
+        this.view[p] = VIEW_NONE;
+        continue;
+      }
+      if (Math.hypot(t.x - v.x, t.z - v.z) > TANK_AI.spotRange) {
+        this.view[p] = VIEW_NONE;
+        continue;
+      }
+      lines += this.lookAt(v, t, p, ctx);
+    }
+    this.work.lines = lines;
+  }
+
+  /** Tank v looks for tank t; returns the sight lines it took. */
+  private lookAt(v: AiTank, t: AiTank, p: number, ctx: Readonly<FightContext>): number {
+    this.eyeAt[0] = v.x;
+    this.eyeAt[1] = groundHeight(v.x, v.z) + TANK_AI.eye;
+    this.eyeAt[2] = v.z;
+    const ground = groundHeight(t.x, t.z);
+    this.toAt[0] = t.x;
+    this.toAt[2] = t.z;
+    this.toAt[1] = ground + HULL_SIGHT;
+    if (this.open(ctx)) {
+      this.view[p] = VIEW_FULL;
+      return 1;
+    }
+    this.toAt[1] = ground + TANK_SILHOUETTE.height - 0.3;
+    this.view[p] = this.open(ctx) ? VIEW_TURRET : VIEW_NONE;
+    return 2;
+  }
+
+  private open(ctx: Readonly<FightContext>): boolean {
+    return !groundBlocks(this.eyeAt, this.toAt) && !obstaclesBlock(this.eyeAt, this.toAt) && ctx.clear(this.eyeAt, this.toAt);
+  }
+
+  /** Spotting from each pair's last look, as the battery's (F3.10), each team at its own skill. */
+  private spot(dt: number): void {
+    const s = this.situation;
+    const alert = this.shotsFired > 0;
+    for (const v of this.units) {
+      if (!v.present || !v.ai || !v.alive) continue;
+      const skill = v.team === 0 ? SKILL[this.tuning.skill].spot : this.tuning.spot;
+      for (const t of this.units) {
+        if (!t.present || t.team === v.team) continue;
+        const i = v.id * MAX_FIGHT + t.id;
+        const view = VIEWS[this.view[i]];
+        if (view !== 'none' && t.alive && this.spotted[i] < 1) {
+          s.range = Math.hypot(t.x - v.x, t.z - v.z);
+          s.view = view;
+          s.moving = Math.abs(t.speed) > SPOTTING.movingSpeed;
+          s.fired = t.firedAgo < SPOTTING.firedFor;
+          s.alert = alert;
+          s.driving = v.moving;
+          this.spotted[i] = Math.min(1, this.spotted[i] + spotRate(s, skill) * dt);
+        } else if (view === 'none') {
+          this.spotted[i] = Math.max(0, this.spotted[i] - SPOTTING.forget * dt);
+        }
+      }
+    }
+  }
+
+  /** The brains: both watch every step; one thinks a step, each every TEAM_AI.every s. */
+  private think(dt: number): void {
+    const crew = !this.units[0].ai && this.units[0].present ? 0 : -1;
+    for (let t = 0; t < 2; t++) {
+      const b = this.brains[t];
+      b.watch(dt, this.units, this.stance[t]);
+      b.thinkIn -= dt;
+    }
+    for (let n = 0; n < 2; n++) {
+      const t = (this.brainTurn + n) % 2;
+      const b = this.brains[t];
+      if (b.thinkIn > 0) continue;
+      b.thinkIn += TEAM_AI.every;
+      if (b.thinkIn < 0) b.thinkIn = 0;
+      b.think(this.units, this.stance[t], t === 0 ? crew : -1);
+      this.brainTurn = (t + 1) % 2;
+      this.work.brains++;
+      break;
+    }
+  }
+
+  /** Trips for the tanks waiting for one, at most TANK_AI.plans a step. */
+  private plan(): void {
+    for (let n = 0; n < MAX_FIGHT && this.work.plans < TANK_AI.plans; n++) {
+      const c = this.planCursor;
+      this.planCursor = (this.planCursor + 1) % MAX_FIGHT;
+      const u = this.units[(c >> 1) + (c & 1) * MAX_SIDE];
+      if (!u.wantsPlan || !u.present || !u.alive) continue;
+      u.wantsPlan = false;
+      const job = u.order ?? u.job;
+      if (this.planner) this.planner.plan(u.x, u.z, job.x, job.z, u.trip);
+      else {
+        u.trip.x[0] = job.x;
+        u.trip.z[0] = job.z;
+        u.trip.speed[0] = ALLY.speed;
+        u.trip.count = 1;
+      }
+      u.tripAt = 0;
+      u.tripKey = job.key;
+      u.boundLeft = TANK_AI.bound;
+      this.work.plans++;
+    }
+  }
+
+  /** Tank `u` takes, lays on and fires at the nearest tank of the other side it has spotted and sees. */
+  private fight(u: AiTank, dt: number, ctx: Readonly<FightContext>, out: FightShot[]): void {
+    u.firedAgo += dt;
+    if (u.wary > 0) u.wary -= dt;
+    if (u.backing > 0) u.backing -= dt;
+    if (u.unstick > 0) u.unstick -= dt;
+    if (!u.alive) return;
+    const react = u.team === 0 ? SKILL[this.tuning.skill].react : this.tuning.react;
+    if (u.target >= 0 && !this.units[u.target].alive) {
+      u.target = -1;
+      u.tracking = false;
+      this.version++;
+    }
+    let best = -1;
+    let bestRange = Infinity;
+    for (const t of this.units) {
+      if (!t.present || !t.alive || t.team === u.team) continue;
+      const i = u.id * MAX_FIGHT + t.id;
+      if (this.view[i] === VIEW_NONE || this.spotted[i] < 1) continue;
+      const range = Math.hypot(t.x - u.x, t.z - u.z);
+      if (range < bestRange) {
+        best = t.id;
+        bestRange = range;
+      }
+    }
+    if (best >= 0 && !(u.tracking && this.seesNow(u, u.target))) {
+      if (!u.tracking || u.target !== best) {
+        u.ready = AI_SPEC.layFirst * react;
+        u.shots = 0;
+        if (!u.tracking) this.version++;
+        u.target = best;
+        u.tracking = true;
+        u.blind = 0;
+        u.treeIn = 0;
+      }
+    }
+    const sees = this.seesNow(u, u.target);
+    if (u.tracking && !sees) {
+      u.blind += dt;
+      if (u.blind >= AI_SPEC.loseAfter) {
+        u.tracking = false;
+        u.target = -1;
+        this.version++;
+      }
+    } else if (sees) {
+      u.blind = 0;
+    }
+    // The turret: on its target, else on a flash it is wary of, else scanning either side of its way.
+    let want: number;
+    if (u.target >= 0) want = wrapAngle(this.targetHeading(u) - u.heading);
+    else if (u.wary > 0) want = wrapAngle(headingTo(u.x, u.z, u.alarmX, u.alarmZ) - u.heading);
+    else {
+      const ahead = u.intent === HALT && !Number.isNaN(u.face) ? wrapAngle(u.face - u.heading) : 0;
+      want = ahead + TANK_AI.scan * Math.sin(this.time * TANK_AI.scanRate + u.id * 1.7);
+    }
+    const off = wrapAngle(want - u.turret);
+    const step = ALLY.turretRate * dt;
+    u.turret = wrapAngle(u.turret + Math.max(-step, Math.min(step, off)));
+    if (!u.tracking) return;
+    u.ready -= dt;
+    if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || Math.abs(u.speed) > 0.5) return;
+    out.push(this.fire(u, this.units[u.target]));
+    u.ready = AI_SPEC.reload * react;
+  }
+
+  /**
+   * Tank `u` fires at tank `t` now (the tests call it too): the battery's fall
+   * of shot at `u`'s team's aim, and a hit through the Sherman's damage model.
+   */
+  fire(u: AiTank, t: AiTank): FightShot {
+    const crew = !t.ai;
+    const view = VIEWS[this.view[u.id * MAX_FIGHT + t.id]] === 'turret' ? 'turret' : 'full';
+    const aim = u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim;
+    const tt = this.target;
+    tt.x = t.x;
+    tt.z = t.z;
+    tt.ground = groundHeight(t.x, t.z);
+    tt.heading = t.heading;
+    tt.speed = t.speed;
+    const h = u.heading + u.turret;
+    const from: Vec3 = [u.x - Math.sin(h) * ALLY.muzzleAhead, groundHeight(u.x, u.z) + ALLY.muzzleHeight, u.z - Math.cos(h) * ALLY.muzzleAhead];
+    const shot = fallOfShot(u.id, from, AI_SPEC, tt, u.shots, this.random, { aim, view, box: crew ? this.tuning.box : 1 });
+    let result: FightShot['result'] = 'miss';
+    let damage: DamageHit | undefined;
+    if (shot.hit) {
+      const p = this.pose;
+      p.x = t.x;
+      p.z = t.z;
+      p.ground = tt.ground;
+      p.heading = t.heading;
+      p.turretYaw = t.turret;
+      damage = resolveDamage(shot.from, shot.to, shot.range, p, this.random, crew ? this.tuning.armour : 1);
+      result = !damage.through ? 'bounce' : damage.zone === 'running-gear' ? 'tracked' : 'out';
+    }
+    u.shots++;
+    u.firedAgo = 0;
+    this.shotsFired++;
+    const fired: FightShot = { by: u.id, at: t.id, from: shot.from, to: shot.to, hit: shot.hit, result, flight: shot.flight, range: shot.range };
+    if (crew && damage) fired.damage = damage;
+    this.send(fired);
+    return fired;
+  }
+
+  /** Tank `u` drives as its tree last asked: halted, along its trip, straight to a goal, or backing. */
+  private move(u: AiTank, dt: number): void {
+    if (u.haltFor > 0) u.haltFor -= dt;
+    if (!u.alive || u.immobile) {
+      u.speed = 0;
+      this.setMoving(u, false);
+      return;
+    }
+    let want = 0;
+    let way = u.heading;
+    let steerable = false;
+    if (u.intent === HALT) {
+      if (!Number.isNaN(u.face)) way = u.face;
+    } else if (u.intent === REVERSE) {
+      want = -TANK_AI.reverseSpeed;
+      // Not back into anything: a look behind.
+      const bx = u.x + Math.sin(u.heading) * 6;
+      const bz = u.z + Math.cos(u.heading) * 6;
+      if (allyBlocked(bx, bz)) want = 0;
+    } else {
+      let gx = u.goalX;
+      let gz = u.goalZ;
+      let last = true;
+      let legSpeed: number = ALLY.speed;
+      if (u.intent === DRIVE) {
+        const trip = u.trip;
+        while (u.tripAt < trip.count - 1 && Math.hypot(trip.x[u.tripAt] - u.x, trip.z[u.tripAt] - u.z) < TANK_AI.waypoint) u.tripAt++;
+        gx = trip.x[u.tripAt];
+        gz = trip.z[u.tripAt];
+        last = u.tripAt >= trip.count - 1;
+        legSpeed = trip.speed[u.tripAt];
+      }
+      const d = Math.hypot(gx - u.x, gz - u.z);
+      if (last && d < TANK_AI.arrive) {
+        if (!Number.isNaN(u.face)) way = u.face;
+      } else {
+        want = Math.min(legSpeed, ALLY.speed + 2);
+        if (last) want = Math.min(want, 1 + 0.4 * d);
+        way = headingTo(u.x, u.z, gx, gz);
+        steerable = true;
+      }
+    }
+    let yielding = false;
+    if (want > 0) {
+      // Keep apart: spread out where it halts (friends keepApart), but on the move only clear of anyone close,
+      // so two can follow each other through a gateway.
+      const arriving = u.intent !== DRIVE || u.tripAt >= u.trip.count - 1;
+      const goalD = u.intent === DRIVE ? Math.hypot(u.trip.x[u.tripAt] - u.x, u.trip.z[u.tripAt] - u.z) : Math.hypot(u.goalX - u.x, u.goalZ - u.z);
+      const spread = arriving && goalD < 40;
+      let wx = -Math.sin(way);
+      let wz = -Math.cos(way);
+      const fx = wx;
+      const fz = wz;
+      for (const o of this.units) {
+        if (o === u || !o.present) continue;
+        const ax = u.x - o.x;
+        const az = u.z - o.z;
+        const n = Math.hypot(ax, az);
+        if (n < 1e-6) continue;
+        // A friend driving just ahead, which has the way (the lower id): it follows on, no faster.
+        if (o.alive && o.team === u.team && o.id < u.id && Math.abs(o.speed) > 0.5 && n < TANK_AI.follow && (-ax * fx - az * fz) / n > 0.7) {
+          want = Math.min(want, Math.max(0, o.speed - 0.5));
+          yielding = true;
+        }
+        const reach = spread && o.team === u.team && o.alive ? TANK_AI.keepApart : TANK_AI.keepClear;
+        if (n >= reach) continue;
+        const k = (1.5 * (reach - n)) / reach;
+        wx += (ax / n) * k;
+        wz += (az / n) * k;
+      }
+      way = Math.atan2(-wx, -wz);
+      if (u.biasFor > 0) way += u.bias;
+    }
+    if (u.biasFor > 0) u.biasFor -= dt;
+    // Look ahead for a clear way (round-robin, at most TANK_AI.looks a step).
+    u.lookIn -= dt;
+    if (!steerable || want <= 0) {
+      u.steer = 0;
+      u.cramped = 0;
+    } else if (u.lookIn <= 0 && this.work.looks < TANK_AI.looks) {
+      this.work.looks++;
+      u.lookIn = ALLY.lookEvery;
+      let best = 0;
+      let bestClear = -1;
+      for (const turn of STEERS) {
+        const clear = clearFor(u.x, u.z, way + turn);
+        if (clear > bestClear) {
+          best = turn;
+          bestClear = clear;
+        }
+        if (clear >= ALLY.look) break;
+      }
+      u.steer = best;
+      u.cramped = bestClear < ALLY.look ? (bestClear >= 5 ? 1 : 2) : 0;
+      // Already inside a wall's margin (squeezing through a gateway): every look is shut at once, so it
+      // creeps on its way and only the touch test below stops it.
+      if (bestClear <= 0 && allyBlocked(u.x, u.z)) {
+        u.steer = 0;
+        u.cramped = 1;
+      }
+    }
+    if (want > 0) {
+      if (u.cramped === 1) want = Math.min(want, ALLY.pivotSpeed);
+      else if (u.cramped === 2) want = 0;
+      if (waterDepth(u.x, u.z) > TANK_AI.wade) want = Math.min(want, TANK_AI.wadeSpeed);
+      const ax = u.x - Math.sin(u.heading) * 4;
+      const az = u.z - Math.cos(u.heading) * 4;
+      if ((groundHeight(ax, az) - groundHeight(u.x, u.z)) / 4 > TANK_AI.climb) want *= TANK_AI.climbShare;
+    }
+    const err = wrapAngle(way + u.steer - u.heading);
+    const turn = ALLY.turnRate * dt;
+    u.heading = wrapAngle(u.heading + Math.max(-turn, Math.min(turn, err)));
+    if (want > 0 && Math.abs(err) > ALLY.pivot) want = Math.min(want, ALLY.pivotSpeed);
+    const dv = want - u.speed;
+    u.speed += dv > 0 ? Math.min(dv, ALLY.accel * dt) : Math.max(dv, -ALLY.brake * dt);
+    const nx = u.x - Math.sin(u.heading) * u.speed * dt;
+    const nz = u.z - Math.cos(u.heading) * u.speed * dt;
+    const near = nearestObstacle(nx, nz, ALLY_TOUCH + 1);
+    if ((near < ALLY_TOUCH && near < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1)) || (hardBlocked(nx, nz) && !hardBlocked(u.x, u.z))) {
+      u.speed = 0;
+    } else {
+      const moved = Math.abs(u.speed) * dt;
+      u.x = nx;
+      u.z = nz;
+      // Bounds on a long trip: every so far it halts to watch (not near its goal, nor following the crew).
+      if (u.intent === DRIVE && u.job.kind !== 'follow' && !u.order) {
+        u.boundLeft -= moved;
+        if (u.boundLeft <= 0) {
+          u.boundLeft = TANK_AI.bound;
+          const job = u.job;
+          if (Math.hypot(job.x - u.x, job.z - u.z) > TANK_AI.boundNear) {
+            u.haltFor = TANK_AI.boundHalt[0] + this.random() * (TANK_AI.boundHalt[1] - TANK_AI.boundHalt[0]);
+            u.treeIn = 0;
+          }
+        }
+      }
+    }
+    // Stuck: driving (not waiting on a friend), but hardly moved for a while: back up, and plan again from a little aside.
+    if ((u.intent === DRIVE || u.intent === DIRECT) && !yielding && steerable) {
+      u.checkFor += dt;
+      if (u.checkFor >= TANK_AI.stuckAfter) {
+        if (Math.hypot(u.x - u.checkX, u.z - u.checkZ) < TANK_AI.stuckMove) {
+          u.unstick = TANK_AI.reverseFor / 2;
+          u.bias = (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random());
+          u.biasFor = TANK_AI.reverseFor + 3;
+          u.tripKey = -1;
+          u.treeIn = 0;
+          u.stuck++;
+        }
+        u.checkFor = 0;
+        u.checkX = u.x;
+        u.checkZ = u.z;
+      }
+    } else {
+      u.checkFor = 0;
+      u.checkX = u.x;
+      u.checkZ = u.z;
+    }
+    this.setMoving(u, Math.abs(u.speed) > 0.3);
+  }
+
+  private setMoving(u: AiTank, moving: boolean): void {
+    if (moving !== u.moving) {
+      u.moving = moving;
+      this.version++;
+    }
+  }
+}
+
+/** How fast an AI tank's shell flies, m/s (the tracer's growth). */
+export const AI_SHELL_SPEED = AMMO.ap.speed;
+
+/** A fight as both pages share it (the `units` event's `fight`): who is in, names, alive, track off, kills, who knocked each out. */
+export interface FightShared {
+  on: boolean;
+  /** Each tank's id (its index in the fight), team, name, and state, for the tanks there. */
+  ids: number[];
+  names: string[];
+  alive: boolean[];
+  immobile: boolean[];
+  kills: number[];
+  by: number[];
+  /** Each one's job (team 0's: the board names what allies are doing). */
+  jobs: string[];
+  v: number;
+}
+
+export function noFight(): FightShared {
+  return { on: false, ids: [], names: [], alive: [], immobile: [], kills: [], by: [], jobs: [], v: 0 };
+}
+
+/** The fight's shared state, the AI tanks only (the players' own tank is drawn by itself). */
+export function fightShared(f: AiFight): FightShared {
+  const s = noFight();
+  s.on = f.on;
+  s.v = f.version;
+  if (!f.on) return s;
+  for (const u of f.units) {
+    if (!u.present || !u.ai) continue;
+    s.ids.push(u.id);
+    s.names.push(u.name);
+    s.alive.push(u.alive);
+    s.immobile.push(u.immobile);
+    s.kills.push(u.kills);
+    s.by.push(u.by);
+    s.jobs.push(u.job.kind);
+  }
+  return s;
+}
+
+/** Read a fight's shared state, or null if it is malformed. */
+export function parseFight(raw: unknown): FightShared | null {
+  const e = raw as Partial<Record<keyof FightShared, unknown>>;
+  if (typeof e?.on !== 'boolean' || !Array.isArray(e.ids) || typeof e.v !== 'number') return null;
+  const n = Math.min(MAX_FIGHT, e.ids.length);
+  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
+  const ids = list(e.ids);
+  const names = list(e.names);
+  const alive = list(e.alive);
+  const immobile = list(e.immobile);
+  const kills = list(e.kills);
+  const by = list(e.by);
+  const jobs = list(e.jobs);
+  const s = noFight();
+  s.on = e.on;
+  s.v = e.v;
+  for (let k = 0; k < n; k++) {
+    const id = ids[k];
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id >= MAX_FIGHT) continue;
+    s.ids.push(id);
+    s.names.push(typeof names[k] === 'string' ? (names[k] as string) : TEAM_NAMES[id < MAX_SIDE ? 0 : 1][id % MAX_SIDE]);
+    s.alive.push(alive[k] !== false);
+    s.immobile.push(immobile[k] === true);
+    s.kills.push(typeof kills[k] === 'number' ? (kills[k] as number) : 0);
+    s.by.push(typeof by[k] === 'number' ? (by[k] as number) : -1);
+    s.jobs.push(typeof jobs[k] === 'string' ? (jobs[k] as string) : 'none');
+  }
+  return s;
+}
+
+/** A tank's name by its id in a fight. */
+export function fightName(id: number): string {
+  return TEAM_NAMES[id < MAX_SIDE ? 0 : 1][id % MAX_SIDE] ?? '';
+}
+
+/** Read a fight's `unit-shot` event (side 'fight'), or null if it is malformed. */
+export function parseFightShot(raw: unknown): FightShot | null {
+  const e = raw as Record<string, unknown>;
+  const vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const index = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_FIGHT;
+  if (e?.side !== 'fight' || !index(e.by) || !index(e.at) || !vec(e.from) || !vec(e.to) || typeof e.hit !== 'boolean' || typeof e.flight !== 'number') return null;
+  if (!['miss', 'bounce', 'tracked', 'out'].includes(e.result as string)) return null;
+  return {
+    by: e.by as number,
+    at: e.at as number,
+    from: e.from,
+    to: e.to,
+    hit: e.hit,
+    result: e.result as FightShot['result'],
+    flight: Math.max(0, Math.min(5, e.flight)),
+    range: typeof e.range === 'number' ? e.range : 0,
+  };
+}

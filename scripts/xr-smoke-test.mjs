@@ -4165,7 +4165,73 @@ async function partFour() {
 
   // 6zl. Two Farms, the capture the flag map (F5.21).
   await theTwoFarms();
+  // 6zm. Tank AI: Battle → Skirmish on Two Farms (F5.20).
+  await theSkirmish();
   await toMap('training');
+}
+
+/**
+ * 6zm. Tank AI (F5.20, docs/tank-ai.md): Battle → Skirmish size → 2 a side
+ *      lights its button; Contact (on Two Farms) puts Baker on the crew's
+ *      side and Tank A and Tank B against it, all three drawn (the enemies in
+ *      their own instanced meshes) and the enemies' faces among the
+ *      gunsight's targets; Baker, seeing Tank A, fires until a hit knocks it
+ *      out, drawn a wreck and counted in the menu's line; Stop takes every
+ *      AI tank away.
+ */
+async function theSkirmish() {
+  const sk = () => evalInApp('window.__units.skirmish()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-skirmish-size-2');
+  const sized = await waitFor('2 a side', () => sk().size === 2 && evalInApp('window.__gameMenu.selected("menu-skirmish-size-2")'), 5000).catch(() => false);
+  await menuClick('menu-skirmish-contact');
+  const on = await waitFor('the skirmish on', () => {
+    const s = sk();
+    const m = evalInApp('window.__map.state()');
+    return m.drawn === 'two-farms' && m.phase === 'shown' && (s.phase === 'hold' || s.phase === 'meet') && s.drawn.length === 3 && s;
+  }, 60000, 500).catch(() => sk());
+  const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
+  const allyHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
+  const names = (on.drawn ?? []).map((d) => d.name).join(',');
+  check('Battle → Skirmish → 2 a side → Contact: Baker on our side, Tank A and B against us, drawn (the enemies instanced), their faces targets',
+    sized !== false && names === 'Baker,Tank A,Tank B' && on.drawn.filter((d) => d.enemy).length === 2 && hulls === 2 && allyHulls === 1
+      && on.faces.filter((f) => !f.off).length === 2,
+    `size ${on.size}, phase ${on.phase}, drawn ${names}, enemy hulls ${hulls}, ally hulls ${allyHulls}, faces on ${on.faces?.filter((f) => !f.off).length}`);
+
+  // Baker (id 1) sees Tank A (id 5) and fires until a hit knocks it out (each shot a die roll).
+  const baker = 1;
+  const tankA = 5;
+  const aliveA = () => { const f = sk().fight; return f.alive[f.ids.indexOf(tankA)]; };
+  evalInApp(`(window.__units.fightSpot(${baker}, ${tankA}), true)`);
+  for (let n = 0; n < 60 && aliveA(); n++) {
+    evalInApp(`(window.__units.fightFire(${baker}, ${tankA}), true)`);
+    await sleep(100);
+  }
+  const out = await waitFor('Tank A knocked out', () => {
+    const s = sk();
+    const shot = evalInApp('window.__units.fightShots()').filter((x) => x.by === baker && x.at === tankA).pop();
+    return !aliveA() && s.drawn.find((d) => d.id === tankA)?.alive === false && shot && { s, shot };
+  }, 10000).catch(() => null);
+  // Contact closed the menu: open it again to read the line (it is written while the menu is open).
+  await menuButtonPress();
+  const line = await waitFor("the menu's line counting it", () => {
+    const t = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
+    return /them 1\b.*allies 1 knocked out/.test(t) && t;
+  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-skirmish-status')"));
+  check("Baker fires on Tank A until a hit knocks it out, drawn a wreck; the menu's line counts it",
+    out !== null && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 && /them 1\b.*allies 1 knocked out/.test(line),
+    out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`);
+
+  await menuClick('menu-skirmish-stop');
+  const gone = await waitFor('the skirmish stopped', () => { const s = sk(); return s.phase === 'off' && s.drawn.length === 0 && s; }, 8000).catch(() => sk());
+  check('Stop takes every AI tank away',
+    gone.phase === 'off' && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count") === 0
+      && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
+    `phase ${gone.phase}, drawn ${gone.drawn?.length}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), true)');
 }
 
 /**
