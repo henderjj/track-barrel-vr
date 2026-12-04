@@ -1,0 +1,72 @@
+# Training path (F4.5)
+
+John's ask (2026-12-04): "a path to learn all the various mechanics so a player can make an informed choice on settings/difficulty. Try to keep tutorials moving by supplying information in small chunks that are relevant." The plan is the Claude Doc *Training path plan*; John chose **courses by seat** on 2026-12-04 and said the plan looked good. It replaces the concept's five staged missions (§7.1), which leaned on the travel lock and autoloader (F4.1, F4.2, both parked), and takes in F4.7 (the callout words) as part of the Commander course.
+
+This first part (F4.5a) is the lesson runner and the **Driver course**. The Gunner course (F4.5b), the Commander course with the callout words (F4.5c) and the crew drills (F4.5d) follow on the same runner.
+
+The lessons live in [`src/sim/training.ts`](../src/sim/training.ts), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
+
+## What players experience
+
+- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox and open hatches chosen so far. Pressing a lesson closes the menu and starts it.
+- **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (or short of the biathlon ground's mud for Ground), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. Getting there takes a moment; the board says *Getting ready...*.
+- **One small step at a time.** The crew board's OBJECTIVE says *Training: Start the engine (1 of 7)*; its TASKS show the step just done crossed off and the step on now, in ten words or fewer (*Hold the green STARTER button*). An amber arrow bobs just above the control the step is about, with the same words on a tag above it, drawn over the cabin so a housing never hides it. A step done by a trigger or by driving has no arrow.
+- **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud) and the next shows at once.
+- **The reason, briefly.** Under the new step, for 6 s, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
+- **Help when stuck.** After 20 s on a step, a hint line replaces the why (*The T-handle under the switches: grip it and pull*). Training → Skip step moves on; a skipped step counts on the result.
+- **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start: Menu, Training*, and the Training page shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
+- **Progress is kept** in the browser: the lessons done show on the status line next time, and Next lesson starts the first one not done.
+
+## The Driver course
+
+| Lesson | Steps (ticked off by) | Setup | Choice |
+| --- | --- | --- | --- |
+| D1 Start the engine | Hold the starter (running); full procedure: battery on (power), ignition on, choke right out, hold the starter until it catches (running), choke to half and let it settle (4 s at half), warmed up for you: choke fully in | Training area, engine off, brake on, Starter button | Engine start |
+| D2 Move off and steer | Brake off; both tillers forward (5 km/h); left tiller back (turned 30° left); right tiller back (30° right); tillers to the middle (stopped); both back (reversing at 2 km/h); stop and brake on | Engine warm, brake on, Automatic | |
+| D3 Gears | Stick shift: lever into 2nd (engaged); right trigger (5 km/h); change up to 3rd; slow and change down to 2nd; Clutch: stop and hold the left trigger in; clutch in, 2nd, ease out (moving, clutch out); clutch in, 3rd, clutch out | Engine warm, Stick shift | Gearbox |
+| D4 Seeing out | Look into the periscope (an eye at its window); turn it 20° with its crank; back to ahead; open the hatch by its latch; raise the seat (head out); seat down and hatch shut | Engine warm, brake on, hatches shut | Open hatches |
+| D5 Ground and strain | Into the mud (half the tracks on it); out the far side and 15 m on; speed up and turn hard (strain 0.3, or a track thrown); ease off (no strain); the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
+
+Two steps shorten a wait honestly: D1's last step warms the engine at once (*Warmed up for you*), since a real warm-up to 40 °C takes about 90 s, and D5's heat step sets the coolant hot (as Combat → Engine heat → Hot does), since cooking it by labouring takes two minutes.
+
+## Numbers
+
+| What | Value | Why |
+| --- | --- | --- |
+| Step words | 10 or fewer; why 70 characters or fewer | small chunks (John); `test/training.test.ts` checks every step |
+| Steps a lesson | 5 to 8 | 1 to 3 minutes a lesson |
+| Why shown | 6 s under the next step | long enough to read at a glance, gone before it clutters |
+| Hint after | 20 s on one step | |
+| Arrow | 5 cm long, its tip 3 cm over the handle, bobbing 8 mm; tag 20 × 6 cm, 9.5 cm over the tip | readable at arm's length, clear of the hand on the handle |
+| Turn ticked | 30° | a deliberate turn, not a wobble |
+| Moving, stopped | 5 km/h, under 0.5 km/h | |
+
+## Sharing
+
+Nothing new goes over the network. Each page runs its own lesson, for its own seat, from the state it already shows: the tank as the host sends it, and its own controls. A lesson's setup uses the Practice shortcuts' own calls (Back to start, Obstacles, Combat's Engine heat, the seat ask), so a guest's setup asks the host as those do; in a crew of two, a lesson's setup moves the tank for both, as those shortcuts do. The settings a lesson tries are this player's own (the engine start and gearbox are the driver's page's, sent with the driver's controls as always).
+
+## The practice crewmate
+
+Nothing to learn for the Driver course: the gunner's seat is free or the crewmate sits in it. The crew drills (F4.5d) will need it.
+
+## Test hooks
+
+`window.__training`: `state()` (the lesson, phase, step, what it says, its arrow's target and place, the lessons done, the board's lines and the probe the steps read), `start(id)`, `next()`, `skip()`, `stop()`, `clear()` (forget the lessons done) and `lessons()`. XR step 6zk (part 1): Training → Engine by a ray click seats the driver with the engine off and the first step on the board, the arrow over the starter; each step ticks off as the drive's test controls work the switches, choke and starter, the full procedure's step trying the setting with the engine stopped; done, the setting is back, the lesson kept, and Training offers Your engine start.
+
+`test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), and D4 and D5 from probes, plus the board's lines, the step's setup waiting, and the progress.
+
+## Departures from the building skill
+
+- No Practice shortcut: the Training tab is the shortcut.
+- No net test: nothing new is shared.
+
+## Headset check
+
+1. Game menu → Training → Engine. You should land in the driver's seat with the engine off, the board saying *Training: Start the engine (1 of 7)* and *Hold the green STARTER button*, and an amber arrow with a tag over the starter. Say whether the tag reads from the seat and whether the arrow is in the way of your hand.
+2. Do each step. Each should tick off by itself, the next showing at once, with a *Why* line under it for a few seconds. Say whether any step's words were unclear, and whether the pace felt right or too slow.
+3. Wait 20 s on a step: a hint line should come. Training → Skip step should move on.
+4. At the end the board should say *Done in ...* and *Choose your engine start*. Open Training: *Your engine start* should show your own setting highlighted. Pick one.
+5. Training → Gears: Stick shift then Clutch. Say whether the steps teach the gearbox well enough to choose between Automatic, Stick shift and Clutch.
+6. Training → Moving, Seeing out and Ground. For each, say whether the arrow lands on the right control (the periscope's crank, the hatch latch, the seat lever) and whether any step was hard to tick off.
+7. Training's status line should list the lessons done, and Next lesson start the first one not done. *Your tank:* should match your Tank and Sound and view settings.
+8. The perf HUD's frame time with the arrow showing, compared with none.

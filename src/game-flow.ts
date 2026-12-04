@@ -95,7 +95,7 @@ export function menuCrewLine(state: SessionState, room: string, crewmate: string
 }
 
 /** The game menu's tabs, top to bottom (`tab-<id>` and `page-<id>` in public/ui/menu.uikitml). */
-export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
+export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'training', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 
 /** What the Practice page's status lines (its last section, `menu-<name>-status`) need to know to decide which have news. */

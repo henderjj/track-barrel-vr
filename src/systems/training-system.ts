@@ -1,0 +1,510 @@
+import { CanvasTexture, createSystem, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3 } from '@iwsdk/core';
+import { createTrainingMarker } from '../scene-assets/training-marker.scene-asset.js';
+import { changeSetting, type LiveItem, LIVE_ITEMS } from '../live-settings.js';
+import { settings } from '../settings.js';
+import { frameDelta } from '../sim/frame-clock.js';
+import { NEUTRAL } from '../sim/gearbox.js';
+import {
+  COURSE_NAMES,
+  createProbe,
+  type Lesson,
+  lessonById,
+  LESSONS,
+  MARKER,
+  nextLesson,
+  readProgress,
+  type StepEnter,
+  TAG_PIXELS,
+  type TrainingBoard,
+  trainingBoard,
+  TrainingRun,
+  type TrialKey,
+  WHY_SECONDS,
+  writeProgress,
+} from '../sim/training.js';
+import { goToObstacle } from './course-system.js';
+import { drive, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
+import { hatchOpen } from './hatch-system.js';
+import { needMap } from './map-need.js';
+import { mapShown, mapSwitching } from './map-system.js';
+import { findControl } from './mechanism-system.js';
+import { periscopeAngleNow, periscopeStats } from './periscope-system.js';
+import { seating } from './seating.js';
+
+/** Where this player's lessons done are kept between visits. */
+export const TRAINING_PROGRESS_KEY = 'track-barrel.training';
+
+/** After a setup or a step's settings change, wait this long for the drive to take them before moving the tank, s. */
+const SETTLE_SECONDS = 0.15;
+/** Once set up, wait this long (the seat's fade, the tank settling) before the first step, s. */
+const READY_SECONDS = 0.6;
+
+const DEG = 180 / Math.PI;
+
+let active: TrainingSystem | null = null;
+
+function liveItem(key: TrialKey): LiveItem | undefined {
+  return LIVE_ITEMS.find((i) => i.key === key);
+}
+
+/** The setting `key` as the menu spells it now. */
+function settingNow(key: TrialKey): string {
+  return liveItem(key)?.current(settings) ?? '';
+}
+
+/** Every setting a lesson changes on its way (its setup's, its steps', its choice). */
+function keysOf(lesson: Lesson): TrialKey[] {
+  const keys = new Set<TrialKey>(Object.keys(lesson.setup.settings) as TrialKey[]);
+  for (const step of lesson.steps) for (const k of Object.keys(step.enter?.settings ?? {})) keys.add(k as TrialKey);
+  if (lesson.choice) keys.add(lesson.choice);
+  return [...keys];
+}
+
+/** The lesson on (or last done) as the crew board shows it, or null. */
+export function trainingShown(): TrainingBoard | null {
+  return active?.board ?? null;
+}
+
+/** Changes whenever the board's training lines would: the crew board redraws on it. */
+export function trainingBoardV(): number {
+  return active?.boardV ?? 0;
+}
+
+/** Start lesson `id` (the Training page's buttons). */
+export function startLesson(id: string): void {
+  const lesson = lessonById(id);
+  if (lesson) active?.start(lesson);
+}
+
+/** The menu's Next lesson: the first not yet done (or the first of all). */
+export function startNextLesson(): void {
+  active?.start(nextLesson(active.done) ?? LESSONS[0]);
+}
+
+export function skipStep(): void {
+  active?.skip();
+}
+
+export function stopLesson(): void {
+  active?.stop();
+}
+
+/** One line for the Training page: the lesson on, or what is done. */
+export function trainingStatus(): string {
+  return active?.status() ?? '';
+}
+
+/** The lessons done, for the menu to mark. */
+export function lessonsDone(): ReadonlySet<string> {
+  return active?.done ?? new Set();
+}
+
+/**
+ * The setting the Training page offers to choose now: the lesson on's, or
+ * the one just finished's (null when none). The menu shows its row.
+ */
+export function trainingChoice(): LiveItem | null {
+  const lesson = active?.offered;
+  return lesson?.choice ? (liveItem(lesson.choice) ?? null) : null;
+}
+
+/** The lesson on (setting up or under way) on this page, or ''. */
+export function shownLesson(): string {
+  const run = active?.run;
+  return run && (run.phase === 'setup' || run.phase === 'on') ? (run.lesson?.id ?? '') : '';
+}
+
+/**
+ * Choose option `i` of the setting the Training page offers: kept as the
+ * player's own, so a lesson still on puts this back when it ends rather
+ * than what they had before.
+ */
+export function chooseTrainingSetting(i: number): void {
+  const item = trainingChoice();
+  const option = item?.options[i];
+  if (!item || !option) return;
+  changeSetting(item, option[0]);
+  active?.chosen(item.key as TrialKey, option[0]);
+}
+
+/** The choices a player has made that the lessons are about, for the Training page's "Your tank" line. */
+export function yourTankLine(): string {
+  const parts: string[] = [];
+  for (const key of ['engine', 'gearbox', 'hatches'] as TrialKey[]) {
+    const item = liveItem(key);
+    if (!item) continue;
+    const value = item.current(settings);
+    const label = item.options.find((o) => o[0] === value)?.[1] ?? value;
+    parts.push(`${item.label}: ${label}`);
+  }
+  return `Your tank: ${parts.join(', ')}`;
+}
+
+interface TrainingDebug {
+  state(): {
+    lesson: string;
+    phase: string;
+    step: number;
+    steps: number;
+    do: string;
+    target: string;
+    hinting: boolean;
+    skipped: number;
+    seconds: number;
+    done: string[];
+    board: TrainingBoard | null;
+    marker: { shown: boolean; at: number[] };
+    probe: Record<string, unknown>;
+  };
+  start(id: string): void;
+  next(): void;
+  skip(): void;
+  stop(): void;
+  /** Forget the lessons done (tests). */
+  clear(): void;
+  lessons(): { id: string; course: string; title: string; steps: number; choice: string }[];
+}
+
+/**
+ * The training path (F4.5, docs/training.md): runs one lesson at a time on
+ * this page. It sets the lesson up (the map, the seat, the tank, the engine
+ * and the settings it begins with) through the Practice shortcuts' own
+ * calls, so a guest's setup asks the host as theirs do; fills a probe from
+ * what this page shows each frame and ticks the steps off from it; points
+ * an amber arrow and a tag at each step's control; and puts the lesson on
+ * the crew board. The settings a lesson tries are set back to the player's
+ * own when it ends, and the Training page then offers the lesson's choice.
+ * Nothing new goes over the network.
+ */
+export class TrainingSystem extends createSystem({}) {
+  readonly run = new TrainingRun();
+  readonly probe = createProbe();
+  done = new Set<string>();
+  board: TrainingBoard | null = null;
+  boardV = 0;
+  /** The lesson whose choice the Training page offers: the one on, or the one just done. */
+  offered: Lesson | null = null;
+  private time = 0;
+  /** The settings to put back when the lesson ends, as the player had them. */
+  private restore = new Map<TrialKey, string>();
+  /** Setup: when to move the tank, and when it was placed (-1 not yet). */
+  private setupAt = -1;
+  private placedAt = -1;
+  /** A step's enter: when to apply its engine and lever (after its settings). */
+  private enterAt = -1;
+  private boardState = -1;
+  private marker!: Mesh;
+  private tag!: CanvasRenderingContext2D;
+  private tagTexture!: CanvasTexture;
+  private tagStep = -2;
+  private markerTarget: Object3D | null = null;
+  private markerControl: ReturnType<typeof findControl> = null;
+  private handle: [number, number, number] = [0, 0, 0];
+  private at = new Vector3();
+  private head = new Vector3();
+
+  init(): void {
+    active = this;
+    try {
+      this.done = readProgress(localStorage.getItem(TRAINING_PROGRESS_KEY));
+    } catch {
+      // Private browsing: progress lasts for this visit only.
+    }
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = TAG_PIXELS;
+    this.tag = canvas.getContext('2d')!;
+    this.tagTexture = new CanvasTexture(canvas);
+    this.tagTexture.colorSpace = SRGBColorSpace;
+    this.marker = createTrainingMarker(new MeshBasicMaterial({ map: this.tagTexture }));
+    this.marker.visible = false;
+    this.world.createTransformEntity(this.marker);
+
+    const debug: TrainingDebug = {
+      state: () => {
+        const run = this.run;
+        const step = run.step;
+        return {
+          lesson: run.lesson?.id ?? '',
+          phase: run.phase,
+          step: run.index,
+          steps: run.lesson?.steps.length ?? 0,
+          do: step?.do ?? '',
+          target: step?.target ? ('control' in step.target ? step.target.control : step.target.object) : '',
+          hinting: run.hinting(this.time),
+          skipped: run.skipped,
+          seconds: run.seconds,
+          done: [...this.done],
+          board: this.board,
+          marker: { shown: this.marker.visible, at: this.marker.position.toArray() },
+          probe: { ...this.probe },
+        };
+      },
+      start: (id) => startLesson(id),
+      next: () => startNextLesson(),
+      skip: () => this.skip(),
+      stop: () => this.stop(),
+      clear: () => {
+        this.done.clear();
+        this.save();
+      },
+      lessons: () => LESSONS.map((l) => ({ id: l.id, course: COURSE_NAMES[l.course], title: l.title, steps: l.steps.length, choice: l.choice ?? '' })),
+    };
+    (window as unknown as { __training: TrainingDebug }).__training = debug;
+    this.cleanupFuncs.push(() => {
+      if (active === this) active = null;
+    });
+  }
+
+  start(lesson: Lesson): void {
+    if (this.run.phase === 'setup' || this.run.phase === 'on') this.putBack();
+    this.restore.clear();
+    for (const key of keysOf(lesson)) this.restore.set(key, settingNow(key));
+    this.run.start(lesson);
+    this.offered = lesson;
+    this.applySettings(lesson.setup.settings);
+    this.setupAt = this.time + SETTLE_SECONDS;
+    this.placedAt = -1;
+    this.enterAt = -1;
+    console.info(`[Training] ${lesson.id} ${lesson.title}`);
+  }
+
+  /** The player chose `value` for `key` during or after a lesson: it stays when the lesson ends. */
+  chosen(key: TrialKey, value: string): void {
+    if (this.restore.has(key)) this.restore.set(key, value);
+  }
+
+  stop(): void {
+    if (this.run.phase === 'idle') return;
+    if (this.run.phase !== 'done') this.putBack();
+    this.run.stop();
+    this.offered = null;
+    this.setupAt = -1;
+    this.placedAt = -1;
+    this.enterAt = -1;
+  }
+
+  skip(): void {
+    if (this.run.step) {
+      this.run.skip(this.probe, this.time);
+      this.afterStep();
+    }
+  }
+
+  status(): string {
+    const run = this.run;
+    const lesson = run.lesson;
+    if (lesson && run.phase === 'setup') return `${lesson.title}: getting ready`;
+    if (lesson && run.phase === 'on') return `${lesson.title}: step ${run.index + 1} of ${lesson.steps.length}`;
+    const done = LESSONS.filter((l) => this.done.has(l.id)).map((l) => l.button);
+    const next = nextLesson(this.done);
+    const head = lesson && run.phase === 'done' ? `${lesson.title} done. ` : '';
+    if (done.length === 0) return `${head}Pick a lesson, or Next lesson to start at the beginning`;
+    return `${head}Done: ${done.join(', ')}.${next ? ` Next: ${next.title}` : ' Every lesson done'}`;
+  }
+
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
+    this.time += Math.min(delta, 0.25);
+    const now = this.time;
+    this.fillProbe();
+    const run = this.run;
+    if (run.phase === 'setup') this.setUp(now);
+    if (run.phase === 'on') {
+      if (run.pendingEnter >= 0) this.enter(now);
+      else if (run.update(this.probe, now)) this.afterStep();
+    }
+    this.updateBoard(now);
+    this.updateMarker(now);
+  }
+
+  /** What this page shows now, into the probe. */
+  private fillProbe(): void {
+    const p = this.probe;
+    const s = tankState();
+    const c = shownDriverControls();
+    p.seat = seating.mine;
+    p.map = mapShown();
+    p.switching = mapSwitching();
+    p.running = s.running;
+    p.cranking = s.cranking;
+    p.power = s.power;
+    p.coolant = s.coolant;
+    p.rpm = s.rpm;
+    p.stalls = s.stalls;
+    p.gear = s.gear;
+    p.kmh = s.speed * 3.6;
+    p.heading = s.heading;
+    p.odometer = s.odometer;
+    p.mud = s.mud;
+    p.sink = s.sink;
+    p.strain = s.strain;
+    p.thrown = s.thrown;
+    p.ignition = c?.ignition ?? drive.ignition;
+    p.choke = c?.choke ?? drive.choke;
+    p.mode = c?.mode ?? settings.gearbox;
+    p.lever = c?.gear ?? drive.gear;
+    p.clutch = c?.clutch ?? drive.clutch;
+    p.accel = c?.accel ?? drive.accel;
+    p.parkingBrake = c?.parkingBrake ?? drive.parkingBrake;
+    p.periscopeOpen = periscopeStats.driver.open;
+    p.periscopeDeg = periscopeAngleNow('driver') * DEG;
+    p.hatchOpen = hatchOpen('driver');
+    p.headOut = seating.convoyShown;
+  }
+
+  /** The lesson's setup: once its settings have reached the drive, the map, seat and tank; then the first step once all are in place. */
+  private setUp(now: number): void {
+    const lesson = this.run.lesson!;
+    const setup = lesson.setup;
+    if (this.setupAt >= 0 && now >= this.setupAt) {
+      this.setupAt = -1;
+      needMap(setup.map, () => {
+        if (this.run.lesson !== lesson) return;
+        seating.ask(setup.seat);
+        if (setup.place === 'start') resetTank(setup.engine === 'off' ? 'off' : 'warm');
+        else goToObstacle(setup.place);
+        drive.parkingBrake = setup.parkingBrake;
+        setGear(NEUTRAL);
+        this.placedAt = this.time;
+      });
+    }
+    const p = this.probe;
+    if (this.placedAt < 0 || now < this.placedAt + READY_SECONDS) return;
+    if (p.seat !== setup.seat || p.map !== setup.map || p.switching) return;
+    this.run.begin(p, now);
+    this.afterStep();
+  }
+
+  /** A step's enter: its settings first, then (once the drive has them) its engine, heat and lever. */
+  private enter(now: number): void {
+    const step = this.run.lesson!.steps[this.run.pendingEnter];
+    const e: StepEnter = step.enter ?? {};
+    if (this.enterAt < 0) {
+      if (e.settings) this.applySettings(e.settings);
+      this.enterAt = now + SETTLE_SECONDS;
+      return;
+    }
+    if (now < this.enterAt) return;
+    this.enterAt = -1;
+    if (e.engine === 'off') resetTank('off');
+    else if (e.engine === 'warm') resetTank('warm');
+    if (e.heat) setEngineHeat(e.heat);
+    if (e.lever !== undefined) setGear(e.lever);
+    this.run.entered(this.probe, now);
+  }
+
+  /** After a step is ticked off or skipped: a finished lesson is recorded and its settings put back. */
+  private afterStep(): void {
+    const run = this.run;
+    if (run.phase !== 'done' || !run.lesson) return;
+    this.done.add(run.lesson.id);
+    this.save();
+    this.putBack();
+    console.info(`[Training] ${run.lesson.id} done in ${run.seconds.toFixed(1)} s, ${run.skipped} skipped`);
+  }
+
+  private applySettings(values: Partial<Record<TrialKey, string>>): void {
+    for (const [key, value] of Object.entries(values) as [TrialKey, string][]) {
+      const item = liveItem(key);
+      if (item && settingNow(key) !== value) changeSetting(item, value);
+    }
+  }
+
+  /** The settings the lesson tried, back as the player had them. */
+  private putBack(): void {
+    for (const [key, value] of this.restore) {
+      const item = liveItem(key);
+      if (item && settingNow(key) !== value) changeSetting(item, value);
+    }
+    this.restore.clear();
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(TRAINING_PROGRESS_KEY, writeProgress(this.done));
+    } catch {
+      // Private browsing.
+    }
+  }
+
+  /** The board's lines, built again only when the step, its hint or its why changes. */
+  private updateBoard(now: number): void {
+    const run = this.run;
+    const fresh = run.phase === 'on' && run.lastDone >= 0 && now - run.lastDoneAt < WHY_SECONDS;
+    const state = run.phase === 'idle' ? -1 : run.v * 4 + (run.hinting(now) ? 1 : 0) + (fresh ? 2 : 0);
+    if (state === this.boardState) return;
+    this.boardState = state;
+    const choice = run.lesson?.choice ? (liveItem(run.lesson.choice)?.label ?? '') : '';
+    this.board = trainingBoard(run, now, choice);
+    this.boardV++;
+  }
+
+  /** The arrow over the step's control, bobbing, its tag turned to where the player's head was as the step began. */
+  private updateMarker(now: number): void {
+    const step = this.run.step;
+    const marker = this.marker;
+    if (!step || !step.target || this.run.pendingEnter >= 0) {
+      marker.visible = false;
+      this.tagStep = -2;
+      return;
+    }
+    const key = this.run.v;
+    if (key !== this.tagStep) {
+      this.tagStep = key;
+      this.markerControl = 'control' in step.target ? findControl(step.target.control) : null;
+      this.markerTarget = 'object' in step.target ? (this.world.scene.getObjectByName(step.target.object) ?? null) : null;
+      this.drawTag(step.do);
+      this.player.head.getWorldPosition(this.head);
+    }
+    const at = this.at;
+    const control = this.markerControl;
+    if (control) {
+      const h = control.mech.handle(1, this.handle);
+      control.frame.updateWorldMatrix(true, false);
+      at.set(h[0], h[1], h[2]).applyMatrix4(control.frame.matrixWorld);
+    } else if (this.markerTarget) {
+      this.markerTarget.getWorldPosition(at);
+    } else {
+      marker.visible = false;
+      return;
+    }
+    marker.visible = true;
+    marker.position.set(at.x, at.y + MARKER.above + MARKER.bob * (0.5 + 0.5 * Math.sin(now * 5)), at.z);
+    marker.rotation.set(0, Math.atan2(this.head.x - at.x, this.head.z - at.z), 0);
+  }
+
+  /** The tag: the step's words on amber-edged dark paper, in up to two lines. */
+  private drawTag(text: string): void {
+    const ctx = this.tag;
+    const [w, h] = TAG_PIXELS;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(24, 20, 12, 0.9)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ffb020';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.fillStyle = '#fff4d8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 40px sans-serif';
+    const words = text.split(' ');
+    const lines: string[] = [];
+    let line = '';
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && ctx.measureText(next).width > w - 40) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    if (line) lines.push(line);
+    const shown = lines.slice(0, 2);
+    shown.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (shown.length - 1) / 2) * 50, w - 30));
+    this.tagTexture.needsUpdate = true;
+  }
+}
+
+/** The Training page's lesson buttons: `menu-lesson-<id>`. */
+export const LESSON_BUTTON_IDS: readonly string[] = LESSONS.map((l) => `menu-lesson-${l.id}`);
