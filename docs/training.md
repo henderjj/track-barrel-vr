@@ -2,16 +2,17 @@
 
 John's ask (2026-12-04): "a path to learn all the various mechanics so a player can make an informed choice on settings/difficulty. Try to keep tutorials moving by supplying information in small chunks that are relevant." The plan is the Claude Doc *Training path plan*; John chose **courses by seat** on 2026-12-04 and said the plan looked good. It replaces the concept's five staged missions (§7.1), which leaned on the travel lock and autoloader (F4.1, F4.2, both parked), and takes in F4.7 (the callout words) as part of the Commander course.
 
-This first part (F4.5a) is the lesson runner and the **Driver course**. The Gunner course (F4.5b), the Commander course with the callout words (F4.5c) and the crew drills (F4.5d) follow on the same runner.
+The first part (F4.5a) is the lesson runner and the **Driver course**; the second (F4.5b) the **Gunner course**, on the same runner. The Commander course with the callout words (F4.5c) and the crew drills (F4.5d) follow.
 
-The lessons live in [`src/sim/training.ts`](../src/sim/training.ts), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
+The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/training.ts), the Gunner course in [`src/sim/training-gunner.ts`](../src/sim/training-gunner.ts) (apart, so the courses can be built side by side), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
 
 ## What players experience
 
-- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox and open hatches chosen so far. Pressing a lesson closes the menu and starts it.
-- **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (or short of the biathlon ground's mud for Ground), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. Getting there takes a moment; the board says *Getting ready...*.
+- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches and hull in sights chosen so far. Pressing a lesson closes the menu and starts it.
+- **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (or short of the biathlon ground's mud for Ground, or halted at its first firing line for At range), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. A gunner's lesson also turns the turret forward, puts every shell back in the rack with the breech open, and loads the mixed rack (two AP, an HE, a smoke), whose rows the steps name; the player's own rack comes back at the end. Getting there takes a moment; the board says *Getting ready...*.
 - **One small step at a time.** The crew board's OBJECTIVE says *Training: Start the engine (1 of 7)*; its TASKS show the step just done crossed off and the step on now, in ten words or fewer (*Hold the green STARTER button*). An amber arrow bobs just above the control the step is about, with the same words on a tag above it, drawn over the cabin so a housing never hides it. A step done by a trigger or by driving has no arrow.
-- **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud) and the next shows at once.
+- **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud, the turret swung 30°, a board laid within half a mil, the breech closed, a round fired) and the next shows at once.
+- **The arrow stays out of the sight.** With an eye at the gunsight the arrow and tag hide, so they never hang in front of it; the board still shows the step.
 - **The reason, briefly.** Under the new step, for 6 s, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
 - **Help when stuck.** After 20 s on a step, a hint line replaces the why (*The T-handle under the switches: grip it and pull*). Training → Skip step moves on; a skipped step counts on the result.
 - **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start: Menu, Training*, and the Training page shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
@@ -29,6 +30,20 @@ The lessons live in [`src/sim/training.ts`](../src/sim/training.ts), the arrow i
 
 Two steps shorten a wait honestly: D1's last step warms the engine at once (*Warmed up for you*), since a real warm-up to 40 °C takes about 90 s, and D5's heat step sets the coolant hot (as Combat → Engine heat → Hot does), since cooking it by labouring takes two minutes.
 
+## The Gunner course
+
+On the training ground's range unless it says, its boards the 100 m tank, the 250 m gun and the 500 m tank. Every lesson starts with the engine warm and the parking brake on.
+
+| Lesson | Steps (ticked off by) | Choice |
+| --- | --- | --- |
+| G1 Traverse | Power grip right (turret 30° right); left, back past the front (10° left); the traverse crank a full turn; the engine stopped (on the Starter button for the lesson): twist the grip and see nothing move (twisted a third for 1 s, engine off); one more crank turn; the engine started for you: swing with the grip again | |
+| G2 The sight | Lean in (an eye at the sight 0.5 s); power grip onto the 250 m gun (8 mils across); crank onto it (0.5 mil across, held 0.5 s); handwheel to its mark, between the 2 and the 3 (0.5 mil both ways, held); the 500 m tank on its mark (the same); Hull in sights on: the dial, lower left (3 s at the sight); then off (2 s at the sight) | Hull in sights |
+| G3 Load and fire | Take a shell from the rack; its nose to the breech; ram it home; close the breech lever (loaded); lay on the 100 m tank (1 mil both ways, held 0.5 s); the power grip's trigger (a shot) | |
+| G4 Ammunition | Load AP (black, lower row); fire it at the 500 m tank (a hit counted there, or three shots); load HE (olive, top row); fire it at the 250 m gun with the left-hand scale (a hit or a burst within 5 m, or three shots); load smoke (grey, far end of the top row); fire it short of the 500 m tank; watch the bank hide it (6 s) | |
+| G5 Hitting at range | At the biathlon's first firing line with line practice on: lean in and find the yellow flag (1 s at the sight); load, lay on its disc and fire (a shot); correct by the commander's call until it falls (a board of the line down); the next yellow board (a hit); the last (a hit) | |
+
+Each loading step counts the ones after it (a shell in the breech has been taken; a closed breech was rammed), so a shell rammed in one go, or a Practice load, ticks them off one after another. A firing step that misses three times moves on, so a lesson never stalls on aim; its why still says what the round is for. G5 is at the biathlon's line because its round boards are where the commander calls a miss ("Missed! Just high!") and their flags show yellow, green and red; line practice stands the boards again after each go of three, so the steps can always be done.
+
 ## Numbers
 
 | What | Value | Why |
@@ -40,24 +55,32 @@ Two steps shorten a wait honestly: D1's last step warms the engine at once (*War
 | Arrow | 5 cm long, its tip 3 cm over the handle, bobbing 8 mm; tag 20 × 6 cm, 9.5 cm over the tip | readable at arm's length, clear of the hand on the handle |
 | Turn ticked | 30° | a deliberate turn, not a wobble |
 | Moving, stopped | 5 km/h, under 0.5 km/h | |
+| Laid (G2) | 0.5 mil both ways from the mark for its range, held 0.5 s | the plan's half mil: a quarter of a 250 m gun board's height |
+| Laid to fire (G3) | 1 mil both ways, held 0.5 s | 10 cm at 100 m, well inside the tank board; a first lay shouldn't need finesse |
+| On it with the grip (G2) | 8 mils across | two of the reticle's lead marks off (they are 4 mils apart); the crank does the rest, a few clicks |
+| Swing (G1) | 30° right, then 10° left of ahead | past the front, so the player feels the grip reverse |
+| Tries before moving on (G4) | 3 shots | keeps the lesson moving if the aim isn't there yet |
 
 ## Sharing
 
-Nothing new goes over the network. Each page runs its own lesson, for its own seat, from the state it already shows: the tank as the host sends it, and its own controls. A lesson's setup uses the Practice shortcuts' own calls (Back to start, Obstacles, Combat's Engine heat, the seat ask), so a guest's setup asks the host as those do; in a crew of two, a lesson's setup moves the tank for both, as those shortcuts do. The settings a lesson tries are this player's own (the engine start and gearbox are the driver's page's, sent with the driver's controls as always).
+Nothing new goes over the network. Each page runs its own lesson, for its own seat, from the state it already shows: the tank as the host sends it, and its own controls. A gunner's lesson reads the turret and the loading it owns, and the shots as the host decides them (on a guest, once the host's word comes). A lesson's setup uses the Practice shortcuts' own calls (Back to start, Obstacles, Combat's Engine heat, the seat ask, Biathlon → Line 1, Lay the gun → Forward, Load and fire's reset, Combat's Ammunition rack), so a guest's setup asks the host as those do; in a crew of two, a lesson's setup moves the tank for both, as those shortcuts do. The settings a lesson tries are this player's own (the engine start and gearbox are the driver's page's, sent with the driver's controls as always).
 
 ## The practice crewmate
 
-Nothing to learn for the Driver course: the gunner's seat is free or the crewmate sits in it. The crew drills (F4.5d) will need it.
+Nothing to learn for the Driver or Gunner course: the other seat is free or the crewmate sits in it, halted until called. The crew drills (F4.5d) will need it.
 
 ## Test hooks
 
 `window.__training`: `state()` (the lesson, phase, step, what it says, its arrow's target and place, the lessons done, the board's lines and the probe the steps read), `start(id)`, `next()`, `skip()`, `stop()`, `clear()` (forget the lessons done) and `lessons()`. XR step 6zk (part 1): Training → Engine by a ray click seats the driver with the engine off and the first step on the board, the arrow over the starter; each step ticks off as the drive's test controls work the switches, choke and starter, the full procedure's step trying the setting with the engine stopped; done, the setting is back, the lesson kept, and Training offers Your engine start.
 
-`test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), and D4 and D5 from probes, plus the board's lines, the step's setup waiting, and the progress.
+XR step 6zl (part 1): Training → Load, fire by a ray click seats the gunner with the breech open and the arrow over a shell in the rack; a Practice load ticks the four loading steps off in turn, the sight's lay on the 100 m tank the fifth, and the trigger the last; then The sight, skipped through, tries Hull in sights off, puts the player's own back and offers Your hull in sights.
+
+`test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
 
 ## Departures from the building skill
 
 - No Practice shortcut: the Training tab is the shortcut.
+- The Gunner course's lessons are in a file of their own beside the runner (the skill puts a feature's logic in one `src/sim` file), so the Commander course can be built at the same time without the two touching the same lines.
 - No net test: nothing new is shared.
 
 ## Headset check
@@ -70,3 +93,13 @@ Nothing to learn for the Driver course: the gunner's seat is free or the crewmat
 6. Training → Moving, Seeing out and Ground. For each, say whether the arrow lands on the right control (the periscope's crank, the hatch latch, the seat lever) and whether any step was hard to tick off.
 7. Training's status line should list the lessons done, and Next lesson start the first one not done. *Your tank:* should match your Tank and Sound and view settings.
 8. The perf HUD's frame time with the arrow showing, compared with none.
+
+### The Gunner course
+
+9. Game menu → Training → Traverse. You should be in the gunner's seat, the turret forward, the arrow on the power grip. Twist right, then left: each should tick off as the turret passes 30° right and 10° left. Then the crank. When the engine stops, twisting should move nothing and tick off after a second; the crank should still turn the turret. Say whether the arrow and tag on the grip and crank read from the seat and stay clear of your hand.
+10. Training → Sight. Lean in: the arrow should vanish while your eye is at the sight. Swing onto the 250 m gun and finish with the crank, then lay it between the 2 and 3 marks with the handwheel, then the 500 m tank. Say whether half a mil felt fair or fiddly, and whether the step words told you which mark to use.
+11. At the end of Sight, the hull dial shows, then goes. Open Training: *Your hull in sights* should offer On and Off with your own highlighted.
+12. Training → Load, fire. Load a shell by hand: each of take, breech, ram and lever should tick off as you do it, the arrow moving from the rack to the breech to the lever. Lay on the 100 m tank and fire.
+13. Training → Ammunition. Say whether the colours and rows the steps name (black AP below, olive HE and grey smoke above) match what you see, whether the AP and HE scales were clear, and whether the smoke bank hid the 500 m tank.
+14. Training → At range. You should land halted at the biathlon's first firing line, the boards ahead and right with a yellow flag. Fire, listen for the commander's call, correct and bring boards down. Say whether the calls taught you to correct.
+15. The perf HUD's frame time with the arrow on the grip, compared with none.
