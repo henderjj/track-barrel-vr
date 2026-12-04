@@ -11,7 +11,7 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { createConvoyGrip } from '../scene-assets/convoy-seat.scene-asset.js';
-import { createGearReadout, createLamp, createNeedle, createTripCounter, LAMP_DARK } from '../scene-assets/driver-station.scene-asset.js';
+import { createDialFaceGeometry, createGearReadout, createLamp, createNeedle, createTripCounter, LAMP_DARK, tripCounterCentre } from '../scene-assets/driver-station.scene-asset.js';
 import { CONVOY_GRIP, CONVOY_GRIP_OFFSET } from '../sim/convoy-seat.js';
 import { createButtonCap, createLever, createLeverLatch, createPullKnob, createToggleBat, createToggleNut, LATCH, latchHinge } from '../scene-assets/mechanism.scene-asset.js';
 import { createClutchPushRod, createPedal } from '../scene-assets/interior-fittings.js';
@@ -823,9 +823,8 @@ export class DriverStationSystem extends createSystem({}) {
     const mesh = createTripCounter();
     const material = mesh.material as MeshBasicMaterial;
     material.map = this.tripTexture;
-    const at: [number, number] = [0, 0];
-    dialCentre(DIALS.findIndex((d) => d.id === 'speed'), at);
-    mesh.position.set(at[0], at[1] + TRIP_COUNTER.y, 0);
+    const at = tripCounterCentre([0, 0]);
+    mesh.position.set(at[0], at[1], 0);
     this.faces.push(material);
     this.paintTrip(0);
     this.tripShown = -1;
@@ -833,11 +832,12 @@ export class DriverStationSystem extends createSystem({}) {
       this.tripTexture.dispose();
       mesh.geometry.dispose();
       material.dispose();
+      (mesh.children[0] as Mesh).geometry.dispose();
     });
     return mesh;
   }
 
-  /** The trip counter's figures, white on black drums in a steel rim, the last (units) drum white with black figures as a mileage counter's tenths. */
+  /** The trip counter's figures, white on black drums seen through the window (its steel rim is painted on the face), the last (units) drum white with black figures as a mileage counter's tenths. */
   private paintTrip(metres: number): void {
     this.tripShown = metres;
     const canvas = this.tripCanvas;
@@ -845,18 +845,19 @@ export class DriverStationSystem extends createSystem({}) {
     const w = canvas.width;
     const h = canvas.height;
     const figures = tripFigures(metres);
-    ctx.fillStyle = '#8c8a80';
+    // The gaps between the drums: the well's shadow.
+    ctx.fillStyle = '#1c1d19';
     ctx.fillRect(0, 0, w, h);
-    const cell = (w - 8) / figures.length;
+    const cell = w / figures.length;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `bold ${Math.round(h * 0.8)}px monospace`;
+    ctx.font = `bold ${Math.round(h * 0.85)}px monospace`;
     for (let i = 0; i < figures.length; i++) {
       const last = i === figures.length - 1;
       ctx.fillStyle = last ? '#efe6c8' : '#0d0e0a';
-      ctx.fillRect(4 + i * cell + 1, 4, cell - 2, h - 8);
+      ctx.fillRect(i * cell + 2, 0, cell - 4, h);
       ctx.fillStyle = last ? '#0d0e0a' : '#efe6c8';
-      ctx.fillText(figures[i], 4 + (i + 0.5) * cell, h / 2 + h * 0.05);
+      ctx.fillText(figures[i], (i + 0.5) * cell, h / 2 + h * 0.05);
     }
     this.tripTexture.needsUpdate = true;
   }
@@ -946,6 +947,16 @@ export class DriverStationSystem extends createSystem({}) {
       // The speedometer's name over its middle: the trip counter has the space below.
       ctx.fillText(dial.label, cx, dial.id === 'speed' ? cy - r * SPEED_LABEL_Y : cy + r * 0.62);
     }
+    // The trip counter's window (cut out of the face, createDialFaceGeometry) in a steel rim painted flush round it.
+    const trip = tripCounterCentre(at);
+    const rim = TRIP_COUNTER.rim * px;
+    ctx.fillStyle = '#8c8a80';
+    ctx.fillRect(
+      FACE_PX_W / 2 + (trip[0] - TRIP_COUNTER.width / 2) * px - rim,
+      FACE_PX_H / 2 - (trip[1] + TRIP_COUNTER.height / 2) * px - rim,
+      TRIP_COUNTER.width * px + 2 * rim,
+      TRIP_COUNTER.height * px + 2 * rim,
+    );
     // The gear plate, in the bottom row's third place.
     dialCentre(GEAR_PLATE, at);
     const gx = FACE_PX_W / 2 + at[0] * px;
@@ -963,7 +974,7 @@ export class DriverStationSystem extends createSystem({}) {
     ctx.fillText('R N 1 2 3 4 5  >', gx, readoutBottom + line * 0.75, PANEL.dialSpacing * px - 8);
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;
-    const face = new Mesh(new PlaneGeometry(PANEL.width, PANEL.height), new MeshBasicMaterial({ map: texture, toneMapped: false }));
+    const face = new Mesh(createDialFaceGeometry(), new MeshBasicMaterial({ map: texture, toneMapped: false }));
     face.name = 'Gauge Face';
     this.faces.push(face.material as MeshBasicMaterial);
     this.cleanupFuncs.push(() => {
