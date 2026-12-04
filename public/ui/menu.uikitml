@@ -890,6 +890,23 @@
             </div>
           </div>
           <div class="setting">
+            <div class="label">Skirmish on Two Farms</div>
+            <div class="choices">
+              <Button id="menu-skirmish-start" class="choice" size="sm" variant="secondary">Start</Button>
+              <Button id="menu-skirmish-contact" class="choice" size="sm" variant="secondary">Contact</Button>
+              <Button id="menu-skirmish-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Skirmish size</div>
+            <div class="choices">
+              <Button id="menu-skirmish-size-2" class="choice" size="sm" variant="secondary">2 a side</Button>
+              <Button id="menu-skirmish-size-3" class="choice" size="sm" variant="secondary">3 a side</Button>
+              <Button id="menu-skirmish-size-4" class="choice" size="sm" variant="secondary">4 a side</Button>
+              <Button id="menu-skirmish-size-5" class="choice" size="sm" variant="secondary">5 a side</Button>
+            </div>
+          </div>
+          <div class="setting">
             <div class="label">Enemy spotting</div>
             <div class="choices">
               <Button id="menu-tune-spot-0" class="choice" size="sm" variant="secondary">Slow</Button>
@@ -949,6 +966,7 @@
           </div>
           <div id="menu-battle-status" class="hint">Advance to contact: off</div>
           <div id="menu-troop-status" class="hint">No troop out</div>
+          <div id="menu-skirmish-status" class="hint">Skirmish: not running</div>
           <div id="menu-tune-status" class="hint">Recommended tuning</div>
         </div>
       </div>

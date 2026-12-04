@@ -902,6 +902,7 @@ async function ammoChecks(host, guest, label) {
   await damageChecks(host, guest, label);
   await combatChecks(host, guest, label);
   await troopChecks(host, guest, label);
+  await skirmishChecks(host, guest, label);
   await escortChecks(host, guest, label);
   await missionChecks(host, guest, label);
   await hillChecks(host, guest, label);
@@ -1143,6 +1144,46 @@ async function troopChecks(host, guest, label) {
     return !h.on && !g.on && g.drawn.length === 0 ? g : null;
   }, 8000).catch(() => null);
   check(`The guest's Stop takes the troop away on both pages (${label})`, off !== null);
+  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+}
+
+/**
+ * Tank AI (F5.20): on Two Farms, the guest's Battle → Skirmish → Contact
+ * asks the host, and both pages draw Baker, Tank A and Tank B alike; a shot
+ * the host's Baker fires at Tank A reaches the guest with the same outcome;
+ * the guest's Stop takes them all away on both pages.
+ */
+async function skirmishChecks(host, guest, label) {
+  const sk = (p) => p.page.evaluate(() => window.__units.skirmish());
+  await bothOn(host, guest, 'two-farms').catch(() => null);
+  await guest.page.evaluate(() => window.__units.startSkirmish(2, true));
+  const both = await waitFor('the skirmish drawn on both pages', async () => {
+    const [h, g] = await Promise.all([sk(host), sk(guest)]);
+    if (h.phase !== 'meet' || g.phase !== 'meet' || h.drawn.length !== 3 || g.drawn.length !== 3) return null;
+    const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
+    return apart < 3 && g.drawn.map((d) => d.name).join(',') === 'Baker,Tank A,Tank B' ? { h, g, apart } : null;
+  }, 15000).catch(() => null);
+  check(`The guest's Skirmish → Contact on Two Farms brings out Baker against Tank A and B, drawn alike on both pages (${label})`, both !== null,
+    both ? `${both.apart.toFixed(2)} m apart, enemies ${both.g.drawn.filter((d) => d.enemy).length}` : JSON.stringify((await Promise.all([host, guest].map(sk))).map((s) => [s.phase, s.drawn])));
+
+  await host.page.evaluate(() => {
+    window.__units.fightSpot(1, 5);
+    window.__units.fightFire(1, 5);
+  });
+  const shot = await waitFor("Baker's shot at Tank A on the guest's page", async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.fightShots())));
+    const last = h.filter((s) => s.by === 1 && s.at === 5).pop();
+    return last && g.some((s) => s.by === 1 && s.at === 5 && s.result === last.result && Math.abs(s.range - last.range) < 0.01) ? last : null;
+  }, 8000).catch(() => null);
+  check(`A shot the host's Baker fires at Tank A reaches the guest with the same outcome (${label})`, shot !== null, shot ? `${shot.result} from ${Math.round(shot.range)} m` : '');
+
+  await guest.page.evaluate(() => window.__units.stopSkirmish());
+  const off = await waitFor('the skirmish gone on both pages', async () => {
+    const [h, g] = await Promise.all([sk(host), sk(guest)]);
+    return h.phase === 'off' && g.phase === 'off' && g.drawn.length === 0 ? g : null;
+  }, 8000).catch(() => null);
+  check(`The guest's Stop takes every AI tank away on both pages (${label})`, off !== null);
+  await bothOn(host, guest, 'training').catch(() => null);
   await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
 }
 
@@ -2271,7 +2312,7 @@ async function main() {
     if (NET_PART !== 2) {
       const room = 'TEST';
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' || process.env.ONLY_SKIRMISH === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2290,6 +2331,11 @@ async function main() {
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
         await lifecycleChecks(a, b);
+        return;
+      }
+      if (process.env.ONLY_SKIRMISH) {
+        // Quick loop for F5.20: the skirmish shared (ONLY_SKIRMISH=lag at about 150 ms RTT).
+        await skirmishChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_TROOP) {

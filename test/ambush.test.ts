@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AMBUSH, AmbushRun, ambushDebrief, ambushLine, COLUMN_COUNT, noAmbush, parseAmbush, type AmbushInput } from '../src/sim/ambush.js';
-import { armouredTargets, ENEMY_TARGET_FIRST, softTargets, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
+import { AI_TARGETS, armouredTargets, ENEMY_TARGET_FIRST, softTargets, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
 import {
   COLUMN,
   COLUMN_LENGTH,
@@ -77,7 +77,7 @@ describe('the enemy column (F5.10)', () => {
     expect(enemyName(LEAD)).toBe('Lead tank');
     expect(enemyName(LORRY_1)).toBe('Lorry 1');
     expect(isTank(LEAD) && !isTank(LORRY_1) && isTank(REAR)).toBe(true);
-    expect(targetFaces()).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT);
+    expect(targetFaces()).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS);
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + LEAD]).toBe('lead tank');
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + LORRY_1]).toBe('lorry 1');
     // Only AP counts on its tanks; HE's blast counts on its lorries.

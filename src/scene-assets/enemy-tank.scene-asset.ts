@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Matrix4, Mesh, MeshStandardMaterial } from '@iwsdk/core';
+import { BoxGeometry, CylinderGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } from '@iwsdk/core';
 import { ENEMY_TANK } from '../sim/enemy-tanks.js';
 import { ENEMY_GEAR } from '../sim/running-gear.js';
 import { loft, type Section, shell } from './hull-shapes.js';
@@ -125,14 +125,40 @@ export function createEnemyTank(j: number): { hull: Mesh; turret: Mesh } {
   return { hull, turret };
 }
 
-/** Enemy tank `j` knocked out: one mesh, scorched, its turret knocked round and askew on its ring, its gun drooping. */
-export function createEnemyTankWreck(j: number): Mesh {
+/** The wreck's one geometry: scorched, its turret knocked round and askew on its ring, its gun drooping. */
+function wreckGeometry() {
   const turret = mergeParts(enemyTankTurretParts(true, 0.2));
   const m = new Matrix4().makeRotationY(0.7);
   m.premultiply(new Matrix4().makeRotationZ(0.08));
   m.premultiply(new Matrix4().makeTranslation(TURRET_RING[0] + 0.15, TURRET_RING[1] + 0.08, TURRET_RING[2]));
   turret.applyMatrix4(m);
-  const mesh = new Mesh(mergeParts([...enemyTankHullParts(true), { geometry: turret, color: 'own' }]), material);
+  return mergeParts([...enemyTankHullParts(true), { geometry: turret, color: 'own' }]);
+}
+
+/** Enemy tank `j` knocked out: one mesh, scorched, its turret knocked round and askew on its ring, its gun drooping. */
+export function createEnemyTankWreck(j: number): Mesh {
+  const mesh = new Mesh(wreckGeometry(), material);
   mesh.name = `Enemy Tank ${j + 1} Wreck`;
   return mesh;
+}
+
+/**
+ * The AI fight's enemy tanks (F5.20): `max` hulls, turrets and wrecks drawn
+ * instanced, the same model as createEnemyTank's (the system sets each
+ * one's matrix and the counts): three draw calls however many.
+ */
+export function createEnemyTankMeshes(max: number): { hulls: InstancedMesh; turrets: InstancedMesh; wrecks: InstancedMesh } {
+  const make = (geometry: ReturnType<typeof mergeParts>, name: string) => {
+    const mesh = new InstancedMesh(geometry, material, max);
+    mesh.name = name;
+    mesh.count = 0;
+    // Tanks spread over hundreds of metres and move: one bounding sphere round them all isn't worth keeping up.
+    mesh.frustumCulled = false;
+    return mesh;
+  };
+  return {
+    hulls: make(mergeParts(enemyTankHullParts()), 'Enemy AI Tank Hulls'),
+    turrets: make(mergeParts(enemyTankTurretParts()), 'Enemy AI Tank Turrets'),
+    wrecks: make(wreckGeometry(), 'Enemy AI Tank Wrecks'),
+  };
 }

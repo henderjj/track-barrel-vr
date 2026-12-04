@@ -1000,14 +1000,17 @@ export function allyBlocked(x: number, z: number): boolean {
   if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
   if (onBridgeWay(x, z, ALLY_CLEAR)) return false;
   for (const o of obstaclesNear(OBSTACLES, x, z, ALLY_CLEAR)) if (obstacleDistance(o, x, z, normal2) < ALLY_CLEAR) return true;
-  return waterDepth(x, z) > 0.5;
+  return waterDepth(x, z) > FORDING;
 }
 
+/** The deepest water an AI tank drives through, m: a Sherman fords about a metre unprepared (F5.20: Two Farms' fords are 0.4 to 0.8 m). */
+export const FORDING = 0.9;
+
 /** Points along a way an ally looks at, m ahead: not where it stands, which needn't be clear (it may be turning away from a wall). */
-const LOOK_AT = [2.5, 5, 10, 15, ALLY.look] as const;
+export const LOOK_AT = [2.5, 5, 10, 15, ALLY.look] as const;
 
 /** How far the way from (x, z) along heading `h` is clear, m: ALLY.look if all of it, else the last clear point looked at (0 none). */
-function clearFor(x: number, z: number, h: number): number {
+export function clearFor(x: number, z: number, h: number): number {
   const sx = -Math.sin(h);
   const sz = -Math.cos(h);
   let clear = 0;
@@ -1019,17 +1022,17 @@ function clearFor(x: number, z: number, h: number): number {
 }
 
 /** The nearest house, wall or rock to (x, z) within `reach`, m (reach if none). */
-function nearestObstacle(x: number, z: number, reach: number): number {
+export function nearestObstacle(x: number, z: number, reach: number): number {
   let d = reach;
   for (const o of obstaclesNear(OBSTACLES, x, z, reach)) d = Math.min(d, obstacleDistance(o, x, z, normal2));
   return d;
 }
 
 /** An ally's middle never comes nearer than this to a house, wall or rock, m: its hull's half width and a margin. */
-const ALLY_TOUCH = 2.2;
+export const ALLY_TOUCH = 2.2;
 
 /** The turns off its way an ally tries, nearest first, rad. */
-const STEERS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75];
+export const STEERS = [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.75, -1.75];
 
 const VIEW_NONE = 0;
 const VIEW_TURRET = 1;
