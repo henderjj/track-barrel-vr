@@ -36,6 +36,19 @@ export const TRAINING_PROGRESS_KEY = 'track-barrel.training';
 
 /** After a setup or a step's settings change, wait this long for the drive to take them before moving the tank, s. */
 const SETTLE_SECONDS = 0.15;
+/**
+ * The tank back at the map's start with its engine stopped, and the
+ * driver's switches off and choke in, as a parked tank's: a lesson that
+ * starts it by the full procedure begins from nothing done (changing to the
+ * Full procedure with the engine running had switched them on).
+ */
+function stopEngine(): void {
+  resetTank('off');
+  drive.battery = false;
+  drive.ignition = false;
+  drive.choke = 0;
+}
+
 /** Once set up, wait this long (the seat's fade, the tank settling) before the first step, s. */
 const READY_SECONDS = 0.6;
 
@@ -361,7 +374,8 @@ export class TrainingSystem extends createSystem({}) {
       needMap(setup.map, () => {
         if (this.run.lesson !== lesson) return;
         seating.ask(setup.seat);
-        if (setup.place === 'start') resetTank(setup.engine === 'off' ? 'off' : 'warm');
+        if (setup.place === 'start' && setup.engine === 'off') stopEngine();
+        else if (setup.place === 'start') resetTank('warm');
         else goToObstacle(setup.place);
         drive.parkingBrake = setup.parkingBrake;
         setGear(NEUTRAL);
@@ -386,7 +400,7 @@ export class TrainingSystem extends createSystem({}) {
     }
     if (now < this.enterAt) return;
     this.enterAt = -1;
-    if (e.engine === 'off') resetTank('off');
+    if (e.engine === 'off') stopEngine();
     else if (e.engine === 'warm') resetTank('warm');
     if (e.heat) setEngineHeat(e.heat);
     if (e.lever !== undefined) setGear(e.lever);
