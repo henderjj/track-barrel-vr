@@ -3104,6 +3104,9 @@ async function partOne() {
 
   // 6zk. The training path (F4.5): Training → Engine.
   await theTrainingPath();
+
+  // 6zl. The training path's Commander course (F4.5c): Directions, then Orders.
+  await theCommanderCourse();
 }
 
 /**
@@ -3262,6 +3265,92 @@ async function theTrainingPath() {
     `${JSON.stringify(offered)}, setting ${engineSetting()}`);
   evalInApp(`(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`);
   check('Stop puts the Training page back', engineSetting() === before && training().phase === 'idle', `setting ${engineSetting()}, phase ${training().phase}`);
+}
+
+/**
+ * 6zl. The training path's Commander course (F4.5c, docs/training.md):
+ * Training → Directions (C1) by a ray click seats the player as gunner with
+ * the gun ahead and an arrow over the gunner's compass; looking at it, the
+ * gun laid to 090, 9 and 12 o'clock and a look at the callout card tick
+ * each step off, the last trying the card off; done, the card is back and
+ * Training offers Your callout card. Then Training → Orders (C3): with the
+ * map case held, Easy's touch on the 400 m marker, Realistic's fix and the
+ * leg to the house by the range road, and the map let go; Map orders back
+ * to the player's own.
+ */
+async function theCommanderCourse() {
+  const training = () => evalInApp('window.__training.state()');
+  const worldOf = (name) => evalInApp(`(() => { const o = window.__debug.world.scene.getObjectByName(${JSON.stringify(name)}); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()`);
+  const stepTo = (index, label) => waitFor(label, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 15000, 100).catch(() => training());
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__turret.set(null), window.__drive.set(null), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  const cardBefore = evalInApp('window.__settings.card');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  await menuClick('menu-lesson-c1');
+  const on = await waitFor('lesson C1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Directions starts lesson C1 in the gunner\'s seat, the gun ahead, its first step on the crew board',
+    on.lesson === 'c1' && on.step === 0 && on.probe.seat === 'gunner' && Math.abs(on.probe.commander.turretYaw) < 0.02 && board.objective.startsWith('Training: Directions (1 of 6)'),
+    `phase ${on.phase}, seat ${on.probe.seat}, turret ${on.probe.commander.turretYaw?.toFixed?.(3)}, board "${board.objective}"`);
+  await sleep(300);
+  const compass = worldOf('Compass gunner');
+  const marker = training().marker;
+  check('An arrow points down at the gunner\'s compass, just above it',
+    marker.shown && Math.hypot(marker.at[0] - compass[0], marker.at[2] - compass[2]) < 0.01 && marker.at[1] - compass[1] > 0.04 && marker.at[1] - compass[1] < 0.12,
+    `shown ${marker.shown}, marker ${fmt(marker.at)}, compass ${fmt(compass)}`);
+  // Eyes at the seat, looking at the compass.
+  const eye = evalInApp('window.__seats.eye("gunner")');
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(compass) });
+  const looked = await stepTo(1, 'the compass looked at');
+  check('Looking at the compass for a second ticks the first step off', looked.step === 1, `step ${looked.step}, looking ${looked.probe.commander.looking}`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.2, eye[2] - 1]) });
+  evalInApp('(window.__turret.aim(-90, 0), true)');
+  const east = await stepTo(2, 'the gun on 090');
+  evalInApp('(window.__turret.aim(90, 0), true)');
+  const nine = await stepTo(3, 'the gun on 9 o\'clock');
+  evalInApp('(window.__turret.aim(0, 0), true)');
+  const twelve = await stepTo(4, 'the gun on 12 o\'clock');
+  check('The gun laid to 090 on the compass, then 9 and 12 o\'clock from the hull, ticks each step off',
+    east.step >= 2 && nine.step >= 3 && twelve.step === 4, `steps ${east.step}, ${nine.step}, ${twelve.step}; bearing ${east.probe.commander.gunBearing.toFixed(1)}`);
+  await sleep(300);
+  const card = worldOf('Callout Card gunner');
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(card) });
+  await sleep(Math.max(600, 2 * slowestFrameMs()));
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-card.png'], {});
+  const off = await waitFor('the card tried off', () => { const t = training(); return t.step === 5 && evalInApp('window.__settings.card') === false && t; }, 15000, 100).catch(() => training());
+  const done = await stepTo(6, 'lesson C1 done');
+  check('Reading the callout card ticks off; the last step tries it off; done, it is back and the lesson kept',
+    off.step === 5 && done.phase === 'done' && done.done.includes('c1') && evalInApp('window.__settings.card') === cardBefore,
+    `step ${off.step}, phase ${done.phase}, done [${done.done}], card ${evalInApp('window.__settings.card')} (was ${cardBefore})`);
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label') })");
+  check('Training then offers Your callout card', offered.row && offered.label === 'Your callout card', JSON.stringify(offered));
+
+  // C3: orders to the driver on the map, Easy then Realistic.
+  const mapnavBefore = evalInApp('window.__settings.mapnav');
+  await menuClick('menu-lesson-c3');
+  await waitFor('lesson C3 under way', () => training().phase === 'on', 20000).catch(() => null);
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin([eye[0] + 0.15, eye[1] - 0.2, eye[2] - 0.35]) });
+  evalInApp("(window.__mapCase.holdFor('right'), true)");
+  const held = await stepTo(1, 'the map taken');
+  evalInApp('(window.__mapCase.touch(15, -398), true)');
+  const easy = await stepTo(2, 'Easy\'s order');
+  const real = await waitFor('Realistic tried', () => { const t = training(); return t.step === 2 && !t.entering && evalInApp('window.__navigator.state().mode') === 'real'; }, 8000, 100).catch(() => false);
+  evalInApp('(window.__mapCase.touch(0, 0), true)');
+  const fixed = await stepTo(3, 'the fix');
+  evalInApp('(window.__mapCase.touch(50, -320), true)');
+  const leg = await stepTo(4, 'the leg');
+  const order = evalInApp('window.__navigator.state().lastOrder');
+  evalInApp('(window.__mapCase.holdFor(null), true)');
+  const ordered = await stepTo(5, 'lesson C3 done');
+  check('Orders: the map taken, Easy\'s touch on the 400 m marker, Realistic\'s fix and the leg to the house, the map put back',
+    held.step >= 1 && easy.step >= 2 && real && fixed.step >= 3 && leg.step >= 4 && /steer \d{3}°, \d+ m$/.test(order) && ordered.phase === 'done' && ordered.done.includes('c3'),
+    `steps ${held.step}, ${easy.step}, ${fixed.step}, ${leg.step}; real ${real}; "${order}"; phase ${ordered.phase}`);
+  check('Map orders go back to the player\'s own', evalInApp('window.__settings.mapnav') === mapnavBefore, `${evalInApp('window.__settings.mapnav')} (was ${mapnavBefore})`);
+  evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
+  iwsdk(['xr', 'set-device-state'], {});
 }
 
 /**

@@ -104,6 +104,9 @@ export function showMapCheckpoints(cps: readonly MapCheckpoint[]): void {
   marksVersion++;
 }
 
+/** The map case as this page has it, for the training path (F4.5c): in this player's hand (or held up on a PC page), and the free hand's pencil point on the map, world x and z. */
+export const mapCaseNow = { held: false, pencil: false, x: 0, z: 0 };
+
 /** Practice → Commander → Read the map (F2.10): into the gunner's seat, with a sign saying where the map case is. */
 export function readTheMap(): void {
   active?.practice();
@@ -411,6 +414,12 @@ export class MapCaseSystem extends createSystem({}) {
     }
     this.clickAt = null;
     this.pencil.visible = aiming;
+    mapCaseNow.held = holder === 'left' || holder === 'right' || holder === 'flat';
+    mapCaseNow.pencil = aiming;
+    if (aiming) {
+      mapCaseNow.x = this.hit[0];
+      mapCaseNow.z = this.hit[1];
+    }
     if (aiming) this.pencil.position.set(this.hitLocal.x, this.hitLocal.y, MAP_CASE.thick / 2 + MAP_CASE.sheetGap + 0.006);
     if (point) {
       console.info(`[MapCase] touched at ${point[0].toFixed(0)}, ${point[1].toFixed(0)}`);

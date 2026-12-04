@@ -1,7 +1,8 @@
-import { CanvasTexture, createSystem, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3 } from '@iwsdk/core';
+import { CanvasTexture, createSystem, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
 import { createTrainingMarker } from '../scene-assets/training-marker.scene-asset.js';
 import { changeSetting, type LiveItem, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
+import { gunBearing } from '../sim/compass.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { NEUTRAL } from '../sim/gearbox.js';
 import {
@@ -22,14 +23,19 @@ import {
   WHY_SECONDS,
   writeProgress,
 } from '../sim/training.js';
+import { LOOK_CONE } from '../sim/training-commander.js';
 import { goToObstacle } from './course-system.js';
+import { callsMade } from './crew-bot-system.js';
 import { drive, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
 import { hatchOpen } from './hatch-system.js';
+import { mapCaseNow } from './map-case-system.js';
 import { needMap } from './map-need.js';
 import { mapShown, mapSwitching } from './map-system.js';
 import { findControl } from './mechanism-system.js';
+import { navTouchesNow } from './navigator-system.js';
 import { periscopeAngleNow, periscopeStats } from './periscope-system.js';
 import { seating } from './seating.js';
+import { turretForward } from './turret-system.js';
 
 /** Where this player's lessons done are kept between visits. */
 export const TRAINING_PROGRESS_KEY = 'track-barrel.training';
@@ -121,6 +127,12 @@ export function trainingChoice(): LiveItem | null {
   return lesson?.choice ? (liveItem(lesson.choice) ?? null) : null;
 }
 
+/** The lesson on teaches the menu's Calls (C4): the menu shows them while it is, even alone. */
+export function trainingWantsCalls(): boolean {
+  const run = active?.run;
+  return !!run?.lesson?.calls && (run.phase === 'setup' || run.phase === 'on');
+}
+
 /** The lesson on (setting up or under way) on this page, or ''. */
 export function shownLesson(): string {
   const run = active?.run;
@@ -143,11 +155,12 @@ export function chooseTrainingSetting(i: number): void {
 /** The choices a player has made that the lessons are about, for the Training page's "Your tank" line. */
 export function yourTankLine(): string {
   const parts: string[] = [];
-  for (const key of ['engine', 'gearbox', 'hatches'] as TrialKey[]) {
+  for (const key of ['engine', 'gearbox', 'hatches', 'card', 'mapnav'] as TrialKey[]) {
     const item = liveItem(key);
     if (!item) continue;
     const value = item.current(settings);
-    const label = item.options.find((o) => o[0] === value)?.[1] ?? value;
+    // Its option's name up to any colon: Map orders' "Easy: 1 touch" as "Easy".
+    const label = (item.options.find((o) => o[0] === value)?.[1] ?? value).split(':')[0];
     parts.push(`${item.label}: ${label}`);
   }
   return `Your tank: ${parts.join(', ')}`;
@@ -162,6 +175,8 @@ interface TrainingDebug {
     do: string;
     target: string;
     hinting: boolean;
+    /** The step's `enter` is still being applied (its settings, engine or lever): it can't tick off yet. */
+    entering: boolean;
     skipped: number;
     seconds: number;
     done: string[];
@@ -215,6 +230,17 @@ export class TrainingSystem extends createSystem({}) {
   private handle: [number, number, number] = [0, 0, 0];
   private at = new Vector3();
   private head = new Vector3();
+  /** The player's eyes on the step's target last frame (the Commander course's looks). */
+  private looking = false;
+  private eye = new Vector3();
+  private forward = new Vector3();
+  /** The map touches and orders, and the calls, this page has made (their counts as last seen) and when each last changed (the clock, s). */
+  private touchSeen = navTouchesNow.touches;
+  private touchAt = -Infinity;
+  private orderSeen = navTouchesNow.orders;
+  private orderAt = -Infinity;
+  private callSeen = callsMade.count;
+  private callAt = -Infinity;
 
   init(): void {
     active = this;
@@ -244,6 +270,7 @@ export class TrainingSystem extends createSystem({}) {
           do: step?.do ?? '',
           target: step?.target ? ('control' in step.target ? step.target.control : step.target.object) : '',
           hinting: run.hinting(this.time),
+          entering: run.pendingEnter >= 0,
           skipped: run.skipped,
           seconds: run.seconds,
           done: [...this.done],
@@ -363,6 +390,39 @@ export class TrainingSystem extends createSystem({}) {
     p.periscopeDeg = periscopeAngleNow('driver') * DEG;
     p.hatchOpen = hatchOpen('driver');
     p.headOut = seating.convoyShown;
+    // The Commander course's (F4.5c).
+    const k = p.commander;
+    const now = this.time;
+    k.turretYaw = seating.turretYaw;
+    k.gunBearing = gunBearing(s.heading, seating.turretYaw);
+    k.looking = this.looking;
+    k.mapHeld = mapCaseNow.held;
+    k.pencil = mapCaseNow.pencil;
+    k.pencilX = mapCaseNow.x;
+    k.pencilZ = mapCaseNow.z;
+    const n = navTouchesNow;
+    if (n.touches !== this.touchSeen) {
+      this.touchSeen = n.touches;
+      this.touchAt = now;
+    }
+    if (n.orders !== this.orderSeen) {
+      this.orderSeen = n.orders;
+      this.orderAt = now;
+    }
+    k.touchAge = now - this.touchAt;
+    k.touchX = n.touchX;
+    k.touchZ = n.touchZ;
+    k.orderAge = now - this.orderAt;
+    k.orderX = n.orderX;
+    k.orderZ = n.orderZ;
+    k.orderFromFix = n.fromFix;
+    k.fix = n.fix;
+    if (callsMade.count !== this.callSeen) {
+      this.callSeen = callsMade.count;
+      this.callAt = now;
+    }
+    k.call = callsMade.last;
+    k.callAge = now - this.callAt;
   }
 
   /** The lesson's setup: once its settings have reached the drive, the map, seat and tank; then the first step once all are in place. */
@@ -379,6 +439,8 @@ export class TrainingSystem extends createSystem({}) {
         else goToObstacle(setup.place);
         drive.parkingBrake = setup.parkingBrake;
         setGear(NEUTRAL);
+        // The gunner's lessons start with the gun straight ahead.
+        if (setup.seat === 'gunner') turretForward();
         this.placedAt = this.time;
       });
     }
@@ -460,6 +522,7 @@ export class TrainingSystem extends createSystem({}) {
     if (!step || !step.target || this.run.pendingEnter >= 0) {
       marker.visible = false;
       this.tagStep = -2;
+      this.looking = false;
       return;
     }
     const key = this.run.v;
@@ -480,10 +543,21 @@ export class TrainingSystem extends createSystem({}) {
       this.markerTarget.getWorldPosition(at);
     } else {
       marker.visible = false;
+      this.looking = false;
       return;
     }
+    // Looking at it: the head's forward within LOOK_CONE of the way to its middle.
+    const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
+    const head = vr ? this.player.head : this.camera;
+    head.updateWorldMatrix(true, false);
+    this.eye.setFromMatrixPosition(head.matrixWorld);
+    const e = head.matrixWorld.elements;
+    this.forward.set(-e[8], -e[9], -e[10]).normalize();
+    this.eye.subVectors(at, this.eye).normalize();
+    this.looking = this.forward.dot(this.eye) >= Math.cos(LOOK_CONE);
+    const lift = 'object' in step.target ? (step.target.lift ?? 0) : 0;
     marker.visible = true;
-    marker.position.set(at.x, at.y + MARKER.above + MARKER.bob * (0.5 + 0.5 * Math.sin(now * 5)), at.z);
+    marker.position.set(at.x, at.y + lift + MARKER.above + MARKER.bob * (0.5 + 0.5 * Math.sin(now * 5)), at.z);
     marker.rotation.set(0, Math.atan2(this.head.x - at.x, this.head.z - at.z), 0);
   }
 

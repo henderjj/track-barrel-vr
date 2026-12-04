@@ -20,6 +20,7 @@
 import { type SeatId } from './cabin.js';
 import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
+import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
 
 /** The courses, in the order the Training page lists them (John's pick, 2026-12-04: courses by seat). */
 export type CourseId = 'driver' | 'gunner' | 'commander' | 'crew';
@@ -76,6 +77,8 @@ export interface TrainingProbe {
   sink: number;
   strain: number;
   thrown: number;
+  /** The Commander course's (F4.5c, src/sim/training-commander.ts): the gun's direction, where the player looks, the map case, orders and calls. */
+  commander: CommanderProbe;
 }
 
 export function createProbe(): TrainingProbe {
@@ -86,6 +89,7 @@ export function createProbe(): TrainingProbe {
     kmh: 0, heading: 0, odometer: 0,
     periscopeOpen: false, periscopeDeg: 0, hatchOpen: false, headOut: false,
     mud: 0, sink: 0, strain: 0, thrown: 0,
+    commander: createCommanderProbe(),
   };
 }
 
@@ -103,8 +107,13 @@ export interface StepMemory {
   since: number;
 }
 
-/** Where the marker points: a control of the mechanism kit by its name, or a scene object by its name; none for a step done without a control (a trigger, a look). */
-export type StepTarget = { control: string } | { object: string } | null;
+/**
+ * Where the marker points: a control of the mechanism kit by its name, or a
+ * scene object by its name (the arrow `lift` m over its middle, for a thing
+ * as big as a card or the map case); none for a step done without a
+ * control (a trigger, a call).
+ */
+export type StepTarget = { control: string } | { object: string; lift?: number } | null;
 
 /** What a step changes as it begins: a setting tried, the engine stopped cold or started warm, the coolant set back to a warm idle's or hot. */
 export interface StepEnter {
@@ -149,6 +158,8 @@ export interface Lesson {
   steps: readonly TrainingStep[];
   /** The setting the lesson ends by offering, or none. */
   choice?: TrialKey;
+  /** The lesson teaches the menu's Calls (C4): they show while it is on, even alone. */
+  calls?: boolean;
 }
 
 /**
@@ -491,8 +502,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** Every lesson, course by course. The Gunner, Commander and Crew drill courses follow in F4.5b to F4.5d. */
-export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS];
+/** Every lesson, course by course: the Driver course, then the Commander course (F4.5c). The Gunner and Crew drill courses follow in F4.5b and F4.5d. */
+export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...COMMANDER_LESSONS];
 
 export function lessonById(id: string): Lesson | null {
   return LESSONS.find((l) => l.id === id) ?? null;
