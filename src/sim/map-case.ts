@@ -144,8 +144,6 @@ export const GRAB_REACH = 0.06;
 /** Taken from the wall, it comes to the hand over this long; let go, it springs back over this long, s. */
 export const TO_HAND = 0.15;
 export const SPRING_BACK = 0.35;
-/** Passes heldPose makes to square the face to the eyes from its own middle. */
-const HELD_PASSES = 4;
 /** A held case's edge stands this far out from the middle of the fist, m. */
 export const EDGE_IN_FIST = 0.01;
 
@@ -178,54 +176,99 @@ export function createHeldPose(): HeldPose {
 }
 
 /**
- * Where a case held in a fist sits: its face square to the eyes, its edge
- * in the fist (the right hand holds its right edge, the left hand its left),
- * and up it along the handle's way through the fist as it lies across the
- * face, so rolling the wrist turns the map. `fist` is the middle of the
- * fist and `axis` the way a handle runs through it (thumb end, unit), all
- * in one frame with the eyes.
+ * The hand at rest, holding the map up to read (John, 2026-12-04): the
+ * forearm forward and a little up, the thumb up, the fist 32 cm under the
+ * eyes, 38 cm in front of them and 15 cm to the right. In a frame where the
+ * eyes are at the origin looking down −Z: the grip space is turned `pitch`
+ * about X from the frame's axes (at no turn, a hand's forearm points 45°
+ * down, hand.scene-asset.ts's HAND_POINTING), and the middle of the fist is
+ * at `fist`. Held so, the map faces the eyes square on, level, its right
+ * edge in the right fist; the hand's every turn after that turns it with
+ * the hand, as a board held in the hand turns.
  */
-export function heldPose(fist: readonly number[], axis: readonly number[], eyes: readonly number[], side: 'left' | 'right', out: HeldPose): HeldPose {
-  const o = out.out;
-  const u = out.up;
-  const r = out.right;
-  const c = out.centre;
-  const shift = (side === 'right' ? -1 : 1) * (CASE_HALF + EDGE_IN_FIST);
-  // The face looks from its own middle to the eyes, and the middle hangs off the fist along the face: start from the
-  // fist and settle it (each pass shrinks the error by about the case's half-width over the eyes' distance, squared).
-  c[0] = fist[0];
-  c[1] = fist[1];
-  c[2] = fist[2];
-  for (let pass = 0; pass < HELD_PASSES; pass++) {
-    o[0] = eyes[0] - c[0];
-    o[1] = eyes[1] - c[1];
-    o[2] = eyes[2] - c[2];
-    const ol = Math.hypot(o[0], o[1], o[2]) || 1;
-    o[0] /= ol;
-    o[1] /= ol;
-    o[2] /= ol;
-    // Up: the handle's way, less its part along the view; if the handle points at the eyes, the world's up instead.
-    let d = axis[0] * o[0] + axis[1] * o[1] + axis[2] * o[2];
-    u[0] = axis[0] - o[0] * d;
-    u[1] = axis[1] - o[1] * d;
-    u[2] = axis[2] - o[2] * d;
-    if (Math.hypot(u[0], u[1], u[2]) < 0.2) {
-      d = o[1];
-      u[0] = -o[0] * d;
-      u[1] = 1 - o[1] * d;
-      u[2] = -o[2] * d;
-    }
-    const ul = Math.hypot(u[0], u[1], u[2]) || 1;
+export const RELAXED_HOLD = { pitch: (55 * Math.PI) / 180, fist: [0.15, -0.32, -0.38] as Vec3 } as const;
+
+/** A vector turned by `angle` about +X, into `out`. */
+function turnX(v: readonly number[], angle: number, out: Vec3): Vec3 {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const y = v[1] * c - v[2] * s;
+  const z = v[1] * s + v[2] * c;
+  out[0] = v[0];
+  out[1] = y;
+  out[2] = z;
+  return out;
+}
+
+/** A right hand's grip space's origin held as RELAXED_HOLD, in its frame (the eyes at the origin, looking −Z). */
+export function relaxedGripOrigin(fistCentre: readonly number[], out: Vec3 = [0, 0, 0]): Vec3 {
+  const { pitch, fist } = RELAXED_HOLD;
+  // The fist's middle less its offset in the turned grip space.
+  turnX(fistCentre, pitch, out);
+  out[0] = fist[0] - out[0];
+  out[1] = fist[1] - out[1];
+  out[2] = fist[2] - out[2];
+  return out;
+}
+
+/**
+ * The held case's pose in a right hand's grip space: fixed, so it turns
+ * with every turn of the hand. Worked out once from RELAXED_HOLD:
+ * `fistCentre` is the middle of the fist in the grip space
+ * (hand.scene-asset.ts's FIST_CENTRE).
+ */
+export function gripHold(fistCentre: readonly number[], out: HeldPose = createHeldPose()): HeldPose {
+  const { pitch, fist } = RELAXED_HOLD;
+  const origin = relaxedGripOrigin(fistCentre);
+  // In the eyes' frame: its right edge in the fist, its face square to the eyes, its right level.
+  const shift = CASE_HALF + EDGE_IN_FIST;
+  const c: Vec3 = [fist[0] - shift, fist[1], fist[2]];
+  const r: Vec3 = [1, 0, 0];
+  const u: Vec3 = [0, 1, 0];
+  const o: Vec3 = [0, 0, 1];
+  for (let pass = 0; pass < 4; pass++) {
+    const l = Math.hypot(c[0], c[1], c[2]);
+    o[0] = -c[0] / l;
+    o[1] = -c[1] / l;
+    o[2] = -c[2] / l;
+    // Up: the frame's up, less its part along the view; right = up × out, level.
+    u[0] = -o[0] * o[1];
+    u[1] = 1 - o[1] * o[1];
+    u[2] = -o[2] * o[1];
+    const ul = Math.hypot(u[0], u[1], u[2]);
     u[0] /= ul;
     u[1] /= ul;
     u[2] /= ul;
-    // Right = up × out.
     r[0] = u[1] * o[2] - u[2] * o[1];
     r[1] = u[2] * o[0] - u[0] * o[2];
     r[2] = u[0] * o[1] - u[1] * o[0];
-    c[0] = fist[0] + r[0] * shift;
-    c[1] = fist[1] + r[1] * shift;
-    c[2] = fist[2] + r[2] * shift;
+    c[0] = fist[0] - r[0] * shift;
+    c[1] = fist[1] - r[1] * shift;
+    c[2] = fist[2] - r[2] * shift;
+  }
+  // Into the grip space: turned back by the pitch.
+  turnX([c[0] - origin[0], c[1] - origin[1], c[2] - origin[2]], -pitch, out.centre);
+  turnX(r, -pitch, out.right);
+  turnX(u, -pitch, out.up);
+  turnX(o, -pitch, out.out);
+  return out;
+}
+
+/**
+ * Where a case held in a hand sits, from the hand's grip space: `hold` (a
+ * right hand's, gripHold) placed by the grip's origin `pos` and its axes
+ * `gx`, `gy`, `gz`, all in one frame. A left hand's is the right's
+ * mirrored across the grip space's X, so it holds the case's left edge.
+ */
+export function heldPose(hold: HeldPose, side: 'left' | 'right', pos: readonly number[], gx: readonly number[], gy: readonly number[], gz: readonly number[], out: HeldPose): HeldPose {
+  const m = side === 'left' ? -1 : 1;
+  const { centre, up, out: face, right } = hold;
+  for (let i = 0; i < 3; i++) {
+    out.centre[i] = pos[i] + gx[i] * centre[0] * m + gy[i] * centre[1] + gz[i] * centre[2];
+    out.up[i] = gx[i] * up[0] * m + gy[i] * up[1] + gz[i] * up[2];
+    out.out[i] = gx[i] * face[0] * m + gy[i] * face[1] + gz[i] * face[2];
+    // Mirrored, the right axis turns round too, so the case stays a right-handed frame with its right to the right.
+    out.right[i] = gx[i] * right[0] + (gy[i] * right[1] + gz[i] * right[2]) * m;
   }
   return out;
 }

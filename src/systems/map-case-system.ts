@@ -3,7 +3,7 @@ import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
 import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
 import { onMapChange } from '../sim/maps/active-map.js';
 import { contours, FIELD_MAP, gridLines, gridRef, type MapFeature, mapFeatures, MAP_HEIGHT, MAP_WIDTH, sampleGround } from '../sim/field-map.js';
-import { canGrab, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, type HeldPose, heldPose, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
+import { canGrab, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, gripHold, type HeldPose, heldPose, RELAXED_HOLD, relaxedGripOrigin, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
 import type { MapMark } from '../sim/map-marks.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { grip, handUse } from './grip-system.js';
@@ -131,6 +131,10 @@ interface MapCaseDebug {
   face(): { centre: number[]; facing: number[] };
   /** Hold the case in this page's hand (`side`) as if squeezed on it, or let go (null): for tests on a page without controllers. */
   holdFor(side: Side | null): void;
+  /** Where a right controller (its grip space) goes, and its turn, to hold the map up as a relaxed hand does (RELAXED_HOLD), for eyes at `eye` looking down −Z: scene space. */
+  relaxedGrip(eye: number[]): { position: number[]; quaternion: { x: number; y: number; z: number; w: number } };
+  /** The held case's turn relative to the holding hand's grip space (a quaternion), or null when this page's hand isn't holding it: fixed while held (John, 2026-12-04). */
+  inHand(): number[] | null;
 }
 
 /**
@@ -176,7 +180,13 @@ export class MapCaseSystem extends createSystem({}) {
   private tmpVec = new Vector3();
   private fist: [number, number, number] = [0, 0, 0];
   private axis: [number, number, number] = [0, 0, 0];
-  private eyes: [number, number, number] = [0, 0, 0];
+  /** The held case's pose in a right hand's grip space (gripHold): fixed, so it turns with the hand (John, 2026-12-04). */
+  private hold: HeldPose = gripHold(FIST_CENTRE);
+  /** The holding hand's grip space this frame, turret space: its origin and axes. */
+  private gripPos: [number, number, number] = [0, 0, 0];
+  private gripX: [number, number, number] = [0, 0, 0];
+  private gripY: [number, number, number] = [0, 0, 0];
+  private gripZ: [number, number, number] = [0, 0, 0];
   private goalPos = new Vector3();
   private goalQuat = new Quaternion();
   private sign!: FloatingSign;
@@ -289,6 +299,21 @@ export class MapCaseSystem extends createSystem({}) {
       },
       holdFor: (side) => {
         self.heldFor = side;
+      },
+      relaxedGrip: (eye) => {
+        const o = relaxedGripOrigin(FIST_CENTRE);
+        const half = RELAXED_HOLD.pitch / 2;
+        return { position: [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]], quaternion: { x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) } };
+      },
+      inHand: () => {
+        const h = self.holder;
+        const space = h === 'left' || h === 'right' ? self.player.gripSpaces[h] : null;
+        if (!space) return null;
+        space.updateWorldMatrix(true, false);
+        self.group.updateWorldMatrix(true, false);
+        const grip = space.getWorldQuaternion(new Quaternion());
+        const held = self.group.getWorldQuaternion(new Quaternion());
+        return grip.invert().multiply(held).toArray();
       },
       at: (out = 0) => {
         const t = self.turret?.object3D;
@@ -486,18 +511,19 @@ export class MapCaseSystem extends createSystem({}) {
       const p = side === 'left' ? r.left : r.right;
       this.tmpPos.set(p.px, p.py, p.pz);
       this.tmpQuat.set(p.qx, p.qy, p.qz, p.qw);
-      this.fistFrom(side, this.tmpPos, this.tmpQuat);
-      this.tmpVec.set(r.head.px, r.head.py, r.head.pz).applyMatrix4(this.toTurret);
     } else {
       side = holder;
-      this.fistInTurret(side);
-      this.player.head.getWorldPosition(this.tmpVec);
-      this.tmpVec.applyMatrix4(this.toTurret);
+      const space = this.player.gripSpaces[side];
+      if (!space) return;
+      space.updateWorldMatrix(true, false);
+      space.getWorldPosition(this.tmpPos);
+      space.getWorldQuaternion(this.tmpQuat);
     }
-    this.eyes[0] = this.tmpVec.x;
-    this.eyes[1] = this.tmpVec.y;
-    this.eyes[2] = this.tmpVec.z;
-    heldPose(this.fist, this.axis, this.eyes, side, this.target);
+    this.tmpPos.applyMatrix4(this.toTurret).toArray(this.gripPos);
+    this.axisU.set(1, 0, 0).applyQuaternion(this.tmpQuat).transformDirection(this.toTurret).toArray(this.gripX);
+    this.axisU.set(0, 1, 0).applyQuaternion(this.tmpQuat).transformDirection(this.toTurret).toArray(this.gripY);
+    this.axisU.set(0, 0, 1).applyQuaternion(this.tmpQuat).transformDirection(this.toTurret).toArray(this.gripZ);
+    heldPose(this.hold, side, this.gripPos, this.gripX, this.gripY, this.gripZ, this.target);
   }
 
   /** A pose's middle and axes as a position and turn, into goalPos and goalQuat. */

@@ -7,14 +7,19 @@ import {
   createHeldPose,
   EDGE_IN_FIST,
   GRAB_REACH,
+  gripHold,
+  type HeldPose,
   heldPose,
   MAP_CASE,
+  RELAXED_HOLD,
+  relaxedGripOrigin,
   RIGHT_WALL,
   ROOF_ROUNDING,
   clippedEdges,
   rightWallAt,
 } from '../src/sim/map-case.js';
 import { BOARD } from '../src/scene-assets/loading.scene-asset.js';
+import { FIST_CENTRE, HAND_POINTING } from '../src/scene-assets/hand.scene-asset.js';
 import { SEATS, TURRET } from '../src/sim/cabin.js';
 import { RACK_SLOTS, SHELL_LENGTH, SHELL_RADIUS } from '../src/sim/loading.js';
 import { rigOffset, targetEyeHeight } from '../src/sim/body-height.js';
@@ -111,52 +116,93 @@ describe('map case on the wall (F2.10)', () => {
   });
 });
 
-describe('map case in the hand (F2.10)', () => {
-  const fist = [0.55, 1.75, -0.45];
-  const eyes = [0.4, 1.98, -0.2];
-
-  it('turns its face square to the eyes, its edge in the fist', () => {
-    for (const side of ['right', 'left'] as const) {
-      const p = heldPose(fist, [0, 0.7, -0.7], eyes, side, createHeldPose());
-      // Square on from its own middle (not the fist, 19 cm to one side), so the whole map reads.
-      const toEyes = [eyes[0] - p.centre[0], eyes[1] - p.centre[1], eyes[2] - p.centre[2]];
-      expect(dot(p.out, toEyes) / len(toEyes)).toBeGreaterThan(0.999);
-      for (const a of [p.right, p.up, p.out]) expect(len(a)).toBeCloseTo(1, 6);
-      expect(dot(p.right, p.up)).toBeCloseTo(0, 6);
-      expect(dot(p.up, p.out)).toBeCloseTo(0, 6);
-      // A right-handed frame: right × up = out.
-      const cross = [p.right[1] * p.up[2] - p.right[2] * p.up[1], p.right[2] * p.up[0] - p.right[0] * p.up[2], p.right[0] * p.up[1] - p.right[1] * p.up[0]];
-      expect(dot(cross, p.out)).toBeCloseTo(1, 6);
-      // The right hand holds its right edge (the middle is to the fist's left), the left hand its left.
-      const fromFist = [p.centre[0] - fist[0], p.centre[1] - fist[1], p.centre[2] - fist[2]];
-      expect(dot(fromFist, p.right)).toBeCloseTo((side === 'right' ? -1 : 1) * (CASE_HALF + EDGE_IN_FIST), 6);
-      expect(len(fromFist)).toBeCloseTo(CASE_HALF + EDGE_IN_FIST, 6);
-    }
-  });
-
-  it('turns with the wrist\'s roll, to set the map to the ground', () => {
-    const a = heldPose(fist, [0, 1, 0], eyes, 'right', createHeldPose());
-    const b = heldPose(fist, [1, 0, 0], eyes, 'right', createHeldPose());
-    // A quarter turn of the handle turns the map 60° to 120° about the view; the case swings round the fist as it
-    // turns (held by its edge), its face turning to stay square to the eyes.
-    expect(Math.abs(dot(a.up, b.up))).toBeLessThan(0.5);
-    for (const p of [a, b]) {
-      const toEyes = [eyes[0] - p.centre[0], eyes[1] - p.centre[1], eyes[2] - p.centre[2]];
-      expect(dot(p.out, toEyes) / len(toEyes)).toBeGreaterThan(0.999);
-    }
-  });
-
-  it('keeps upright when the handle points along the view', () => {
-    const view = heldPose(fist, [0, 1, 0], eyes, 'right', createHeldPose()).out;
-    const p = heldPose(fist, view, eyes, 'right', createHeldPose());
-    expect(p.up[1]).toBeGreaterThan(0.5);
+describe('map case in the hand (F2.10; fixed to the hand, John 2026-12-04)', () => {
+  const hold = gripHold(FIST_CENTRE);
+  type Q = [number, number, number, number];
+  // A quaternion's turn of a vector.
+  const turn = (q: Q, v: V): number[] => {
+    const [x, y, z, w] = q;
+    const tx = 2 * (y * v[2] - z * v[1]);
+    const ty = 2 * (z * v[0] - x * v[2]);
+    const tz = 2 * (x * v[1] - y * v[0]);
+    return [v[0] + w * tx + (y * tz - z * ty), v[1] + w * ty + (z * tx - x * tz), v[2] + w * tz + (x * ty - y * tx)];
+  };
+  const about = (axis: V, deg: number): Q => {
+    const l = len(axis);
+    const h = (deg * Math.PI) / 360;
+    return [(axis[0] / l) * Math.sin(h), (axis[1] / l) * Math.sin(h), (axis[2] / l) * Math.sin(h), Math.cos(h)];
+  };
+  const mul = (a: Q, b: Q): Q => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  // A grip at `pos` turned by `q`, held in `side`'s hand.
+  const held = (side: 'left' | 'right', pos: V, q: Q) => heldPose(hold, side, pos, turn(q, [1, 0, 0]), turn(q, [0, 1, 0]), turn(q, [0, 0, 1]), createHeldPose());
+  const relaxed = about([1, 0, 0], (RELAXED_HOLD.pitch * 180) / Math.PI);
+  const origin = relaxedGripOrigin(FIST_CENTRE);
+  const frameOk = (p: HeldPose) => {
+    for (const a of [p.right, p.up, p.out]) expect(len(a)).toBeCloseTo(1, 6);
+    expect(dot(p.right, p.up)).toBeCloseTo(0, 6);
     expect(dot(p.up, p.out)).toBeCloseTo(0, 6);
+    // A right-handed frame: right × up = out.
+    const cross = [p.right[1] * p.up[2] - p.right[2] * p.up[1], p.right[2] * p.up[0] - p.right[0] * p.up[2], p.right[0] * p.up[1] - p.right[1] * p.up[0]];
+    expect(dot(cross, p.out)).toBeCloseTo(1, 6);
+  };
+
+  it('held as a relaxed hand holds it, faces the eyes square on and level, its right edge in the right fist', () => {
+    // Eyes at the origin, looking −Z.
+    const p = held('right', origin, relaxed);
+    frameOk(p);
+    const toEyes = [-p.centre[0], -p.centre[1], -p.centre[2]];
+    expect(dot(p.out, toEyes) / len(toEyes)).toBeGreaterThan(0.9999);
+    expect(p.right[1]).toBeCloseTo(0, 6);
+    expect(p.right[0]).toBeGreaterThan(0.99);
+    // A comfortable read: 40 to 55 cm from the eyes, under them, roughly in front.
+    expect(len(toEyes)).toBeGreaterThan(0.4);
+    expect(len(toEyes)).toBeLessThan(0.55);
+    expect(p.centre[1]).toBeLessThan(-0.2);
+    expect(Math.abs(p.centre[0])).toBeLessThan(0.1);
+    // Its middle is to the fist's left, by half the case and the edge in the fist.
+    const fist = RELAXED_HOLD.fist;
+    const fromFist = [p.centre[0] - fist[0], p.centre[1] - fist[1], p.centre[2] - fist[2]];
+    expect(dot(fromFist, p.right)).toBeCloseTo(-(CASE_HALF + EDGE_IN_FIST), 6);
+  });
+
+  it('the left hand holds it mirrored, by its left edge, still a right-handed frame facing the eyes', () => {
+    const mirrored: V = [-origin[0], origin[1], origin[2]];
+    const p = held('left', mirrored, relaxed);
+    frameOk(p);
+    const toEyes = [-p.centre[0], -p.centre[1], -p.centre[2]];
+    expect(dot(p.out, toEyes) / len(toEyes)).toBeGreaterThan(0.999);
+    expect(p.right[0]).toBeGreaterThan(0.99);
+    expect(p.centre[0]).toBeGreaterThan(-0.1);
+  });
+
+  it('turns with the hand, keeping its angle to it: a twist of the wrist turns the map by just as much, smoothly', () => {
+    const a = held('right', origin, relaxed);
+    // The wrist turned round the forearm in steps up to 180°: the face turns by the same angle, no flip or jump.
+    let last = a;
+    for (let deg = 5; deg <= 180; deg += 5) {
+      const q = mul(about(turn(relaxed, HAND_POINTING), deg), relaxed);
+      const b = held('right', origin, q);
+      frameOk(b);
+      // Between steps, the face never turns by more than the step.
+      expect(Math.acos(Math.min(1, dot(last.out, b.out))) * (180 / Math.PI)).toBeLessThan(5.01);
+      // And the case keeps its place relative to the hand: the same distance from the grip's origin.
+      expect(len([b.centre[0] - origin[0], b.centre[1] - origin[1], b.centre[2] - origin[2]])).toBeCloseTo(len([a.centre[0] - origin[0], a.centre[1] - origin[1], a.centre[2] - origin[2]]), 9);
+      last = b;
+    }
+    // The hand rolled 90° about the line from the map to the eyes, the map turns 90° on its face (to set it to the ground).
+    const roll = held('right', origin, mul(about(a.out, 90), relaxed));
+    expect(dot(roll.right, a.up)).toBeCloseTo(1, 6);
   });
 
   it('writes in place, so holding it every frame allocates nothing', () => {
     const out = createHeldPose();
     const { centre, right, up } = out;
-    expect(heldPose(fist, [0, 1, 0], eyes, 'left', out)).toBe(out);
+    expect(heldPose(hold, 'left', [0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1], out)).toBe(out);
     expect(out.centre).toBe(centre);
     expect(out.right).toBe(right);
     expect(out.up).toBe(up);
