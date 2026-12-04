@@ -30,7 +30,7 @@ Features counts the rows not Cut.
 | 1 Core controls prototype | Prove the tank's controls work in VR co-op | 20 | 15 |
 | 2 Crew indicators and the first game mode | Indicators for the driver and gunner, and the biathlon to play the mechanics early | 7 | 0 |
 | 3 Combat and damage | Enemies, ammunition types, damage and repairs | 8 | 0 |
-| 4 Training and tutorials | Training stages and the callouts taught in them | 4 | 0 |
+| 4 Training and tutorials | A training path of short lessons by seat, each setting tried before it is chosen | 6 | 0 |
 | 5 Content and replay | Tiers, scenarios, maps, capture the flag with AI tanks, scoring, ghosts, replays, hatches | 23 | 0 |
 | 6 Polish | Sound and graphics past the placeholders | 9 | 0 |
 
@@ -122,9 +122,12 @@ The indicators the crew read most, and a game mode that needs no enemies, so the
 | F4.2 | Autoloader option | Parked | F1.10 | | Deprioritised (John, 2026-11-07), as F4.1 |
 | F4.3 | Gear options: high range only, semi-automatic | Cut | F1.5 | | Taken into F1.16's Gearbox setting (Automatic, Stick shift, Clutch) |
 | F4.4 | Engine startup: pre-started, one button, short checklist, full procedure that can flood | Cut | F1.5 | | Brought forward as F1.17 (John: the start-up belongs in normal driving); training stages pick its setting |
-| F4.5 | Training stages 1–5 (driving course to full crew drill) | Planned | F1.16, F1.17 | | Concept §7.1. Uses the travel lock and autoloader only if they are built (F4.1, F4.2 parked) |
+| F4.5a | Training path: the lesson runner, the Training tab and the Driver course | Building | F1.16, F1.17, F6.5 | | [training.md](training.md): John's ask (2026-12-04), courses by seat (his pick of the plan). Lessons D1 Start the engine, D2 Move off and steer, D3 Gears, D4 Seeing out, D5 Ground and strain; one step at a time on the crew board, ticked off from the game's state, an amber arrow and tag on the control, a line of why, a hint after 20 s; settings tried each way then chosen on the Training page (Engine start, Gearbox, Open hatches); progress kept. Replaces concept §7.1's five staged missions. No packet or event |
+| F4.5b | Training path: the Gunner course | Planned | F4.5a | | [training.md](training.md): traverse, the sight, load and fire, ammunition, hitting at range; Hull in sights chosen |
+| F4.5c | Training path: the Commander course and the callout words | Planned | F4.5a | | [training.md](training.md): directions, the map case, orders to the driver (Map orders chosen), the calls (takes in F4.7); Callout card chosen |
+| F4.5d | Training path: crew drills | Planned | F4.5b, F4.5c | | [training.md](training.md): a range run together, then under fire (Enemy skill chosen); a host-run `training` event for both seats |
 | F4.6 | AI commander callouts for targets and directions | Cut | F1.12 | | Dropped (John, 2026-11-07) |
-| F4.7 | Callout vocabulary taught in training | Planned | F4.5, F2.6 | | |
+| F4.7 | Callout vocabulary taught in training | Cut | F4.5, F2.6 | | Taken into F4.5c, the Commander course's last lesson |
 
 ## Phase 5: Content and replay
 

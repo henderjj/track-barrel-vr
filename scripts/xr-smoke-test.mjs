@@ -3101,6 +3101,9 @@ async function partOne() {
 
   // 6zi. Touching the map: an order to the driver (F2.13).
   await touchingTheMap();
+
+  // 6zk. The training path (F4.5): Training → Engine.
+  await theTrainingPath();
 }
 
 /**
@@ -3191,7 +3194,74 @@ async function leverTestAndBench() {
   //     twist grip twists with the wrist and fires with the trigger, and a
   //     squeeze presses the button and turns the switch on.
   await mechanismBench();
+}
 
+/**
+ * 6zk. The training path (F4.5, docs/training.md): Training → Engine
+ * (lesson D1) by a ray click seats the player as driver with the engine
+ * off, the lesson's first step on the board and an arrow over the starter;
+ * each step ticks itself off as the controls are worked (through the
+ * drive's test controls), the full procedure's step stopping the engine
+ * and trying the setting; done, the setting goes back, the lesson is kept,
+ * and the Training page offers the choice.
+ */
+async function theTrainingPath() {
+  const training = () => evalInApp('window.__training.state()');
+  const engineSetting = () => evalInApp('window.__settings.engine');
+  evalInApp('(window.__training.clear(), window.__drive.set(null), window.__gameMenu.toggle(true), true)');
+  const before = engineSetting();
+  await menuClick('menu-lesson-d1');
+  const on = await waitFor('lesson D1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Engine starts lesson D1 in the driver\'s seat, the engine off, its first step on the crew board',
+    on.lesson === 'd1' && on.step === 0 && on.probe.seat === 'driver' && !on.probe.running && board.objective.startsWith('Training: Start the engine (1 of') &&
+      board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, running ${on.probe.running}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  await sleep(300);
+  const marker = training().marker;
+  const starter = evalInApp("window.__mechanisms.handle('driver-starter')");
+  const gap = Math.hypot(marker.at[0] - starter[0], marker.at[2] - starter[2]);
+  const above = marker.at[1] - starter[1];
+  check('An arrow points down at the starter button, just above it',
+    marker.shown && on.target === 'driver-starter' && gap < 0.01 && above > 0.02 && above < 0.06,
+    `shown ${marker.shown}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(starter) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-starter.png'], {});
+
+  // Worked through the drive's test controls, each step ticks off on its own.
+  const stepTo = async (index, controls) => {
+    evalInApp(`(window.__drive.set(${JSON.stringify(controls)}), true)`);
+    return waitFor(`training step ${index + 1}`, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 20000).catch(() => training());
+  };
+  await stepTo(1, { starter: true });
+  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 10000).catch(() => training());
+  check('The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
+    full.step === 1 && engineSetting() === 'full' && !full.probe.running && full.target === 'driver-battery',
+    `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`);
+  await stepTo(2, { battery: true });
+  await stepTo(3, { battery: true, ignition: true });
+  await stepTo(4, { battery: true, ignition: true, choke: 1 });
+  await stepTo(5, { battery: true, ignition: true, choke: 1, starter: true });
+  await stepTo(6, { battery: true, ignition: true, choke: 0.5 });
+  const done = await stepTo(7, { battery: true, ignition: true, choke: 0 });
+  const doneBoard = evalInApp('window.__crewBoard.text()');
+  check('Battery, ignition, choke out, starter, half choke, choke in: the lesson is done, kept, and the engine runs',
+    done.phase === 'done' && done.done.includes('d1') && done.skipped === 0 && done.probe.running && doneBoard.tasks[0]?.text.startsWith('Done in'),
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], skipped ${done.skipped}, running ${done.probe.running}, board ${doneBoard.tasks.map((t) => t.text).join(' | ')}`);
+  check('The engine start setting goes back to the player\'s own', engineSetting() === before, `${engineSetting()} (was ${before})`);
+
+  // The Training page offers the lesson's choice: picking one keeps it.
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), full: window.__gameMenu.text('row-trainchoice-2') })");
+  await menuClick('row-trainchoice-2');
+  const chosen = await waitFor('Full procedure chosen', () => engineSetting() === 'full', 5000).catch(() => false);
+  check('Training then offers Your engine start; choosing Full procedure keeps it',
+    offered.row && offered.label === 'Your engine start' && offered.full === 'Full procedure' && chosen,
+    `${JSON.stringify(offered)}, setting ${engineSetting()}`);
+  evalInApp(`(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`);
+  check('Stop puts the Training page back', engineSetting() === before && training().phase === 'idle', `setting ${engineSetting()}, phase ${training().phase}`);
 }
 
 /**

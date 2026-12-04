@@ -110,6 +110,8 @@ Shoulder taps were considered and dropped: with only controller vibration and so
 Difficulty comes from **enabling systems** on the same tank rather than building new vehicles.
 
 ### 7.1 Training missions (later phase)
+
+Since 2026-12-04 the training is a path of short lessons by seat instead ([training.md](training.md), F4.5): each mechanic taught a step at a time and each setting tried before it is chosen. The staged missions below were the first idea.
 | Stage | Turret | Loading | Gears | Engine |
 |---|---|---|---|---|
 | 1. Driving course | Locked forward | n/a | High range only | Pre-started |
