@@ -219,6 +219,18 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('on the training marker (F4.5): the arrow and its tag, alone (drawn over the cabin, so it never meets its faces)', async () => {
+    const { createTrainingMarker } = await import('../src/scene-assets/training-marker.scene-asset.js');
+    const marker = createTrainingMarker();
+    marker.updateMatrixWorld(true);
+    expectNone([marker], CABIN_GAP);
+    // Drawn over the cabin: neither the arrow nor the tag tests the depth buffer.
+    marker.traverse((o) => {
+      const material = (o as { material?: { depthTest: boolean } }).material;
+      if (material) expect(material.depthTest).toBe(false);
+    });
+  });
+
   it('with the hatches shut: the lids in their holes, the turret facing every way it turns', () => {
     const shut = (o: Object3D, hatch: 'driver' | 'gunner') => {
       o.getObjectByName(cabin.HATCH_LID_NAMES[hatch].open)!.visible = false;

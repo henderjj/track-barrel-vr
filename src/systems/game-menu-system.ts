@@ -49,6 +49,7 @@ import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
 import { stepVolume, volumeAt, volumeText } from '../sim/volume.js';
+import { chooseTrainingSetting, LESSON_BUTTON_IDS, shownLesson, skipStep, startLesson, startNextLesson, stopLesson, trainingChoice, trainingStatus, yourTankLine } from './training-system.js';
 
 /** The range's anti-tank gun's board (src/sim/range.ts RANGE_TARGETS, the 250 m one): the Combat tab's Ready on the gun lays on it, a soft target for HE's blast. */
 const GUN_TARGET = 1;
@@ -527,6 +528,31 @@ export class GameMenuSystem extends createSystem({}) {
         this.render();
       });
     }
+    // The Training tab (F4.5, docs/training.md): a lesson starts with the menu closed, to look at the board and the controls.
+    for (const id of LESSON_BUTTON_IDS) {
+      ui.on(id, () => {
+        this.setOpen(false);
+        startLesson(id.slice('menu-lesson-'.length));
+      });
+    }
+    ui.on('menu-lesson-next', () => {
+      this.setOpen(false);
+      startNextLesson();
+    });
+    ui.on('menu-lesson-skip', () => {
+      skipStep();
+      this.render();
+    });
+    ui.on('menu-lesson-stop', () => {
+      stopLesson();
+      this.render();
+    });
+    for (let i = 0; i < MAX_OPTIONS; i++) {
+      ui.on(`row-trainchoice-${i}`, () => {
+        chooseTrainingSetting(i);
+        this.render();
+      });
+    }
     for (const call of CALL_BUTTONS) {
       ui.on(`call-${call}`, () => {
         sendCrewCall(call);
@@ -842,6 +868,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.renderTuning();
       this.ui?.setText('menu-ambush-status', marchStatus('ambush') || ambushStatus());
       this.ui?.setText('menu-run-status', runStatus());
+      this.renderTraining();
       this.ui?.setText('menu-map-status', mapStatus());
       this.ui?.setText('menu-course-status', courseStatus());
       this.ui?.setText('menu-race-status', raceStatus());
@@ -920,6 +947,7 @@ export class GameMenuSystem extends createSystem({}) {
         ui.asset.getElementById(`vol-${item.key}-fill`)?.setProperties({ width: `${fill}%` });
       }
     }
+    this.renderTraining();
     CREW_COLORS.forEach((_, i) => this.select(`coat-${i}`, i === c.color));
     ui.show('menu-drive', !ride.active);
     ui.setText('menu-drive-status', driveStatus());
@@ -1047,6 +1075,28 @@ export class GameMenuSystem extends createSystem({}) {
       map: mapShown(),
     });
     for (const name of PRACTICE_NEWS) ui.show(`menu-${name}-status`, shown[name]);
+  }
+
+  /** The Training page: the lesson on highlighted, its status, the setting it offers to choose, and the choices so far. */
+  private renderTraining(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const on = shownLesson();
+    for (const id of LESSON_BUTTON_IDS) this.select(id, id === `menu-lesson-${on}`);
+    ui.setText('menu-training-status', trainingStatus());
+    ui.setText('menu-training-tank', yourTankLine());
+    const item = trainingChoice();
+    ui.show('row-trainchoice', item !== null);
+    if (item === null) return;
+    ui.setText('row-trainchoice-label', `Your ${item.label.toLowerCase()}`);
+    const current = item.current(settings);
+    for (let i = 0; i < MAX_OPTIONS; i++) {
+      const option = item.options[i];
+      ui.show(`row-trainchoice-${i}`, option !== undefined);
+      if (option === undefined) continue;
+      ui.setText(`row-trainchoice-${i}`, option[1]);
+      this.select(`row-trainchoice-${i}`, option[0] === current);
+    }
   }
 
   private renderTuning(): void {

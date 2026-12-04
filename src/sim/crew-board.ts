@@ -202,6 +202,8 @@ export interface BoardInput {
   /** A drill's own lines when no scenario is on (a range run, a race, a driving course): its name, then its tasks. '' for none. */
   drill: string;
   drillTasks: readonly string[];
+  /** Which of the drill's tasks are done (crossed off): a training lesson's (F4.5); none when absent. */
+  drillDone?: readonly boolean[];
   calls: readonly BoardCall[];
 }
 
@@ -284,7 +286,7 @@ export function boardText(input: Readonly<BoardInput>): BoardText {
     void counts;
   } else if (input.drill !== '') {
     objective = input.drill;
-    tasks = input.drillTasks.map((text) => ({ text, done: false }));
+    tasks = input.drillTasks.map((text, i) => ({ text, done: input.drillDone?.[i] ?? false }));
   } else {
     objective = 'None: free driving';
     tasks = [{ text: 'Menu: Practice or Battle', done: false }];
