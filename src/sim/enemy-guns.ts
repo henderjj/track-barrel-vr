@@ -967,11 +967,19 @@ export interface ShotOptions {
  * it strikes the cover short.
  */
 export function resolveShot(i: number, tank: Readonly<TankTarget>, shots: number, random: () => number, along = 0, opts: ShotOptions = {}): EnemyShot {
+  return fallOfShot(i, muzzleNear(i, tank.x, tank.z, [0, 0, 0], along, opts.off ?? 0), specOf(i), tank, shots, random, opts);
+}
+
+/**
+ * Where a shell fired from `from` with `spec`'s laying and spread goes at
+ * the tank as it is now (resolveShot's sums, for any gun: F5.20's AI tanks
+ * fire through it too). `gun` is only carried into the record.
+ */
+export function fallOfShot(gun: number, from: Vec3, spec: Readonly<EnemySpec>, tank: Readonly<TankTarget>, shots: number, random: () => number, opts: ShotOptions = {}): EnemyShot {
+  const i = gun;
   const truck = opts.truck === true;
   const box = truck ? 1 : (opts.box ?? 1);
   const turretOnly = !truck && opts.view === 'turret';
-  const spec = specOf(i);
-  const from = muzzleNear(i, tank.x, tank.z, [0, 0, 0], along, opts.off ?? 0);
   const dx0 = tank.x - from[0];
   const dz0 = tank.z - from[2];
   const range = Math.hypot(dx0, dz0);

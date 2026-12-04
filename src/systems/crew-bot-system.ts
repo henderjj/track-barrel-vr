@@ -2,7 +2,7 @@ import { createSystem, Euler, Matrix4, Quaternion, Vector3, VisibilityState } fr
 import type { PoseSample } from '../net/pose-codec.js';
 import { settings } from '../settings.js';
 import { AMMO, type AmmoKind } from '../sim/ammo.js';
-import { aimAt, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, syncCourseFaces, TARGET_NAMES, targetFaces } from '../sim/ballistics.js';
+import { AI_TARGET_FIRST, AI_TARGETS, aimAt, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, syncCourseFaces, TARGET_NAMES, targetFaces } from '../sim/ballistics.js';
 import { aimBoard, BOARD_FIRST, lineClosed, lineFor } from '../sim/biathlon.js';
 import { boxAt, LINE_ACROSS } from '../sim/course.js';
 import { FIRST_COLUMN, FIRST_TANK, isColumn, isTank } from '../sim/enemy-guns.js';
@@ -57,6 +57,7 @@ import { firingLampLit } from './firing-lamp-system.js';
 import { handUse } from './grip-system.js';
 import { loadedRound, loadingShown, scriptLoadingHand } from './loading-system.js';
 import { raceLineNow, shownRun } from './range-run-system.js';
+import { skirmishShown } from './units-system.js';
 import { enemyAlong, enemyRevealed, enemyShared } from './enemy-system.js';
 import { shownAmbush } from './missions-system.js';
 import { findControl, type ScriptedHand, scriptedHands } from './mechanism-system.js';
@@ -753,11 +754,20 @@ export class CrewBotSystem extends createSystem({}) {
    */
   private enemyTarget(x: number, z: number): number {
     const enemy = enemyShared();
-    if (!enemy.on) return -1;
+    // The skirmish's AI enemies too (F5.20): each one's face is on while it is alive and drawn.
+    const fight = skirmishShown().phase === 'hold' || skirmishShown().phase === 'meet';
+    if (!enemy.on && !fight) return -1;
     for (let i = 0; i < this.faces.length; i++) {
+      const a = i - AI_TARGET_FIRST;
+      if (a >= 0 && a < AI_TARGETS) {
+        const live = fight ? liveFace(i) : null;
+        this.foeSkip[i] = !live || live.off === true;
+        if (live && !this.foeSkip[i]) Object.assign(this.faces[i], live);
+        continue;
+      }
       const j = i - ENEMY_TARGET_FIRST;
       const tank = j >= FIRST_TANK;
-      this.foeSkip[i] = j < 0 || j >= enemy.alive.length || !enemy.present[j] || !enemy.alive[j]
+      this.foeSkip[i] = !enemy.on || j < 0 || j >= enemy.alive.length || !enemy.present[j] || !enemy.alive[j]
         || (!tank && !enemyRevealed(j))
         || (isColumn(j) && !onRoad(enemyAlong(j)));
       if (tank && !this.foeSkip[i]) {
