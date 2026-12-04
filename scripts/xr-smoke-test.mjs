@@ -4281,7 +4281,6 @@ async function theCaptureTheFlag() {
   await menuButtonPress();
   await menuClick('menu-ctf-size-3');
   const sized = await waitFor('3 a side', () => ctf().settings.size === 3 && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
-  const calls = evalInApp('window.__crewBoard.calls().length');
   await menuClick('menu-ctf-practice-their-flag');
   const on = await waitFor('the match on, by their flag', () => {
     const s = ctf();
@@ -4302,7 +4301,8 @@ async function theCaptureTheFlag() {
     const s = ctf();
     return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
   }, 20000, 250).catch(() => ctf());
-  const said = evalInApp(`window.__crewBoard.calls().slice(${calls}).map((c) => c.text)`);
+  // The board's log is capped, so the newest few calls, not a slice from an old length.
+  const said = evalInApp('window.__crewBoard.calls().slice(-6).map((c) => c.text)');
   check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
     aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
     `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);

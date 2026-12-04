@@ -1205,7 +1205,6 @@ async function ctfChecks(host, guest, label) {
   }, 8000).catch(() => null);
   check(`The guest's Team size → 3 a side reaches the host (${label})`, sized !== null);
 
-  const calls = await guest.page.evaluate(() => window.__crewBoard.calls().length);
   await guest.page.evaluate(() => window.__ctf.start('their-flag'));
   const on = await waitFor('the match on both pages', async () => {
     const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
@@ -1218,7 +1217,8 @@ async function ctfChecks(host, guest, label) {
   await host.page.evaluate(([x, z]) => { const t = window.__drive.state(); window.__drive.place(x, z + 6, t.heading); }, [on?.h.flags[1].x ?? 0, on?.h.flags[1].z ?? -552]);
   const aboard = await waitFor("their flag aboard on the guest's page", async () => {
     const g = await ctf(guest);
-    const said = await guest.page.evaluate((n) => window.__crewBoard.calls().slice(n).map((c) => c.text), calls);
+    // The board's log is capped, so the newest few calls, not a slice from an old length.
+    const said = await guest.page.evaluate(() => window.__crewBoard.calls().slice(-6).map((c) => c.text));
     return g.flags[1].at === 'carried' && g.flags[1].carrier === 0 && !g.drawn.mastFlag[1] && said.includes('Flag aboard! Drive it home') ? g : null;
   }, 20000).catch(() => null);
   check(`Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`, aboard !== null,
