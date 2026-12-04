@@ -9,11 +9,11 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 ## What players experience
 
 - **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches and hull in sights chosen so far. Pressing a lesson closes the menu and starts it.
-- **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (or short of the biathlon ground's mud for Ground, or halted at its first firing line for At range), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. A gunner's lesson also turns the turret forward, puts every shell back in the rack with the breech open, and loads the mixed rack (two AP, an HE, a smoke), whose rows the steps name; the player's own rack comes back at the end. Getting there takes a moment; the board says *Getting ready...*.
+- **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (facing east along the cross road for Moving, so its fast turn has open fields ahead; short of the biathlon ground's mud for Mud, or halted at its first firing line for At range), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. A gunner's lesson also turns the turret forward, puts every shell back in the rack with the breech open, and loads the mixed rack (two AP, an HE, a smoke), whose rows the steps name; the player's own rack comes back at the end. Getting there takes a moment; the board says *Getting ready...*.
 - **One small step at a time.** The crew board's OBJECTIVE says *Training: Start the engine (1 of 7)*; its TASKS show the step just done crossed off and the step on now, in ten words or fewer (*Hold the green STARTER button*). An amber arrow bobs just above the control the step is about, with the same words on a tag above it, drawn over the cabin so a housing never hides it. A step done by a trigger or by driving has no arrow.
-- **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud, the turret swung 30°, a board laid within half a mil, the breech closed, a round fired) and the next shows at once.
+- **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud, the turret swung 30°, a board laid within half a mil, the breech closed, a round fired). The step done stays on the board for 3 s, crossed off with its why, before the next shows and the arrow moves (John's headset try, 4 December 2026: moving on at once was a bit quick). A step done within a second of showing (the player was already doing it, as a shell rammed in one go ticks off the loading steps) moves on without the rest, and so does the hard turn, whose next step says to ease it before a track comes off.
 - **The arrow stays out of the sight.** With an eye at the gunsight the arrow and tag hide, so they never hang in front of it; the board still shows the step.
-- **The reason, briefly.** Under the new step, for 6 s, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
+- **The reason, briefly.** Through the rest and for 6 s under the new step, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
 - **Help when stuck.** After 20 s on a step, a hint line replaces the why (*The T-handle under the switches: grip it and pull*). Training → Skip step moves on; a skipped step counts on the result.
 - **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start: Menu, Training*, and the Training page shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
 - **Progress is kept** in the browser: the lessons done show on the status line next time, and Next lesson starts the first one not done.
@@ -23,10 +23,12 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 | Lesson | Steps (ticked off by) | Setup | Choice |
 | --- | --- | --- | --- |
 | D1 Start the engine | Hold the starter (running); full procedure: battery on (power), ignition on, choke right out, hold the starter until it catches (running), choke to half and let it settle (4 s at half), warmed up for you: choke fully in | Training area, engine off, brake on, Starter button | Engine start |
-| D2 Move off and steer | Brake off; both tillers forward (5 km/h); left tiller back (turned 30° left); right tiller back (30° right); tillers to the middle (stopped); both back (reversing at 2 km/h); stop and brake on | Engine warm, brake on, Automatic | |
+| D2 Move off and steer | Brake off; both tillers forward (5 km/h); left tiller back (turned 30° left); right tiller back (30° right); flat out, then turn (the tracks groan: sideways push 2.0 m/s², from about 27 km/h); ease the turn (under 1.5 m/s², no strain); let go to stop, then both back (reversing at 2 km/h); stop and brake on | Training area's start facing east along the cross road (open fields), engine warm, brake on, Automatic | |
 | D3 Gears | Stick shift: lever into 2nd (engaged); right trigger (5 km/h); change up to 3rd; slow and change down to 2nd; Clutch: stop and hold the left trigger in; clutch in, 2nd, ease out (moving, clutch out); clutch in, 3rd, clutch out | Engine warm, Stick shift | Gearbox |
 | D4 Seeing out | Look into the periscope (an eye at its window); turn it 20° with its crank; back to ahead; open the hatch by its latch; raise the seat (head out); seat down and hatch shut | Engine warm, brake on, hatches shut | Open hatches |
-| D5 Ground and strain | Into the mud (half the tracks on it); out the far side and 15 m on; speed up and turn hard (strain 0.3, or a track thrown); ease off (no strain); the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
+| D5 Mud and heat | Into the mud (half the tracks on it); out the far side and 15 m on; the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
+
+The hard turn was D5's until John's headset try (4 December 2026): after the mud the tank faces the ford with 50 m to spare, too little to reach the speed a turn strains the tracks at (about 27 km/h, 150 m flat out in Automatic). It moved to D2 on the training area's open fields, where it belongs with the other turns, and D5 became Mud and heat.
 
 Two steps shorten a wait honestly: D1's last step warms the engine at once (*Warmed up for you*), since a real warm-up to 40 °C takes about 90 s, and D5's heat step sets the coolant hot (as Combat → Engine heat → Hot does), since cooking it by labouring takes two minutes.
 
@@ -49,8 +51,9 @@ Each loading step counts the ones after it (a shell in the breech has been taken
 | What | Value | Why |
 | --- | --- | --- |
 | Step words | 10 or fewer; why 70 characters or fewer | small chunks (John); `test/training.test.ts` checks every step |
-| Steps a lesson | 5 to 8 | 1 to 3 minutes a lesson |
-| Why shown | 6 s under the next step | long enough to read at a glance, gone before it clutters |
+| Steps a lesson | 4 to 8 | 1 to 3 minutes a lesson |
+| Rest after a step done | 3 s, crossed off with its why; none if done within 1 s of showing | John: moving on at once was a bit quick |
+| Why shown | through the rest and 6 s under the next step | long enough to read at a glance, gone before it clutters |
 | Hint after | 20 s on one step | |
 | Arrow | 5 cm long, its tip 3 cm over the handle, bobbing 8 mm; tag 20 × 6 cm, 9.5 cm over the tip | readable at arm's length, clear of the hand on the handle |
 | Turn ticked | 30° | a deliberate turn, not a wobble |
@@ -90,9 +93,16 @@ XR step 6zl (part 1): Training → Load, fire by a ray click seats the gunner wi
 3. Wait 20 s on a step: a hint line should come. Training → Skip step should move on.
 4. At the end the board should say *Done in ...* and *Choose your engine start*. Open Training: *Your engine start* should show your own setting highlighted. Pick one.
 5. Training → Gears: Stick shift then Clutch. Say whether the steps teach the gearbox well enough to choose between Automatic, Stick shift and Clutch.
-6. Training → Moving, Seeing out and Ground. For each, say whether the arrow lands on the right control (the periscope's crank, the hatch latch, the seat lever) and whether any step was hard to tick off.
+6. Training → Moving, Seeing out and Mud. For each, say whether the arrow lands on the right control (the periscope's crank, the hatch latch, the seat lever) and whether any step was hard to tick off.
 7. Training's status line should list the lessons done, and Next lesson start the first one not done. *Your tank:* should match your Tank and Sound and view settings.
 8. The perf HUD's frame time with the arrow showing, compared with none.
+
+### After John's first try (4 December 2026)
+
+16. Training → Engine again. Each step done should stay crossed off with its *Why* for about 3 s, the arrow gone, before the next step shows. Say whether the pace is right now.
+17. Training → Moving. You should start facing east along the cross road. Go flat out and turn: the tracks should groan and the next step (ease the turn) show at once. The commander should say nothing during the lesson (the board still notes *Tracks straining*). Say whether there was room.
+18. Training → Mud: into the mud and out, then the heat steps, with no commander calls.
+19. Outside training, turn too fast twice in one session: the commander should say *Easy on the turn* the first time only.
 
 ### The Gunner course
 
