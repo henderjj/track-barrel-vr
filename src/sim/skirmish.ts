@@ -121,7 +121,7 @@ export function contactPlaces(map: Readonly<MapDef>, size: number): [number, num
  * AI tank couldn't stand (in a wood, by a wall, in the river) is skipped
  * for the next one out, or one a gap further back.
  */
-function lineAbreast(x: number, z: number, h: number, n: number, gap: number): [number, number, number][] {
+export function lineAbreast(x: number, z: number, h: number, n: number, gap: number): [number, number, number][] {
   const out: [number, number, number][] = [];
   // Right of heading h is (cos h, −sin h); behind it is (sin h, cos h).
   const rx = Math.cos(h);
@@ -157,7 +157,7 @@ export function skirmishSetup(map: Readonly<MapDef>, size: number, crew: boolean
 
 /** A skirmish: its fight, its phase and its clock. The host steps it. */
 export class Skirmish {
-  readonly fight = new AiFight();
+  constructor(readonly fight: AiFight = new AiFight()) {}
   phase: SkirmishPhase = 'off';
   size: number = SKIRMISH.size;
   time = 0;
@@ -183,8 +183,9 @@ export class Skirmish {
 
   /** Stop it: every AI tank goes. */
   stop(): void {
-    this.fight.stop();
+    // The fight is shared with capture the flag (F5.22): only this skirmish's own is stopped.
     if (this.phase !== 'off') {
+      this.fight.stop();
       this.phase = 'off';
       this.version++;
     }

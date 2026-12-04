@@ -42,7 +42,7 @@ import type { Vec3 } from './ballistics.js';
 import { action, RUNNING, selector, SUCCESS, type TreeContext, type TreeNode, when } from './behaviour-tree.js';
 import { SPOTTING, spotRate, type TankView } from './combat.js';
 import { type DamageHit, resolveDamage, type TankPose } from './damage.js';
-import { fallOfShot, groundBlocks, HULL_SIGHT, obstaclesBlock, type SightCheck, TANK_SILHOUETTE, type TankTarget } from './enemy-guns.js';
+import { ENEMY_GUN, fallOfShot, groundBlocks, HULL_SIGHT, obstaclesBlock, type SightCheck, TANK_SILHOUETTE, type TankTarget } from './enemy-guns.js';
 import { waterDepth } from './course.js';
 import { onBridgeWay } from './map-bridges.js';
 import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
@@ -50,7 +50,7 @@ import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
 import { createTrip, RoadPlanner, type Trip } from './road-graph.js';
-import { headingTo, noJob, type Job, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
+import { type BrainFlags, headingTo, noJob, type Job, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
 import { groundHeight } from './terrain.js';
 import { wrapAngle } from './turret.js';
 import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
@@ -61,12 +61,47 @@ export type Team = 0 | 1;
 export const MAX_SIDE = 5;
 /** Every tank in a fight: team 0's first (the players' tank, when in, is 0), then team 1's. */
 export const MAX_FIGHT = 2 * MAX_SIDE;
+/** Anti-tank guns dug in at each team's farm (capture the flag's base guns, F5.22, docs/ctf.md). */
+export const MAX_GUNS = 2;
+/** The first gun's id: the guns come after the tanks, team 0's then team 1's. */
+export const GUN_FIRST = MAX_FIGHT;
+/** Every unit in a fight: the tanks, then the guns. */
+export const MAX_UNITS = MAX_FIGHT + 2 * MAX_GUNS;
 
 /** Team 0's call signs, the players' tank first (Able); team 1's are its tanks' names. */
 export const TEAM_NAMES: readonly (readonly string[])[] = [
   ['Able', 'Baker', 'Charlie', 'Dog', 'Easy'],
   ['Tank A', 'Tank B', 'Tank C', 'Tank D', 'Tank E'],
 ];
+/** Each team's guns' names (team 0's are the crew's own). */
+export const GUN_NAMES: readonly (readonly string[])[] = [
+  ['Our gun 1', 'Our gun 2'],
+  ['Their gun 1', 'Their gun 2'],
+];
+
+/** Unit `id`'s team. */
+export function teamOf(id: number): Team {
+  if (id < MAX_FIGHT) return id < MAX_SIDE ? 0 : 1;
+  return id - GUN_FIRST < MAX_GUNS ? 0 : 1;
+}
+
+/** Whether unit `id` is a gun. */
+export function isGun(id: number): boolean {
+  return id >= GUN_FIRST && id < MAX_UNITS;
+}
+
+/** A gun's numbers: dug in, it shows little, sees from behind its shield, and lays only within its arc. */
+export const AI_GUN = {
+  /** Its layer's eye above the ground, m, and the top of what shows of it, m. */
+  eye: 1.2,
+  shows: 1.1,
+  /** It lays within this either side of the way it is dug in, rad (its trail and pit). */
+  arc: 0.6,
+  /** Its shield and carriage as a shell finds them, against a Sherman's size. */
+  box: 0.55,
+  /** Its muzzle ahead of its middle, m. */
+  muzzleAhead: 2.9,
+} as const;
 
 /** The AI's numbers. */
 export const TANK_AI = {
@@ -113,10 +148,24 @@ export const TANK_AI = {
   /** Its turret scans this far either side of its way while watching, rad, at this rate, rad/s. */
   scan: 0.6,
   scanRate: 0.25,
+  /** Capture the flag (F5.22): a flag's carrier is spotted this much quicker; it fires on the move at what is within `carrierFire` m, its aim this much the worse. */
+  carrierSpot: 1.5,
+  /** Going for a flag (take, recover, chase), it halts to fight only an enemy within this, m. */
+  pushFight: 300,
+  /** Within this of the flag (or the carrier) it is going for, m, it rushes in: no halting to fight, firing on the move. */
+  rush: 300,
+  carrierFire: 200,
+  movingAim: 2.5,
 } as const;
 
 /** How AI tanks lay and fire: the allies' numbers (F5.19) for both sides, so equal teams are equal. */
 export const AI_SPEC = ALLY_SPEC;
+
+/** The jobs a tank goes to by bounds on a long trip (one following the crew, carrying, chasing or escorting a flag keeps going). */
+const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, none: false };
+
+/** The jobs that push on past enemies further than TANK_AI.pushFight (capture the flag's, F5.22). */
+const PUSHES: Readonly<Record<string, boolean>> = { take: true, recover: true, chase: true };
 
 /** What the tree asks the tank to do until it's asked again. */
 const HALT = 0;
@@ -191,6 +240,11 @@ export interface AiTank {
   /** Tanks it has knocked out, and who knocked it out (-1). */
   kills: number;
   by: number;
+  /** A gun dug in at its farm (F5.22): it never moves and has no tree. */
+  gun: boolean;
+  /** Capture the flag (F5.22, src/sim/ctf.ts): it carries the other team's flag; it is in a flag's ring taking, returning or picking one up. */
+  carrying: boolean;
+  atFlag: boolean;
 }
 
 /** A shot in an AI fight (the `unit-shot` event with `side: 'fight'`). */
@@ -255,12 +309,41 @@ export interface FightSetup {
   graph?: MapRoadGraph;
   seed: number;
   tuning?: Readonly<FightTuning>;
+  /** Each team's guns dug in (F5.22): x, z and the yaw its model is laid at (as MapTeam.guns); none if left out. */
+  guns?: readonly (readonly { x: number; z: number; yaw: number }[])[];
 }
 
 /** A shell on its way, applied when it gets there. */
 interface Arrival {
   at: number;
   shot: FightShot | null;
+}
+
+/**
+ * The looks the fight takes in turn, as viewer and target: each pair of
+ * tanks on opposite sides (team 0's look, then team 1's back), then each
+ * gun and each tank of the other side (the gun's look, then the tank's).
+ */
+const LOOK_VIEWER: Uint8Array = new Uint8Array(2 * MAX_SIDE * MAX_SIDE + 4 * MAX_GUNS * MAX_SIDE);
+const LOOK_TARGET: Uint8Array = new Uint8Array(LOOK_VIEWER.length);
+{
+  let n = 0;
+  for (let q = 0; q < 2 * MAX_SIDE * MAX_SIDE; q++) {
+    const pair = q >> 1;
+    const a = Math.floor(pair / MAX_SIDE);
+    const b = MAX_SIDE + (pair % MAX_SIDE);
+    LOOK_VIEWER[n] = q & 1 ? b : a;
+    LOOK_TARGET[n++] = q & 1 ? a : b;
+  }
+  for (let g = GUN_FIRST; g < MAX_UNITS; g++) {
+    const first = teamOf(g) === 0 ? MAX_SIDE : 0;
+    for (let k = first; k < first + MAX_SIDE; k++) {
+      LOOK_VIEWER[n] = g;
+      LOOK_TARGET[n++] = k;
+      LOOK_VIEWER[n] = k;
+      LOOK_TARGET[n++] = g;
+    }
+  }
 }
 
 const VIEW_NONE = 0;
@@ -275,11 +358,12 @@ interface AiContext extends TreeContext {
 }
 
 function freshTank(id: number): AiTank {
-  const team: Team = id < MAX_SIDE ? 0 : 1;
+  const team = teamOf(id);
+  const gun = isGun(id);
   return {
     id,
     team,
-    name: TEAM_NAMES[team][id % MAX_SIDE],
+    name: fightName(id),
     ai: true,
     present: false,
     alive: true,
@@ -327,6 +411,9 @@ function freshTank(id: number): AiTank {
     cramped: 0,
     kills: 0,
     by: -1,
+    gun,
+    carrying: false,
+    atFlag: false,
   };
 }
 
@@ -342,8 +429,12 @@ function hardBlocked(x: number, z: number): boolean {
 export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
   'tank',
   when('knocked out', (c) => !c.u.alive, action('knocked out', (c) => c.f.halt(c.u, NaN))),
+  // Capture the flag (F5.22): halted in a flag's ring until it has the flag (or has it home); it still fires.
+  when('at a flag', (c) => c.u.atFlag, action('hold at the flag', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
   when('track off', (c) => c.u.immobile, action('fight where it stands', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
   when('stuck', (c) => c.u.unstick > 0, action('back up, stuck', (c) => c.f.backOff(c.u))),
+  // Carrying the flag home: it doesn't stop to fight or back off, firing on the move at anything close.
+  when('carrying the flag', (c) => c.u.carrying, action('carry it home', (c) => c.f.doJob(c.u, c.u.job))),
   when('shot at unseen', (c) => c.u.backing > 0, action('back off from the flash', (c) => c.f.backOff(c.u))),
   when('ordered', (c) => c.u.order !== null, action('carry out the order', (c) => c.f.doJob(c.u, c.u.order as Job))),
   when(
@@ -360,7 +451,9 @@ export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
  * team 0 if it is in. The host steps it.
  */
 export class AiFight {
-  readonly units: AiTank[] = Array.from({ length: MAX_FIGHT }, (_, i) => freshTank(i));
+  readonly units: AiTank[] = Array.from({ length: MAX_UNITS }, (_, i) => freshTank(i));
+  /** The tanks alone (the first MAX_FIGHT units): what the brains read. */
+  readonly tanks: AiTank[] = this.units.slice(0, MAX_FIGHT);
   readonly brains: [TeamBrain, TeamBrain];
   /** What each team's mode asks of it. */
   readonly stance: [Stance, Stance] = ['hold', 'hold'];
@@ -375,6 +468,8 @@ export class AiFight {
   readonly crewHits: FightShot[] = [];
   /** Shots fired, all told. */
   shotsFired = 0;
+  /** Capture the flag's flags as the brains plan round them (F5.22, src/sim/ctf.ts); null in a skirmish. */
+  flags: BrainFlags | null = null;
   private positions: readonly MapPosition[] = [];
   private homes: readonly [readonly [number, number], readonly [number, number]] = [
     [0, 0],
@@ -382,9 +477,9 @@ export class AiFight {
   ];
   private planner: RoadPlanner | null = null;
   private random: () => number = rng(1);
-  /** Per viewer and target (viewer × MAX_FIGHT + target): what it sees, how far it has got to spotting it. */
-  private readonly view = new Uint8Array(MAX_FIGHT * MAX_FIGHT);
-  private readonly spotted = new Float32Array(MAX_FIGHT * MAX_FIGHT);
+  /** Per viewer and target (viewer × MAX_UNITS + target): what it sees, how far it has got to spotting it. */
+  private readonly view = new Uint8Array(MAX_UNITS * MAX_UNITS);
+  private readonly spotted = new Float32Array(MAX_UNITS * MAX_UNITS);
   private cursor = 0;
   private treeCursor = 0;
   private planCursor = 0;
@@ -422,6 +517,18 @@ export class AiFight {
     this.view.fill(0);
     this.spotted.fill(0);
     for (const a of this.arrivals) a.shot = null;
+    for (let i = GUN_FIRST; i < MAX_UNITS; i++) {
+      const u = freshTank(i);
+      const g = setup.guns?.[u.team]?.[(i - GUN_FIRST) % MAX_GUNS];
+      if (g) {
+        u.present = true;
+        u.x = u.checkX = g.x;
+        u.z = u.checkZ = g.z;
+        // The model's +Z is laid at `yaw`; heading 0 faces −z.
+        u.heading = wrapAngle(g.yaw + Math.PI);
+      }
+      this.units[i] = u;
+    }
     for (let i = 0; i < MAX_FIGHT; i++) {
       const u = freshTank(i);
       const team = u.team;
@@ -442,6 +549,7 @@ export class AiFight {
       u.treeIn = ((i % MAX_SIDE) % 4) * (TANK_AI.treeEvery / 4);
       u.lookIn = (i % 5) * 0.05;
       this.units[i] = u;
+      this.tanks[i] = u;
     }
     this.on = true;
     this.version++;
@@ -458,14 +566,14 @@ export class AiFight {
   /** Tanks of `team` there and in action. */
   alive(team: Team): number {
     let n = 0;
-    for (const u of this.units) if (u.team === team && u.present && u.alive) n++;
+    for (const u of this.tanks) if (u.team === team && u.present && u.alive) n++;
     return n;
   }
 
   /** Tanks of `team` there at all. */
   count(team: Team): number {
     let n = 0;
-    for (const u of this.units) if (u.team === team && u.present) n++;
+    for (const u of this.tanks) if (u.team === team && u.present) n++;
     return n;
   }
 
@@ -478,13 +586,13 @@ export class AiFight {
 
   /** What tank `v` sees of tank `t`, and how far it has got to spotting it (tests and the hook). */
   sees(v: number, t: number): { view: TankView; spot: number } {
-    const i = v * MAX_FIGHT + t;
+    const i = v * MAX_UNITS + t;
     return { view: VIEWS[this.view[i] ?? 0], spot: this.spotted[i] ?? 0 };
   }
 
   /** Tank `v` has tank `t` spotted already (tests, shortcuts). */
   spotNow(v: number, t: number): void {
-    this.spotted[v * MAX_FIGHT + t] = 1;
+    this.spotted[v * MAX_UNITS + t] = 1;
   }
 
   /** The players fired (their flash gives them away for a while). */
@@ -511,6 +619,30 @@ export class AiFight {
     u.checkX = x;
     u.checkZ = z;
     u.tripKey = -1;
+    this.version++;
+  }
+
+  /**
+   * Tank `i` back in action at (x, z) facing `heading` (F5.22's replacement
+   * tank): fresh, halted, unseen by anyone and seeing no one, its kills kept.
+   */
+  revive(i: number, x: number, z: number, heading: number): void {
+    const old = this.units[i];
+    if (!old || old.gun) return;
+    const u = freshTank(i);
+    u.present = true;
+    u.ai = old.ai;
+    u.slot = old.slot;
+    u.kills = old.kills;
+    u.x = u.checkX = x;
+    u.z = u.checkZ = z;
+    u.heading = heading;
+    this.units[i] = u;
+    this.tanks[i] = u;
+    for (let k = 0; k < MAX_UNITS; k++) {
+      this.view[i * MAX_UNITS + k] = this.view[k * MAX_UNITS + i] = VIEW_NONE;
+      this.spotted[i * MAX_UNITS + k] = this.spotted[k * MAX_UNITS + i] = 0;
+    }
     this.version++;
   }
 
@@ -552,11 +684,11 @@ export class AiFight {
     this.plan();
     // Each team first on alternate steps, so neither always fires or moves first.
     this.flip = !this.flip;
-    for (let n = 0; n < MAX_FIGHT; n++) {
-      const u = this.units[this.flip ? (n + MAX_SIDE) % MAX_FIGHT : n];
+    for (let n = 0; n < MAX_UNITS; n++) {
+      const u = this.units[n >= MAX_FIGHT ? n : this.flip ? (n + MAX_SIDE) % MAX_FIGHT : n];
       if (u.present && u.ai) this.fight(u, dt, ctx, out);
     }
-    for (const u of this.units) if (u.present && u.ai) this.move(u, dt);
+    for (const u of this.tanks) if (u.present && u.ai) this.move(u, dt);
     return out.length;
   }
 
@@ -602,8 +734,17 @@ export class AiFight {
 
   /** Whether the tank fights where it is: one following the crew breaks off beyond breakOff from its place. */
   fightsHere(u: AiTank): boolean {
-    if (u.job.kind !== 'follow' || u.order) return true;
+    if (u.order) return true;
+    // Going for a flag (or after its carrier), it halts only for an enemy close by; one further off it drives on
+    // past. In its last stretch it rushes in, firing on the move.
+    if (PUSHES[u.job.kind]) return false;
+    if (u.job.kind !== 'follow') return true;
     return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
+  }
+
+  /** Whether tank `u` is in the last stretch to a flag (or its carrier): it drives on in, firing on the move. */
+  rushing(u: AiTank): boolean {
+    return PUSHES[u.job.kind] === true && !u.order && Math.hypot(u.job.x - u.x, u.job.z - u.z) < TANK_AI.rush;
   }
 
   /** A fighting position within coverReach, not where it is already, and not a friend's: its index, or -1. */
@@ -674,9 +815,9 @@ export class AiFight {
       const t = this.units[shot.at];
       if (!t?.present || !t.alive) continue;
       // A shell landing near it from someone it hasn't spotted: it backs off from the flash.
-      if (t.ai && this.spotted[t.id * MAX_FIGHT + shot.by] < 1) {
+      if (t.ai && this.spotted[t.id * MAX_UNITS + shot.by] < 1) {
         const near = shot.hit || Math.hypot(shot.to[0] - t.x, shot.to[2] - t.z) < TANK_AI.nearMiss;
-        if (near && t.wary <= 0 && !t.immobile) {
+        if (near && t.wary <= 0 && !t.immobile && !t.gun) {
           t.alarmX = shot.from[0];
           t.alarmZ = shot.from[2];
           t.wary = TANK_AI.waryFor;
@@ -710,7 +851,7 @@ export class AiFight {
 
   /** Whether tank `u` has tank `t` (an id, -1 none) in view now. */
   private seesNow(u: AiTank, t: number): boolean {
-    return t >= 0 && this.view[u.id * MAX_FIGHT + t] !== VIEW_NONE;
+    return t >= 0 && this.view[u.id * MAX_UNITS + t] !== VIEW_NONE;
   }
 
   private send(shot: FightShot): void {
@@ -734,17 +875,14 @@ export class AiFight {
    * sight lines are spent.
    */
   private look(ctx: Readonly<FightContext>): void {
-    const total = 2 * MAX_SIDE * MAX_SIDE;
+    const total = LOOK_VIEWER.length;
     let lines = 0;
     for (let n = 0; n < total && lines + 2 <= TANK_AI.lines; n++) {
       const q = this.cursor;
       this.cursor = (this.cursor + 1) % total;
-      const pair = q >> 1;
-      const a = this.units[Math.floor(pair / MAX_SIDE)];
-      const b = this.units[MAX_SIDE + (pair % MAX_SIDE)];
-      const v = q & 1 ? b : a;
-      const t = q & 1 ? a : b;
-      const p = v.id * MAX_FIGHT + t.id;
+      const v = this.units[LOOK_VIEWER[q]];
+      const t = this.units[LOOK_TARGET[q]];
+      const p = v.id * MAX_UNITS + t.id;
       if (!v.present || !v.ai) continue;
       if (!v.alive || !t.present || !t.alive) {
         this.view[p] = VIEW_NONE;
@@ -762,11 +900,17 @@ export class AiFight {
   /** Tank v looks for tank t; returns the sight lines it took. */
   private lookAt(v: AiTank, t: AiTank, p: number, ctx: Readonly<FightContext>): number {
     this.eyeAt[0] = v.x;
-    this.eyeAt[1] = groundHeight(v.x, v.z) + TANK_AI.eye;
+    this.eyeAt[1] = groundHeight(v.x, v.z) + (v.gun ? AI_GUN.eye : TANK_AI.eye);
     this.eyeAt[2] = v.z;
     const ground = groundHeight(t.x, t.z);
     this.toAt[0] = t.x;
     this.toAt[2] = t.z;
+    if (t.gun) {
+      // A gun dug in shows only its shield: never more than a turret would.
+      this.toAt[1] = ground + AI_GUN.shows;
+      this.view[p] = this.open(ctx) ? VIEW_TURRET : VIEW_NONE;
+      return 1;
+    }
     this.toAt[1] = ground + HULL_SIGHT;
     if (this.open(ctx)) {
       this.view[p] = VIEW_FULL;
@@ -790,7 +934,7 @@ export class AiFight {
       const skill = v.team === 0 ? SKILL[this.tuning.skill].spot : this.tuning.spot;
       for (const t of this.units) {
         if (!t.present || t.team === v.team) continue;
-        const i = v.id * MAX_FIGHT + t.id;
+        const i = v.id * MAX_UNITS + t.id;
         const view = VIEWS[this.view[i]];
         if (view !== 'none' && t.alive && this.spotted[i] < 1) {
           s.range = Math.hypot(t.x - v.x, t.z - v.z);
@@ -799,7 +943,7 @@ export class AiFight {
           s.fired = t.firedAgo < SPOTTING.firedFor;
           s.alert = alert;
           s.driving = v.moving;
-          this.spotted[i] = Math.min(1, this.spotted[i] + spotRate(s, skill) * dt);
+          this.spotted[i] = Math.min(1, this.spotted[i] + spotRate(s, skill) * (t.carrying ? TANK_AI.carrierSpot : 1) * dt);
         } else if (view === 'none') {
           this.spotted[i] = Math.max(0, this.spotted[i] - SPOTTING.forget * dt);
         }
@@ -812,7 +956,7 @@ export class AiFight {
     const crew = !this.units[0].ai && this.units[0].present ? 0 : -1;
     for (let t = 0; t < 2; t++) {
       const b = this.brains[t];
-      b.watch(dt, this.units, this.stance[t]);
+      b.watch(dt, this.tanks, this.stance[t]);
       b.thinkIn -= dt;
     }
     for (let n = 0; n < 2; n++) {
@@ -821,7 +965,7 @@ export class AiFight {
       if (b.thinkIn > 0) continue;
       b.thinkIn += TEAM_AI.every;
       if (b.thinkIn < 0) b.thinkIn = 0;
-      b.think(this.units, this.stance[t], t === 0 ? crew : -1);
+      b.think(this.tanks, this.stance[t], t === 0 ? crew : -1, this.flags);
       this.brainTurn = (t + 1) % 2;
       this.work.brains++;
       break;
@@ -859,7 +1003,10 @@ export class AiFight {
     if (u.unstick > 0) u.unstick -= dt;
     if (!u.alive) return;
     const react = u.team === 0 ? SKILL[this.tuning.skill].react : this.tuning.react;
-    if (u.target >= 0 && !this.units[u.target].alive) {
+    const spec = u.gun ? ENEMY_GUN : AI_SPEC;
+    const held = u.target >= 0 ? this.units[u.target] : null;
+    // A gun lets a target go once it is out of its arc.
+    if (held && (!held.alive || (u.gun && Math.abs(wrapAngle(headingTo(u.x, u.z, held.x, held.z) - u.heading)) > AI_GUN.arc))) {
       u.target = -1;
       u.tracking = false;
       this.version++;
@@ -868,17 +1015,21 @@ export class AiFight {
     let bestRange = Infinity;
     for (const t of this.units) {
       if (!t.present || !t.alive || t.team === u.team) continue;
-      const i = u.id * MAX_FIGHT + t.id;
+      const i = u.id * MAX_UNITS + t.id;
       if (this.view[i] === VIEW_NONE || this.spotted[i] < 1) continue;
-      const range = Math.hypot(t.x - u.x, t.z - u.z);
+      // A gun lays only within its arc.
+      if (u.gun && Math.abs(wrapAngle(headingTo(u.x, u.z, t.x, t.z) - u.heading)) > AI_GUN.arc) continue;
+      // A flag's carrier first: every enemy that sees it takes it.
+      const range = Math.hypot(t.x - u.x, t.z - u.z) * (t.carrying ? 0.25 : 1);
       if (range < bestRange) {
         best = t.id;
         bestRange = range;
       }
     }
-    if (best >= 0 && !(u.tracking && this.seesNow(u, u.target))) {
+    const carrierNow = best >= 0 && best !== u.target && this.units[best].carrying;
+    if (best >= 0 && (carrierNow || !(u.tracking && this.seesNow(u, u.target)))) {
       if (!u.tracking || u.target !== best) {
-        u.ready = AI_SPEC.layFirst * react;
+        u.ready = spec.layFirst * react;
         u.shots = 0;
         if (!u.tracking) this.version++;
         u.target = best;
@@ -890,7 +1041,7 @@ export class AiFight {
     const sees = this.seesNow(u, u.target);
     if (u.tracking && !sees) {
       u.blind += dt;
-      if (u.blind >= AI_SPEC.loseAfter) {
+      if (u.blind >= spec.loseAfter) {
         u.tracking = false;
         u.target = -1;
         this.version++;
@@ -911,9 +1062,12 @@ export class AiFight {
     u.turret = wrapAngle(u.turret + Math.max(-step, Math.min(step, off)));
     if (!u.tracking) return;
     u.ready -= dt;
-    if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || Math.abs(u.speed) > 0.5) return;
+    // A carrier fires on the move, at what is close.
+    const moving = Math.abs(u.speed) > 0.5;
+    const onTheMove = moving && (u.carrying || PUSHES[u.job.kind] === true) && Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
+    if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || (moving && !onTheMove)) return;
     out.push(this.fire(u, this.units[u.target]));
-    u.ready = AI_SPEC.reload * react;
+    u.ready = spec.reload * react;
   }
 
   /**
@@ -922,20 +1076,26 @@ export class AiFight {
    */
   fire(u: AiTank, t: AiTank): FightShot {
     const crew = !t.ai;
-    const view = VIEWS[this.view[u.id * MAX_FIGHT + t.id]] === 'turret' ? 'turret' : 'full';
-    const aim = u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim;
+    // A gun shows only its shield and carriage: aimed at as a small target seen whole, turned to the shooter.
+    const view = t.gun ? 'full' : VIEWS[this.view[u.id * MAX_UNITS + t.id]] === 'turret' ? 'turret' : 'full';
+    const aim = (u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim) * (Math.abs(u.speed) > 0.5 ? TANK_AI.movingAim : 1);
     const tt = this.target;
     tt.x = t.x;
     tt.z = t.z;
     tt.ground = groundHeight(t.x, t.z);
-    tt.heading = t.heading;
+    tt.heading = t.gun ? headingTo(t.x, t.z, u.x, u.z) : t.heading;
     tt.speed = t.speed;
-    const h = u.heading + u.turret;
-    const from: Vec3 = [u.x - Math.sin(h) * ALLY.muzzleAhead, groundHeight(u.x, u.z) + ALLY.muzzleHeight, u.z - Math.cos(h) * ALLY.muzzleAhead];
-    const shot = fallOfShot(u.id, from, AI_SPEC, tt, u.shots, this.random, { aim, view, box: crew ? this.tuning.box : 1 });
+    const h = u.gun ? headingTo(u.x, u.z, t.x, t.z) : u.heading + u.turret;
+    const ahead = u.gun ? AI_GUN.muzzleAhead : ALLY.muzzleAhead;
+    const from: Vec3 = [u.x - Math.sin(h) * ahead, groundHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight), u.z - Math.cos(h) * ahead];
+    const box = t.gun ? AI_GUN.box : crew ? this.tuning.box : 1;
+    const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, u.shots, this.random, { aim, view, box });
     let result: FightShot['result'] = 'miss';
     let damage: DamageHit | undefined;
-    if (shot.hit) {
+    if (shot.hit && t.gun) {
+      // A shell on a gun's shield or carriage puts it out of action.
+      result = 'out';
+    } else if (shot.hit) {
       const p = this.pose;
       p.x = t.x;
       p.z = t.z;
@@ -1078,8 +1238,8 @@ export class AiFight {
       const moved = Math.abs(u.speed) * dt;
       u.x = nx;
       u.z = nz;
-      // Bounds on a long trip: every so far it halts to watch (not near its goal, nor following the crew).
-      if (u.intent === DRIVE && u.job.kind !== 'follow' && !u.order) {
+      // Bounds on a long trip: every so far it halts to watch (not near its goal, nor following the crew, nor racing a flag).
+      if (u.intent === DRIVE && BOUNDS[u.job.kind] && !u.order && !u.carrying) {
         u.boundLeft -= moved;
         if (u.boundLeft <= 0) {
           u.boundLeft = TANK_AI.bound;
@@ -1168,7 +1328,7 @@ export function fightShared(f: AiFight): FightShared {
 export function parseFight(raw: unknown): FightShared | null {
   const e = raw as Partial<Record<keyof FightShared, unknown>>;
   if (typeof e?.on !== 'boolean' || !Array.isArray(e.ids) || typeof e.v !== 'number') return null;
-  const n = Math.min(MAX_FIGHT, e.ids.length);
+  const n = Math.min(MAX_UNITS, e.ids.length);
   const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]) : []);
   const ids = list(e.ids);
   const names = list(e.names);
@@ -1182,9 +1342,9 @@ export function parseFight(raw: unknown): FightShared | null {
   s.v = e.v;
   for (let k = 0; k < n; k++) {
     const id = ids[k];
-    if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id >= MAX_FIGHT) continue;
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id >= MAX_UNITS) continue;
     s.ids.push(id);
-    s.names.push(typeof names[k] === 'string' ? (names[k] as string) : TEAM_NAMES[id < MAX_SIDE ? 0 : 1][id % MAX_SIDE]);
+    s.names.push(typeof names[k] === 'string' ? (names[k] as string) : fightName(id));
     s.alive.push(alive[k] !== false);
     s.immobile.push(immobile[k] === true);
     s.kills.push(typeof kills[k] === 'number' ? (kills[k] as number) : 0);
@@ -1194,8 +1354,9 @@ export function parseFight(raw: unknown): FightShared | null {
   return s;
 }
 
-/** A tank's name by its id in a fight. */
+/** A tank's (or a gun's) name by its id in a fight. */
 export function fightName(id: number): string {
+  if (isGun(id)) return GUN_NAMES[teamOf(id)][(id - GUN_FIRST) % MAX_GUNS] ?? '';
   return TEAM_NAMES[id < MAX_SIDE ? 0 : 1][id % MAX_SIDE] ?? '';
 }
 
@@ -1203,7 +1364,7 @@ export function fightName(id: number): string {
 export function parseFightShot(raw: unknown): FightShot | null {
   const e = raw as Record<string, unknown>;
   const vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
-  const index = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_FIGHT;
+  const index = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_UNITS;
   if (e?.side !== 'fight' || !index(e.by) || !index(e.at) || !vec(e.from) || !vec(e.to) || typeof e.hit !== 'boolean' || typeof e.flight !== 'number') return null;
   if (!['miss', 'bounce', 'tracked', 'out'].includes(e.result as string)) return null;
   return {

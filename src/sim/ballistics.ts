@@ -600,12 +600,15 @@ export function targetFaces(): HitFace[] {
 }
 
 /**
- * The AI fight's enemy tanks (F5.20, src/sim/tank-ai.ts): one face each for
- * team 1's MAX_SIDE tanks, after the battery's enemies, off until a fight
- * puts them there (UnitsSystem moves them as they drive). The crew's
- * allies have none: no friendly fire.
+ * The AI fight's enemies (F5.20, src/sim/tank-ai.ts): one face each for
+ * team 1's AI_TANK_TARGETS tanks, then (F5.22) its AI_GUN_TARGETS guns dug
+ * in at its farm, after the battery's enemies, off until a fight puts them
+ * there (UnitsSystem moves them as they drive). The crew's allies and
+ * guns have none: no friendly fire.
  */
-export const AI_TARGETS = 5;
+export const AI_TANK_TARGETS = 5;
+export const AI_GUN_TARGETS = 2;
+export const AI_TARGETS = AI_TANK_TARGETS + AI_GUN_TARGETS;
 function aiTankFaces(): HitFace[] {
   return Array.from({ length: AI_TARGETS }, () => ({ x: 0, y: -100, z: 0, halfWidth: 1, halfHeight: 1, yaw: 0 }));
 }
@@ -616,7 +619,7 @@ export function softTargets(): boolean[] {
     ...RANGE_TARGETS.map((t) => t.kind === 'gun'),
     ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i)),
-    ...Array.from({ length: AI_TARGETS }, () => false),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => k >= AI_TANK_TARGETS),
   ];
 }
 
@@ -626,7 +629,7 @@ export function armouredTargets(): boolean[] {
     ...RANGE_TARGETS.map(() => false),
     ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i)),
-    ...Array.from({ length: AI_TARGETS }, () => true),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => k < AI_TANK_TARGETS),
   ];
 }
 
@@ -654,7 +657,7 @@ function listTargets(map: MapDef): void {
     ...RANGE_TARGET_NAMES,
     ...(hasCourse ? COURSE_TARGETS.map((t) => t.name) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => enemyName(i).replace(/^./, (c) => c.toLowerCase())),
-    ...Array.from({ length: AI_TARGETS }, (_, k) => `tank ${String.fromCharCode(65 + k)}`),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => (k < AI_TANK_TARGETS ? `tank ${String.fromCharCode(65 + k)}` : `their gun ${k - AI_TANK_TARGETS + 1}`)),
   ];
 }
 listTargets(activeMap());

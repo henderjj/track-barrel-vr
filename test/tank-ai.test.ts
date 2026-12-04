@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { action, condition, FAILURE, RUNNING, selector, sequence, SUCCESS, type TreeContext, when } from '../src/sim/behaviour-tree.js';
-import { AI_TARGETS } from '../src/sim/ballistics.js';
+import { AI_TANK_TARGETS, AI_TARGETS } from '../src/sim/ballistics.js';
 import { waterDepth } from '../src/sim/course.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
@@ -21,6 +21,8 @@ import {
   fightShared,
   type FightShot,
   MAX_FIGHT,
+  MAX_GUNS,
+  MAX_UNITS,
   MAX_SIDE,
   parseFight,
   parseFightShot,
@@ -390,8 +392,9 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     expect(f.units[0].kills).toBe(1);
   });
 
-  it('has a shell face for each of team 1\'s tanks among the crew\'s targets', () => {
-    expect(AI_TARGETS).toBe(MAX_SIDE);
+  it('has a shell face for each of team 1\'s tanks among the crew\'s targets, and (F5.22) each of its guns', () => {
+    expect(AI_TANK_TARGETS).toBe(MAX_SIDE);
+    expect(AI_TARGETS).toBe(MAX_SIDE + MAX_GUNS);
   });
 
   it('shares its roster and its shots, and reads back what it sent', () => {
@@ -406,7 +409,7 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     const event = JSON.parse(JSON.stringify({ t: 'unit-shot', side: 'fight', ...shot }));
     expect(parseFightShot(event)).toMatchObject({ by: 0, at: MAX_SIDE, hit: shot.hit, result: shot.result });
     expect(parseFightShot({ ...event, side: 'ally' })).toBeNull();
-    expect(parseFightShot({ ...event, at: MAX_FIGHT })).toBeNull();
+    expect(parseFightShot({ ...event, at: MAX_UNITS })).toBeNull();
   });
 });
 

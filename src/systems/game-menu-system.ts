@@ -14,7 +14,8 @@ import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js
 import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
 import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
-import { setSkirmishSize, skirmishShown, skirmishStatus, startSkirmish, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
+import { ctfSettings, ctfShown, ctfStatus, setCtfSetting, setSkirmishSize, skirmishShown, skirmishStatus, startCtf, startSkirmish, stopCtf, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
+import { CTF, type CtfLength, type CtfPractice } from '../sim/ctf.js';
 import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
@@ -80,6 +81,10 @@ interface ChoiceRow {
 }
 
 const yesNo = (on: boolean) => (on ? '1' : '0');
+
+/** Capture the flag's practice shortcuts and match lengths, as the Missions tab's buttons (F5.22). */
+const CTF_PRACTICES: readonly CtfPractice[] = ['their-flag', 'carrying', 'defend'];
+const CTF_LENGTHS: readonly CtfLength[] = ['short', 'standard', 'long'];
 
 /** The rows of choice buttons: the crew's, standing or seated play, the live settings, then Practice's. */
 const CHOICE_ROWS: readonly ChoiceRow[] = [
@@ -677,6 +682,45 @@ export class GameMenuSystem extends createSystem({}) {
         this.render();
       });
     }
+    // Capture the flag (F5.22): Start and the practice shortcuts close the menu, to fight (on Two Farms); Stop and the settings leave it open.
+    ui.on('menu-ctf-start', () => {
+      this.setOpen(false);
+      stopRide();
+      startCtf();
+    });
+    ui.on('menu-ctf-stop', () => {
+      stopCtf();
+      this.render();
+    });
+    for (const practice of CTF_PRACTICES) {
+      ui.on(`menu-ctf-practice-${practice}`, () => {
+        this.setOpen(false);
+        stopRide();
+        startCtf(practice);
+      });
+    }
+    for (const size of CTF.sizes) {
+      ui.on(`menu-ctf-size-${size}`, () => {
+        setCtfSetting({ size });
+        this.render();
+      });
+    }
+    for (const length of CTF_LENGTHS) {
+      ui.on(`menu-ctf-length-${length}`, () => {
+        setCtfSetting({ length });
+        this.render();
+      });
+    }
+    for (const on of [true, false]) {
+      ui.on(`menu-ctf-guns-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ guns: on });
+        this.render();
+      });
+      ui.on(`menu-ctf-reinforce-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ reinforce: on });
+        this.render();
+      });
+    }
     // The Missions tab (F5.8): Start and Ambush close the menu, to fight; the status line sits below the buttons.
     ui.on('menu-escort-start', () => {
       this.setOpen(false);
@@ -885,6 +929,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.ui?.setText('menu-battle-status', scenarioStatus());
       this.ui?.setText('menu-troop-status', troopStatus());
       this.ui?.setText('menu-skirmish-status', skirmishStatus());
+      this.ui?.setText('menu-ctf-status', ctfStatus());
       this.ui?.setText('menu-hill-status', marchStatus('hill') || hillStatus());
       this.ui?.setText('menu-tune-status', tuningStatus());
       this.ui?.setText('menu-escort-status', escortStatus());
@@ -993,6 +1038,15 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-skirmish-start', skirmishOn ? 'Restart' : 'Start');
     ui.setText('menu-hill-status', marchStatus('hill') || hillStatus());
     ui.setText('menu-hill-start', shownHill().phase === 'on' ? 'Restart' : 'Start');
+    ui.setText('menu-ctf-status', ctfStatus());
+    ui.setText('menu-ctf-start', ctfShown().phase === 'on' ? 'Restart' : 'Start');
+    const cs = ctfSettings();
+    for (const size of CTF.sizes) this.select(`menu-ctf-size-${size}`, size === cs.size);
+    for (const length of CTF_LENGTHS) this.select(`menu-ctf-length-${length}`, length === cs.length);
+    this.select('menu-ctf-guns-on', cs.guns);
+    this.select('menu-ctf-guns-off', !cs.guns);
+    this.select('menu-ctf-reinforce-on', cs.reinforce);
+    this.select('menu-ctf-reinforce-off', !cs.reinforce);
     ui.setText('menu-tune-status', tuningStatus());
     ui.setText('menu-escort-status', escortStatus());
     ui.setText('menu-escort-start', shownEscort().phase === 'on' ? 'Restart' : 'Start');

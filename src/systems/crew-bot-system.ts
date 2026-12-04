@@ -2,7 +2,7 @@ import { createSystem, Euler, Matrix4, Quaternion, Vector3, VisibilityState } fr
 import type { PoseSample } from '../net/pose-codec.js';
 import { settings } from '../settings.js';
 import { AMMO, type AmmoKind } from '../sim/ammo.js';
-import { AI_TARGET_FIRST, AI_TARGETS, aimAt, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, syncCourseFaces, TARGET_NAMES, targetFaces } from '../sim/ballistics.js';
+import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, aimAt, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, syncCourseFaces, TARGET_NAMES, targetFaces } from '../sim/ballistics.js';
 import { aimBoard, BOARD_FIRST, lineClosed, lineFor } from '../sim/biathlon.js';
 import { boxAt, LINE_ACROSS } from '../sim/course.js';
 import { FIRST_COLUMN, FIRST_TANK, isColumn, isTank } from '../sim/enemy-guns.js';
@@ -57,7 +57,7 @@ import { firingLampLit } from './firing-lamp-system.js';
 import { handUse } from './grip-system.js';
 import { loadedRound, loadingShown, scriptLoadingHand } from './loading-system.js';
 import { raceLineNow, shownRun } from './range-run-system.js';
-import { skirmishShown } from './units-system.js';
+import { aiFightShown } from './units-system.js';
 import { enemyAlong, enemyRevealed, enemyShared } from './enemy-system.js';
 import { shownAmbush } from './missions-system.js';
 import { findControl, type ScriptedHand, scriptedHands } from './mechanism-system.js';
@@ -754,8 +754,8 @@ export class CrewBotSystem extends createSystem({}) {
    */
   private enemyTarget(x: number, z: number): number {
     const enemy = enemyShared();
-    // The skirmish's AI enemies too (F5.20): each one's face is on while it is alive and drawn.
-    const fight = skirmishShown().phase === 'hold' || skirmishShown().phase === 'meet';
+    // The skirmish's AI enemies too (F5.20), and capture the flag's with their guns (F5.22): each one's face is on while it is alive and drawn.
+    const fight = aiFightShown();
     if (!enemy.on && !fight) return -1;
     for (let i = 0; i < this.faces.length; i++) {
       const a = i - AI_TARGET_FIRST;
@@ -780,6 +780,9 @@ export class CrewBotSystem extends createSystem({}) {
 
   /** The round for the enemy it engages: AP for a tank's armour, HE for a gun or a lorry. */
   private foeRound(): AmmoKind {
+    // An AI fight's (F5.20): AP for its tanks, HE for its guns (F5.22).
+    const a = this.foe - AI_TARGET_FIRST;
+    if (a >= 0 && a < AI_TARGETS) return a < AI_TANK_TARGETS ? 'ap' : 'he';
     return isTank(this.foe - ENEMY_TARGET_FIRST) ? 'ap' : 'he';
   }
 

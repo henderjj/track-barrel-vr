@@ -964,6 +964,52 @@
       <div id="page-missions" class="page" style="display: none">
         <div class="section">
           <div class="setting">
+            <div class="label">Capture the flag</div>
+            <div class="choices">
+              <Button id="menu-ctf-start" class="choice" size="sm" variant="secondary">Start</Button>
+              <Button id="menu-ctf-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Flag practice</div>
+            <div class="choices">
+              <Button id="menu-ctf-practice-their-flag" class="choice" size="sm" variant="secondary">At their flag</Button>
+              <Button id="menu-ctf-practice-carrying" class="choice" size="sm" variant="secondary">Carrying home</Button>
+              <Button id="menu-ctf-practice-defend" class="choice" size="sm" variant="secondary">Defend</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Team size</div>
+            <div class="choices">
+              <Button id="menu-ctf-size-3" class="choice" size="sm" variant="secondary">3 a side</Button>
+              <Button id="menu-ctf-size-4" class="choice" size="sm" variant="secondary">4 a side</Button>
+              <Button id="menu-ctf-size-5" class="choice" size="sm" variant="secondary">5 a side</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Match length</div>
+            <div class="choices">
+              <Button id="menu-ctf-length-short" class="choice" size="sm" variant="secondary">Short</Button>
+              <Button id="menu-ctf-length-standard" class="choice" size="sm" variant="secondary">Standard</Button>
+              <Button id="menu-ctf-length-long" class="choice" size="sm" variant="secondary">Long</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Base guns</div>
+            <div class="choices">
+              <Button id="menu-ctf-guns-on" class="choice" size="sm" variant="secondary">On</Button>
+              <Button id="menu-ctf-guns-off" class="choice" size="sm" variant="secondary">Off</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Reinforcements</div>
+            <div class="choices">
+              <Button id="menu-ctf-reinforce-on" class="choice" size="sm" variant="secondary">On</Button>
+              <Button id="menu-ctf-reinforce-off" class="choice" size="sm" variant="secondary">Off</Button>
+            </div>
+          </div>
+          <div id="menu-ctf-status" class="hint">Capture the flag: not running</div>
+          <div class="setting">
             <div class="label">Escort a convoy</div>
             <div class="choices">
               <Button id="menu-escort-start" class="choice" size="sm" variant="secondary">Start</Button>

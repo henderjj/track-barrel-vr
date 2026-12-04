@@ -725,6 +725,15 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([smoke.createSmokeCloud(0)], WORLD_GAP);
   });
 
+  it("on capture the flag's masts with their flags and rings, and each team's pennant and dropped flag (F5.22)", async () => {
+    const { createDroppedFlag, createMast, createMastFlag, createPennant } = await import('../src/scene-assets/ctf-flag.scene-asset.js');
+    for (const team of [0, 1]) {
+      expectNone([createMast(team), createMastFlag(team)], WORLD_GAP);
+      expectNone([createPennant(team)], WORLD_GAP);
+      expectNone([createDroppedFlag(team)], WORLD_GAP);
+    }
+  });
+
   it('on an enemy anti-tank gun, whole and knocked out (F3.2)', async () => {
     const { createEnemyGun } = await import('../src/scene-assets/enemy-gun.scene-asset.js');
     expectNone([createEnemyGun(0)], WORLD_GAP);

@@ -26,8 +26,13 @@
 import type { MapPosition } from './maps/map-def.js';
 import { wedgePlace } from './units.js';
 
-/** What a tank has been given to do. */
-export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow';
+/**
+ * What a tank has been given to do. Capture the flag's (F5.22): `take` their
+ * flag, `defend` ours from a position near it, `carry` their flag home,
+ * `chase` the enemy carrying ours, `recover` a dropped flag (ours to return
+ * it, theirs to pick it up), `escort` our carrier.
+ */
+export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort';
 
 export interface Job {
   kind: JobKind;
@@ -62,10 +67,27 @@ export interface BrainTank {
   job: Job;
   /** Its slot in the crew's wedge, if it follows. */
   slot: number;
+  /** It carries the other team's flag (F5.22). */
+  carrying?: boolean;
 }
 
-/** What a mode asks of a team: hold at home, or go and meet the enemy. */
-export type Stance = 'hold' | 'meet';
+/**
+ * Capture the flag's flags as a brain plans round them (F5.22,
+ * src/sim/ctf.ts), each by its team: where it is now, where its home is,
+ * whether it is there, and which tank carries it (its index in the tanks,
+ * -1 none). Neither home nor carried: dropped where it is.
+ */
+export interface BrainFlags {
+  x: [number, number];
+  z: [number, number];
+  homeX: [number, number];
+  homeZ: [number, number];
+  home: [boolean, boolean];
+  carrier: [number, number];
+}
+
+/** What a mode asks of a team: hold at home, go and meet the enemy, or play capture the flag (F5.22). */
+export type Stance = 'hold' | 'meet' | 'ctf';
 
 /** The brain's numbers. */
 export const TEAM_AI = {
@@ -94,6 +116,25 @@ export const TEAM_AI = {
   homeSwept: 120,
   /** A hunter's goal follows its quarry once it has moved this far, m. */
   huntMoved: 60,
+  /** Capture the flag (F5.22): tanks sent after the enemy carrying our flag, to a dropped flag of ours, to one of theirs, and with our carrier. */
+  chasers: 2,
+  returners: 1,
+  pickers: 2,
+  escorts: 1,
+  /** Defenders kept at home: one in a team of this many or more, two of this many or more, one more while the crew is out past the middle. */
+  defendFrom: 3,
+  defendTwo: 6,
+  /** An escort's place: this far behind the carrier and to its side, m; a chaser's or escort's goal follows once it is this far off, m. */
+  escortBack: 40,
+  escortSide: 20,
+  follows: 40,
+  /** A lane's post is a position within this of the middle, m; a taker within `laneReached` m of its post's line goes on to the flag. */
+  laneBand: 260,
+  laneReached: 30,
+  /** Takers at their posts go in together once all are there, or after the first has waited this long, s. */
+  pushAfter: 40,
+  /** A tank already on a flag job keeps it unless another is this much nearer, m. */
+  keepJob: 150,
 } as const;
 
 /** One team's brain. */
@@ -116,6 +157,16 @@ export class TeamBrain {
   private readonly place: [number, number] = [0, 0];
   private readonly order: Int8Array;
   private readonly score: Float32Array;
+  /** Capture the flag: which of the tanks (by index) have a job this think. */
+  private readonly given = new Uint8Array(32);
+  private readonly ctfHome: [number, number] = [0, 0];
+  /** Capture the flag's lanes: the middle, left and right posts (positions' indices, -1 none). */
+  readonly lanes = new Int16Array(3).fill(-1);
+  private lanesFound = false;
+  /** Capture the flag: the takers are going in together; they have waited at their posts this long, s. */
+  pushing = false;
+  gathering = 0;
+  private readonly ctfAway: [number, number] = [0, 0];
 
   constructor(
     readonly team: 0 | 1,
@@ -136,6 +187,8 @@ export class TeamBrain {
     this.quietFor = 0;
     this.meetingFor = 0;
     this.attacking = false;
+    this.pushing = false;
+    this.gathering = 0;
   }
 
   /** The time passes: whether any of the team has an enemy. */
@@ -152,8 +205,12 @@ export class TeamBrain {
    * Give each of the team's AI tanks its job. `crew` is the players' tank's
    * index among `tanks` (-1 none); allies may follow it.
    */
-  think(tanks: BrainTank[], stance: Stance, crew: number): void {
+  think(tanks: BrainTank[], stance: Stance, crew: number, flags: Readonly<BrainFlags> | null = null): void {
     this.taken.fill(0);
+    if (stance === 'ctf' && flags) {
+      this.thinkFlags(tanks, crew, flags);
+      return;
+    }
     const home = this.homes[this.team];
     const away = this.homes[1 - this.team];
     this.mid[0] = (home[0] + away[0]) / 2;
@@ -202,8 +259,8 @@ export class TeamBrain {
       if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
       this.best = 'hold';
       this.bestScore = -Infinity;
-      const homeFree = this.nearestFree(t, home, true);
-      const forwardFree = this.nearestFree(t, this.mid, false);
+      const homeFree = this.nearestPosition(t, home, true);
+      const forwardFree = this.nearestPosition(t, this.mid, false);
       if (stance === 'hold') {
         this.consider('hold', TEAM_AI.hold);
       } else {
@@ -244,7 +301,7 @@ export class TeamBrain {
             if (t.job.pos >= 0) this.taken[t.job.pos] = 1;
             break;
           }
-          const theirs = this.nearestFree(t, away, true, 1 - this.team);
+          const theirs = this.nearestPosition(t, away, true, 1 - this.team);
           if (theirs >= 0 && Math.hypot(this.positions[theirs].x - t.x, this.positions[theirs].z - t.z) > 30) this.takePosition(t, 'attack', theirs, away, away);
           else this.give(t, 'attack', away[0], away[1], headingTo(t.x, t.z, away[0], away[1]), -1);
           break;
@@ -270,6 +327,202 @@ export class TeamBrain {
     }
   }
 
+  /**
+   * Capture the flag's jobs (F5.22, docs/ctf.md), given in order of need:
+   * a carrier carries; the nearest go after the enemy carrying our flag, to
+   * a dropped flag, and with our carrier; the nearest home defend it; the
+   * rest take their flag, or (it isn't at home) go to the forward positions.
+   */
+  private thinkFlags(tanks: BrainTank[], crew: number, flags: Readonly<BrainFlags>): void {
+    const own = this.team;
+    const other = 1 - own;
+    const home = this.ctfHome;
+    const away = this.ctfAway;
+    home[0] = flags.homeX[own];
+    home[1] = flags.homeZ[own];
+    away[0] = flags.homeX[other];
+    away[1] = flags.homeZ[other];
+    this.mid[0] = (home[0] + away[0]) / 2;
+    this.mid[1] = (home[1] + away[1]) / 2;
+    const given = this.given;
+    given.fill(0);
+    let size = 0;
+    for (let i = 0; i < tanks.length && i < given.length; i++) {
+      const t = tanks[i];
+      if (t.team !== own || !t.present || !t.alive) continue;
+      size++;
+      if (!t.ai) {
+        given[i] = 1;
+        continue;
+      }
+      // Keep what positions are held, so a tank isn't moved off one for nothing.
+      if (t.job.pos >= 0) this.taken[t.job.pos] = 1;
+      if (t.carrying) {
+        given[i] = 1;
+        this.give(t, 'carry', home[0], home[1], headingTo(t.x, t.z, home[0], home[1]), -1);
+      } else if (t.immobile) {
+        given[i] = 1;
+        this.give(t, 'hold', t.x, t.z, t.heading, -1);
+      }
+    }
+    // The enemy carrying our flag: the nearest after it.
+    const theirCarrier = flags.carrier[own];
+    if (theirCarrier >= 0) {
+      const c = tanks[theirCarrier];
+      for (let n = 0; n < TEAM_AI.chasers; n++) {
+        const i = this.nearestFree(tanks, c.x, c.z, 'chase');
+        if (i < 0) break;
+        given[i] = 1;
+        const t = tanks[i];
+        if (t.job.kind !== 'chase' || Math.hypot(t.job.x - c.x, t.job.z - c.z) > TEAM_AI.follows) this.give(t, 'chase', c.x, c.z, headingTo(t.x, t.z, c.x, c.z), -1);
+      }
+    }
+    // A flag dropped: ours to be returned, theirs to be picked up.
+    for (let k = 0; k < 2; k++) {
+      const f = k === 0 ? own : other;
+      if (flags.home[f] || flags.carrier[f] >= 0) continue;
+      const count = f === own ? TEAM_AI.returners : TEAM_AI.pickers;
+      for (let n = 0; n < count; n++) {
+        const i = this.nearestFree(tanks, flags.x[f], flags.z[f], 'recover');
+        if (i < 0) break;
+        given[i] = 1;
+        const t = tanks[i];
+        this.give(t, 'recover', flags.x[f], flags.z[f], headingTo(t.x, t.z, flags.x[f], flags.z[f]), -1);
+      }
+    }
+    // Our carrier (the crew too): one goes with it, behind and to its side.
+    const ourCarrier = flags.carrier[other];
+    if (ourCarrier >= 0) {
+      const c = tanks[ourCarrier];
+      for (let n = 0; n < TEAM_AI.escorts; n++) {
+        const i = this.nearestFree(tanks, c.x, c.z, 'escort');
+        if (i < 0) break;
+        given[i] = 1;
+        const t = tanks[i];
+        const s = Math.sin(c.heading);
+        const k = Math.cos(c.heading);
+        const side = t.x < c.x ? -TEAM_AI.escortSide : TEAM_AI.escortSide;
+        const x = c.x + k * side + s * TEAM_AI.escortBack;
+        const z = c.z - s * side + k * TEAM_AI.escortBack;
+        if (t.job.kind !== 'escort' || Math.hypot(t.job.x - x, t.job.z - z) > TEAM_AI.follows) this.give(t, 'escort', x, z, c.heading, -1);
+      }
+    }
+    // Defenders: the nearest home, more while the crew is out past the middle.
+    const crewTank = crew >= 0 ? tanks[crew] : null;
+    const crewOut = crewTank !== null && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
+    const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (size >= TEAM_AI.defendTwo ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
+    for (let n = 0; n < defenders; n++) {
+      const i = this.nearestFree(tanks, home[0], home[1], 'defend');
+      if (i < 0) break;
+      given[i] = 1;
+      const t = tanks[i];
+      if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+      this.takePosition(t, 'defend', this.nearestPosition(t, home, true), home, away);
+    }
+    // The rest: their flag, if it is at home, each by its lane: out to the lane's post, and once the
+    // takers are at their posts (or have waited there long enough), on to the flag together, so they
+    // come at the farm from every side at once rather than one by one.
+    this.findLanes(home, away);
+    let takers = 0;
+    let posted = 0;
+    let going = 0;
+    for (let i = 0; i < tanks.length && i < given.length; i++) {
+      const t = tanks[i];
+      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai || !flags.home[other]) continue;
+      takers++;
+      if (this.atPost(t, home, away)) posted++;
+      if (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other]) going++;
+    }
+    if (takers === 0 || (this.pushing && going === 0)) {
+      this.pushing = false;
+      this.gathering = 0;
+    }
+    if (!this.pushing && posted > 0) {
+      this.gathering += TEAM_AI.every;
+      if (posted === takers || this.gathering >= TEAM_AI.pushAfter) this.pushing = true;
+    }
+    for (let i = 0; i < tanks.length && i < given.length; i++) {
+      const t = tanks[i];
+      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai) continue;
+      if (flags.home[other]) {
+        if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+        const post = this.lanes[t.slot % 3];
+        const p = post >= 0 ? this.positions[post] : null;
+        const going = t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other];
+        if (p && !going && !(this.pushing && this.atPost(t, home, away))) this.give(t, 'take', p.x, p.z, p.heading, -1);
+        else this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
+      } else {
+        if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+        this.takePosition(t, 'advance', this.nearestPosition(t, this.mid, false), this.mid, away);
+      }
+    }
+  }
+
+  /**
+   * The team's three lanes to the other farm (F5.22): the posts (positions of
+   * either team, within laneBand of the middle) furthest to its left and
+   * right, and the one nearest the middle line (on its own side), found
+   * once. On Two Farms: its ford copse, its village and its ridge's end.
+   */
+  private findLanes(home: readonly [number, number], away: readonly [number, number]): void {
+    if (this.lanesFound) return;
+    this.lanesFound = true;
+    this.lanes.fill(-1);
+    const dx = away[0] - home[0];
+    const dz = away[1] - home[1];
+    const d = Math.hypot(dx, dz) || 1;
+    const half = d / 2;
+    let left = Infinity;
+    let right = -Infinity;
+    let middle = Infinity;
+    for (let p = 0; p < this.positions.length; p++) {
+      const pos = this.positions[p];
+      const a = along(pos.x, pos.z, home, away);
+      // Its own side of the middle, within laneBand of it.
+      if (a > half || half - a > TEAM_AI.laneBand) continue;
+      // Across the way, to its right (+).
+      const across = ((pos.x - home[0]) * -dz + (pos.z - home[1]) * dx) / d;
+      if (across < left) {
+        left = across;
+        this.lanes[1] = p;
+      }
+      if (across > right) {
+        right = across;
+        this.lanes[2] = p;
+      }
+      const m = Math.abs(across);
+      if (m < middle) {
+        middle = m;
+        this.lanes[0] = p;
+      }
+    }
+  }
+
+  /** Whether taker `t` is at (or past) its lane's post. */
+  private atPost(t: BrainTank, home: readonly [number, number], away: readonly [number, number]): boolean {
+    const post = this.lanes[t.slot % 3];
+    if (post < 0) return true;
+    const p = this.positions[post];
+    return along(t.x, t.z, home, away) > along(p.x, p.z, home, away) - TEAM_AI.laneReached;
+  }
+
+  /** The nearest of the team's AI tanks to (x, z) still without a job this think (its index), or -1. */
+  private nearestFree(tanks: readonly BrainTank[], x: number, z: number, keep: JobKind): number {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < tanks.length && i < this.given.length; i++) {
+      const t = tanks[i];
+      if (this.given[i] || t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
+      // One already on the job keeps it, unless another is much nearer.
+      const d = Math.hypot(t.x - x, t.z - z) - (t.job.kind === keep ? TEAM_AI.keepJob : 0);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
   /** Job `kind` scores `score`: the best yet? */
   private consider(kind: JobKind, score: number): void {
     if (score > this.bestScore) {
@@ -290,7 +543,7 @@ export class TeamBrain {
    * home's (within homeReach of it) or forward ones (beyond it, nearest the
    * middle), preferring the one the tank already has.
    */
-  private nearestFree(t: BrainTank, to: readonly [number, number], home: boolean, team: number = this.team): number {
+  private nearestPosition(t: BrainTank, to: readonly [number, number], home: boolean, team: number = this.team): number {
     const own = this.homes[team];
     let best = -1;
     let bestD = Infinity;
