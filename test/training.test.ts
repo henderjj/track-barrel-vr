@@ -1,7 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { stopEngine } from '../src/sim/engine.js';
-import { type Gear, NEUTRAL } from '../src/sim/gearbox.js';
-import { COOLANT_IDLE, createControls, createTankDrive, type DriverControls, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
+import { type Gear, IDLE_RPM, NEUTRAL } from '../src/sim/gearbox.js';
+import { type AimPoint, createSightError, sightError } from '../src/sim/gunsight.js';
+import { TRAINING } from '../src/sim/maps/training.js';
+import { targetFace } from '../src/sim/range.js';
+import { GUN_250, GUNNER_LESSONS, TANK_100, TANK_500 } from '../src/sim/training-gunner.js';
+import { createGunnerInput, createTurretState, CRANK_TRAVERSE_PER_TURN, type GunnerInput, stepTurret, type TurretState } from '../src/sim/turret.js';
+import { COOLANT_IDLE, createControls, createTankDrive, type DriverControls, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
 import {
   createProbe,
   DRIVER_LESSONS,
@@ -10,6 +16,7 @@ import {
   lessonById,
   LESSONS,
   nextLesson,
+  PROBE_BOARDS,
   readProgress,
   trainingBoard,
   TrainingRun,
@@ -99,6 +106,81 @@ function play(lesson: Lesson, drive: (step: number, t: number, s: TankDrive, c: 
   }
   if (run.phase !== 'done') console.log(lesson.id, 'stuck at', run.index, JSON.stringify({ running: s.running, rpm: Math.round(s.rpm), gear: s.gear, toGear: s.toGear, kmh: (s.speed * 3.6).toFixed(1), coolant: s.coolant.toFixed(0), stalls: s.stalls, cause: s.stallCause, grinding: s.grinding, power: s.power }), stepsAt.map((t) => t.toFixed(1)).join(' '));
   return { run, s, stepsAt };
+}
+
+/** The training ground's start, where the gunner's lessons on the range begin. */
+const START = settle(createTankDrive(0, 0, 0));
+
+const aimAt = (i: number): AimPoint => {
+  const face = targetFace(i);
+  return { x: face.x, above: face.y, z: face.z };
+};
+
+/** The probe's gunner side as TrainingSystem fills it, from the turret and the range's boards (the loading and shots are left to the script). */
+function fillGunner(p: TrainingProbe, s: TurretState, input: GunnerInput, rpm: number): TrainingProbe {
+  const error = createSightError();
+  p.running = rpm > 0;
+  p.rpm = rpm;
+  p.turretDeg = (s.yaw * 180) / Math.PI;
+  p.twist = input.traverse;
+  for (let i = 0; i < PROBE_BOARDS; i++) {
+    sightError(START, s.yaw, s.elevation, aimAt(i), error);
+    p.across[i] = error.across;
+    p.up[i] = error.up;
+  }
+  return p;
+}
+
+/** A scripted right hand on the traverse crank, winding the turret onto board `i` (a board to the right is across > 0: the turret turns right, negative). */
+function crankOnto(i: number, p: TrainingProbe, input: GunnerInput): void {
+  const yaw = -p.across[i] * 0.001 * 0.5;
+  input.crank = Math.max(-6 * DT, Math.min(6 * DT, (yaw / CRANK_TRAVERSE_PER_TURN) * 2 * Math.PI));
+}
+
+/** A scripted left hand on the elevation handwheel, raising the gun while the board sits above the mark. */
+function wheelOnto(i: number, p: TrainingProbe, s: TurretState, input: GunnerInput): void {
+  input.elevation = s.elevation + p.up[i] * 0.001 * 0.3;
+}
+
+/**
+ * Run a gunner's `lesson` against the real turret (src/sim/turret.ts) and
+ * the gunsight's sums (src/sim/gunsight.ts), the tank at the training
+ * ground's start: `gun(step, t, turret, probe, input)` works the grip, crank
+ * and handwheel (and sets anything else the probe should show). A step that
+ * stops the engine drops the revs to 0.
+ */
+function playGunner(
+  lesson: Lesson,
+  gun: (step: number, t: number, s: TurretState, p: TrainingProbe, input: GunnerInput) => void,
+  limit = 240,
+): { run: TrainingRun; s: TurretState; p: TrainingProbe; rpm: number } {
+  const s = createTurretState();
+  const input = createGunnerInput();
+  const p = createProbe();
+  p.seat = 'gunner';
+  let rpm = lesson.setup.engine === 'warm' ? IDLE_RPM : 0;
+  const run = new TrainingRun();
+  run.start(lesson);
+  let now = 0;
+  run.begin(fillGunner(p, s, input, rpm), now);
+  while (run.phase === 'on' && now < limit) {
+    if (run.pendingEnter >= 0) {
+      const e = lesson.steps[run.pendingEnter].enter!;
+      if (e.engine === 'off') rpm = 0;
+      if (e.engine === 'warm') rpm = IDLE_RPM;
+      run.entered(fillGunner(p, s, input, rpm), now);
+    }
+    input.traverse = 0;
+    input.crank = 0;
+    input.elevation = s.elevation;
+    gun(run.index, now - run.stepAt, s, p, input);
+    stepTurret(s, input, rpm, DT);
+    p.crankTurns += input.crank / (2 * Math.PI);
+    now += DT;
+    run.update(fillGunner(p, s, input, rpm), now);
+  }
+  if (run.phase !== 'done') console.log(lesson.id, 'stuck at', run.index, JSON.stringify({ yaw: p.turretDeg.toFixed(2), across: p.across.map((a) => a.toFixed(2)), up: p.up.map((a) => a.toFixed(2)) }));
+  return { run, s, p, rpm };
 }
 
 describe('training path (F4.5)', () => {
@@ -286,6 +368,179 @@ describe('training path (F4.5)', () => {
     expect(readProgress(null).size).toBe(0);
     expect(nextLesson(new Set(['d1']))?.id).toBe('d2');
     expect(nextLesson(new Set(LESSONS.map((l) => l.id)))).toBeNull();
+  });
+
+  it('has the Gunner course: five lessons in the gunner\'s seat, after the Driver\'s', () => {
+    expect(GUNNER_LESSONS.map((l) => l.id)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    expect(LESSONS.map((l) => l.id).slice(5, 10)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    for (const lesson of GUNNER_LESSONS) {
+      expect(lesson.course).toBe('gunner');
+      expect(lesson.setup.seat).toBe('gunner');
+    }
+    expect(lessonById('g2')?.choice).toBe('hullmark');
+    expect(lessonById('g5')?.setup).toMatchObject({ map: 'biathlon', place: 'line' });
+    // The steps name the training ground's boards by these indices.
+    expect(TRAINING.targets.map((t) => [t.range, t.kind])).toEqual([
+      [100, 'tank'],
+      [250, 'gun'],
+      [500, 'tank'],
+    ]);
+    expect([TANK_100, GUN_250, TANK_500]).toEqual([0, 1, 2]);
+    expect(TRAINING.targets.length).toBeLessThanOrEqual(PROBE_BOARDS);
+    // The Driver course is still first: Next lesson starts there.
+    expect(nextLesson(new Set())?.id).toBe('d1');
+    expect(nextLesson(new Set(DRIVER_LESSONS.map((l) => l.id)))?.id).toBe('g1');
+    // Each lesson has its button on the Training page, labelled as the lesson's button.
+    const menu = readFileSync(new URL('../public/ui/menu.uikitml', import.meta.url), 'utf8');
+    for (const lesson of LESSONS) expect(menu, lesson.id).toMatch(new RegExp(`id="menu-lesson-${lesson.id}"[^>]*>${lesson.button}<`));
+  });
+
+  it('G1 and G2 tick off against the real turret and gunsight sums: a scripted gunner swings, cranks and lays', () => {
+    const g1 = playGunner(lessonById('g1')!, (step, t, s, p, input) => {
+      if (step === 0) input.traverse = -0.8;
+      if (step === 1) input.traverse = 0.8;
+      if (step === 2 || step === 4) input.crank = 4 * DT;
+      if (step === 3) {
+        input.traverse = 0.6;
+        // No engine, no power traverse: the twist moves nothing.
+        expect(s.rate).toBe(0);
+        expect(p.running).toBe(false);
+      }
+      if (step === 5) input.traverse = -0.6;
+      void t;
+    });
+    expect(g1.run.phase).toBe('done');
+    expect(g1.run.skipped).toBe(0);
+    // The engine stopped for step 4 and started again for the last.
+    expect(g1.rpm).toBe(IDLE_RPM);
+    expect(lessonById('g1')!.steps[3].enter).toMatchObject({ settings: { engine: 'starter' }, engine: 'off' });
+
+    const g2 = playGunner(lessonById('g2')!, (step, _t, s, p, input) => {
+      p.atSight = true;
+      if (step === 1) input.traverse = p.across[GUN_250] > 0 ? -0.15 : 0.15;
+      if (step === 2) crankOnto(GUN_250, p, input);
+      if (step === 3) {
+        crankOnto(GUN_250, p, input);
+        wheelOnto(GUN_250, p, s, input);
+      }
+      if (step === 4) {
+        crankOnto(TANK_500, p, input);
+        wheelOnto(TANK_500, p, s, input);
+      }
+    });
+    expect(g2.run.phase).toBe('done');
+    expect(g2.run.skipped).toBe(0);
+    // Laid on the 500 m tank within half a mil.
+    expect(Math.abs(g2.p.across[TANK_500])).toBeLessThan(0.5);
+  });
+
+  it('G3, G4 and G5 tick off from the loading, the shots and a firing line\'s boards', () => {
+    const tickProbes = (id: string, probes: ((p: TrainingProbe) => void)[]) => {
+      const run = new TrainingRun();
+      run.start(lessonById(id)!);
+      const p = createProbe();
+      let now = 0;
+      run.begin(p, now);
+      probes.forEach((change, k) => {
+        if (run.pendingEnter >= 0) run.entered(p, now);
+        change(p);
+        for (let i = 0; i < 80 && run.phase === 'on' && run.index === k; i++) {
+          now += 0.1;
+          run.update(p, now);
+        }
+      });
+      return run;
+    };
+    const shot = (round: TrainingProbe['round'], counted: number) => (p: TrainingProbe) => {
+      p.shots++;
+      if (counted >= 0) p.hits++;
+      p.lastRound = round;
+      p.lastCounted = counted;
+      p.loaded = false;
+      p.round = '';
+    };
+    const load = (round: TrainingProbe['round']) => (p: TrainingProbe) => {
+      p.loaded = true;
+      p.round = round;
+    };
+    // G3: a shell taken, put to the breech, rammed, closed on; laid on the 100 m tank; fired.
+    const g3 = tickProbes('g3', [
+      (p) => (p.shellInHand = true),
+      (p) => {
+        p.shellInHand = false;
+        p.inBreech = true;
+      },
+      (p) => (p.rammed = true),
+      (p) => (p.loaded = true),
+      (p) => {
+        p.across[TANK_100] = 0.4;
+        p.up[TANK_100] = -0.8;
+      },
+      shot('ap', TANK_100),
+    ]);
+    expect(g3.phase).toBe('done');
+    // A Practice load (straight to loaded) ticks the four loading steps one after another.
+    const quick = new TrainingRun();
+    quick.start(lessonById('g3')!);
+    const q = createProbe();
+    quick.begin(q, 0);
+    q.loaded = true;
+    for (let i = 1; i <= 4; i++) quick.update(q, i * 0.1);
+    expect(quick.index).toBe(4);
+    // Laid but not within a mil: not yet.
+    q.across[TANK_100] = 1.5;
+    q.up[TANK_100] = 0;
+    for (let i = 0; i < 20; i++) quick.update(q, 1 + i * 0.1);
+    expect(quick.index).toBe(4);
+
+    // G4: AP at the 500 m tank (missed twice, hit), HE at the 250 m gun (three misses move on), smoke.
+    const g4 = tickProbes('g4', [
+      load('ap'),
+      (p) => {
+        shot('ap', -1)(p);
+        shot('ap', -1)(p);
+        shot('ap', TANK_500)(p);
+      },
+      load('he'),
+      (p) => {
+        shot('he', -1)(p);
+        shot('he', -1)(p);
+        shot('he', -1)(p);
+      },
+      load('smoke'),
+      shot('smoke', -1),
+      () => undefined,
+    ]);
+    expect(g4.phase).toBe('done');
+    // An HE round fired at the tank doesn't count as the AP step.
+    const wrong = new TrainingRun();
+    wrong.start(lessonById('g4')!);
+    const w = createProbe();
+    wrong.begin(w, 0);
+    load('ap')(w);
+    wrong.update(w, 0.1);
+    shot('he', TANK_500)(w);
+    wrong.update(w, 0.2);
+    expect(wrong.index).toBe(1);
+
+    // G5: at the sight, a round fired, a board down, two more hits.
+    const g5 = tickProbes('g5', [
+      (p) => (p.atSight = true),
+      shot('ap', -1),
+      (p) => {
+        shot('ap', 4)(p);
+        p.boardsDown = 1;
+      },
+      (p) => {
+        shot('ap', 5)(p);
+        p.boardsDown = 2;
+      },
+      (p) => {
+        shot('ap', 6)(p);
+        p.boardsDown = 3;
+      },
+    ]);
+    expect(g5.phase).toBe('done');
   });
 
   it('reads the lever and turn signs the way the drive does', () => {

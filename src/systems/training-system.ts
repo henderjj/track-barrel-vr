@@ -1,11 +1,16 @@
-import { CanvasTexture, createSystem, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
+import { CanvasTexture, createSystem, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
 import { createTrainingMarker } from '../scene-assets/training-marker.scene-asset.js';
 import { changeSetting, type LiveItem, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
+import { type RackChoice } from '../sim/ammo.js';
+import { boardsDown, lineFor } from '../sim/biathlon.js';
 import { gunBearing } from '../sim/compass.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { NEUTRAL } from '../sim/gearbox.js';
+import { createSightError } from '../sim/gunsight.js';
+import { POWER_GRIP } from '../sim/turret.js';
 import {
+  angleDelta,
   COURSE_NAMES,
   createProbe,
   type Lesson,
@@ -13,10 +18,12 @@ import {
   LESSONS,
   MARKER,
   nextLesson,
+  PROBE_BOARDS,
   readProgress,
   type StepEnter,
   TAG_PIXELS,
   type TrainingBoard,
+  type TrainingProbe,
   trainingBoard,
   TrainingRun,
   type TrialKey,
@@ -27,15 +34,19 @@ import { LOOK_CONE } from '../sim/training-commander.js';
 import { goToObstacle } from './course-system.js';
 import { callsMade } from './crew-bot-system.js';
 import { drive, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
+import { lastShot, type ShotRecord } from './firing-system.js';
 import { hatchOpen } from './hatch-system.js';
+import { ammoRack, loadedRound, loadingShown, resetLoading, setAmmoRack } from './loading-system.js';
 import { mapCaseNow } from './map-case-system.js';
 import { needMap } from './map-need.js';
 import { mapShown, mapSwitching } from './map-system.js';
 import { findControl } from './mechanism-system.js';
 import { navTouchesNow } from './navigator-system.js';
 import { periscopeAngleNow, periscopeStats } from './periscope-system.js';
+import { practiseLine, shownRun } from './range-run-system.js';
 import { seating } from './seating.js';
-import { turretForward } from './turret-system.js';
+import { boardError } from './sight-system.js';
+import { turretForward, turretState } from './turret-system.js';
 
 /** Where this player's lessons done are kept between visits. */
 export const TRAINING_PROGRESS_KEY = 'track-barrel.training';
@@ -155,7 +166,7 @@ export function chooseTrainingSetting(i: number): void {
 /** The choices a player has made that the lessons are about, for the Training page's "Your tank" line. */
 export function yourTankLine(): string {
   const parts: string[] = [];
-  for (const key of ['engine', 'gearbox', 'hatches', 'card', 'mapnav'] as TrialKey[]) {
+  for (const key of ['engine', 'gearbox', 'hatches', 'hullmark', 'card', 'mapnav'] as TrialKey[]) {
     const item = liveItem(key);
     if (!item) continue;
     const value = item.current(settings);
@@ -218,6 +229,8 @@ export class TrainingSystem extends createSystem({}) {
   /** Setup: when to move the tank, and when it was placed (-1 not yet). */
   private setupAt = -1;
   private placedAt = -1;
+  /** A gunner's lesson: when the gun was readied (-1 not yet); the first step waits a moment after, so it isn't ticked off by the gun as it was. */
+  private readiedAt = -1;
   /** A step's enter: when to apply its engine and lever (after its settings). */
   private enterAt = -1;
   private boardState = -1;
@@ -241,6 +254,13 @@ export class TrainingSystem extends createSystem({}) {
   private orderAt = -Infinity;
   private callSeen = callsMade.count;
   private callAt = -Infinity;
+  /** An object target's middle in its own space (its geometry's bounding sphere), so the arrow points at the part, not its frame's origin. */
+  private targetMiddle = new Vector3();
+  /** The gunner's: the crank's angle last frame, the last shot counted, a board's laying error, and the rack to put back after a lesson set it mixed (null: untouched). */
+  private lastCrank = 0;
+  private lastShotSeen: Readonly<ShotRecord> | null = null;
+  private error = createSightError();
+  private rackBefore: RackChoice | null = null;
 
   init(): void {
     active = this;
@@ -304,6 +324,7 @@ export class TrainingSystem extends createSystem({}) {
     this.applySettings(lesson.setup.settings);
     this.setupAt = this.time + SETTLE_SECONDS;
     this.placedAt = -1;
+    this.readiedAt = -1;
     this.enterAt = -1;
     console.info(`[Training] ${lesson.id} ${lesson.title}`);
   }
@@ -320,6 +341,7 @@ export class TrainingSystem extends createSystem({}) {
     this.offered = null;
     this.setupAt = -1;
     this.placedAt = -1;
+    this.readiedAt = -1;
     this.enterAt = -1;
   }
 
@@ -423,6 +445,43 @@ export class TrainingSystem extends createSystem({}) {
     }
     k.call = callsMade.last;
     k.callAge = now - this.callAt;
+    this.fillGunner(p);
+  }
+
+  /** The gunner's side of the probe (F4.5b): the sight, the turret, the loading, the shots and a firing line's boards. */
+  private fillGunner(p: TrainingProbe): void {
+    p.atSight = seating.atSight;
+    const t = turretState();
+    p.turretDeg = t.yaw * DEG;
+    p.twist = t.twist / POWER_GRIP.max;
+    p.crankTurns += angleDelta(t.crank, this.lastCrank) / (2 * Math.PI);
+    this.lastCrank = t.crank;
+    // The laying sums only while a gunner's lesson is on.
+    const laying = this.run.phase === 'on' && this.run.lesson?.course === 'gunner';
+    for (let i = 0; i < PROBE_BOARDS; i++) {
+      const known = laying && boardError(i, this.error);
+      p.across[i] = known ? this.error.across : Number.NaN;
+      p.up[i] = known ? this.error.up : Number.NaN;
+    }
+    const l = loadingShown();
+    let inHand = false;
+    if (l) for (let i = 0; i < l.shells.length; i++) inHand ||= l.shells[i].place === 'hand';
+    p.shellInHand = inHand;
+    p.inBreech = l != null && l.breechShell >= 0;
+    p.rammed = l?.rammed ?? false;
+    p.loaded = l?.loaded ?? false;
+    p.round = loadedRound() ?? '';
+    // Each shot decided on this page is a new record (the host's own, or its word on a guest).
+    const shot = lastShot();
+    if (shot !== null && shot !== this.lastShotSeen) {
+      this.lastShotSeen = shot;
+      p.shots++;
+      if (shot.counted >= 0) p.hits++;
+      p.lastRound = shot.ammo;
+      p.lastCounted = shot.counted;
+    }
+    const run = shownRun();
+    p.boardsDown = run.mode === 'line' && run.phase === 'running' ? boardsDown(run, lineFor(run.laps)) : 0;
   }
 
   /** The lesson's setup: once its settings have reached the drive, the map, seat and tank; then the first step once all are in place. */
@@ -434,21 +493,44 @@ export class TrainingSystem extends createSystem({}) {
       needMap(setup.map, () => {
         if (this.run.lesson !== lesson) return;
         seating.ask(setup.seat);
-        if (setup.place === 'start' && setup.engine === 'off') stopEngine();
+        if (setup.place === 'line') practiseLine(0);
+        else if (setup.place === 'start' && setup.engine === 'off') stopEngine();
         else if (setup.place === 'start') resetTank('warm');
         else goToObstacle(setup.place);
         drive.parkingBrake = setup.parkingBrake;
         setGear(NEUTRAL);
-        // The gunner's lessons start with the gun straight ahead.
-        if (setup.seat === 'gunner') turretForward();
         this.placedAt = this.time;
       });
     }
     const p = this.probe;
     if (this.placedAt < 0 || now < this.placedAt + READY_SECONDS) return;
     if (p.seat !== setup.seat || p.map !== setup.map || p.switching) return;
+    if (setup.seat === 'gunner') {
+      if (this.readiedAt < 0) {
+        this.readyTheGun();
+        this.readiedAt = now;
+      }
+      if (now < this.readiedAt + SETTLE_SECONDS) return;
+    }
     this.run.begin(p, now);
     this.afterStep();
+  }
+
+  /**
+   * A gunner's lesson begins with the gun as Practice → Load and fire leaves
+   * it: the turret forward, every shell in the rack and the breech open,
+   * and the mixed rack, whose rows the steps name (the player's own rack
+   * is put back when the lesson ends). In the gunner's seat this page lays
+   * and loads.
+   */
+  private readyTheGun(): void {
+    turretForward();
+    resetLoading();
+    const rack = ammoRack();
+    if (rack !== 'mixed') {
+      this.rackBefore ??= rack;
+      setAmmoRack('mixed');
+    }
   }
 
   /** A step's enter: its settings first, then (once the drive has them) its engine, heat and lever. */
@@ -486,13 +568,17 @@ export class TrainingSystem extends createSystem({}) {
     }
   }
 
-  /** The settings the lesson tried, back as the player had them. */
+  /** The settings the lesson tried, and the rack, back as the player had them. */
   private putBack(): void {
     for (const [key, value] of this.restore) {
       const item = liveItem(key);
       if (item && settingNow(key) !== value) changeSetting(item, value);
     }
     this.restore.clear();
+    if (this.rackBefore !== null) {
+      setAmmoRack(this.rackBefore);
+      this.rackBefore = null;
+    }
   }
 
   private save(): void {
@@ -519,7 +605,8 @@ export class TrainingSystem extends createSystem({}) {
   private updateMarker(now: number): void {
     const step = this.run.step;
     const marker = this.marker;
-    if (!step || !step.target || this.run.pendingEnter >= 0) {
+    // An eye at the gunsight: the arrow would hang in front of it.
+    if (!step || !step.target || this.run.pendingEnter >= 0 || seating.atSight) {
       marker.visible = false;
       this.tagStep = -2;
       this.looking = false;
@@ -530,6 +617,12 @@ export class TrainingSystem extends createSystem({}) {
       this.tagStep = key;
       this.markerControl = 'control' in step.target ? findControl(step.target.control) : null;
       this.markerTarget = 'object' in step.target ? (this.world.scene.getObjectByName(step.target.object) ?? null) : null;
+      this.targetMiddle.set(0, 0, 0);
+      const target = this.markerTarget;
+      if (target instanceof Mesh) {
+        if (target.geometry.boundingSphere === null) target.geometry.computeBoundingSphere();
+        this.targetMiddle.copy(target.geometry.boundingSphere!.center);
+      }
       this.drawTag(step.do);
       this.player.head.getWorldPosition(this.head);
     }
@@ -540,7 +633,8 @@ export class TrainingSystem extends createSystem({}) {
       control.frame.updateWorldMatrix(true, false);
       at.set(h[0], h[1], h[2]).applyMatrix4(control.frame.matrixWorld);
     } else if (this.markerTarget) {
-      this.markerTarget.getWorldPosition(at);
+      this.markerTarget.updateWorldMatrix(true, false);
+      at.copy(this.targetMiddle).applyMatrix4(this.markerTarget.matrixWorld);
     } else {
       marker.visible = false;
       this.looking = false;

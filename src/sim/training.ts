@@ -17,9 +17,11 @@
  * the next. Stuck on a step for HINT_SECONDS, a second line helps.
  */
 
+import { type AmmoKind } from './ammo.js';
 import { type SeatId } from './cabin.js';
 import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
+import { GUNNER_LESSONS } from './training-gunner.js';
 import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
 
 /** The courses, in the order the Training page lists them (John's pick, 2026-12-04: courses by seat). */
@@ -77,9 +79,35 @@ export interface TrainingProbe {
   sink: number;
   strain: number;
   thrown: number;
+  // The gunner's (F4.5b, src/sim/training-gunner.ts).
+  /** An eye at the gunsight's eyepiece. */
+  atSight: boolean;
+  /** The turret's turn on the hull, degrees, positive left; the power grip's twist, -1 (full right) to 1; the traverse crank's turns so far, signed. */
+  turretDeg: number;
+  twist: number;
+  crankTurns: number;
+  /** Where each of the range's boards sits from the mark for its range, mils right and up (NaN: no such board on this map). */
+  across: number[];
+  up: number[];
+  /** The loading: a shell in a hand, one in the breech, rammed home, the breech closed on it, and its round ('' none). */
+  shellInHand: boolean;
+  inBreech: boolean;
+  rammed: boolean;
+  loaded: boolean;
+  round: AmmoKind | '';
+  /** The shots this page has heard decided since it loaded, the hits counted among them, and the last one's round and the board it counted (-1 none). */
+  shots: number;
+  hits: number;
+  lastRound: AmmoKind | '';
+  lastCounted: number;
+  /** Line practice at a biathlon firing line: its boards down now. */
+  boardsDown: number;
   /** The Commander course's (F4.5c, src/sim/training-commander.ts): the gun's direction, where the player looks, the map case, orders and calls. */
   commander: CommanderProbe;
 }
+
+/** How many of a map's range boards the probe follows (the training ground has three). */
+export const PROBE_BOARDS = 3;
 
 export function createProbe(): TrainingProbe {
   return {
@@ -89,6 +117,10 @@ export function createProbe(): TrainingProbe {
     kmh: 0, heading: 0, odometer: 0,
     periscopeOpen: false, periscopeDeg: 0, hatchOpen: false, headOut: false,
     mud: 0, sink: 0, strain: 0, thrown: 0,
+    atSight: false, turretDeg: 0, twist: 0, crankTurns: 0,
+    across: new Array<number>(PROBE_BOARDS).fill(Number.NaN), up: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
+    shellInHand: false, inBreech: false, rammed: false, loaded: false, round: '',
+    shots: 0, hits: 0, lastRound: '', lastCounted: -1, boardsDown: 0,
     commander: createCommanderProbe(),
   };
 }
@@ -105,6 +137,10 @@ export interface StepMemory {
   peak: number;
   /** When a condition began to hold, s into the step (-1 not holding). */
   since: number;
+  /** The probe's shots, hits and crank turns as the step began (the Gunner course's). */
+  shots: number;
+  hits: number;
+  crank: number;
 }
 
 /**
@@ -141,7 +177,8 @@ export interface TrainingStep {
 export interface LessonSetup {
   seat: SeatId;
   map: 'training' | 'biathlon';
-  place: 'start' | 'mud' | 'slalom';
+  /** At the map's start, short of a driving obstacle, or halted in the biathlon's first firing box with line practice on (G5). */
+  place: 'start' | 'mud' | 'slalom' | 'line';
   engine: 'off' | 'warm';
   parkingBrake: boolean;
   settings: Partial<Record<TrialKey, string>>;
@@ -502,8 +539,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
   },
 ];
 
-/** Every lesson, course by course: the Driver course, then the Commander course (F4.5c). The Gunner and Crew drill courses follow in F4.5b and F4.5d. */
-export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...COMMANDER_LESSONS];
+/** Every lesson, course by course: the Driver, Gunner (F4.5b) and Commander (F4.5c) courses. The Crew drills follow in F4.5d. */
+export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...GUNNER_LESSONS, ...COMMANDER_LESSONS];
 
 export function lessonById(id: string): Lesson | null {
   return LESSONS.find((l) => l.id === id) ?? null;
@@ -531,7 +568,7 @@ export class TrainingRun {
   /** Steps skipped this lesson. */
   skipped = 0;
   v = 0;
-  readonly memory: StepMemory = { heading: 0, odometer: 0, turned: 0, peak: 0, since: -1 };
+  readonly memory: StepMemory = { heading: 0, odometer: 0, turned: 0, peak: 0, since: -1, shots: 0, hits: 0, crank: 0 };
   private lastHeading = 0;
   /** The step whose `enter` the system has yet to apply (-1 none). */
   pendingEnter = -1;
@@ -613,6 +650,9 @@ export class TrainingRun {
     m.turned = 0;
     m.peak = 0;
     m.since = -1;
+    m.shots = p.shots;
+    m.hits = p.hits;
+    m.crank = p.crankTurns;
     this.lastHeading = p.heading;
     this.pendingEnter = this.lesson!.steps[i].enter ? i : -1;
     this.v++;
@@ -625,6 +665,9 @@ export class TrainingRun {
     this.stepAt = now;
     this.memory.heading = p.heading;
     this.memory.odometer = p.odometer;
+    this.memory.shots = p.shots;
+    this.memory.hits = p.hits;
+    this.memory.crank = p.crankTurns;
     this.lastHeading = p.heading;
   }
 }

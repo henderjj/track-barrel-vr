@@ -41,7 +41,7 @@ function play(id: string, act: ((p: TrainingProbe, t: number) => void)[], limit 
 }
 
 describe('the Commander course (F4.5c)', () => {
-  it('has four lessons in the gunner\'s seat after the Driver course, offering the callout card and map orders', () => {
+  it('has four lessons in the gunner\'s seat after the Driver and Gunner courses, offering the callout card and map orders', () => {
     expect(COMMANDER_LESSONS.map((l) => l.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
     expect(LESSONS.filter((l) => l.course === 'commander')).toEqual(COMMANDER_LESSONS);
     for (const lesson of COMMANDER_LESSONS) {
@@ -51,8 +51,8 @@ describe('the Commander course (F4.5c)', () => {
     expect(lessonById('c1')?.choice).toBe('card');
     expect(lessonById('c3')?.choice).toBe('mapnav');
     expect(lessonById('c4')?.calls).toBe(true);
-    // After the Driver course, Next lesson goes on to the Commander's.
-    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd4', 'd5']))?.id).toBe('c1');
+    // After the Driver and Gunner courses, Next lesson goes on to the Commander's.
+    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd4', 'd5', 'g1', 'g2', 'g3', 'g4', 'g5']))?.id).toBe('c1');
   });
 
   it('sets and tries only real settings, and points at real controls', () => {
