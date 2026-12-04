@@ -308,12 +308,16 @@ export const GEAR_READOUT = { width: 0.034, height: 0.03, y: 0.003, proud: 0.004
  * goes, counting the metres run since the commander's last map order, so
  * the driver can count off the ordered distance. A Sherman's speedometer
  * had a mileage counter in the same place; this one is zeroed by each
- * order rather than by a knob. Its size, its middle's height below the
- * dial's middle and how far it stands proud of the face, m (3 mm or more,
- * test/z-fighting.test.ts; the needles stand NEEDLE_GAP, 4 mm, and never
- * sweep through the bottom quarter it sits in).
+ * order rather than by a knob. Its size and its middle's height below the
+ * dial's middle, m. Since John's headset check (4 December 2026: it looked
+ * to float in front of the dial) it is a window cut in the face with the
+ * drums `sunk` behind it, in a dark well, and a steel `rim` painted round
+ * it flush on the face, as a real mileage counter is seen through its dial.
+ * The drums are 3 mm behind the face and 3 mm in front of the housing
+ * (FACE_GAP, 6 mm), test/z-fighting.test.ts; the needles stand NEEDLE_GAP
+ * in front and never sweep through the bottom quarter it sits in.
  */
-export const TRIP_COUNTER = { width: 0.024, height: 0.009, y: -0.025, proud: 0.003 } as const;
+export const TRIP_COUNTER = { width: 0.024, height: 0.009, y: -0.025, sunk: 0.003, rim: 0.0015 } as const;
 /** The speedometer's name sits this far above its middle, a share of the radius, out of the trip counter's way (the other dials' sit 0.62 below). */
 export const SPEED_LABEL_Y = 0.3;
 
