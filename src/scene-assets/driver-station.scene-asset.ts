@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, PlaneGeometry } from '@iwsdk/core';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry } from '@iwsdk/core';
 import { mergeParts, type Part } from './lowpoly.js';
 import { HULL, VISION_SLIT } from '../sim/cabin.js';
 import {
@@ -14,6 +14,8 @@ import {
   PANEL_HOUSING,
   SWITCH_PANEL,
   CHOKE_PLATE,
+  DIALS,
+  dialCentre,
   panelToHull,
   SLIT_FRAME,
   THROTTLE_QUADRANT,
@@ -178,16 +180,71 @@ export function createGearReadout(): Mesh {
   return mesh;
 }
 
+/** The well behind the trip counter's window: dark steel, in shadow. */
+const WELL = 0x1c1d19;
+
+/** The trip counter's window's middle in panel space (the speedometer's middle, TRIP_COUNTER.y below), into `out`. */
+export function tripCounterCentre(out: [number, number]): [number, number] {
+  dialCentre(DIALS.findIndex((d) => d.id === 'speed'), out);
+  out[1] += TRIP_COUNTER.y;
+  return out;
+}
+
 /**
- * The trip counter's window (TRIP_COUNTER), its middle at the origin
- * standing proud of the speedometer's face (+Z). DriverStationSystem
- * paints its canvas into the material's map.
+ * The dials' face, PANEL's size in panel space facing +Z, with the trip
+ * counter's window cut out of the speedometer (John's headset check,
+ * 4 December 2026). Its UVs run 0 to 1 across the whole face as a plane's
+ * do, so DriverStationSystem's painted canvas maps on unchanged.
+ */
+export function createDialFaceGeometry(): BufferGeometry {
+  const w = PANEL.width / 2;
+  const h = PANEL.height / 2;
+  const shape = new Shape();
+  shape.moveTo(-w, -h);
+  shape.lineTo(w, -h);
+  shape.lineTo(w, h);
+  shape.lineTo(-w, h);
+  shape.lineTo(-w, -h);
+  const at = tripCounterCentre([0, 0]);
+  const hw = TRIP_COUNTER.width / 2;
+  const hh = TRIP_COUNTER.height / 2;
+  const hole = new Path();
+  hole.moveTo(at[0] - hw, at[1] - hh);
+  hole.lineTo(at[0] - hw, at[1] + hh);
+  hole.lineTo(at[0] + hw, at[1] + hh);
+  hole.lineTo(at[0] + hw, at[1] - hh);
+  hole.lineTo(at[0] - hw, at[1] - hh);
+  shape.holes.push(hole);
+  const geometry = new ShapeGeometry(shape);
+  const pos = geometry.getAttribute('position');
+  const uv = geometry.getAttribute('uv');
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / PANEL.width + 0.5, pos.getY(i) / PANEL.height + 0.5);
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+/**
+ * The trip counter (TRIP_COUNTER): its drums, TRIP_COUNTER.sunk behind the
+ * face's window with its middle at the origin, and the well's four walls
+ * from the window's edges back to them, so it reads as set into the dial
+ * rather than floating on it. DriverStationSystem paints its canvas into
+ * the drums' material's map.
  */
 export function createTripCounter(): Mesh {
-  const geometry = new PlaneGeometry(TRIP_COUNTER.width, TRIP_COUNTER.height);
-  geometry.translate(0, 0, TRIP_COUNTER.proud);
+  const { width, height, sunk } = TRIP_COUNTER;
+  const geometry = new PlaneGeometry(width, height);
+  geometry.translate(0, 0, -sunk);
   const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   mesh.name = 'Trip Counter';
+  // The walls face into the well; none faces the driver, so none can fight the face or the drums.
+  const well = new Mesh(mergeParts([
+    { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, height / 2, -sunk / 2], rotation: [Math.PI / 2, 0, 0] },
+    { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, -height / 2, -sunk / 2], rotation: [-Math.PI / 2, 0, 0] },
+    { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [-width / 2, 0, -sunk / 2], rotation: [0, Math.PI / 2, 0] },
+    { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [width / 2, 0, -sunk / 2], rotation: [0, -Math.PI / 2, 0] },
+  ]), needleMaterial);
+  well.name = 'Trip Counter Well';
+  mesh.add(well);
   return mesh;
 }
 
