@@ -2836,8 +2836,9 @@ async function driverStation() {
   await sleep(1500);
   const against = evalInApp('({ t: window.__drive.state(), sign: window.__drive.sign })');
   evalInApp('(window.__drive.set(null), true)');
-  check('With the parking brake on the tillers don\'t move the tank, and a sign says why',
-    Math.abs(against.t.speed) < 0.01 && against.t.running && against.sign.startsWith('Parking brake on'),
+  // No pop-up says so any more (John, 4 December 2026): the lever and its lamp do.
+  check('With the parking brake on the tillers don\'t move the tank, and no pop-up says so',
+    Math.abs(against.t.speed) < 0.01 && against.t.running && !against.sign.includes('Parking brake'),
     `${against.t.speed.toFixed(2)} m/s, sign "${against.sign}"`);
   await take('controller-left', 'brake');
   handTo('controller-left', handle('brake', 30), 0.4);
@@ -2865,8 +2866,11 @@ async function main() {
   // way) would start with them.
   // The gun's scatter and the biathlon's ranges picked afresh each race are
   // random: the test turns both off (as `scatter=0&boardranges=0` in the
-  // URL would), and its own checks of them set them on purpose.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0"), true)');
+  // URL would), and its own checks of them set them on purpose. The parking
+  // brake starts on in the game (F1.18): the test starts with it off
+  // (`brake=0`), as its driving steps drive at once, and its own check of
+  // the brake sets it.
+  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0"), true)');
 
   try {
     iwsdk(['browser', 'reload'], {});
