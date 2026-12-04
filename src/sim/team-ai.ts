@@ -107,6 +107,11 @@ export class TeamBrain {
   /** Thinks next in, s. */
   thinkIn: number;
   private key = 1;
+  /** The job think() is choosing for a tank, and its score. */
+  private best: JobKind = 'hold';
+  private bestScore = -Infinity;
+  /** The middle between the homes. */
+  private readonly mid: [number, number] = [0, 0];
   private readonly taken: Uint8Array;
   private readonly place: [number, number] = [0, 0];
   private readonly order: Int8Array;
@@ -151,8 +156,8 @@ export class TeamBrain {
     this.taken.fill(0);
     const home = this.homes[this.team];
     const away = this.homes[1 - this.team];
-    const mx = (home[0] + away[0]) / 2;
-    const mz = (home[1] + away[1]) / 2;
+    this.mid[0] = (home[0] + away[0]) / 2;
+    this.mid[1] = (home[1] + away[1]) / 2;
     // Who is fighting, and where the team's forward line is (its tanks' furthest from home).
     let ahead = 0;
     for (const t of tanks) {
@@ -195,36 +200,30 @@ export class TeamBrain {
         continue;
       }
       if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
-      let best: JobKind = 'hold';
-      let bestScore = -Infinity;
-      const consider = (kind: JobKind, score: number) => {
-        if (score > bestScore) {
-          best = kind;
-          bestScore = score;
-        }
-      };
+      this.best = 'hold';
+      this.bestScore = -Infinity;
       const homeFree = this.nearestFree(t, home, true);
-      const forwardFree = this.nearestFree(t, [mx, mz], false);
+      const forwardFree = this.nearestFree(t, this.mid, false);
       if (stance === 'hold') {
-        consider('hold', TEAM_AI.hold);
+        this.consider('hold', TEAM_AI.hold);
       } else {
         const needHome = size >= TEAM_AI.keepHome && holders === 0 && k === 0;
-        consider('hold', TEAM_AI.hold + (needHome ? 1 : 0) - this.cost(t, homeFree, home));
-        if (!this.attacking) consider('advance', TEAM_AI.advance - this.cost(t, forwardFree, [mx, mz]));
-        else consider('attack', TEAM_AI.attack - (0.3 * Math.hypot(away[0] - t.x, away[1] - t.z)) / 1000);
+        this.consider('hold', TEAM_AI.hold + (needHome ? 1 : 0) - this.cost(t, homeFree, home));
+        if (!this.attacking) this.consider('advance', TEAM_AI.advance - this.cost(t, forwardFree, this.mid));
+        else this.consider('attack', TEAM_AI.attack - (0.3 * Math.hypot(away[0] - t.x, away[1] - t.z)) / 1000);
         if (!t.tracking) {
           const friend = this.fighting(tanks, t);
-          if (friend >= 0) consider('support', TEAM_AI.support - (TEAM_AI.perKm * Math.hypot(tanks[friend].x - t.x, tanks[friend].z - t.z)) / 1000);
+          if (friend >= 0) this.consider('support', TEAM_AI.support - (TEAM_AI.perKm * Math.hypot(tanks[friend].x - t.x, tanks[friend].z - t.z)) / 1000);
         }
-        if (crewForward && followers === 0 && crewTank) consider('follow', TEAM_AI.follow - (TEAM_AI.perKm * Math.hypot(crewTank.x - t.x, crewTank.z - t.z)) / 1000);
+        if (crewForward && followers === 0 && crewTank) this.consider('follow', TEAM_AI.follow - (TEAM_AI.perKm * Math.hypot(crewTank.x - t.x, crewTank.z - t.z)) / 1000);
       }
-      switch (best as JobKind) {
+      switch (this.best as JobKind) {
         case 'hold':
           holders++;
           this.takePosition(t, 'hold', homeFree, home, away);
           break;
         case 'advance':
-          this.takePosition(t, 'advance', forwardFree, [mx, mz], away);
+          this.takePosition(t, 'advance', forwardFree, this.mid, away);
           break;
         case 'attack': {
           // At their home and found it empty: hunt down the nearest enemy left (the radio would have
@@ -268,6 +267,14 @@ export class TeamBrain {
           break;
         }
       }
+    }
+  }
+
+  /** Job `kind` scores `score`: the best yet? */
+  private consider(kind: JobKind, score: number): void {
+    if (score > this.bestScore) {
+      this.best = kind;
+      this.bestScore = score;
     }
   }
 

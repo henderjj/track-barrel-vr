@@ -708,9 +708,21 @@ export class AiFight {
     this.version++;
   }
 
+  /** Whether tank `u` has tank `t` (an id, -1 none) in view now. */
+  private seesNow(u: AiTank, t: number): boolean {
+    return t >= 0 && this.view[u.id * MAX_FIGHT + t] !== VIEW_NONE;
+  }
+
   private send(shot: FightShot): void {
-    let slot = this.arrivals.find((a) => a.shot === null);
-    if (!slot) slot = this.arrivals.reduce((p, q) => (p.at < q.at ? p : q));
+    // A free slot, else the one landing soonest.
+    let slot = this.arrivals[0];
+    for (const a of this.arrivals) {
+      if (a.shot === null) {
+        slot = a;
+        break;
+      }
+      if (a.at < slot.at) slot = a;
+    }
     slot.at = this.time + shot.flight;
     slot.shot = shot;
   }
@@ -864,8 +876,7 @@ export class AiFight {
         bestRange = range;
       }
     }
-    const seesNow = (t: number) => t >= 0 && this.view[u.id * MAX_FIGHT + t] !== VIEW_NONE;
-    if (best >= 0 && !(u.tracking && seesNow(u.target))) {
+    if (best >= 0 && !(u.tracking && this.seesNow(u, u.target))) {
       if (!u.tracking || u.target !== best) {
         u.ready = AI_SPEC.layFirst * react;
         u.shots = 0;
@@ -876,7 +887,7 @@ export class AiFight {
         u.treeIn = 0;
       }
     }
-    const sees = seesNow(u.target);
+    const sees = this.seesNow(u, u.target);
     if (u.tracking && !sees) {
       u.blind += dt;
       if (u.blind >= AI_SPEC.loseAfter) {

@@ -4201,10 +4201,15 @@ async function theSkirmish() {
   }
   const out = await waitFor('Tank A knocked out', () => {
     const s = sk();
-    const shot = evalInApp('window.__units.fightShots()').find((x) => x.by === baker && x.at === tankA);
+    const shot = evalInApp('window.__units.fightShots()').filter((x) => x.by === baker && x.at === tankA).pop();
     return !aliveA() && s.drawn.find((d) => d.id === tankA)?.alive === false && shot && { s, shot };
   }, 10000).catch(() => null);
-  const line = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
+  // Contact closed the menu: open it again to read the line (it is written while the menu is open).
+  await menuButtonPress();
+  const line = await waitFor("the menu's line counting it", () => {
+    const t = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
+    return /them 1\b.*allies 1 knocked out/.test(t) && t;
+  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-skirmish-status')"));
   check("Baker fires on Tank A until a hit knocks it out, drawn a wreck; the menu's line counts it",
     out !== null && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 && /them 1\b.*allies 1 knocked out/.test(line),
     out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`);
