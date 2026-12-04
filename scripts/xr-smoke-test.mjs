@@ -5449,8 +5449,9 @@ async function theCompasses() {
  *      the map seats the player as gunner with a sign; the case hangs on its
  *      clips on the turret's right wall (screenshot from the gunner's eyes);
  *      the right hand squeezes at it and takes it; brought up in front of
- *      the eyes it turns its face to them (screenshot); let go, it springs
- *      back to its clips.
+ *      the eyes as a relaxed hand holds it, it faces them (screenshot); a
+ *      twist of the wrist turns it with the hand; let go, it springs back to
+ *      its clips.
  */
 async function theMapCase() {
   const state = () => evalInApp('window.__mapCase.state()');
@@ -5490,15 +5491,60 @@ async function theMapCase() {
   const taken = await waitFor('the case in the right hand', () => { const s = state(); return s.holder === 'right' && s; }, 3000, 100).catch(() => state());
   check('Squeezing at the map case takes it into the right hand', taken.holder === 'right', JSON.stringify(taken));
 
-  // Up in front of the eyes, a little low and to the right, as a map is read.
-  handTo([eye[0] + 0.2, eye[1] - 0.2, eye[2] - 0.3], 0.6);
-  await sleep(1200);
+  // Up in front of the eyes as a relaxed hand holds it (John, 2026-12-04: the map keeps its angle to the hand).
+  // relaxedGrip() gives the grip space's pose; the emulated controller's grip space sits at a fixed offset from the
+  // device's own pose, so measure that offset with the device unturned, then set the device so its grip lands there.
+  const relaxed = evalInApp(`window.__mapCase.relaxedGrip(${JSON.stringify(eye)})`);
+  const probe = toOrigin(relaxed.position);
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: probe, orientation: { x: 0, y: 0, z: 0, w: 1 } });
+  await sleep(500);
+  const devicePoses = evalInApp(`(() => {
+    const rig = window.__debug.world.player;
+    const g = rig.gripSpaces.right;
+    rig.updateMatrixWorld();
+    g.updateWorldMatrix(true, false);
+    const Q = rig.quaternion.constructor;
+    const V = rig.position.constructor;
+    const rigQ = rig.getWorldQuaternion(new Q());
+    const toRig = rigQ.clone().invert();
+    // The grip's turn and offset from the device, with the device unturned at the probe.
+    const tq = toRig.clone().multiply(g.getWorldQuaternion(new Q()));
+    const tp = rig.worldToLocal(g.getWorldPosition(new V())).sub(new V(${probe.x}, ${probe.y}, ${probe.z}));
+    const r = ${JSON.stringify(relaxed)};
+    const G = toRig.clone().multiply(new Q(r.quaternion.x, r.quaternion.y, r.quaternion.z, r.quaternion.w));
+    const Gp = rig.worldToLocal(new V(...r.position));
+    const pose = (grip) => {
+      const d = grip.clone().multiply(tq.clone().invert());
+      const p = Gp.clone().sub(tp.clone().applyQuaternion(d));
+      return { position: { x: p.x, y: p.y, z: p.z }, orientation: { x: d.x, y: d.y, z: d.z, w: d.w } };
+    };
+    // Twisted: the grip turned 60° about the line of sight (the rig's Z), its origin where it was.
+    const twist = new Q().setFromAxisAngle(new V(0, 0, 1), Math.PI / 3).multiply(G);
+    return { relaxed: pose(G), twisted: pose(twist) };
+  })()`);
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.relaxed, duration: 0.4 });
+  await sleep(1000);
   const reading = await waitFor('the case face to the eyes', () => { const s = state(); return s.holder === 'right' && s.facesEyes > 0.97 && s; }, 4000, 100).catch(() => state());
-  check('Held up, the case turns its face to the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
+  check('Held as a relaxed hand holds it, the case faces the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
     `holder ${reading.holder}, face to the eyes ${reading.facesEyes.toFixed(3)}`);
-  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0] + 0.05, eye[1] - 0.2, eye[2] - 0.3]) });
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.3, eye[2] - 0.4]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-case-held.png'], {});
+  // A twist of the wrist turns the map with the hand: its turn relative to the grip stays the same, and it turns 60°.
+  const caseTurn = () => evalInApp(`(() => { const g = window.__debug.world.scene.getObjectByName('Map Case Mount'); g.updateWorldMatrix(true, false); return g.getWorldQuaternion(g.quaternion.clone()).toArray(); })()`);
+  const inHand = evalInApp('window.__mapCase.inHand()');
+  const before = caseTurn();
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.twisted, duration: 0.4 });
+  await sleep(900);
+  const twistedState = await waitFor('the case turned with the hand', () => {
+    const now = evalInApp('window.__mapCase.inHand()');
+    if (!now || !inHand || state().holder !== 'right') return false;
+    const kept = Math.abs(now[0] * inHand[0] + now[1] * inHand[1] + now[2] * inHand[2] + now[3] * inHand[3]);
+    const after = caseTurn();
+    const turned = (2 * Math.acos(Math.min(1, Math.abs(after[0] * before[0] + after[1] * before[1] + after[2] * before[2] + after[3] * before[3])))) * (180 / Math.PI);
+    return kept > 0.999 && Math.abs(turned - 60) < 3 && { kept, turned };
+  }, 3000, 100).catch(() => null);
+  check('Twisting the wrist 60° turns the held map 60° with the hand, keeping its angle to the hand', twistedState !== null, JSON.stringify(twistedState));
 
   squeeze(0);
   const back = await waitFor('the case back on its clips', () => { const s = state(); return s.clipped && s; }, 4000, 100).catch(() => state());
