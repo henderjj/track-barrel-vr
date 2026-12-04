@@ -676,7 +676,7 @@
             <div class="label"></div>
             <div class="choices">
               <Button id="menu-lesson-d4" class="choice" size="sm" variant="secondary">Seeing out</Button>
-              <Button id="menu-lesson-d5" class="choice" size="sm" variant="secondary">Ground</Button>
+              <Button id="menu-lesson-d5" class="choice" size="sm" variant="secondary">Mud</Button>
             </div>
           </div>
           <div class="setting">

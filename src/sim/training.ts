@@ -21,6 +21,7 @@ import { type AmmoKind } from './ammo.js';
 import { type SeatId } from './cabin.js';
 import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
+import { THROW_WARN } from './going.js';
 import { GUNNER_LESSONS } from './training-gunner.js';
 import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
 
@@ -74,9 +75,10 @@ export interface TrainingProbe {
   /** The driver's hatch open (docs/hatches.md), and the seat raised to drive head out (docs/convoy-seat.md). */
   hatchOpen: boolean;
   headOut: boolean;
-  /** The going (F5.3d): how much of the tracks is on mud, how far they have dug in (1 bogged), the turn's strain (1 throws a track) and a track thrown (0 none). */
+  /** The going (F5.3d): how much of the tracks is on mud, how far they have dug in (1 bogged), the turn's sideways push on the tracks (m/s², THROW_WARN groans), its strain (1 throws a track) and a track thrown (0 none). */
   mud: number;
   sink: number;
+  side: number;
   strain: number;
   thrown: number;
   // The gunner's (F4.5b, src/sim/training-gunner.ts).
@@ -116,7 +118,7 @@ export function createProbe(): TrainingProbe {
     mode: 'auto', lever: NEUTRAL, gear: NEUTRAL, clutch: 0, accel: 0, parkingBrake: false,
     kmh: 0, heading: 0, odometer: 0,
     periscopeOpen: false, periscopeDeg: 0, hatchOpen: false, headOut: false,
-    mud: 0, sink: 0, strain: 0, thrown: 0,
+    mud: 0, sink: 0, side: 0, strain: 0, thrown: 0,
     atSight: false, turretDeg: 0, twist: 0, crankTurns: 0,
     across: new Array<number>(PROBE_BOARDS).fill(Number.NaN), up: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
     shellInHand: false, inBreech: false, rammed: false, loaded: false, round: '',
@@ -169,6 +171,8 @@ export interface TrainingStep {
   hint: string;
   target: StepTarget;
   enter?: StepEnter;
+  /** False: no rest after it, the next step at once (the hard turn: the next says to ease it before a track comes off). */
+  rest?: boolean;
   /** Done: from the probe now, this step's memory, and how long it has been on, s. */
   done(p: Readonly<TrainingProbe>, m: StepMemory, t: number): boolean;
 }
@@ -179,6 +183,8 @@ export interface LessonSetup {
   map: 'training' | 'biathlon';
   /** At the map's start, short of a driving obstacle, or halted in the biathlon's first firing box with line practice on (G5). */
   place: 'start' | 'mud' | 'slalom' | 'line';
+  /** At the map's start, facing this way instead of the map's own (rad, + left of north): open ground ahead. */
+  heading?: number;
   engine: 'off' | 'warm';
   parkingBrake: boolean;
   settings: Partial<Record<TrialKey, string>>;
@@ -212,6 +218,18 @@ export const TAG_PIXELS = [512, 160] as const;
 export const HINT_SECONDS = 20;
 /** How long a done step's why stays under the next, s. */
 export const WHY_SECONDS = 6;
+/**
+ * A step done stays on the board, crossed off with its why, this long
+ * before the next step shows, s (John's headset try, 4 December 2026:
+ * moving on at once was a bit quick).
+ */
+export const REST_SECONDS = 3;
+/**
+ * A step done within this long of showing has no rest after it, s: the
+ * player was already doing it (a shell rammed in one go ticks off the
+ * loading steps one after another), so the board keeps up with them.
+ */
+export const QUICK_SECONDS = 1;
 /** A turn to tick off, rad. */
 export const TURN_DONE = (30 * Math.PI) / 180;
 /** Moving, km/h; and stopped, km/h. */
@@ -314,7 +332,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Move off and steer',
     button: 'Moving',
-    setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { gearbox: 'auto' } },
+    // Facing east along the cross road, open fields ahead, so the hard turn has room (John's headset try, 4 December 2026).
+    setup: { seat: 'driver', map: 'training', place: 'start', heading: -Math.PI / 2, engine: 'warm', parkingBrake: true, settings: { gearbox: 'auto' } },
     steps: [
       {
         do: 'Parking brake off: trigger, then push its lever down',
@@ -345,16 +364,25 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         done: (_p, m) => m.turned <= -TURN_DONE,
       },
       {
-        do: 'Bring both tillers back to the middle to stop',
-        why: 'Let go and the tank rolls to a halt',
-        hint: 'Both handles upright, or let go of them',
-        target: C.tillerLeft,
-        done: (p) => stopped(p),
+        // The tracks groan, and the board warns, from THROW_WARN: about 27 km/h in a full turn (src/sim/going.ts).
+        do: 'Flat out, then turn: listen to the tracks',
+        why: 'The groan is the tracks straining: ease off or they come off',
+        hint: 'Both tillers right forward; near top speed, ease one back',
+        target: null,
+        rest: false,
+        done: (p) => p.side >= THROW_WARN || p.strain > 0 || p.thrown !== 0,
       },
       {
-        do: 'Pull both tillers back to reverse',
+        do: 'Ease the turn before a track comes off',
+        why: 'A thrown track holds the tank for 40 s while it is refitted',
+        hint: 'Straighten up or slow down until the groan stops',
+        target: null,
+        done: (p) => p.side < 0.75 * THROW_WARN && p.strain < 0.05 && p.thrown === 0,
+      },
+      {
+        do: 'Let go to stop, then pull both back to reverse',
         why: 'Reverse only goes in with the tank stopped',
-        hint: 'Draw both handles towards you',
+        hint: 'Handles upright till it stops, then draw both towards you',
         target: C.tillerLeft,
         done: (p) => p.kmh <= -2,
       },
@@ -484,8 +512,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
   {
     id: 'd5',
     course: 'driver',
-    title: 'Ground and strain',
-    button: 'Ground',
+    title: 'Mud and heat',
+    button: 'Mud',
     setup: { seat: 'driver', map: 'biathlon', place: 'mud', engine: 'warm', parkingBrake: false, settings: {} },
     steps: [
       {
@@ -502,23 +530,6 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         target: null,
         // Begun in the mud (the step before ends there): out of it, and on 15 m.
         done: (p, m) => p.mud === 0 && p.odometer - m.odometer > 15,
-      },
-      {
-        do: 'Speed up, then turn hard: listen to the tracks',
-        why: 'The groan is the tracks straining: ease off or they come off',
-        hint: 'Over 20 km/h, one tiller well back',
-        target: null,
-        done: (p, m) => {
-          m.peak = Math.max(m.peak, p.strain);
-          return m.peak >= 0.3 || p.thrown !== 0;
-        },
-      },
-      {
-        do: 'Ease the turn before a track comes off',
-        why: 'A thrown track holds the tank for 40 s while it is refitted',
-        hint: 'Straighten up or slow down until the groan stops',
-        target: null,
-        done: (p) => p.strain < 0.05 && p.thrown === 0,
       },
       {
         do: 'The engine is hot now: see the TEMP lamp',
@@ -567,6 +578,8 @@ export class TrainingRun {
   lastDoneAt = -Infinity;
   /** Steps skipped this lesson. */
   skipped = 0;
+  /** Resting after a step done until this time (the probe's clock, s), -1 not: the next step shows then. */
+  restUntil = -1;
   v = 0;
   readonly memory: StepMemory = { heading: 0, odometer: 0, turned: 0, peak: 0, since: -1, shots: 0, hits: 0, crank: 0 };
   private lastHeading = 0;
@@ -582,6 +595,7 @@ export class TrainingRun {
     this.skipped = 0;
     this.seconds = 0;
     this.pendingEnter = -1;
+    this.restUntil = -1;
     this.v++;
   }
 
@@ -589,6 +603,7 @@ export class TrainingRun {
     this.lesson = null;
     this.phase = 'idle';
     this.pendingEnter = -1;
+    this.restUntil = -1;
     this.v++;
   }
 
@@ -600,12 +615,23 @@ export class TrainingRun {
     this.enterStep(0, p, now);
   }
 
+  /** The step on now: none while resting after one done (its arrow and hint go). */
   get step(): TrainingStep | null {
-    return this.phase === 'on' && this.lesson ? (this.lesson.steps[this.index] ?? null) : null;
+    return this.phase === 'on' && this.lesson && this.restUntil < 0 ? (this.lesson.steps[this.index] ?? null) : null;
   }
 
-  /** Each frame while on: follow the turn, and tick the step off once done. True if it moved on. */
+  /** Resting after a step done, before the next shows. */
+  get resting(): boolean {
+    return this.phase === 'on' && this.restUntil >= 0;
+  }
+
+  /** Each frame while on: follow the turn, tick the step off once done, and after the rest show the next. True if it moved on. */
   update(p: Readonly<TrainingProbe>, now: number): boolean {
+    if (this.resting) {
+      if (now < this.restUntil) return false;
+      this.enterStep(this.index + 1, p, now);
+      return true;
+    }
     const step = this.step;
     if (!step) return false;
     this.memory.turned += angleDelta(p.heading, this.lastHeading);
@@ -616,11 +642,15 @@ export class TrainingRun {
     return true;
   }
 
-  /** Skip the step on now (the menu's Skip step). */
+  /** Skip the step on now (the menu's Skip step); resting, show the next at once. */
   skip(p: Readonly<TrainingProbe>, now: number): void {
+    if (this.resting) {
+      this.enterStep(this.index + 1, p, now);
+      return;
+    }
     if (!this.step) return;
     this.skipped++;
-    this.next(p, now);
+    this.next(p, now, false);
   }
 
   /** Whether the step on now has gone undone long enough for its hint. */
@@ -628,7 +658,8 @@ export class TrainingRun {
     return this.step !== null && now - this.stepAt >= HINT_SECONDS;
   }
 
-  private next(p: Readonly<TrainingProbe>, now: number): void {
+  /** The step on now done (or skipped, `rest` false: no rest after it). */
+  private next(p: Readonly<TrainingProbe>, now: number, rest = true): void {
     const lesson = this.lesson!;
     this.lastDone = this.index;
     this.lastDoneAt = now;
@@ -638,10 +669,16 @@ export class TrainingRun {
       this.v++;
       return;
     }
-    this.enterStep(this.index + 1, p, now);
+    if (!rest || lesson.steps[this.index].rest === false || now - this.stepAt < QUICK_SECONDS) {
+      this.enterStep(this.index + 1, p, now);
+      return;
+    }
+    this.restUntil = now + REST_SECONDS;
+    this.v++;
   }
 
   private enterStep(i: number, p: Readonly<TrainingProbe>, now: number): void {
+    this.restUntil = -1;
     this.index = i;
     this.stepAt = now;
     const m = this.memory;
@@ -686,6 +723,11 @@ export interface TrainingBoard {
   tasks: { text: string; done: boolean }[];
 }
 
+/** Whether the board shows the last step's why: while resting after it, and WHY_SECONDS into the next step. */
+export function whyShowing(run: TrainingRun, now: number): boolean {
+  return run.phase === 'on' && run.lastDone >= 0 && (run.resting || now - run.stepAt < WHY_SECONDS);
+}
+
 /** The time as the board writes it: 1:42. */
 function clock(t: number): string {
   const s = Math.max(0, Math.round(t));
@@ -711,9 +753,9 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = ''): 
   const step = lesson.steps[run.index];
   const tasks: { text: string; done: boolean }[] = [];
   if (run.lastDone >= 0) tasks.push({ text: lesson.steps[run.lastDone].do, done: true });
-  tasks.push({ text: step.do, done: false });
+  if (!run.resting) tasks.push({ text: step.do, done: false });
   if (run.hinting(now)) tasks.push({ text: step.hint, done: false });
-  else if (run.lastDone >= 0 && now - run.lastDoneAt < WHY_SECONDS) tasks.push({ text: `Why: ${lesson.steps[run.lastDone].why}`, done: false });
+  else if (whyShowing(run, now)) tasks.push({ text: `Why: ${lesson.steps[run.lastDone].why}`, done: false });
   return { objective: `${name} (${run.index + 1} of ${lesson.steps.length})`, tasks };
 }
 
