@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { parseSettings } from '../src/settings.js';
 import { MAX_ACCEL } from '../src/sim/comfort.js';
 import { PARKING_BRAKE, PARKING_BRAKE_ON, parkingBrakeAngle, parkingBrakeOf } from '../src/sim/driver-station.js';
 import { stopEngine } from '../src/sim/engine.js';
@@ -71,6 +73,15 @@ function sweep(lever: Lever, from: number, to: number, trigger = 0): number {
 }
 
 describe('the parking brake (F1.18)', () => {
+  it('starts on, as a parked tank is found, and the tests can start with it off (John, 4 December 2026)', () => {
+    expect(parseSettings('').brake).toBe(true);
+    expect(parseSettings('?brake=0').brake).toBe(false);
+    // No "Parking brake on" pop-up: the lever and its BRAKE lamp say so.
+    const drive = readFileSync(new URL('../src/systems/drive-system.ts', import.meta.url), 'utf8');
+    expect(drive).not.toMatch(/say\('Parking brake on'/);
+    expect(drive).toMatch(/parkingBrake: settings\.brake,/);
+  });
+
   it('the range has slopes steep enough to roll on, and the pull on them stays within the comfort cap', () => {
     expect(Math.abs(SLOPE.pitch)).toBeGreaterThan(3 * DEG);
     expect(rollPull(0, 0)).toBeCloseTo(0, 9);

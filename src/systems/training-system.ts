@@ -327,6 +327,9 @@ export class TrainingSystem extends createSystem({}) {
 
   skip(): void {
     if (this.run.step || this.run.resting) {
+      // A step skipped while its enter waits to settle: the next step's enter starts afresh, its settings applied
+      // (two quick Skips once left Hull in sights on for G2's last step).
+      this.enterAt = -1;
       this.run.skip(this.probe, this.time);
       this.afterStep();
     }
