@@ -9,7 +9,7 @@ The numbers live in [`src/sim/field-map.ts`](../src/sim/field-map.ts) (what the 
 ## What players experience
 
 - **On the wall.** A leather-framed board hangs on the turret's right wall straight out to the gunner's right, above the ready rack's shells, its middle a little over eye height and its top leant in 10° so the map looks down at the eyes. From the seat it is a turn of the head to the right, no twist of the body.
-- **Taking it.** Reach out to the right, over the shells, and squeeze anywhere on its face or near its edge: it comes into the hand in a moment, held by its edge (the right hand holds its right edge, the left hand its left), its face turned to the eyes wherever the hand goes. Rolling the wrist turns the map, so it can be set to the ground. Let go and it springs back to its clips.
+- **Taking it.** Reach out to the right, over the shells, and squeeze anywhere on its face or near its edge: it comes into the hand in a moment, held by its edge (the right hand holds its right edge, the left hand its left) at a fixed angle to the hand, as a board gripped in the hand is. With the hand in a relaxed reading position (forearm forward and a little up, thumb up, the fist about 30 cm under the eyes and 40 cm in front of them) it faces the eyes square on and level; every turn of the hand turns it with the hand, so rolling the wrist turns the map to set it to the ground, and tipping the wrist back tilts it up. Let go and it springs back to its clips.
 - **The map.** A 1944-style sheet, north up, titled "TRAINING AREA, Sheet 1, 1:3,500". Brown contours every metre, a thicker index contour every 5 m, and spot heights on the hill and the hold hill's crest; the ford's water in blue; the range road and the cross roads in orange; the biathlon course's track, its penalty loop, the mud, the bridge and the firing boxes; houses and walls (boulders left off, as a field map leaves them); the range's marker posts and target boards with their ranges; names. A black 100 m grid with its numbers in the margin, a scale bar and a north arrow.
 - **The objectives in red pencil.** SP (the start point, where Practice and the missions begin), the OBJ line of the combat scenario, the HOLD line along the hold hill's crest, the convoy's release point (Convoy RP), the Ambush wall, and a dashed arrow along the road where the enemy column is expected. Nothing else of the enemy: what the crew sees gets pencilled in by F2.11.
 - **Not our tank.** Nothing on the map moves. Where the tank is, the crew works out.
@@ -31,8 +31,12 @@ The numbers live in [`src/sim/field-map.ts`](../src/sim/field-map.ts) (what the 
 | Tilt | its top leant 10° in from the wall | Its top corner stays over 1 cm inside the roof's rounded edge (15 cm radius), and its face looks at the eyes within 2° |
 | Clips | two shelves under its bottom edge, its back's bottom edge 5 mm off the wall, and a spring clip over its top from the roof's rounding | It hangs, rather than floats |
 | Taking it | a hand within 6 cm of its outline, or over its face; to the hand in 0.15 s, back to the clips in 0.35 s | A grab that doesn't need precision; a quick catch, an easy return |
-| Held | its edge 1 cm out from the middle of the fist; face to the eyes; up it along the handle's line through the fist | Held as a board is held; the wrist's roll turns it |
+| Held | fixed in the hand's grip space; set so that with the fist 15 cm right of the eyes, 32 cm under them and 38 cm in front, the forearm 10° up and the thumb up, the map is square to the eyes, level, about 50 cm away, its right edge 1 cm out from the fist | John (2026-12-04): turned to the eyes every frame, it ignored the wrist's twist and flipped or jumped when the hand moved further; fixed to the hand it moves as a held board does |
 | Depths | the map 4 mm in front of the board, the frame 4 mm in front of the map | Over 3 mm between faces that overlap (test/z-fighting.test.ts) |
+
+## Fixed to the hand
+
+The first held case turned its face to the eyes every frame, taking only the handle's line from the hand. John's headset check (2026-12-04): the map held its own angle while the hand twisted, which looked odd, and moving the hand further made the map flip or jump (where the handle's line passed near the line of sight, the way to turn its face round it swapped sides). Now the case keeps one pose in the holding hand's grip space (`gripHold`, from `RELAXED_HOLD`): a relaxed hand held forward shows it square on and level, and the hand moves it as it would a board held in it. Nothing changes on the network: the crewmate's page places it from the same grip pose in the pose packets.
 
 ## Moving it over the shells
 
@@ -66,7 +70,7 @@ Nothing yet: the crewmate navigator (F2.13) will read the map, hold the case and
 1. Practice → Commander → Read the map. The sign should say where the case hangs. Turn your head to the right: is the case easy to see on the wall over the shells, without twisting in the seat, and are the clips holding it? Can you read the big things (roads, red objectives) without taking it?
 2. Reach out to the right with the right hand and squeeze on the case. Does it come into your hand without hunting for a spot, and is the reach comfortable from the seat?
 3. Hold it up in front of you, about where you'd read a book. Is the map sharp enough to read: the grid's numbers in the margin, the names, the red objectives, the contours on the hold hill? Say which (if any) you have to squint at.
-4. Roll your wrist: the map should turn with it. Try setting it so the range road on the map runs the way the turret faces.
+4. Roll and tip your wrist: the map should turn with the hand as a board held in it would, never flipping or jumping, however far the hand moves. With the hand relaxed in front of you, forearm forward and thumb up, it should face you square on. Try setting it so the range road on the map runs the way the turret faces.
 5. Find SP (the start point) and read its grid reference from the margin numbers. It should be 0402.
 6. Let go: the case should spring back to its clips. Take it with the left hand too: it should be held by its left edge.
 6a. Take a shell from the top row of the rack: the hand should take the shell, never the map case above it.

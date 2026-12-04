@@ -5307,8 +5307,9 @@ async function theCompasses() {
  *      the map seats the player as gunner with a sign; the case hangs on its
  *      clips on the turret's right wall (screenshot from the gunner's eyes);
  *      the right hand squeezes at it and takes it; brought up in front of
- *      the eyes it turns its face to them (screenshot); let go, it springs
- *      back to its clips.
+ *      the eyes as a relaxed hand holds it, it faces them (screenshot); a
+ *      twist of the wrist turns it with the hand; let go, it springs back to
+ *      its clips.
  */
 async function theMapCase() {
   const state = () => evalInApp('window.__mapCase.state()');
@@ -5348,15 +5349,33 @@ async function theMapCase() {
   const taken = await waitFor('the case in the right hand', () => { const s = state(); return s.holder === 'right' && s; }, 3000, 100).catch(() => state());
   check('Squeezing at the map case takes it into the right hand', taken.holder === 'right', JSON.stringify(taken));
 
-  // Up in front of the eyes, a little low and to the right, as a map is read.
-  handTo([eye[0] + 0.2, eye[1] - 0.2, eye[2] - 0.3], 0.6);
+  // Up in front of the eyes as a relaxed hand holds it (John, 2026-12-04: the map keeps its angle to the hand).
+  const relaxed = evalInApp(`window.__mapCase.relaxedGrip(${JSON.stringify(eye)})`);
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin(relaxed.position), orientation: relaxed.quaternion, duration: 0.6 });
   await sleep(1200);
   const reading = await waitFor('the case face to the eyes', () => { const s = state(); return s.holder === 'right' && s.facesEyes > 0.97 && s; }, 4000, 100).catch(() => state());
-  check('Held up, the case turns its face to the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
+  check('Held as a relaxed hand holds it, the case faces the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
     `holder ${reading.holder}, face to the eyes ${reading.facesEyes.toFixed(3)}`);
-  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0] + 0.05, eye[1] - 0.2, eye[2] - 0.3]) });
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.3, eye[2] - 0.4]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-case-held.png'], {});
+  // A twist of the wrist turns the map with the hand: its turn relative to the grip stays the same.
+  const inHand = evalInApp('window.__mapCase.inHand()');
+  const h = Math.PI / 6;
+  const q = relaxed.quaternion;
+  // 60° about the view's Z (a roll of the wrist), times the relaxed turn.
+  const twisted = { x: Math.cos(h) * q.x, y: Math.sin(h) * q.x, z: Math.sin(h) * q.w, w: Math.cos(h) * q.w };
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin(relaxed.position), orientation: twisted, duration: 0.4 });
+  await sleep(900);
+  const twistedState = await waitFor('the case turned with the hand', () => {
+    const now = evalInApp('window.__mapCase.inHand()');
+    const s = state();
+    if (!now || !inHand || s.holder !== 'right') return false;
+    const d = Math.abs(now[0] * inHand[0] + now[1] * inHand[1] + now[2] * inHand[2] + now[3] * inHand[3]);
+    return d > 0.999 && { d, facing: s.facing };
+  }, 3000, 100).catch(() => null);
+  check('Twisting the wrist turns the held map with the hand, keeping its angle to the hand', twistedState !== null && Math.abs(twistedState.facing[1] - reading.facing[1]) + Math.abs(twistedState.facing[0] - reading.facing[0]) > 0.1,
+    `${JSON.stringify(twistedState)}, before ${JSON.stringify(reading.facing)}`);
 
   squeeze(0);
   const back = await waitFor('the case back on its clips', () => { const s = state(); return s.clipped && s; }, 4000, 100).catch(() => state());

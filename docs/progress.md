@@ -121,6 +121,7 @@ The running record of where the game is and what comes next, so anyone (or any C
 
 ## Waiting on a headset check
 
+- The held map fixed to the hand (2026-12-04, John's note that the map flipped and ignored the wrist's twist): step 4 in [map-case.md](map-case.md#headset-check): the map turning with the hand, never flipping, square on with the hand relaxed in front.
 - The AI tanks' tracks and bodies: the steps in [ai-tank-tracks.md](ai-tank-tracks.md#headset-check): the allies' tracks through the periscope and head out, an enemy tank's in the gunsight, flicker where the wheels sit, and the frame time.
 - F5.19 the allied tanks: the steps in [allied-tanks.md](allied-tanks.md#headset-check): telling the allies from the enemy, an ally knocking out gun A and the board's note, an ally hit, the troop following up the lane, the debrief, the skill settings, two players, and the frame time.
 - F5.21 Two Farms: the steps in [two-farms-map.md](two-farms-map.md#headset-check): the switch, the yard and its gateways, hull down on the rise, the bridge, wading the west ford slowly and drowning the engine fast, the north ridge over the ford, the east ridge and mill, whether it looks natural, and the frame time.
