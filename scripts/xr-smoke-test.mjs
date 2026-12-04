@@ -3293,7 +3293,12 @@ async function theTrainingPath() {
  */
 async function theCommanderCourse() {
   const training = () => evalInApp('window.__training.state()');
-  const worldOf = (name) => evalInApp(`(() => { const o = window.__debug.world.scene.getObjectByName(${JSON.stringify(name)}); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()`);
+  // Where a cabin object is in the world; the script names are fixed, so no value is built into the code.
+  const WORLD_OF = {
+    compass: "(() => { const o = window.__debug.world.scene.getObjectByName('Compass gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
+    card: "(() => { const o = window.__debug.world.scene.getObjectByName('Callout Card gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
+  };
+  const worldOf = (which) => evalInApp(WORLD_OF[which]);
   const stepTo = (index, label) => waitFor(label, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 15000, 100).catch(() => training());
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp('(window.__turret.set(null), window.__drive.set(null), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
@@ -3306,7 +3311,7 @@ async function theCommanderCourse() {
     on.lesson === 'c1' && on.step === 0 && on.probe.seat === 'gunner' && Math.abs(on.probe.commander.turretYaw) < 0.02 && board.objective.startsWith('Training: Directions (1 of 6)'),
     `phase ${on.phase}, seat ${on.probe.seat}, turret ${on.probe.commander.turretYaw?.toFixed?.(3)}, board "${board.objective}"`);
   await sleep(300);
-  const compass = worldOf('Compass gunner');
+  const compass = worldOf('compass');
   const marker = training().marker;
   check('An arrow points down at the gunner\'s compass, just above it',
     marker.shown && Math.hypot(marker.at[0] - compass[0], marker.at[2] - compass[2]) < 0.01 && marker.at[1] - compass[1] > 0.04 && marker.at[1] - compass[1] < 0.12,
@@ -3327,7 +3332,7 @@ async function theCommanderCourse() {
   check('The gun laid to 090 on the compass, then 9 and 12 o\'clock from the hull, ticks each step off',
     east.step >= 2 && nine.step >= 3 && twelve.step === 4, `steps ${east.step}, ${nine.step}, ${twelve.step}; bearing ${east.probe.commander.gunBearing.toFixed(1)}`);
   await sleep(300);
-  const card = worldOf('Callout Card gunner');
+  const card = worldOf('card');
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(card) });
   await sleep(Math.max(600, 2 * slowestFrameMs()));
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-card.png'], {});
