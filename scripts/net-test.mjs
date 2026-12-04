@@ -65,7 +65,8 @@ const BASE = `https://localhost:${PREVIEW_PORT}/`;
 // No perf HUD, and no ground: software rendering of the drive's ground
 // halves the frame rate the motion checks sample (docs/testing.md).
 // Random parts off (the gun's scatter, the biathlon's ranges picked each race): their own checks turn them on.
-const QUIET = 'hud=0&ground=0&scatter=0&boardranges=0';
+// brake=0: the game starts with the parking brake on (F1.18); the tests drive at once, and set it on where they test it.
+const QUIET = 'hud=0&ground=0&scatter=0&boardranges=0&brake=0';
 const NET_PART = Number(process.env.NET_PART ?? 0);
 if (![0, 1, 2].includes(NET_PART)) throw new Error(`NET_PART is 1 or 2, not ${process.env.NET_PART}`);
 const EXTRAS = Boolean(process.env.TEST_EXTRAS);

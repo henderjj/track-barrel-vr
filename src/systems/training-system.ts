@@ -26,11 +26,13 @@ import {
   trainingBoard,
   TrainingRun,
   type TrialKey,
-  WHY_SECONDS,
+  whyShowing,
   writeProgress,
 } from '../sim/training.js';
+import { voiceHush } from '../sim/commander-voice.js';
+import { activeMap } from '../sim/maps/active-map.js';
 import { goToObstacle } from './course-system.js';
-import { drive, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
+import { drive, placeTank, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
 import { lastShot, type ShotRecord } from './firing-system.js';
 import { hatchOpen } from './hatch-system.js';
 import { ammoRack, loadedRound, loadingShown, resetLoading, setAmmoRack } from './loading-system.js';
@@ -174,6 +176,8 @@ interface TrainingDebug {
     do: string;
     target: string;
     hinting: boolean;
+    /** A step done, resting on the board before the next shows. */
+    resting: boolean;
     skipped: number;
     seconds: number;
     done: string[];
@@ -265,6 +269,7 @@ export class TrainingSystem extends createSystem({}) {
           do: step?.do ?? '',
           target: step?.target ? ('control' in step.target ? step.target.control : step.target.object) : '',
           hinting: run.hinting(this.time),
+          resting: run.resting,
           skipped: run.skipped,
           seconds: run.seconds,
           done: [...this.done],
@@ -285,6 +290,7 @@ export class TrainingSystem extends createSystem({}) {
     };
     (window as unknown as { __training: TrainingDebug }).__training = debug;
     this.cleanupFuncs.push(() => {
+      voiceHush.signs = false;
       if (active === this) active = null;
     });
   }
@@ -320,7 +326,10 @@ export class TrainingSystem extends createSystem({}) {
   }
 
   skip(): void {
-    if (this.run.step) {
+    if (this.run.step || this.run.resting) {
+      // A step skipped while its enter waits to settle: the next step's enter starts afresh, its settings applied
+      // (two quick Skips once left Hull in sights on for G2's last step).
+      this.enterAt = -1;
       this.run.skip(this.probe, this.time);
       this.afterStep();
     }
@@ -349,6 +358,8 @@ export class TrainingSystem extends createSystem({}) {
       if (run.pendingEnter >= 0) this.enter(now);
       else if (run.update(this.probe, now)) this.afterStep();
     }
+    // The commander leaves the driver's and turret's signs to the lesson's own steps.
+    voiceHush.signs = run.phase === 'setup' || run.phase === 'on';
     this.updateBoard(now);
     this.updateMarker(now);
   }
@@ -373,6 +384,7 @@ export class TrainingSystem extends createSystem({}) {
     p.odometer = s.odometer;
     p.mud = s.mud;
     p.sink = s.sink;
+    p.side = s.side;
     p.strain = s.strain;
     p.thrown = s.thrown;
     p.ignition = c?.ignition ?? drive.ignition;
@@ -438,6 +450,7 @@ export class TrainingSystem extends createSystem({}) {
         else if (setup.place === 'start' && setup.engine === 'off') stopEngine();
         else if (setup.place === 'start') resetTank('warm');
         else goToObstacle(setup.place);
+        if (setup.place === 'start' && setup.heading !== undefined) placeTank(activeMap().start.x, activeMap().start.z, setup.heading);
         drive.parkingBrake = setup.parkingBrake;
         setGear(NEUTRAL);
         this.placedAt = this.time;
@@ -533,7 +546,7 @@ export class TrainingSystem extends createSystem({}) {
   /** The board's lines, built again only when the step, its hint or its why changes. */
   private updateBoard(now: number): void {
     const run = this.run;
-    const fresh = run.phase === 'on' && run.lastDone >= 0 && now - run.lastDoneAt < WHY_SECONDS;
+    const fresh = whyShowing(run, now);
     const state = run.phase === 'idle' ? -1 : run.v * 4 + (run.hinting(now) ? 1 : 0) + (fresh ? 2 : 0);
     if (state === this.boardState) return;
     this.boardState = state;

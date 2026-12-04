@@ -162,6 +162,12 @@ export interface Settings {
    */
   scatter: boolean;
   /**
+   * The parking brake at the start (F1.18): on by default, as a parked
+   * tank is found (John, 4 December 2026); `brake=0` starts with it off,
+   * for the browser tests that drive at once.
+   */
+  brake: boolean;
+  /**
    * The map to start on (F5.12, docs/map-framework.md): `map=<id>`, for
    * development and the browser tests; an id no map has starts on the
    * training area. Only the training area so far: F5.13 builds any other
@@ -210,6 +216,7 @@ export const DEFAULT_SETTINGS: Settings = {
   popups: false,
   boardRanges: true,
   scatter: true,
+  brake: true,
   map: DEFAULT_MAP.id,
 };
 
@@ -277,6 +284,7 @@ export function parseSettings(search: string): Settings {
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),
     scatter: bool(params, 'scatter', d.scatter),
+    brake: bool(params, 'brake', d.brake),
     map: mapById(params.get('map') ?? '')?.id ?? d.map,
   };
 }

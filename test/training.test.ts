@@ -17,7 +17,9 @@ import {
   LESSONS,
   nextLesson,
   PROBE_BOARDS,
+  QUICK_SECONDS,
   readProgress,
+  REST_SECONDS,
   trainingBoard,
   TrainingRun,
   type TrainingProbe,
@@ -41,6 +43,7 @@ function fill(p: TrainingProbe, s: TankDrive, c: DriverControls): TrainingProbe 
   p.odometer = s.odometer;
   p.mud = s.mud;
   p.sink = s.sink;
+  p.side = s.side;
   p.strain = s.strain;
   p.thrown = s.thrown;
   p.ignition = c.ignition;
@@ -187,7 +190,7 @@ describe('training path (F4.5)', () => {
   it('has the Driver course: five lessons in the driver\'s seat, each a handful of short steps', () => {
     expect(DRIVER_LESSONS.map((l) => l.id)).toEqual(['d1', 'd2', 'd3', 'd4', 'd5']);
     for (const lesson of LESSONS) {
-      expect(lesson.steps.length).toBeGreaterThanOrEqual(5);
+      expect(lesson.steps.length).toBeGreaterThanOrEqual(4);
       expect(lesson.steps.length).toBeLessThanOrEqual(8);
       for (const step of lesson.steps) {
         // Small chunks (John, 2026-12-04): ten words or fewer to do, one line of why.
@@ -216,20 +219,31 @@ describe('training path (F4.5)', () => {
     expect(s.stalls).toBe(0);
   });
 
-  it('D2: brake off, away on the tillers, left, right, stop, reverse, brake on', () => {
-    const { run, s } = play(lessonById('d2')!, (step, _t, s, c) => {
+  it('D2: brake off, away on the tillers, left, right, speed up and turn hard, ease off, reverse, brake on', () => {
+    let fast = false;
+    const { run, s } = play(lessonById('d2')!, (step, t, s, c) => {
       c.left = c.right = 0;
       if (step === 0) c.parkingBrake = false;
       if (step === 1) c.left = c.right = 0.5;
       if (step === 2) [c.left, c.right] = [0.2, 0.6];
       if (step === 3) [c.left, c.right] = [0.6, 0.2];
-      if (step === 5) c.left = c.right = -0.5;
-      if (step === 6) {
+      if (step === 4) {
+        // Flat out, then one tiller eased back.
+        fast ||= s.speed * 3.6 > 33;
+        [c.left, c.right] = fast ? [0.8, 1] : [1, 1];
+      }
+      if (step === 5) c.left = c.right = 0.4;
+      if (step === 6) c.left = c.right = Math.abs(s.speed) < 0.1 || s.speed < 0 || t > 6 ? -0.5 : 0;
+      if (step === 7) {
         if (Math.abs(s.speed) < 0.1) c.parkingBrake = true;
       }
     });
     expect(run.phase).toBe('done');
+    expect(run.skipped).toBe(0);
+    expect(s.thrown).toBe(0);
     expect(Math.abs(s.speed)).toBeLessThan(0.2);
+    // Flat out takes the room the open fields give it: under 250 m driven in all.
+    expect(s.odometer).toBeLessThan(250);
   });
 
   it('D3: Stick shift into 2nd, away, up to 3rd, down to 2nd; then the Clutch', () => {
@@ -267,7 +281,7 @@ describe('training path (F4.5)', () => {
     expect(run.skipped).toBe(0);
   });
 
-  it('D4 and D5 tick off from the periscope, hatch, seat, mud, strain and engine heat', () => {
+  it('D4 and D5 tick off from the periscope, hatch, seat, mud and engine heat', () => {
     const tick = (id: string, probes: ((p: TrainingProbe) => void)[]) => {
       const run = new TrainingRun();
       const lesson = lessonById(id)!;
@@ -281,7 +295,7 @@ describe('training path (F4.5)', () => {
         now += 0.1;
         run.update(p, now);
         // Info steps wait a few seconds.
-        for (let i = 0; i < 60 && run.phase === 'on' && run.index === probes.indexOf(change); i++) {
+        for (let i = 0; i < 100 && run.phase === 'on' && run.index === probes.indexOf(change); i++) {
           now += 0.1;
           run.update(p, now);
         }
@@ -306,8 +320,6 @@ describe('training path (F4.5)', () => {
         p.mud = 0;
         p.odometer = 30;
       },
-      (p) => (p.strain = 0.4),
-      (p) => (p.strain = 0),
       () => undefined,
       (p) => {
         p.kmh = 0;
@@ -328,14 +340,26 @@ describe('training path (F4.5)', () => {
     expect(board.objective).toBe(`Training: Seeing out (1 of ${lesson.steps.length})`);
     expect(board.tasks).toEqual([{ text: lesson.steps[0].do, done: false }]);
     p.periscopeOpen = true;
-    run.update(p, 1);
-    board = trainingBoard(run, 1)!;
+    run.update(p, 1 + QUICK_SECONDS);
+    // Done, it rests crossed off with its why, the next step not yet shown and nothing pointed at.
+    board = trainingBoard(run, 1 + QUICK_SECONDS)!;
+    expect(run.resting).toBe(true);
+    expect(run.step).toBeNull();
+    expect(board.tasks).toEqual([
+      { text: lesson.steps[0].do, done: true },
+      { text: `Why: ${lesson.steps[0].why}`, done: false },
+    ]);
+    expect(run.update(p, 1 + QUICK_SECONDS + REST_SECONDS - 0.1)).toBe(false);
+    const shown = 1 + QUICK_SECONDS + REST_SECONDS;
+    expect(run.update(p, shown)).toBe(true);
+    board = trainingBoard(run, shown)!;
+    expect(board.objective).toBe(`Training: Seeing out (2 of ${lesson.steps.length})`);
     expect(board.tasks.map((t) => t.done)).toEqual([true, false, false]);
     expect(board.tasks[1].text).toBe(lesson.steps[1].do);
     expect(board.tasks[2].text).toBe(`Why: ${lesson.steps[0].why}`);
     // The why goes after a while; stuck, the hint comes.
-    expect(trainingBoard(run, 1 + WHY_SECONDS + 0.1)!.tasks).toHaveLength(2);
-    expect(trainingBoard(run, 1 + HINT_SECONDS + 0.1)!.tasks[2].text).toBe(lesson.steps[1].hint);
+    expect(trainingBoard(run, shown + WHY_SECONDS + 0.1)!.tasks).toHaveLength(2);
+    expect(trainingBoard(run, shown + HINT_SECONDS + 0.1)!.tasks[2].text).toBe(lesson.steps[1].hint);
     // Skipped to the end: done, with the count and the choice.
     for (let i = 1; i < lesson.steps.length; i++) run.skip(p, 30 + i);
     expect(run.phase).toBe('done');
@@ -352,14 +376,14 @@ describe('training path (F4.5)', () => {
     const p = createProbe();
     run.begin(p, 0);
     p.running = true;
-    run.update(p, 1);
+    run.update(p, 0.5);
     // Step 2 stops the engine as it begins: running still, it isn't done until that's applied.
     expect(run.index).toBe(1);
     expect(run.pendingEnter).toBe(1);
     p.power = true;
-    expect(run.update(p, 2)).toBe(false);
-    run.entered(p, 2);
-    expect(run.update(p, 2.1)).toBe(true);
+    expect(run.update(p, 5)).toBe(false);
+    run.entered(p, 5);
+    expect(run.update(p, 5.1)).toBe(true);
   });
 
   it('keeps the lessons done, in course order, and suggests the next', () => {

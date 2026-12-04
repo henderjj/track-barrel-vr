@@ -2836,8 +2836,9 @@ async function driverStation() {
   await sleep(1500);
   const against = evalInApp('({ t: window.__drive.state(), sign: window.__drive.sign })');
   evalInApp('(window.__drive.set(null), true)');
-  check('With the parking brake on the tillers don\'t move the tank, and a sign says why',
-    Math.abs(against.t.speed) < 0.01 && against.t.running && against.sign.startsWith('Parking brake on'),
+  // No pop-up says so any more (John, 4 December 2026): the lever and its lamp do.
+  check('With the parking brake on the tillers don\'t move the tank, and no pop-up says so',
+    Math.abs(against.t.speed) < 0.01 && against.t.running && !against.sign.includes('Parking brake'),
     `${against.t.speed.toFixed(2)} m/s, sign "${against.sign}"`);
   await take('controller-left', 'brake');
   handTo('controller-left', handle('brake', 30), 0.4);
@@ -2865,8 +2866,11 @@ async function main() {
   // way) would start with them.
   // The gun's scatter and the biathlon's ranges picked afresh each race are
   // random: the test turns both off (as `scatter=0&boardranges=0` in the
-  // URL would), and its own checks of them set them on purpose.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0"), true)');
+  // URL would), and its own checks of them set them on purpose. The parking
+  // brake starts on in the game (F1.18): the test starts with it off
+  // (`brake=0`), as its driving steps drive at once, and its own check of
+  // the brake sets it.
+  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0"), true)');
 
   try {
     iwsdk(['browser', 'reload'], {});
@@ -3237,8 +3241,14 @@ async function theTrainingPath() {
     evalInApp(`(window.__drive.set(${JSON.stringify(controls)}), true)`);
     return waitFor(`training step ${index + 1}`, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 20000).catch(() => training());
   };
+  evalInApp('(window.__drive.set({ starter: true }), true)');
+  const resting = await waitFor('the starter step done, resting', () => { const t = training(); return (t.resting || t.step >= 1) && t; }, 20000).catch(() => training());
+  const restBoard = evalInApp('window.__crewBoard.text()');
+  check('Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
+    resting.resting && resting.step === 0 && !resting.marker.shown && restBoard.tasks.length === 2 && restBoard.tasks[0].done && restBoard.tasks[1].text.startsWith('Why:'),
+    `resting ${resting.resting}, step ${resting.step}, arrow ${resting.marker.shown}, board ${restBoard.tasks.map((t) => `${t.done ? '~' : ''}${t.text}`).join(' | ')}`);
   await stepTo(1, { starter: true });
-  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 10000).catch(() => training());
+  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 20000).catch(() => training());
   check('The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
     full.step === 1 && engineSetting() === 'full' && !full.probe.running && full.target === 'driver-battery',
     `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`);
