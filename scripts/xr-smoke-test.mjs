@@ -3101,6 +3101,9 @@ async function partOne() {
 
   // 6zi. Touching the map: an order to the driver (F2.13).
   await touchingTheMap();
+
+  // 6zk. The training path (F4.5): Training → Engine.
+  await theTrainingPath();
 }
 
 /**
@@ -3191,9 +3194,6 @@ async function leverTestAndBench() {
   //     twist grip twists with the wrist and fires with the trigger, and a
   //     squeeze presses the button and turns the switch on.
   await mechanismBench();
-
-  // 6zk. The training path (F4.5): Training → Engine.
-  await theTrainingPath();
 }
 
 /**
