@@ -3237,8 +3237,14 @@ async function theTrainingPath() {
     evalInApp(`(window.__drive.set(${JSON.stringify(controls)}), true)`);
     return waitFor(`training step ${index + 1}`, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 20000).catch(() => training());
   };
+  evalInApp('(window.__drive.set({ starter: true }), true)');
+  const resting = await waitFor('the starter step done, resting', () => { const t = training(); return (t.resting || t.step >= 1) && t; }, 20000).catch(() => training());
+  const restBoard = evalInApp('window.__crewBoard.text()');
+  check('Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
+    resting.resting && resting.step === 0 && !resting.marker.shown && restBoard.tasks.length === 2 && restBoard.tasks[0].done && restBoard.tasks[1].text.startsWith('Why:'),
+    `resting ${resting.resting}, step ${resting.step}, arrow ${resting.marker.shown}, board ${restBoard.tasks.map((t) => `${t.done ? '~' : ''}${t.text}`).join(' | ')}`);
   await stepTo(1, { starter: true });
-  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 10000).catch(() => training());
+  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 20000).catch(() => training());
   check('The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
     full.step === 1 && engineSetting() === 'full' && !full.probe.running && full.target === 'driver-battery',
     `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`);

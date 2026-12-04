@@ -106,10 +106,38 @@ export const SIGN_LINES: Readonly<Record<string, string>> = {
   'No power traverse': 'no-power-traverse',
 };
 
-/** The line for a driver's or turret sign's title, or none (gears grinding, labouring: the driver hears and feels those). */
+/**
+ * Lines called at most once a session (John's headset try, 4 December 2026:
+ * the warning about turning too fast came too often, and the tracks'
+ * groan and squeal already tell the driver).
+ */
+export const ONCE_A_SESSION: ReadonlySet<string> = new Set(['straining']);
+
+/**
+ * While a training lesson is on (TrainingSystem sets `signs`), the driver's
+ * and turret's signs go on the board but the commander doesn't call them:
+ * the lesson's own step says what to do (John, 4 December 2026: the
+ * automatic calls distracted from the lesson). Misses on a board are still
+ * called, as the Gunner course corrects by them.
+ */
+export const voiceHush = { signs: false };
+
+const calledOnce = new Set<string>();
+
+/** The line for a driver's or turret sign's title, or none (gears grinding, labouring: the driver hears and feels those; hushed in a lesson; a once-a-session line said already). */
 export function signCue(title: string): VoiceCue | undefined {
   const id = SIGN_LINES[title];
-  return id ? [id] : undefined;
+  if (!id || voiceHush.signs) return undefined;
+  if (ONCE_A_SESSION.has(id)) {
+    if (calledOnce.has(id)) return undefined;
+    calledOnce.add(id);
+  }
+  return [id];
+}
+
+/** Forget the once-a-session lines said (tests). */
+export function forgetCalledOnce(): void {
+  calledOnce.clear();
 }
 
 /** What a hit did, said first by the worst of it; through with no harm inside, or on the running gear unbroken, is no harm done. */
