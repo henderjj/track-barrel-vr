@@ -50,7 +50,7 @@ Some of the rows:
 | You | Playing | Standing, Seated (the default): either way your eyes land on the seat's eye point; changing it calibrates again |
 | You | Eye height | − and + in 5 cm steps from the seat's eye point, Eye point |
 | You | Seat | Back in my seat (eyes back at the seat's eye point, facing forward); Swap seats (in a crew it asks your crewmate, or agrees to their ask: [seat-choice.md](seat-choice.md)) |
-| You | Calibration | Calibrate again; the line below says the eye height and reach it took |
+| You | Calibration | Calibrate again; the line below says the eye height it took |
 | Sound and view | Master, Engine, Effects, Commander | A slider each, 0 to 100%: touch or drag the track with the ray, or − and + for a tenth ([volume.md](volume.md)) |
 | Sound and view | Callout card | On (the default), Off: the card in each seat ([callout-card.md](callout-card.md)) |
 | Sound and view | Perf HUD (X) | On, Off |

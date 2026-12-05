@@ -10,7 +10,7 @@
  *     the ray, its tabs included (later steps show a control's tab through
  *     the menu's hook before ray-clicking the control);
  *  0b. calibrates (F1.2): seated, the head held still puts the eyes on the
- *     seat's eye point and both hands held out record the reach; standing,
+ *     seat's eye point and the sign goes by itself; standing,
  *     the eyes land on the same point;
  *  1. checks this player's own hands are drawn and posed by the controller
  *     (flat, fist, point, thumbs-up);
@@ -628,15 +628,15 @@ async function theMenuPointer() {
 const toRig = toOrigin;
 
 /** Calibration's state, and where the head is in hull space. */
-const calState = () => evalInApp('({ step: window.__calibration.step, eye: window.__calibration.eye, reach: window.__calibration.reach, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, bodyReach: window.__body.state.reach, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })');
+const calState = () => evalInApp('({ step: window.__calibration.step, eye: window.__calibration.eye, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })');
 
 /**
  * 0b. Calibration (F1.2): once the start screen and the menu are out of the
  *     way a sign asks the player to sit back and look ahead. Held still at a
- *     chair's height, the head's height is taken and the eyes land on the
- *     driver's eye point; both hands held out with both grips squeezed take
- *     the reach, and the sign goes. Standing, calibrating again puts the
- *     eyes on the same point.
+ *     chair's height, the head's height is taken, the eyes land on the
+ *     driver's eye point, and the sign says so and goes (the reach step was
+ *     dropped on 5 December 2026). Standing, calibrating again puts the eyes
+ *     on the same point.
  */
 async function calibrationStep() {
   iwsdk(['xr', 'set-device-state'], {});
@@ -644,63 +644,45 @@ async function calibrationStep() {
   evalInApp('(window.__seats.reseat(), window.__calibration.start(), true)');
   const asking = await waitFor('the eyes taken', () => {
     const c = calState();
-    return c.step === 'reach' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    return c.step === 'done' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
   }, 8000).catch(() => calState());
-  check('Calibration: a seated head held still is taken as the eye height, and the eyes land on the seat\'s eye point',
-    asking.step === 'reach' && Math.abs(asking.eye - 1.2) < 0.005 && Math.abs(asking.calibrated - 1.2) < 0.005 && Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 && asking.sign.startsWith('Hold both hands out'),
+  check('Calibration: a seated head held still is taken as the eye height, the eyes land on the seat\'s eye point and the sign says so',
+    asking.step === 'done' && Math.abs(asking.eye - 1.2) < 0.005 && Math.abs(asking.calibrated - 1.2) < 0.005 && Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 && asking.sign.startsWith('Calibrated'),
     `step ${asking.step}, eyes taken ${asking.eye?.toFixed?.(3)} m, head at ${fmt(asking.head)} for ${fmt(asking.seatEye)}, sign "${asking.sign}"`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-calibration.png'], {});
-
-  // Both hands 55 cm ahead and 15 cm out to the sides: 57 cm from the eyes, level.
-  iwsdk(['xr', 'set-transform'], { device: 'controller-left', position: { x: -0.15, y: 1.1, z: -0.55 } });
-  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: { x: 0.15, y: 1.1, z: -0.55 } });
-  await sleep(300);
-  for (const device of ['controller-left', 'controller-right']) {
-    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 1 }] });
-  }
-  const reached = await waitFor('the reach taken', () => {
-    const c = calState();
-    return c.step === 'done' || c.step === 'off' ? c : null;
-  }, 5000).catch(() => calState());
-  for (const device of ['controller-left', 'controller-right']) {
-    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 0 }] });
-  }
-  // Measured from the grip poses, which sit a few centimetres from the controllers' own.
-  const expected = evalInApp(`(() => { const p = window.__debug.world.player; const h = p.head.getWorldPosition(p.position.clone()); const d = (s) => { const g = p.gripSpaces[s].getWorldPosition(p.position.clone()); return Math.hypot(g.x - h.x, g.z - h.z); }; return (d('left') + d('right')) / 2; })()`);
   const gone = await waitFor('the calibration sign to go', () => {
     const c = calState();
     return c.step === 'off' && c.sign === '' ? c : null;
   }, 6000).catch(() => calState());
-  check('Calibration: both hands held out with both grips squeezed take the reach, and the sign goes',
-    expected > 0.45 && Math.abs(reached.reach - expected) < 0.01 && Math.abs(reached.bodyReach - expected) < 0.01 && gone.step === 'off' && gone.sign === '' && gone.status.includes(`reach ${Math.round(reached.reach * 100)} cm`),
-    `reach ${reached.reach?.toFixed?.(3)} m for ${expected.toFixed(3)}, then ${gone.step}, menu says "${gone.status}"`);
+  check('Calibration: no reach step; the sign goes by itself and the menu gives the eye height',
+    gone.step === 'off' && gone.sign === '' && gone.status === `Calibrated: eyes ${asking.eye.toFixed(2)} m above your floor.`,
+    `then ${gone.step}, sign "${gone.sign}", menu says "${gone.status}"`);
 
   // Standing mode: calibrated standing, the eyes land on the same point.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0, y: 1.68, z: 0 } });
   evalInApp('(window.__body.choose({ raise: 0, seated: false }), true)');
   const standing = await waitFor('the standing eyes taken', () => {
     const c = calState();
-    return c.step === 'reach' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    return c.step === 'done' && Math.abs(c.eye - 1.68) < 0.005 && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
   }, 8000).catch(() => calState());
   check('Calibration: standing, choosing standing play calibrates again and the eyes land on the same eye point',
-    standing.step === 'reach' && Math.abs(standing.eye - 1.68) < 0.005 && Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 && standing.sign.startsWith('Hold both hands out'),
+    standing.step === 'done' && Math.abs(standing.eye - 1.68) < 0.005 && Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 && standing.sign.startsWith('Calibrated'),
     `step ${standing.step}, eyes taken ${standing.eye?.toFixed?.(3)} m, head at ${fmt(standing.head)} for ${fmt(standing.seatEye)}`);
-  // Back to seated play with the headset where the later steps put it, skipping the reach this time. The reset
+  // Back to seated play with the headset where the later steps put it. The reset
   // lands a frame or more later: wait for it, or on a slow runner the seated eyes are taken at the standing 1.68 m
   // and every later seat check finds the head 8 cm low.
   iwsdk(['xr', 'set-device-state'], {});
   await waitFor('the headset back from standing', () => Math.abs(evalInApp('window.__debug.world.player.head.position.y') - 1.68) > 0.01, 8000).catch(() => null);
   evalInApp('(window.__body.choose({ raise: 0, seated: true }), true)');
-  await waitFor('the seated eyes again', () => calState().step === 'reach', 8000).catch(() => null);
-  evalInApp('(window.__calibration.skip(), true)');
+  await waitFor('the seated eyes again', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Math.abs(c.eye - 1.68) > 0.01; }, 8000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 6000).catch(() => null);
   await sleep(300);
 }
 
 /**
  * Parts 2 and 3 start the game the quick way (part 1 checks each of these):
- * Play solo on the start screen, then the eyes taken at the headset's height
- * and the reach skipped, as part 1 leaves them.
+ * Play solo on the start screen, then the eyes taken at the headset's height,
+ * as part 1 leaves them.
  */
 async function playSolo() {
   await waitFor('the start screen in front of the player', () => {
@@ -714,8 +696,7 @@ async function playSolo() {
   }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
   check('Play solo starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor('the eyes taken', () => calState().step === 'reach', 15000).catch(() => null);
-  evalInApp('(window.__calibration.skip(), true)');
+  await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);
   await sleep(300);
 }

@@ -7,11 +7,11 @@ Picking a seat before the game starts, swapping seats only when both players wan
 - **The start screen picks the seat.** The home page has a **Your seat: Driver | Gunner** row under the ways to play, and the crew page has the same row with a line saying where both players sit. The seat in effect is lit. The choice is kept in the browser for next time (`seat`).
 - **In a crew the host keeps their seat.** If both pick the same seat before meeting, whoever started the crew keeps it and the other player gets the other seat; the crew page says so.
 - **Swapping needs both players.** Once the crewmate is aboard, asking for their seat (You → Swap seats, You → Seat → Swap seats, or the crew page) asks them. A sign in front of the crewmate says "Your crewmate asks to swap seats. To agree: game menu (Y), Swap seats", and their Swap seats button reads **Agree to swap**. When they press it (or ask for the other seat themselves) both players move at once. An ask nobody answers lapses after 30 s. The practice crewmate always agrees, so You → Swap seats still works at once when testing alone with it. Alone, a seat is taken at once.
-- **Calibration as VR starts.** Once the start screen is out of the way, a sign asks the player to "Sit back as you will play, look straight ahead and hold still" (or "Stand…" when playing standing), with a bar filling as they hold still. After 1.5 s still, their eye height is taken and they are moved so their eyes are on the seat's eye point. The sign then asks them to "Hold both hands out in front as far as is comfortable, and squeeze both grips", which records their reach. It says "Calibrated" for a moment and goes. **A** on the right controller skips a step. It waits while the game menu or the start screen is open, or while a spike seats the player elsewhere.
+- **Calibration as VR starts.** Once the start screen is out of the way, a sign asks the player to "Sit back as you will play, look straight ahead and hold still" (or "Stand…" when playing standing), with a bar filling as they hold still. After 1.5 s still, their eye height is taken and they are moved so their eyes are on the seat's eye point. The sign says "Calibrated" for a moment and goes. **A** on the right controller skips it. (A second step that asked for both hands out to record the arms' reach was dropped on 5 December 2026: nothing used it, John.) It waits while the game menu or the start screen is open, or while a spike seats the player elsewhere.
 - **Seated or standing, the same view.** You → Playing → Seated (the default) or Standing changes what calibration asks and calibrates again; either way the eyes land on the seat's eye point, so the vision slit, the sight and every control are where the cabin was built for. A standing player is lowered, a seated one raised.
 - **Eye height.** You → Eye height raises or drops the eyes from the seat's eye point in 5 cm steps, up to 15 cm either way, for a player who wants to sit taller or lower (since [crew-heights.md](crew-heights.md) up to 5 cm higher and 15 cm lower, under a Sherman's lower roof); **Eye point** goes back. It replaces the template's character height, which put a seated player's eyes at standing height and, at 2 m, through the driver's roof.
 - **The roof fades the view.** Standing up out of the chair, or rising more than the seat allows, fades the view to black over 8 cm under the roof, the same way leaning past the head box does at the walls ([cabin.md](cabin.md)); it used to lower the play space. A step across the room still puts the player back in the seat.
-- **Calibrate again** is in the game menu (You → Calibration), with a line saying the eye height and reach it took.
+- **Calibrate again** is in the game menu (You → Calibration), with a line saying the eye height it took.
 
 ## Numbers
 
@@ -19,7 +19,6 @@ Picking a seat before the game starts, swapping seats only when both players wan
 | --- | --- | --- |
 | Hold still for | 1.5 s, within 3 cm up and down | Long enough to settle into the chair, short enough not to nag |
 | Eye heights taken | 0.7 to 2.3 m above the real floor | Outside is a headset off, on the floor, or a bad floor |
-| Reach taken | 30 to 95 cm, level from the eyes to each hand, averaged, both grips squeezed | Below is a hand at rest; the concept puts controls 30 to 60 cm from the shoulders |
 | Seat's eye point | 1.27 m above the seat's floor (`SEATED_EYE`; 1.45 m until [crew-heights.md](crew-heights.md)) | The cabin is built round it ([cabin.md](cabin.md#numbers)) |
 | Eye height steps | 5 cm, from −15 cm to +5 cm (±15 cm until the roof came down) | Still leaves room to sit up 10 cm before the roof fades the view |
 | Highest eyes, driver | 11 cm above the eye point | The hull roof (20 cm over the eyes) less 9 cm (`EYE_CLEARANCE`) |
@@ -27,7 +26,7 @@ Picking a seat before the game starts, swapping seats only when both players wan
 | Swap ask lapses after | 30 s | Long enough to finish a manoeuvre and open the menu |
 | Swap sign | 8 s | Long enough to read twice; the menu button keeps saying it after |
 
-Reach is recorded, not yet used: plan 4.1 scales the controls by it only if the play tests show short or long arms struggling. F1.3–F1.5 can read it as `body.reach` (NaN if skipped). F2.1's hatch reads the calibrated eye height (`body.calibratedEye`): rising 25 cm above it opens the hatch, which for a standing player will need another way (a button), since they can't rise that far.
+F2.1's hatch reads the calibrated eye height (`body.calibratedEye`): rising 25 cm above it opens the hatch, which for a standing player will need another way (a button), since they can't rise that far.
 
 ## Sharing
 
@@ -48,14 +47,14 @@ It agrees to every swap (above). It doesn't calibrate: its page has no headset, 
 
 ## Tests
 
-- `test/calibration.test.ts`: the eye height taken after holding still, a settle and a sway, a headset on the floor ignored, a standing head; the reach taken only with both grips and both hands out; skipping.
+- `test/calibration.test.ts`: the eye height taken after holding still, a settle and a sway, a headset on the floor ignored, a standing head; skipping.
 - `test/body-height.test.ts`: seated or standing, any eye height lands on either seat's eye point; the eye-height steps; the URL settings (seated by default).
 - `test/cabin.test.ts`: the highest eyes keep the head just under each roof, with room for the menu's raise; the roof stop; a swap only when both asked within the wait.
 - `test/game-flow.test.ts`: the eye-height steps and words, the calibration line, the crew page's seats line.
-- `npm run test:xr`: the start screen's seat buttons pick, light and keep the seat; calibration seated (eyes on the driver's eye point, reach from both hands held out and both grips, the sign gone), then standing (the same eye point); the menu's standing and seated play and eye-height steps; the eyes 5 cm up from the menu; standing up out of the seat fading the view under the roof. Screenshot: `artifacts/xr-calibration.png`.
+- `npm run test:xr`: the start screen's seat buttons pick, light and keep the seat; calibration seated (eyes on the driver's eye point, the sign gone by itself, the menu's eye-height line), then standing (the same eye point); the menu's standing and seated play and eye-height steps; the eyes 5 cm up from the menu; standing up out of the seat fading the view under the roof. Screenshot: `artifacts/xr-calibration.png`.
 - `npm run test:net` (`ONLY_SEATS=1`, or `=lag`): the guest's ask reaching the host with nobody moving, the host agreeing and both swapping, then the host asking and the guest agreeing, on a clean link, after a rejoin and at 150 ms RTT; the practice crewmate agreeing when the player changes seats (`ONLY_BOT=1`); the menu's eye height saved.
 
-`window.__calibration` gives `step`, `eye`, `reach`, `progress`, `sign`, `start()` and `skip()`; `window.__seats` adds `swap`, `swapSign` and `fixes.roof`; `window.__body.state` has `calibratedEye` and `reach`; `window.__startScreen.selected(id)` says which seat button is lit.
+`window.__calibration` gives `step`, `eye`, `progress`, `sign`, `start()` and `skip()`; `window.__seats` adds `swap`, `swapSign` and `fixes.roof`; `window.__body.state` has `calibratedEye`; `window.__startScreen.selected(id)` says which seat button is lit.
 
 ## Headset check
 
@@ -63,7 +62,7 @@ On a Quest 3, sitting on a chair, with a second headset or the practice crewmate
 
 1. Open the game and enter VR. On the start screen, press **Your seat: Gunner**, then **Driver**: the one you pressed lights. Press **Play solo**.
 2. The calibration sign asks you to sit back and look ahead. Sit as you will play and hold still: the bar fills, and you should end up with your eyes at the vision slit's height, the slit straight ahead. Say whether the view felt like it jumped.
-3. Hold both hands out in front and squeeze both grips. The sign says "Calibrated" and goes. Open the game menu (Y): the Calibration line shows your eye height and reach. Report both numbers.
+3. The sign says "Calibrated" and goes, with no step for your hands. Open the game menu (Y): the Calibration line shows your eye height. Report it.
 4. Stand up from the chair. The view fades to black under the hull roof rather than going through it. Sit down again: it clears.
 5. Game menu → You → Eye height **+** twice: your eyes go up 10 cm. **Eye point** brings them back. Say whether you would rather sit higher or lower than the eye point.
 6. Game menu → You → Playing → **Standing**, then stand up: calibration asks you to stand as you will play. Once taken, you see the same view as seated. Switch back to **Seated** and sit down.

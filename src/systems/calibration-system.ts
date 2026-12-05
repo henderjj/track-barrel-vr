@@ -1,21 +1,19 @@
-import { createSystem, InputComponent, Vector3 } from '@iwsdk/core';
-import { Calibration, type CalibrationStep, levelDistance } from '../sim/calibration.js';
+import { createSystem, InputComponent } from '@iwsdk/core';
+import { Calibration, type CalibrationStep } from '../sim/calibration.js';
 import { settings } from '../settings.js';
 import { body } from './body-height-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { gameMenu } from './game-menu-system.js';
-import { grip } from './grip-system.js';
 import { seating } from './seating.js';
 import { startScreen } from './start-screen-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
-/** How long "Calibrated" stays up once both steps are done, s. */
+/** How long "Calibrated" stays up once the eyes are taken, s. */
 const DONE_SECONDS = 2.5;
 
 interface CalibrationDebug {
   readonly step: CalibrationStep;
   readonly eye: number;
-  readonly reach: number;
   readonly progress: number;
   /** The sign is showing, and what it says. */
   readonly sign: string;
@@ -26,11 +24,11 @@ interface CalibrationDebug {
 /**
  * Seat calibration (F1.2, src/sim/calibration.ts, docs/seat-choice.md): each
  * time VR starts, once the start screen is out of the way, a sign asks the
- * player to sit back (or stand) as they will play and look ahead, then to
- * hold both hands out and squeeze both grips. The eye height goes to the
- * body-height system, which puts it on the seat's eye point; the reach is
- * kept for the controls and the stats. A on the right controller skips a
- * step; the game menu's Calibrate again starts over. It waits while the
+ * player to sit back (or stand) as they will play and look ahead. The eye
+ * height goes to the body-height system, which puts it on the seat's eye
+ * point. A on the right controller skips it; the game menu's Calibrate again
+ * starts over. (The arms' reach step was dropped on 5 December 2026: nothing
+ * used it.) It waits while the
  * start screen or the game menu is open or a spike seats the player
  * elsewhere, and the practice crewmate's page never calibrates.
  */
@@ -43,8 +41,6 @@ export class CalibrationSystem extends createSystem({}) {
   private time = 0;
   private drawn = '';
   private signText = '';
-  private head = new Vector3();
-  private hand = new Vector3();
 
   init(): void {
     this.sign = new FloatingSign('Calibration Sign', 0.62, [600, 200], 1.0, 0.35);
@@ -56,7 +52,6 @@ export class CalibrationSystem extends createSystem({}) {
     (window as unknown as { __calibration: CalibrationDebug }).__calibration = {
       get step() { return self.cal.step; },
       get eye() { return self.cal.eye; },
-      get reach() { return self.cal.reach; },
       get progress() { return self.cal.progress; },
       get sign() { return self.sign.visible ? self.signText : ''; },
       start: () => body.calibrate(),
@@ -79,7 +74,6 @@ export class CalibrationSystem extends createSystem({}) {
       // Someone else may be wearing the headset now: calibrate afresh.
       this.inVr = true;
       this.cal.eye = Number.NaN;
-      this.cal.reach = Number.NaN;
       this.pending = !settings.bot;
     }
     if (startScreen.open || gameMenu.open || seating.away) {
@@ -109,25 +103,11 @@ export class CalibrationSystem extends createSystem({}) {
         body.calibratedEye = this.cal.eye;
         body.changed = true;
         console.info(`[Calibration] eyes at ${this.cal.eye.toFixed(3)} m`);
-      }
-    } else if (step === 'reach') {
-      this.player.head.getWorldPosition(this.head);
-      const left = this.reachOf('left');
-      const right = this.reachOf('right');
-      if (this.cal.pushReach(left, right, grip.left.pressed && grip.right.pressed)) {
-        body.reach = this.cal.reach;
-        console.info(`[Calibration] reach ${this.cal.reach.toFixed(3)} m`);
         this.finish();
       }
     }
     this.draw();
     this.sign.follow(this.player.head, delta);
-  }
-
-  /** The level distance from the eyes to a hand, m. */
-  private reachOf(side: 'left' | 'right'): number {
-    this.player.gripSpaces[side].getWorldPosition(this.hand);
-    return levelDistance(this.head, this.hand);
   }
 
   private skip(): void {
@@ -160,13 +140,11 @@ export class CalibrationSystem extends createSystem({}) {
             'Look straight ahead and hold still',
             'A: skip',
           ]
-        : step === 'reach'
-          ? ['Hold both hands out in front', 'as far as is comfortable', 'then squeeze both grips (A: skip)']
-          : [
-              'Calibrated',
-              Number.isFinite(this.cal.reach) ? `Reach ${Math.round(this.cal.reach * 100)} cm` : 'Reach not measured',
-              'Game menu (Y): Calibrate again',
-            ];
+        : [
+            Number.isFinite(this.cal.eye) ? 'Calibrated' : 'Not calibrated',
+            Number.isFinite(this.cal.eye) ? 'Your eyes are on the seat\'s eye point' : 'Eyes measured as you play',
+            'Game menu (Y): Calibrate again',
+          ];
     const { ctx, width, height } = this.sign;
     drawSignBackground(ctx, width, height);
     ctx.fillStyle = '#f4ead8';
