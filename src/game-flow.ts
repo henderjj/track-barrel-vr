@@ -159,13 +159,12 @@ export function raiseShown(raise: number): string {
   return `${cm > 0 ? '+' : '−'}${Math.abs(cm)} cm`;
 }
 
-/** The menu's line about the last calibration: eye height and reach, or that there was none. */
-export function calibrationShown(eye: number, reach: number): string {
+/** The menu's line about the last calibration: the eye height, or that there was none. */
+export function calibrationShown(eye: number): string {
   if (!Number.isFinite(eye)) {
     return 'Not calibrated yet: eyes measured as you play.';
   }
-  const reachText = Number.isFinite(reach) ? `, reach ${Math.round(reach * 100)} cm` : '';
-  return `Calibrated: eyes ${eye.toFixed(2)} m above your floor${reachText}.`;
+  return `Calibrated: eyes ${eye.toFixed(2)} m above your floor.`;
 }
 
 /** "You drive" or "You gun", for seat `seat`. */

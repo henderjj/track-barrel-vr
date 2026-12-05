@@ -16,8 +16,6 @@ export const body = {
   crewEye: Number.NaN,
   /** The eye height calibration took, in the play space, m (NaN until calibrated this session; CalibrationSystem sets it). */
   calibratedEye: Number.NaN,
-  /** The reach calibration took, m (NaN until taken). */
-  reach: Number.NaN,
   /** Set by chooseBody and calibration: move straight to the new height rather than glide. */
   changed: false,
   /** Start calibrating again (CalibrationSystem sets it). */
@@ -84,7 +82,6 @@ export class BodyHeightSystem extends createSystem({}) {
       // Someone else may be wearing the headset now, or they've just sat down: measure afresh.
       if (!this.inVr) {
         body.calibratedEye = Number.NaN;
-        body.reach = Number.NaN;
       }
       this.inVr = true;
       body.changed = false;

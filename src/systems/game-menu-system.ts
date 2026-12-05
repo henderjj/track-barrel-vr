@@ -301,7 +301,6 @@ export class GameMenuSystem extends createSystem({}) {
   private shownSeat = seating.mine;
   private shownSwap = seating.swap;
   private shownEye = Number.NaN;
-  private shownReach = Number.NaN;
   /** The seat system's placements the menu last stood in front of (`seating.placements`). */
   private shownPlacements = seating.placements;
   /** Each volume slider's fill as last drawn, percent. */
@@ -895,11 +894,10 @@ export class GameMenuSystem extends createSystem({}) {
   }
 
   update(_delta: number, time: number): void {
-    if (seating.mine !== this.shownSeat || seating.swap !== this.shownSwap || !Object.is(body.calibratedEye, this.shownEye) || !Object.is(body.reach, this.shownReach)) {
+    if (seating.mine !== this.shownSeat || seating.swap !== this.shownSwap || !Object.is(body.calibratedEye, this.shownEye)) {
       this.shownSeat = seating.mine;
       this.shownSwap = seating.swap;
       this.shownEye = body.calibratedEye;
-      this.shownReach = body.reach;
       this.render();
     }
     if (seating.placements !== this.shownPlacements) {
@@ -1079,7 +1077,7 @@ export class GameMenuSystem extends createSystem({}) {
     this.select('height-own', body.choice.raise === 0);
     ui.setText('menu-swap', SWAP_LABELS[seating.swap]);
     this.select('menu-swap', seating.swap === 'offered');
-    ui.setText('menu-calib-status', calibrationShown(body.calibratedEye, body.reach));
+    ui.setText('menu-calib-status', calibrationShown(body.calibratedEye));
   }
 
   /**
