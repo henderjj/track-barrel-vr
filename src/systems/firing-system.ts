@@ -34,6 +34,7 @@ import { barrelDirection, muzzlePoint } from '../sim/turret.js';
 import { tankState } from './drive-system.js';
 import { netLink } from './net-system.js';
 import { aimTurret, turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Shots followed at once: a tracer and a burst each. A gun that loads in about 5 s never has more than one or two in the air. */
 const SHOTS = 4;
@@ -445,7 +446,8 @@ export class FiringSystem extends createSystem({}) {
     flyShell(shot.origin, shot.dir, this.faces, shot.flight, undefined, AMMO[shot.ammo].speed);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += Math.min(delta, 0.25);
     this.boardsSeen = syncCourseFaces(this.faces, this.boardsSeen);
     const tank = tankState();

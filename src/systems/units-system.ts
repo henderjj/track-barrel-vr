@@ -5,12 +5,34 @@ import { StateBuffer } from '../net/state-buffer.js';
 import type { TankHeader } from '../net/tank-codec.js';
 import { createUnitsFrame, decodeUnits, encodeUnits, UnitFlag, unitsKind, type UnitsFrame, UNITS_MAX_BYTES } from '../net/units-codec.js';
 import { ALLY_MUZZLE, ALLY_TURRET_RING, createAllyTankMeshes } from '../scene-assets/ally-tank.scene-asset.js';
+import { createEnemyTankMeshes, TANK_MUZZLE, TURRET_RING } from '../scene-assets/enemy-tank.scene-asset.js';
 import { createBurst, createMuzzleFlash, createTracer } from '../scene-assets/loading.scene-asset.js';
-import { smokeBlocks } from '../sim/ammo.js';
-import type { Vec3 } from '../sim/ballistics.js';
+import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, type HitFace, type Vec3 } from '../sim/ballistics.js';
 import { crewLog } from '../sim/crew-board.js';
-import { enemyName, type SightCheck } from '../sim/enemy-guns.js';
-import { onMapChange } from '../sim/maps/active-map.js';
+import { enemyName, GUN_SHIELD, type SightCheck } from '../sim/enemy-guns.js';
+import { ENEMY_TANK } from '../sim/enemy-tanks.js';
+import { AMMO, smokeBlocks } from '../sim/ammo.js';
+import { activeMap, onMapChange } from '../sim/maps/active-map.js';
+import { TWO_FARMS } from '../sim/maps/two-farms.js';
+import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
+import { CaptureTheFlag, CTF, ctfBrief, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
+import {
+  type FightContext,
+  type FightCrew,
+  fightName,
+  type FightShared,
+  fightShared,
+  type FightShot,
+  GUN_FIRST,
+  MAX_FIGHT,
+  MAX_GUNS,
+  MAX_SIDE,
+  MAX_UNITS,
+  noFight,
+  teamOf,
+  parseFight,
+  parseFightShot,
+} from '../sim/tank-ai.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
 import {
   ALLY,
@@ -26,11 +48,16 @@ import {
   troopShared,
   type UnitShot,
 } from '../sim/units.js';
-import { damageState } from './damage-system.js';
-import { tankState } from './drive-system.js';
+import { damageState, repairTank, takeHit } from './damage-system.js';
+import { placeTank, resetTank, tankState } from './drive-system.js';
 import { aimEnemyAt, creditKill, enemyBattery, enemyFiredAt, enemyHoldingFire, enemyShotListeners } from './enemy-system.js';
+import { decidedListeners, setFaceOff, setFacePose } from './firing-system.js';
+import { setAmmoRack } from './loading-system.js';
+import { needMap } from './map-need.js';
 import { netLink } from './net-system.js';
+import { turretState } from './turret-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
 const SEND_HZ = 15;
@@ -53,9 +80,9 @@ const FULL_SIZE = 250;
 /** An ally's hull is tilted to the ground between points this far ahead of and behind its middle, m. */
 const PITCH_SPAN = 2.5;
 
-/** A shell of the troop's fight as this page draws it. */
+/** A shell of the troop's fight, or the AI fight's, as this page draws it. */
 interface Shell {
-  shot: UnitShot | null;
+  shot: { from: Vec3; to: Vec3; hit: boolean; flight: number } | null;
   firedAt: number;
   tracer: Mesh;
   dirt: Mesh;
@@ -110,8 +137,152 @@ export function setTroopSkill(skill: AllySkill): void {
   if (!netLink.isHost || !active) return;
   active.skill = skill;
   active.troop.skill = skill;
+  active.skirmish.fight.tuning.skill = skill;
   active.troop.version++;
   active.afterChange();
+}
+
+/** Tanks a side for the next skirmish, as this page knows it (the host's). */
+export function unitsSkirmishSize(): number {
+  return active?.skirmishSize ?? SKIRMISH.size;
+}
+
+/** The skirmish as this page shows it (F5.20). */
+export function skirmishShown(): Readonly<SkirmishShared> {
+  return active?.shownSkirmish ?? noSkirmish();
+}
+
+/** One line for the menu. */
+export function skirmishStatus(): string {
+  return skirmishLine(skirmishShown());
+}
+
+/**
+ * Battle → Skirmish → Start (or Contact): on Two Farms, `size` a side, the
+ * crew's tank at its team's start (Contact: both teams at their forward
+ * lines). The host does it; a guest asks.
+ */
+export function startSkirmish(size?: number, contact = false): void {
+  needMap(TWO_FARMS.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: 'skirmish-ask', start: true, contact, size };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.startSkirmish(size ?? active.skirmishSize, contact);
+  });
+}
+
+/** Battle → Skirmish → Stop. The host does it; a guest asks. */
+export function stopSkirmish(): void {
+  if (!netLink.isHost) {
+    const event = { t: 'skirmish-ask', stop: true };
+    netLink.sendEvent(event);
+    return;
+  }
+  active?.stopSkirmish();
+}
+
+/** Battle → Skirmish size: tanks a side for the next skirmish. The host decides; a guest asks. */
+export function setSkirmishSize(size: number): void {
+  if (!netLink.isHost) {
+    const event = { t: 'skirmish-ask', size };
+    netLink.sendEvent(event);
+    return;
+  }
+  if (!active) return;
+  active.skirmishSize = Math.max(SKIRMISH.sizes[0], Math.min(MAX_SIDE, Math.floor(size)));
+  active.afterChange();
+}
+
+/** Capture the flag as this page shows it (F5.22). */
+export function ctfShown(): Readonly<CtfShared> {
+  return active?.shownCtf ?? noCtf();
+}
+
+/** One line for the menu. */
+export function ctfStatus(): string {
+  return ctfLine(ctfShown());
+}
+
+/** Whether an AI fight (a skirmish or capture the flag) is on as this page shows it: its enemies are targets. */
+export function aiFightShown(): boolean {
+  const sk = skirmishShown().phase;
+  return sk === 'hold' || sk === 'meet' || ctfShown().phase === 'on';
+}
+
+/** The settings the next match starts with, as this page knows them (the host's). */
+export function ctfSettings(): Readonly<CtfSettings> {
+  return active?.ctfSettings ?? defaultCtfSettings();
+}
+
+/**
+ * Missions → Capture the flag → Start, or a practice shortcut (At their
+ * flag, Carrying home, Defend): on Two Farms with the settings. The host
+ * does it; a guest asks.
+ */
+export function startCtf(practice?: CtfPractice): void {
+  needMap(TWO_FARMS.id, () => {
+    if (!netLink.isHost) {
+      const event = { t: 'ctf-ask', start: true, practice };
+      netLink.sendEvent(event);
+      return;
+    }
+    active?.startCtf(practice);
+  });
+}
+
+/** Missions → Capture the flag → Stop. The host does it; a guest asks. */
+export function stopCtf(): void {
+  if (!netLink.isHost) {
+    const event = { t: 'ctf-ask', stop: true };
+    netLink.sendEvent(event);
+    return;
+  }
+  active?.stopCtf();
+}
+
+/** A setting for the next match (team size, length, base guns, reinforcements). The host decides; a guest asks. */
+export function setCtfSetting(change: Partial<CtfSettings>): void {
+  if (!netLink.isHost) {
+    const event = { t: 'ctf-ask', settings: change };
+    netLink.sendEvent(event);
+    return;
+  }
+  active?.setCtfSettings(change);
+}
+
+/** The AI fight's roster as this page shows it (who is in it, alive): capture the flag's guns are drawn from it. */
+export function fightRosterShown(): Readonly<FightShared> {
+  return active?.shownFight ?? noFight();
+}
+
+/** Where AI tank `id` is drawn on this page (world x, z, heading), and whether it carries a flag; false if it isn't drawn. */
+export function unitDrawn(id: number, out: { x: number; z: number; heading: number; carrying: boolean; alive: boolean }): boolean {
+  if (!active || id < 0 || id >= MAX_FIGHT || id >= active.drawnCountNow || !active.drawnHereNow(id)) return false;
+  active.drawnOf(id, out);
+  return true;
+}
+
+/** An AI fight's tank as the hook shows it. */
+interface FightTankDebug {
+  id: number;
+  name: string;
+  team: number;
+  ai: boolean;
+  alive: boolean;
+  immobile: boolean;
+  x: number;
+  z: number;
+  heading: number;
+  speed: number;
+  job: string;
+  jobAt: [number, number];
+  branch: string;
+  target: number;
+  tracking: boolean;
+  kills: number;
+  stuck: number;
 }
 
 interface UnitsDebug {
@@ -129,6 +300,24 @@ interface UnitsDebug {
   foeFire(e: number, k: number): void;
   /** The shots this page has seen, oldest first. */
   shots(): UnitShot[];
+  /** Battle → Skirmish → Start or Contact (a guest asks the host), and Stop, as the menu's buttons. */
+  startSkirmish(size: number, contact: boolean): void;
+  stopSkirmish(): void;
+  /** The skirmish (F5.20): its shared state, the fight's roster and drawn tanks; on the host, each tank's mind and the last step's work. */
+  skirmish(): SkirmishShared & {
+    size: number;
+    fight: FightShared;
+    drawn: { id: number; name: string; enemy: boolean; x: number; z: number; heading: number; alive: boolean; moving: boolean }[];
+    tanks: FightTankDebug[];
+    work: { lines: number; trees: number; plans: number; looks: number; brains: number };
+    faces: { id: number; off: boolean; x: number; z: number }[];
+  };
+  /** Host: AI tank `by` fires at tank `at` now (ids in the fight; the crew's tank is 0). */
+  fightFire(by: number, at: number): void;
+  /** Host: tank `v` has tank `t` spotted already. */
+  fightSpot(v: number, t: number): void;
+  /** The fight's shots this page has seen, oldest first. */
+  fightShots(): FightShot[];
 }
 
 /**
@@ -147,6 +336,32 @@ export class UnitsSystem extends createSystem({}) {
   readonly troop = new Troop();
   skill: AllySkill = 'regular';
   shown: TroopShared = noTroop();
+  /** The skirmish (F5.20, src/sim/skirmish.ts), its AI fight, and what this page shows of them. */
+  readonly skirmish = new Skirmish();
+  /** Capture the flag (F5.22, src/sim/ctf.ts) on the same AI fight, its next match's settings, and what this page shows of it. */
+  readonly ctf = new CaptureTheFlag(this.skirmish.fight);
+  ctfSettings: CtfSettings = defaultCtfSettings();
+  shownCtf: CtfShared = noCtf();
+  private ctfV = -1;
+  private ctfSentV = -1;
+  private ctfSentAt = 0;
+  skirmishSize: number = SKIRMISH.size;
+  shownFight: FightShared = noFight();
+  shownSkirmish: SkirmishShared = noSkirmish();
+  private fightShots: FightShot[] = [];
+  private fightSeen: FightShot[] = [];
+  private readonly fightCrew: FightCrew = { in: true, alive: true, x: 0, z: 0, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity };
+  private readonly fightCtx: FightContext = {
+    crew: this.fightCrew,
+    clear: (a, b) => !smokeBlocks(smokeClouds(), smokeNow(), a as Vec3, b as Vec3),
+    hold: false,
+  };
+  /** The crew's shells the host decided hit an AI enemy: knocked out when they get there. */
+  private pendingKills: { id: number; at: number }[] = [];
+  /** Enemies that have fired on the crew's tank (the board says so the first time). */
+  private firedOnUs = new Uint8Array(MAX_UNITS);
+  private skirmishV = -1;
+  private readonly face: HitFace = { x: 0, y: 0, z: 0, halfWidth: 0, halfHeight: 0, yaw: 0 };
   private time = 0;
   private shots: UnitShot[] = [];
   private seen: UnitShot[] = [];
@@ -163,23 +378,29 @@ export class UnitsSystem extends createSystem({}) {
   private readonly header: TankHeader = { seq: 0, timeMs: 0 };
   private readonly buffer = new StateBuffer<UnitsFrame>(unitsKind);
   private readonly crewTank: CrewTank = { x: 0, z: 0, heading: 0, speed: 0 };
-  /** Each ally as this page draws it, world x and z (its copy nearest the crew's tank). */
-  private readonly drawnX = new Float64Array(MAX_ALLIES);
-  private readonly drawnZ = new Float64Array(MAX_ALLIES);
-  private readonly drawnHeading = new Float64Array(MAX_ALLIES);
-  private readonly drawnTurret = new Float64Array(MAX_ALLIES);
-  private readonly drawnFlags = new Uint8Array(MAX_ALLIES);
+  /** Each AI tank as this page draws it, by its id (the troop's 0 to 2, or the fight's), world x and z (its copy nearest the crew's tank). */
+  private readonly drawnX = new Float64Array(MAX_FIGHT);
+  private readonly drawnZ = new Float64Array(MAX_FIGHT);
+  private readonly drawnHeading = new Float64Array(MAX_FIGHT);
+  private readonly drawnTurret = new Float64Array(MAX_FIGHT);
+  private readonly drawnFlags = new Uint8Array(MAX_FIGHT);
+  private readonly drawnHere = new Uint8Array(MAX_FIGHT);
   private drawnCount = 0;
   private entities: Entity[] = [];
   private hulls!: InstancedMesh;
   private turrets!: InstancedMesh;
   private wrecks!: InstancedMesh;
+  /** The AI fight's enemy tanks (F5.20), drawn instanced too. */
+  private enemyHulls!: InstancedMesh;
+  private enemyTurrets!: InstancedMesh;
+  private enemyWrecks!: InstancedMesh;
   private flashes: Mesh[] = [];
-  private flashedAt: number[] = Array.from({ length: MAX_ALLIES }, () => -100);
+  private flashedAt: number[] = Array.from({ length: MAX_UNITS }, () => -100);
   private shells: Shell[] = [];
   private readonly matrix = new Matrix4();
   private readonly turretMatrix = new Matrix4();
   private readonly ring = new Matrix4().makeTranslation(ALLY_TURRET_RING[0], ALLY_TURRET_RING[1], ALLY_TURRET_RING[2]);
+  private readonly enemyRing = new Matrix4().makeTranslation(TURRET_RING[0], TURRET_RING[1], TURRET_RING[2]);
   private readonly turn = new Matrix4();
   private readonly quaternion = new Quaternion();
   private readonly euler = new Euler(0, 0, 0, 'YXZ');
@@ -199,11 +420,16 @@ export class UnitsSystem extends createSystem({}) {
       if (ground) this.entities.push(this.world.createTransformEntity(mesh, { parent: ground }));
       return mesh;
     };
-    const { hulls, turrets, wrecks } = createAllyTankMeshes(MAX_ALLIES);
+    // Room for capture the flag's wrecks too (each replacement leaves one).
+    const { hulls, turrets, wrecks } = createAllyTankMeshes(MAX_SIDE + CTF.wrecks);
     this.hulls = add(hulls);
     this.turrets = add(turrets);
     this.wrecks = add(wrecks);
-    for (let k = 0; k < MAX_ALLIES; k++) {
+    const enemy = createEnemyTankMeshes(MAX_SIDE + CTF.wrecks);
+    this.enemyHulls = add(enemy.hulls);
+    this.enemyTurrets = add(enemy.turrets);
+    this.enemyWrecks = add(enemy.wrecks);
+    for (let k = 0; k < MAX_FIGHT; k++) {
       const flash = add(createMuzzleFlash());
       flash.visible = false;
       this.flashes.push(flash);
@@ -218,7 +444,13 @@ export class UnitsSystem extends createSystem({}) {
     this.cleanupFuncs.push(
       onMapChange(() => {
         this.troop.stop();
+        this.skirmish.stop();
+        this.ctf.stop();
         this.shown = noTroop();
+        this.shownFight = noFight();
+        this.shownSkirmish = noSkirmish();
+        this.shownCtf = noCtf();
+        this.pendingKills.length = 0;
         this.drawnCount = 0;
         this.buffer.clear();
         for (const s of this.shells) {
@@ -232,12 +464,60 @@ export class UnitsSystem extends createSystem({}) {
       if (netLink.isHost) return;
       const s = parseTroop(e);
       if (s) this.show(s);
+      const raw = e as { fight?: unknown; skirmish?: unknown; skirmishSize?: unknown };
+      const fight = raw.fight === undefined ? noFight() : parseFight(raw.fight);
+      if (fight) this.showFight(fight);
+      const sk = raw.skirmish === undefined ? noSkirmish() : parseSkirmish(raw.skirmish);
+      if (sk) this.showSkirmish(sk);
+      if (typeof raw.skirmishSize === 'number') this.skirmishSize = raw.skirmishSize;
+    });
+    netLink.events.set('ctf', (e) => {
+      if (netLink.isHost) return;
+      const c = parseCtf(e);
+      if (c) this.showCtf(c);
+      const settings = (e as { settings?: unknown }).settings;
+      if (settings && typeof settings === 'object') this.takeCtfSettings(settings as Partial<CtfSettings>);
+    });
+    netLink.events.set('ctf-ask', (e) => {
+      if (!netLink.isHost) return;
+      const ask = e as { start?: unknown; stop?: unknown; practice?: unknown; settings?: unknown };
+      if (ask.stop === true) this.stopCtf();
+      else if (ask.start === true) {
+        const practice = (['their-flag', 'carrying', 'defend'] as const).find((p) => p === ask.practice);
+        // The guest asked once its own page had the map; the host's may still be switching (docs/map-switching.md).
+        needMap(TWO_FARMS.id, () => this.startCtf(practice));
+      } else if (ask.settings && typeof ask.settings === 'object') this.setCtfSettings(ask.settings as Partial<CtfSettings>);
     });
     netLink.events.set('unit-shot', (e) => {
       if (netLink.isHost) return;
+      const fight = parseFightShot(e);
+      if (fight) {
+        this.showFightShot(fight);
+        return;
+      }
       const shot = parseUnitShot(e);
       if (shot) this.showShot(shot);
     });
+    netLink.events.set('skirmish-ask', (e) => {
+      if (!netLink.isHost) return;
+      const ask = e as { start?: unknown; contact?: unknown; stop?: unknown; size?: unknown };
+      if (ask.stop === true) this.stopSkirmish();
+      else if (ask.start === true) {
+        const size = typeof ask.size === 'number' ? ask.size : this.skirmishSize;
+        // The guest asked once its own page had the map; the host's may still be switching (docs/map-switching.md).
+        needMap(TWO_FARMS.id, () => this.startSkirmish(size, ask.contact === true));
+      } else if (typeof ask.size === 'number') setSkirmishSize(ask.size);
+    });
+    // The crew's shots (F5.20): each gives the tank away for a while; one the host decided hit an AI enemy knocks it out as it gets there.
+    const onDecided = (target: number, flight: number) => {
+      if (!netLink.isHost || !this.skirmish.fight.on) return;
+      this.skirmish.fight.crewFired();
+      const k = target - AI_TARGET_FIRST;
+      if (k >= 0 && k < AI_TANK_TARGETS) this.pendingKills.push({ id: MAX_SIDE + k, at: this.time + flight });
+      // Their guns (F5.22): team 1's, after team 0's.
+      else if (k >= AI_TANK_TARGETS && k < AI_TARGETS) this.pendingKills.push({ id: GUN_FIRST + MAX_GUNS + (k - AI_TANK_TARGETS), at: this.time + flight });
+    };
+    decidedListeners.add(onDecided);
     // An enemy's shot at the crew: its flash gives it away to the allies, and it reloads before firing at one (host).
     const onEnemyShot = (gun: number) => {
       if (netLink.isHost && this.troop.on) this.troop.enemyFired(gun, (enemyBattery()?.tuning.react ?? 1) * ALLY.reload);
@@ -247,6 +527,10 @@ export class UnitsSystem extends createSystem({}) {
       () => netLink.handlers.delete(PacketType.Units),
       () => netLink.events.delete('units'),
       () => netLink.events.delete('unit-shot'),
+      () => netLink.events.delete('skirmish-ask'),
+      () => netLink.events.delete('ctf'),
+      () => netLink.events.delete('ctf-ask'),
+      () => decidedListeners.delete(onDecided),
       () => enemyShotListeners.delete(onEnemyShot),
       () => {
         if (active === this) active = null;
@@ -285,7 +569,179 @@ export class UnitsSystem extends createSystem({}) {
         if (netLink.isHost && b && self.troop.units[k]?.present && b.guns[e]?.present) self.sendShot(self.troop.foeFire(e, k, b));
       },
       shots: () => self.seen.map((s) => ({ ...s, from: [...s.from] as Vec3, to: [...s.to] as Vec3 })),
+      skirmish: () => {
+        const f = self.skirmish.fight;
+        const shown = self.shownFight;
+        return {
+          ...self.shownSkirmish,
+          size: self.skirmishSize,
+          fight: { ...shown, ids: [...shown.ids], names: [...shown.names], alive: [...shown.alive], immobile: [...shown.immobile], kills: [...shown.kills], by: [...shown.by], jobs: [...shown.jobs] },
+          drawn: Array.from({ length: self.drawnCount }, (_, id) => id)
+            .filter((id) => self.drawnHere[id] === 1)
+            .map((id) => ({
+              id,
+              name: fightName(id),
+              enemy: (self.drawnFlags[id] & UnitFlag.Enemy) !== 0,
+              x: self.drawnX[id],
+              z: self.drawnZ[id],
+              heading: self.drawnHeading[id],
+              alive: (self.drawnFlags[id] & UnitFlag.Alive) !== 0,
+              moving: (self.drawnFlags[id] & UnitFlag.Moving) !== 0,
+            })),
+          tanks: netLink.isHost && f.on
+            ? f.units
+                .filter((u) => u.present)
+                .map((u) => ({
+                  id: u.id,
+                  name: u.name,
+                  team: u.team,
+                  ai: u.ai,
+                  alive: u.alive,
+                  immobile: u.immobile,
+                  x: u.x,
+                  z: u.z,
+                  heading: u.heading,
+                  speed: u.speed,
+                  job: u.job.kind,
+                  jobAt: [u.job.x, u.job.z] as [number, number],
+                  branch: u.branch,
+                  target: u.target,
+                  tracking: u.tracking,
+                  kills: u.kills,
+                  stuck: u.stuck,
+                }))
+            : [],
+          work: { ...f.work },
+          faces: Array.from({ length: MAX_SIDE }, (_, k) => ({ id: MAX_SIDE + k, off: self.faceOff[k] === 1, x: self.faceX[k], z: self.faceZ[k] })),
+        };
+      },
+      fightFire: (by, at) => {
+        const f = self.skirmish.fight;
+        const u = f.units[by];
+        const t = f.units[at];
+        if (netLink.isHost && f.on && u?.present && u.ai && u.alive && t?.present && t.alive && u.team !== t.team) self.sendFightShot(f.fire(u, t));
+      },
+      fightSpot: (v, t) => {
+        if (netLink.isHost) self.skirmish.fight.spotNow(v, t);
+      },
+      fightShots: () => self.fightSeen.map((s) => ({ ...s, from: [...s.from] as Vec3, to: [...s.to] as Vec3 })),
+      startSkirmish: (size, contact) => startSkirmish(size, contact),
+      stopSkirmish: () => stopSkirmish(),
     };
+  }
+
+  /** The faces' state for the hook: off, and where (each AI enemy's). */
+  private readonly faceOff = new Uint8Array(MAX_SIDE).fill(1);
+  private readonly faceX = new Float64Array(MAX_SIDE);
+  private readonly faceZ = new Float64Array(MAX_SIDE);
+
+  /** Host: a skirmish of `size` a side on Two Farms (the map is up): the crew mended, warm, at its team's start. */
+  startSkirmish(size: number, contact: boolean): void {
+    if (!netLink.isHost || activeMap().id !== TWO_FARMS.id) return;
+    this.troop.stop();
+    this.ctf.stop();
+    this.skirmishSize = Math.max(SKIRMISH.sizes[0], Math.min(MAX_SIDE, Math.floor(size)));
+    const b = enemyBattery();
+    const tune = b?.tuning;
+    this.skirmish.start(activeMap(), this.skirmishSize, {
+      contact,
+      seed: SKIRMISH.seed + Math.floor(this.time * 10),
+      tuning: { skill: this.skill, spot: tune?.spot ?? 1, aim: tune?.aim ?? 1, react: tune?.react ?? 1, box: tune?.box ?? 1, armour: tune?.armour ?? 1 },
+    });
+    const crew = this.skirmish.fight.units[0];
+    repairTank();
+    resetTank('warm');
+    setAmmoRack('mixed');
+    placeTank(crew.x, crew.z, crew.heading);
+    this.firedOnUs.fill(0);
+    this.pendingKills.length = 0;
+    this.fightSeen.length = 0;
+    crewLog.post(skirmishBrief(this.skirmishSize));
+    this.afterChange();
+    console.info(`[Units] skirmish ${this.skirmishSize} a side${contact ? ', at contact' : ''}`);
+  }
+
+  /** Host: the skirmish ends; its tanks go. */
+  stopSkirmish(): void {
+    if (!netLink.isHost) return;
+    this.skirmish.stop();
+    this.pendingKills.length = 0;
+    this.afterChange();
+    console.info('[Units] skirmish stopped');
+  }
+
+  /** Host: a match of capture the flag on Two Farms (the map is up) with the settings, or a practice shortcut's layout: the crew mended, warm, at its start. */
+  startCtf(practice?: CtfPractice): void {
+    if (!netLink.isHost || activeMap().id !== TWO_FARMS.id) return;
+    this.troop.stop();
+    this.skirmish.stop();
+    const b = enemyBattery();
+    const tune = b?.tuning;
+    this.ctf.start(activeMap(), this.ctfSettings, {
+      practice,
+      seed: CTF.seed + Math.floor(this.time * 10),
+      tuning: { skill: this.skill, spot: tune?.spot ?? 1, aim: tune?.aim ?? 1, react: tune?.react ?? 1, box: tune?.box ?? 1, armour: tune?.armour ?? 1 },
+    });
+    const crew = this.skirmish.fight.units[0];
+    repairTank();
+    resetTank('warm');
+    setAmmoRack('mixed');
+    placeTank(crew.x, crew.z, crew.heading);
+    this.firedOnUs.fill(0);
+    this.pendingKills.length = 0;
+    this.fightSeen.length = 0;
+    crewLog.post(ctfBrief(this.ctf.shared(), flagHomes(activeMap())));
+    this.afterChange();
+    console.info(`[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`);
+  }
+
+  /** Host: the match ends; its tanks and guns go. */
+  stopCtf(): void {
+    if (!netLink.isHost) return;
+    this.ctf.stop();
+    this.pendingKills.length = 0;
+    this.afterChange();
+    console.info('[Units] capture the flag stopped');
+  }
+
+  /** Host: settings for the next match. */
+  setCtfSettings(change: Partial<CtfSettings>): void {
+    if (!netLink.isHost) return;
+    this.takeCtfSettings(change);
+    this.ctfSentV = -1;
+    this.afterChange();
+  }
+
+  /** Take settings (the host's own, or as the host sent them), each checked. */
+  private takeCtfSettings(change: Partial<CtfSettings>): void {
+    const s = this.ctfSettings;
+    if (typeof change.size === 'number' && (CTF.sizes as readonly number[]).includes(change.size)) s.size = change.size;
+    if (change.length === 'short' || change.length === 'standard' || change.length === 'long') s.length = change.length as CtfLength;
+    if (typeof change.guns === 'boolean') s.guns = change.guns;
+    if (typeof change.reinforce === 'boolean') s.reinforce = change.reinforce;
+  }
+
+  /** The match as the host has it: its news on the board. */
+  private showCtf(c: CtfShared): void {
+    for (const note of ctfNews(this.shownCtf, c)) crewLog.post(note.text, note.tone);
+    this.shownCtf = c;
+  }
+
+  /** Where AI tank `id` is drawn here. */
+  drawnOf(id: number, out: { x: number; z: number; heading: number; carrying: boolean; alive: boolean }): void {
+    out.x = this.drawnX[id];
+    out.z = this.drawnZ[id];
+    out.heading = this.drawnHeading[id];
+    out.carrying = (this.drawnFlags[id] & UnitFlag.Carrying) !== 0;
+    out.alive = (this.drawnFlags[id] & UnitFlag.Alive) !== 0;
+  }
+
+  get drawnCountNow(): number {
+    return this.drawnCount;
+  }
+
+  drawnHereNow(id: number): boolean {
+    return this.drawnHere[id] === 1;
   }
 
   /** The crew's tank as the troop follows it. */
@@ -301,6 +757,45 @@ export class UnitsSystem extends createSystem({}) {
   /** Host: the troop changed; show it here (the guest hears it in update). */
   afterChange(): void {
     this.show(troopShared(this.troop));
+    this.showFight(fightShared(this.skirmish.fight));
+    this.showSkirmish(this.skirmish.shared());
+    this.skirmishV = this.skirmish.version;
+    this.showCtf(this.ctf.shared());
+    this.ctfV = this.ctf.version;
+    // Sent at once, not at the next resync.
+    this.sentV = -1;
+  }
+
+  /** The fight's roster as the host has it: news on the board for a tank knocked out or a track broken. */
+  private showFight(s: FightShared): void {
+    const was = this.shownFight;
+    if (s.on && was.on) {
+      for (let k = 0; k < s.ids.length; k++) {
+        const id = s.ids[k];
+        const j = was.ids.indexOf(id);
+        if (j < 0) continue;
+        if (was.alive[j] && !s.alive[k]) {
+          const by = s.by[k] === 0 ? 'us' : s.by[k] >= 0 ? fightName(s.by[k]) : '';
+          const enemy = teamOf(id) === 1;
+          crewLog.post(`${s.names[k]} knocked out${by ? ` by ${by}` : ''}`, enemy ? 'good' : 'bad');
+        } else if (!was.immobile[j] && s.immobile[k] && s.alive[k]) {
+          crewLog.post(`${s.names[k]}: track broken`, teamOf(id) === 1 ? 'good' : 'bad');
+        }
+      }
+    }
+    this.shownFight = s;
+  }
+
+  /** The skirmish as the host has it: its phase changes on the board. */
+  private showSkirmish(s: SkirmishShared): void {
+    const was = this.shownSkirmish;
+    if (s.phase !== was.phase) {
+      if (s.phase === 'meet' && was.phase === 'hold') crewLog.post('Moving up: meet them in the middle');
+      else if (s.phase === 'won') crewLog.post(skirmishLine(s), 'good');
+      else if (s.phase === 'lost') crewLog.post(skirmishLine(s), 'bad');
+      else if (s.phase === 'draw') crewLog.post(skirmishLine(s));
+    }
+    this.shownSkirmish = s;
   }
 
   /** Take the troop as the host has it: news on the board for an ally knocked out or its track broken. */
@@ -319,17 +814,19 @@ export class UnitsSystem extends createSystem({}) {
     this.shown = s;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const paused = netLink.connected && crewPresence.paused;
     if (netLink.isHost) this.host(dt, paused);
-    else this.guest();
+    else this.guest(dt);
     this.draw();
   }
 
-  /** The host's part: step the troop, send its shots, its roster and its places. */
+  /** The host's part: step the troop or the skirmish, send their shots, roster and places. */
   private host(dt: number, paused: boolean): void {
+    this.hostSkirmish(dt, paused);
     const battery = enemyBattery();
     const t = this.troop;
     if (t.on && battery && !paused) {
@@ -342,40 +839,148 @@ export class UnitsSystem extends createSystem({}) {
         if (k >= 0) aimEnemyAt(e, t.units[k].x, t.units[k].z);
       }
     }
-    if (t.version !== this.shown.v) this.afterChange();
-    const joined = netLink.connected && !this.wasConnected;
-    const resync = t.on && this.time - this.sentAt >= RESYNC_SECONDS;
-    if (netLink.connected && (joined || resync || this.sentV !== t.version)) {
-      const event = { t: 'units', ...troopShared(t) };
+    const fight = this.skirmish.fight;
+    if (t.version !== this.shown.v || fight.version !== this.shownFight.v || this.skirmish.version !== this.skirmishV || this.ctf.version !== this.ctfV) this.afterChange();
+    // Capture the flag's state (F5.22): on a change, when a player joins, and every so often while a match is on.
+    const ctfResync = this.ctf.on && this.time - this.ctfSentAt >= RESYNC_SECONDS;
+    if (netLink.connected && (netLink.connected !== this.wasConnected || ctfResync || this.ctfSentV !== this.ctf.version)) {
+      const event = { t: 'ctf', ...this.ctf.shared(), settings: { ...this.ctfSettings } };
       netLink.sendEvent(event);
-      this.sentV = t.version;
+      this.ctfSentV = this.ctf.version;
+      this.ctfSentAt = this.time;
+    }
+    // Both rosters' versions in one: either changing sends the event.
+    const v = t.version * 100003 + fight.version * 7 + this.skirmish.version;
+    const joined = netLink.connected && !this.wasConnected;
+    const resync = (t.on || fight.on) && this.time - this.sentAt >= RESYNC_SECONDS;
+    if (netLink.connected && (joined || resync || this.sentV !== v)) {
+      // The skirmish's clock as it is now, not as at the last change.
+      this.shownSkirmish.time = this.skirmish.time;
+      const event = { t: 'units', ...troopShared(t), fight: fightShared(fight), skirmish: this.skirmish.shared(), skirmishSize: this.skirmishSize };
+      netLink.sendEvent(event);
+      this.sentV = v;
       this.sentAt = this.time;
     }
     this.wasConnected = netLink.connected;
-    // The places, as this page draws them and as the packet sends them.
+    // The places, as this page draws them and as the packet sends them: the troop's, or the fight's AI tanks.
     const f = this.frame;
-    f.count = t.count;
-    for (let k = 0; k < t.count; k++) {
-      const u = t.units[k];
-      f.id[k] = k;
-      f.flags[k] = (u.alive ? UnitFlag.Alive : 0) | (u.moving ? UnitFlag.Moving : 0) | (u.immobile ? UnitFlag.Immobile : 0);
-      f.x[k] = wrapTile(u.x);
-      f.z[k] = wrapTile(u.z);
-      f.heading[k] = u.heading;
-      f.turret[k] = u.turret;
+    f.count = 0;
+    if (t.on) {
+      for (let k = 0; k < t.count; k++) {
+        const u = t.units[k];
+        f.id[f.count] = k;
+        f.flags[f.count] = (u.alive ? UnitFlag.Alive : 0) | (u.moving ? UnitFlag.Moving : 0) | (u.immobile ? UnitFlag.Immobile : 0);
+        f.x[f.count] = wrapTile(u.x);
+        f.z[f.count] = wrapTile(u.z);
+        f.heading[f.count] = u.heading;
+        f.turret[f.count] = u.turret;
+        f.count++;
+      }
+    } else if (fight.on) {
+      for (const u of fight.tanks) {
+        if (!u.present || !u.ai) continue;
+        f.id[f.count] = u.id;
+        f.flags[f.count] =
+          (u.alive ? UnitFlag.Alive : 0) | (u.moving ? UnitFlag.Moving : 0) | (u.immobile ? UnitFlag.Immobile : 0) | (u.team === 1 ? UnitFlag.Enemy : 0) | (u.carrying ? UnitFlag.Carrying : 0);
+        f.x[f.count] = u.x;
+        f.z[f.count] = u.z;
+        f.heading[f.count] = u.heading;
+        f.turret[f.count] = u.turret;
+        f.count++;
+      }
     }
     this.takeFrame(f);
     this.sendIn -= dt;
-    if (netLink.connected && this.sendIn <= 0 && (t.on || this.drawnCount > 0)) {
+    if (netLink.connected && this.sendIn <= 0 && (t.on || fight.on || this.drawnCount > 0)) {
       this.sendIn = 1 / SEND_HZ;
       netLink.send(this.sendBuffer, encodeUnits(this.sendBuffer, this.seq++, performance.now(), f));
       this.packets++;
     }
   }
 
+  /**
+   * The host's skirmish: the fight stepped with the crew's tank as it is,
+   * its shots shown and sent, its hits on the crew's tank taken as they
+   * arrive, and the crew's own hits on its enemies knocking them out.
+   */
+  private hostSkirmish(dt: number, paused: boolean): void {
+    const sk = this.skirmish;
+    const fight = sk.fight;
+    for (let k = this.pendingKills.length - 1; k >= 0; k--) {
+      const p = this.pendingKills[k];
+      if (this.time < p.at) continue;
+      this.pendingKills.splice(k, 1);
+      fight.kill(p.id, 0);
+    }
+    const ctf = this.ctf;
+    if ((!sk.on && !ctf.on) || paused) return;
+    const c = this.fightCrew;
+    const tank = tankState();
+    c.alive = !damageState().out;
+    c.x = tank.x;
+    c.z = tank.z;
+    c.heading = tank.heading;
+    c.speed = tank.speed;
+    c.turretYaw = turretState().yaw;
+    if (ctf.on) {
+      ctf.step(dt, this.fightCtx, this.fightShots);
+      this.shownCtf.time = ctf.time;
+      // The crew's replacement tank (F5.22): mended, warm, a full rack, at the start line; the view faded meanwhile (CtfSystem).
+      const back = ctf.crewBack;
+      if (back) {
+        ctf.crewBack = null;
+        repairTank();
+        resetTank('warm');
+        setAmmoRack('mixed');
+        placeTank(back.x, back.z, back.heading);
+        crewLog.post('A new tank: back in the fight', 'good');
+      }
+    } else sk.step(dt, this.fightCtx, this.fightShots);
+    this.shownSkirmish.time = sk.time;
+    for (const shot of this.fightShots) this.sendFightShot(shot);
+    // The damage model takes a hit on the crew's tank as its shell gets there (F3.4).
+    for (const hit of fight.crewHits) if (hit.damage) takeHit(hit.damage);
+  }
+
+  /** Host: a shot of the AI fight: shown here and told to the guest. */
+  sendFightShot(shot: FightShot): void {
+    this.showFightShot(shot);
+    if (netLink.connected) {
+      const event = { t: 'unit-shot', side: 'fight', ...shot, from: [...shot.from], to: [...shot.to], damage: undefined };
+      netLink.sendEvent(event);
+    }
+  }
+
+  /** A shot of the AI fight: its flash now, its shell on the way; the first at the crew's tank from each enemy on the board. */
+  private showFightShot(shot: FightShot): void {
+    this.fightSeen.push(shot);
+    if (this.fightSeen.length > 50) this.fightSeen.shift();
+    this.flashedAt[shot.by] = this.time;
+    if (shot.at === 0 && !this.firedOnUs[shot.by]) {
+      this.firedOnUs[shot.by] = 1;
+      crewLog.post(`${fightName(shot.by)} firing on us`, 'bad');
+    }
+    this.startShell(shot);
+    console.info(`[Units] ${fightName(shot.by)} fired at ${shot.at === 0 ? 'us' : fightName(shot.at)} from ${Math.round(shot.range)} m: ${shot.result}`);
+  }
+
+  /** A shell's tracer and strike from now. */
+  private startShell(shot: { from: Vec3; to: Vec3; hit: boolean; flight: number }): void {
+    let slot = this.shells.find((s) => s.shot === null || (s.struck && this.time - s.firedAt > s.shot.flight + STRIKE.grow + STRIKE.fade));
+    if (!slot) slot = this.shells.reduce((a, b) => (a.firedAt < b.firedAt ? a : b));
+    slot.shot = shot;
+    slot.firedAt = this.time;
+    slot.struck = false;
+  }
+
   /** A guest's part: the host's places, drawn a little in the past. */
-  private guest(): void {
-    if (!this.shown.on) {
+  private guest(dt: number): void {
+    if (this.shownSkirmish.phase === 'hold' || this.shownSkirmish.phase === 'meet') this.shownSkirmish.time += dt;
+    if (this.shownCtf.phase === 'on') {
+      this.shownCtf.time += dt;
+      if (this.shownCtf.crewDown >= 0) this.shownCtf.crewDown += dt;
+    }
+    if (!this.shown.on && !this.shownFight.on) {
       this.drawnCount = 0;
       return;
     }
@@ -392,18 +997,20 @@ export class UnitsSystem extends createSystem({}) {
     this.packets++;
   }
 
-  /** The places to draw from a frame: each ally's copy nearest the crew's tank. */
+  /** The places to draw from a frame: each AI tank's copy nearest the crew's tank, by its id. */
   private takeFrame(f: Readonly<UnitsFrame>): void {
     const tank = tankState();
     let n = 0;
-    for (let k = 0; k < f.count && n < MAX_ALLIES; k++) {
+    this.drawnHere.fill(0);
+    for (let k = 0; k < f.count; k++) {
       const id = f.id[k];
-      if (id >= MAX_ALLIES) continue;
+      if (id >= MAX_FIGHT) continue;
       this.drawnX[id] = tank.x + wrapTile(f.x[k] - tank.x);
       this.drawnZ[id] = tank.z + wrapTile(f.z[k] - tank.z);
       this.drawnHeading[id] = f.heading[k];
       this.drawnTurret[id] = f.turret[k];
       this.drawnFlags[id] = f.flags[k];
+      this.drawnHere[id] = 1;
       n = Math.max(n, id + 1);
     }
     this.drawnCount = n;
@@ -429,17 +1036,13 @@ export class UnitsSystem extends createSystem({}) {
       // The enemy's flash and its gun turned on the ally it fired at.
       enemyFiredAt(shot.by, this.drawnX[shot.at] ?? 0, this.drawnZ[shot.at] ?? 0);
     }
-    let slot = this.shells.find((s) => s.shot === null || (s.struck && this.time - s.firedAt > s.shot.flight + STRIKE.grow + STRIKE.fade));
-    if (!slot) slot = this.shells.reduce((a, b) => (a.firedAt < b.firedAt ? a : b));
-    slot.shot = shot;
-    slot.firedAt = this.time;
-    slot.struck = false;
+    this.startShell(shot);
     const who = shot.side === 'ally' ? (this.shown.names[shot.by] ?? 'Ally') : enemyName(shot.by);
     const what = shot.side === 'ally' ? enemyName(shot.at) : (this.shown.names[shot.at] ?? 'ally');
     console.info(`[Units] ${who} fired at ${what} from ${Math.round(shot.range)} m: ${shot.result}`);
   }
 
-  /** The allies where they are, their flashes, and the troop's shells on their way. */
+  /** The AI tanks where they are (allies and the fight's enemies), their flashes, the shells on their way, and the enemies' faces for the crew's shells. */
   private draw(): void {
     const tank = tankState();
     // The ground is drawn at the tank's position less whole tiles: world points are drawn that much nearer.
@@ -448,9 +1051,16 @@ export class UnitsSystem extends createSystem({}) {
     this.player.head.getWorldPosition(this.eye);
     let hulls = 0;
     let wrecks = 0;
-    const on = netLink.isHost ? this.troop.on : this.shown.on;
+    let enemyHulls = 0;
+    let enemyWrecks = 0;
+    const on = netLink.isHost ? this.troop.on || this.skirmish.fight.on : this.shown.on || this.shownFight.on;
     const count = on ? this.drawnCount : 0;
+    for (let k = 0; k < MAX_SIDE; k++) this.faceOff[k] = 1;
     for (let k = 0; k < count; k++) {
+      if (!this.drawnHere[k]) {
+        this.flashes[k].visible = false;
+        continue;
+      }
       const x = this.drawnX[k];
       const z = this.drawnZ[k];
       const y = groundHeight(x, z);
@@ -464,34 +1074,126 @@ export class UnitsSystem extends createSystem({}) {
       this.position.set(x - offX, y, z - offZ);
       this.matrix.compose(this.position, this.quaternion, this.one);
       const alive = (this.drawnFlags[k] & UnitFlag.Alive) !== 0;
+      const enemy = (this.drawnFlags[k] & UnitFlag.Enemy) !== 0;
       if (!alive) {
-        this.wrecks.setMatrixAt(wrecks++, this.matrix);
+        if (enemy) this.enemyWrecks.setMatrixAt(enemyWrecks++, this.matrix);
+        else this.wrecks.setMatrixAt(wrecks++, this.matrix);
         this.flashes[k].visible = false;
         continue;
       }
-      this.hulls.setMatrixAt(hulls, this.matrix);
       this.turn.makeRotationY(this.drawnTurret[k]);
-      this.turretMatrix.multiplyMatrices(this.matrix, this.ring).multiply(this.turn);
-      this.turrets.setMatrixAt(hulls, this.turretMatrix);
-      hulls++;
+      if (enemy) {
+        this.turretMatrix.multiplyMatrices(this.matrix, this.enemyRing).multiply(this.turn);
+        this.enemyHulls.setMatrixAt(enemyHulls, this.matrix);
+        this.enemyTurrets.setMatrixAt(enemyHulls, this.turretMatrix);
+        enemyHulls++;
+        // Where a shell fired now finds it: on along its way by the shell's flight (the host knows its speed; a guest takes a driving pace).
+        const u = this.skirmish.fight.units[k];
+        const speed = netLink.isHost && u ? u.speed : (this.drawnFlags[k] & UnitFlag.Moving) !== 0 ? ALLY.speed * 0.7 : 0;
+        const ahead = (speed * Math.hypot(x - tank.x, z - tank.z)) / AMMO.ap.speed;
+        const h = this.drawnHeading[k];
+        this.enemyFace(k, x - Math.sin(h) * ahead, z - Math.cos(h) * ahead, tank.x, tank.z);
+      } else {
+        this.turretMatrix.multiplyMatrices(this.matrix, this.ring).multiply(this.turn);
+        this.hulls.setMatrixAt(hulls, this.matrix);
+        this.turrets.setMatrixAt(hulls, this.turretMatrix);
+        hulls++;
+      }
       // The flash at the muzzle as it fires.
       const flash = this.flashes[k];
       flash.visible = this.time - this.flashedAt[k] < FLASH_SECONDS;
       if (flash.visible) {
-        this.position.set(ALLY_MUZZLE[0], ALLY_MUZZLE[1], ALLY_MUZZLE[2]).applyMatrix4(this.turretMatrix);
+        const muzzle = enemy ? TANK_MUZZLE : ALLY_MUZZLE;
+        this.position.set(muzzle[0], muzzle[1], muzzle[2]).applyMatrix4(this.turretMatrix);
         flash.position.copy(this.position);
         flash.rotation.set(0, yaw + this.drawnTurret[k] + Math.PI, 0);
         flash.scale.setScalar(FLASH_SCALE * this.seenScale(flash));
       }
     }
-    for (let k = count; k < MAX_ALLIES; k++) this.flashes[k].visible = false;
+    for (let k = count; k < MAX_FIGHT; k++) this.flashes[k].visible = false;
+    for (let k = 0; k < MAX_SIDE; k++) setFaceOff(AI_TARGET_FIRST + k, this.faceOff[k] === 1);
+    this.gunFaces();
+    // Capture the flag's wrecks: each replaced tank's, where it was knocked out (F5.22).
+    const w = this.shownCtf.phase !== 'off' && on ? this.shownCtf.wrecks : null;
+    if (w) {
+      for (let k = 0; k + 3 < w.length; k += 4) {
+        const x = w[k];
+        const z = w[k + 1];
+        const yaw = w[k + 2] + Math.PI;
+        this.euler.set(0, yaw, 0);
+        this.quaternion.setFromEuler(this.euler);
+        this.position.set(x - offX, groundHeight(x, z), z - offZ);
+        this.matrix.compose(this.position, this.quaternion, this.one);
+        if (w[k + 3] === 1) {
+          if (enemyWrecks < this.enemyWrecks.instanceMatrix.count) this.enemyWrecks.setMatrixAt(enemyWrecks++, this.matrix);
+        } else if (wrecks < this.wrecks.instanceMatrix.count) this.wrecks.setMatrixAt(wrecks++, this.matrix);
+      }
+    }
     this.hulls.count = hulls;
     this.turrets.count = hulls;
     this.wrecks.count = wrecks;
+    this.enemyHulls.count = enemyHulls;
+    this.enemyTurrets.count = enemyHulls;
+    this.enemyWrecks.count = enemyWrecks;
     this.hulls.instanceMatrix.needsUpdate = true;
     this.turrets.instanceMatrix.needsUpdate = true;
     this.wrecks.instanceMatrix.needsUpdate = true;
+    this.enemyHulls.instanceMatrix.needsUpdate = true;
+    this.enemyTurrets.instanceMatrix.needsUpdate = true;
+    this.enemyWrecks.instanceMatrix.needsUpdate = true;
     for (const shell of this.shells) this.drawShell(shell, offX, offZ);
+  }
+
+  /**
+   * Their guns' faces for the crew's shells (F5.22): each gun's shield
+   * where the map digs it in, while it is there and in action, as the
+   * battery's guns' (enemyGunFaces).
+   */
+  private gunFaces(): void {
+    const guns = activeMap().teams?.[1].guns;
+    const fight = this.shownFight;
+    for (let g = 0; g < MAX_GUNS; g++) {
+      const target = AI_TARGET_FIRST + AI_TANK_TARGETS + g;
+      const spot = guns?.[g];
+      const j = fight.on ? fight.ids.indexOf(GUN_FIRST + MAX_GUNS + g) : -1;
+      if (!spot || j < 0 || !fight.alive[j]) {
+        setFaceOff(target, true);
+        continue;
+      }
+      const f = this.face;
+      f.x = wrapTile(spot.x);
+      f.z = wrapTile(spot.z);
+      f.y = groundHeight(spot.x, spot.z) + GUN_SHIELD.middle;
+      f.halfWidth = GUN_SHIELD.halfWidth;
+      f.halfHeight = GUN_SHIELD.halfHeight;
+      f.yaw = spot.yaw;
+      setFacePose(target, f);
+      setFaceOff(target, false);
+    }
+  }
+
+  /**
+   * AI enemy `id`'s face for the crew's shells (F5.20): its silhouette as it
+   * shows from the crew's tank at (cx, cz), square to the line of sight, as
+   * the battery's tanks' (tankFace), where it stands now.
+   */
+  private enemyFace(id: number, x: number, z: number, cx: number, cz: number): void {
+    const k = id - MAX_SIDE;
+    if (k < 0 || k >= MAX_SIDE) return;
+    const f = this.face;
+    const yaw = Math.atan2(cx - x, cz - z);
+    const h = this.drawnHeading[id];
+    const rel = yaw - Math.atan2(-Math.sin(h), -Math.cos(h));
+    f.x = wrapTile(x);
+    f.z = wrapTile(z);
+    f.y = groundHeight(x, z) + ENEMY_TANK.height / 2;
+    f.halfWidth = 0.5 * (Math.abs(Math.cos(rel)) * ENEMY_TANK.width + Math.abs(Math.sin(rel)) * ENEMY_TANK.length);
+    f.halfHeight = ENEMY_TANK.height / 2;
+    f.yaw = yaw;
+    setFacePose(AI_TARGET_FIRST + k, f);
+    this.faceOff[k] = 0;
+    this.faceX[k] = x;
+    this.faceZ[k] = z;
   }
 
   /** How much bigger a burst is drawn so it still shows far away. */

@@ -12,6 +12,7 @@ import {
   INDEX_RESTING,
 } from '../sim/hand-pose.js';
 import { settings } from '../settings.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 type Side = 'left' | 'right';
 const SIDES: readonly Side[] = ['left', 'right'];
@@ -109,7 +110,8 @@ export class GripSystem extends createSystem({}) {
     (window as GripWindow).__grip = { state: grip, hands: this.hands, curls: handCurls, inputs: fingerInputs };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const session = this.world.session;
     const frame = this.world.xrFrame;
     const space = this.world.xrReferenceSpace;

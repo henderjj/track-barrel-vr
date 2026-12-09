@@ -14,7 +14,9 @@ import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js
 import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
 import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
-import { troopShown, troopStatus } from './units-system.js';
+import { ctfSettings, ctfShown, ctfStatus, setCtfSetting, setSkirmishSize, skirmishShown, skirmishStatus, startCtf, startSkirmish, stopCtf, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
+import { CTF, type CtfLength, type CtfPractice } from '../sim/ctf.js';
+import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
 import { TUNE_ROWS } from '../sim/combat.js';
@@ -49,6 +51,7 @@ import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
 import { stepVolume, volumeAt, volumeText } from '../sim/volume.js';
+import { chooseTrainingSetting, LESSON_BUTTON_IDS, shownLesson, skipStep, startLesson, startNextLesson, stopLesson, trainingChoice, trainingStatus, trainingWantsCalls, yourTankLine } from './training-system.js';
 
 /** The range's anti-tank gun's board (src/sim/range.ts RANGE_TARGETS, the 250 m one): the Combat tab's Ready on the gun lays on it, a soft target for HE's blast. */
 const GUN_TARGET = 1;
@@ -78,6 +81,10 @@ interface ChoiceRow {
 }
 
 const yesNo = (on: boolean) => (on ? '1' : '0');
+
+/** Capture the flag's practice shortcuts and match lengths, as the Missions tab's buttons (F5.22). */
+const CTF_PRACTICES: readonly CtfPractice[] = ['their-flag', 'carrying', 'defend'];
+const CTF_LENGTHS: readonly CtfLength[] = ['short', 'standard', 'long'];
 
 /** The rows of choice buttons: the crew's, standing or seated play, the live settings, then Practice's. */
 const CHOICE_ROWS: readonly ChoiceRow[] = [
@@ -294,7 +301,6 @@ export class GameMenuSystem extends createSystem({}) {
   private shownSeat = seating.mine;
   private shownSwap = seating.swap;
   private shownEye = Number.NaN;
-  private shownReach = Number.NaN;
   /** The seat system's placements the menu last stood in front of (`seating.placements`). */
   private shownPlacements = seating.placements;
   /** Each volume slider's fill as last drawn, percent. */
@@ -527,6 +533,31 @@ export class GameMenuSystem extends createSystem({}) {
         this.render();
       });
     }
+    // The Training tab (F4.5, docs/training.md): a lesson starts with the menu closed, to look at the board and the controls.
+    for (const id of LESSON_BUTTON_IDS) {
+      ui.on(id, () => {
+        this.setOpen(false);
+        startLesson(id.slice('menu-lesson-'.length));
+      });
+    }
+    ui.on('menu-lesson-next', () => {
+      this.setOpen(false);
+      startNextLesson();
+    });
+    ui.on('menu-lesson-skip', () => {
+      skipStep();
+      this.render();
+    });
+    ui.on('menu-lesson-stop', () => {
+      stopLesson();
+      this.render();
+    });
+    for (let i = 0; i < MAX_OPTIONS; i++) {
+      ui.on(`row-trainchoice-${i}`, () => {
+        chooseTrainingSetting(i);
+        this.render();
+      });
+    }
     for (const call of CALL_BUTTONS) {
       ui.on(`call-${call}`, () => {
         sendCrewCall(call);
@@ -626,6 +657,66 @@ export class GameMenuSystem extends createSystem({}) {
     for (const skill of ALLY_SKILLS) {
       ui.on(`menu-skill-${skill}`, () => {
         setAllySkill(skill);
+        this.render();
+      });
+    }
+    // Skirmish (F5.20): Start and Contact close the menu, to fight (on Two Farms); Stop and the size leave it open.
+    ui.on('menu-skirmish-start', () => {
+      this.setOpen(false);
+      stopRide();
+      startSkirmish();
+    });
+    ui.on('menu-skirmish-contact', () => {
+      this.setOpen(false);
+      stopRide();
+      startSkirmish(undefined, true);
+    });
+    ui.on('menu-skirmish-stop', () => {
+      stopSkirmish();
+      this.render();
+    });
+    for (const size of SKIRMISH.sizes) {
+      ui.on(`menu-skirmish-size-${size}`, () => {
+        setSkirmishSize(size);
+        this.render();
+      });
+    }
+    // Capture the flag (F5.22): Start and the practice shortcuts close the menu, to fight (on Two Farms); Stop and the settings leave it open.
+    ui.on('menu-ctf-start', () => {
+      this.setOpen(false);
+      stopRide();
+      startCtf();
+    });
+    ui.on('menu-ctf-stop', () => {
+      stopCtf();
+      this.render();
+    });
+    for (const practice of CTF_PRACTICES) {
+      ui.on(`menu-ctf-practice-${practice}`, () => {
+        this.setOpen(false);
+        stopRide();
+        startCtf(practice);
+      });
+    }
+    for (const size of CTF.sizes) {
+      ui.on(`menu-ctf-size-${size}`, () => {
+        setCtfSetting({ size });
+        this.render();
+      });
+    }
+    for (const length of CTF_LENGTHS) {
+      ui.on(`menu-ctf-length-${length}`, () => {
+        setCtfSetting({ length });
+        this.render();
+      });
+    }
+    for (const on of [true, false]) {
+      ui.on(`menu-ctf-guns-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ guns: on });
+        this.render();
+      });
+      ui.on(`menu-ctf-reinforce-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ reinforce: on });
         this.render();
       });
     }
@@ -803,11 +894,10 @@ export class GameMenuSystem extends createSystem({}) {
   }
 
   update(_delta: number, time: number): void {
-    if (seating.mine !== this.shownSeat || seating.swap !== this.shownSwap || !Object.is(body.calibratedEye, this.shownEye) || !Object.is(body.reach, this.shownReach)) {
+    if (seating.mine !== this.shownSeat || seating.swap !== this.shownSwap || !Object.is(body.calibratedEye, this.shownEye)) {
       this.shownSeat = seating.mine;
       this.shownSwap = seating.swap;
       this.shownEye = body.calibratedEye;
-      this.shownReach = body.reach;
       this.render();
     }
     if (seating.placements !== this.shownPlacements) {
@@ -836,12 +926,15 @@ export class GameMenuSystem extends createSystem({}) {
       this.ui?.setText('menu-damage-status', damageStatus());
       this.ui?.setText('menu-battle-status', scenarioStatus());
       this.ui?.setText('menu-troop-status', troopStatus());
+      this.ui?.setText('menu-skirmish-status', skirmishStatus());
+      this.ui?.setText('menu-ctf-status', ctfStatus());
       this.ui?.setText('menu-hill-status', marchStatus('hill') || hillStatus());
       this.ui?.setText('menu-tune-status', tuningStatus());
       this.ui?.setText('menu-escort-status', escortStatus());
       this.renderTuning();
       this.ui?.setText('menu-ambush-status', marchStatus('ambush') || ambushStatus());
       this.ui?.setText('menu-run-status', runStatus());
+      this.renderTraining();
       this.ui?.setText('menu-map-status', mapStatus());
       this.ui?.setText('menu-course-status', courseStatus());
       this.ui?.setText('menu-race-status', raceStatus());
@@ -883,16 +976,18 @@ export class GameMenuSystem extends createSystem({}) {
     }
     const c = crewControls;
     const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
+    // The Calls lesson (F4.5c) shows the Crew tab's Calls even alone, to practise them on.
+    const callsLesson = trainingWantsCalls();
     ui.show('menu-crew', crewLine !== '');
-    ui.show('tab-crew', crewLine !== '');
-    this.tab = menuTab(this.wantedTab, crewLine !== '');
+    ui.show('tab-crew', crewLine !== '' || callsLesson);
+    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsLesson);
     for (const tab of MENU_TABS) {
       ui.show(`page-${tab}`, tab === this.tab);
       this.select(`tab-${tab}`, tab === this.tab);
     }
     ui.setText('menu-crew-status', crewLine);
     // Calls go to the crewmate in the other seat: the gunner calls the driver, the driver the gunner.
-    const calls = c.state === 'connected' && !settings.bot;
+    const calls = (c.state === 'connected' && !settings.bot) || callsLesson;
     ui.show('menu-calls', calls);
     ui.show('row-calls-drive', seating.mine === 'gunner');
     ui.show('row-calls-turn', seating.mine === 'gunner');
@@ -920,6 +1015,7 @@ export class GameMenuSystem extends createSystem({}) {
         ui.asset.getElementById(`vol-${item.key}-fill`)?.setProperties({ width: `${fill}%` });
       }
     }
+    this.renderTraining();
     CREW_COLORS.forEach((_, i) => this.select(`coat-${i}`, i === c.color));
     ui.show('menu-drive', !ride.active);
     ui.setText('menu-drive-status', driveStatus());
@@ -937,8 +1033,20 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-battle-start', shownScenario().phase === 'on' && shownScenario().troop === 0 ? 'Restart' : 'Start');
     ui.setText('menu-troop-start', shownScenario().phase === 'on' && shownScenario().troop > 0 ? 'Restart' : 'Start');
     ui.setText('menu-troop-status', troopStatus());
+    ui.setText('menu-skirmish-status', skirmishStatus());
+    const skirmishOn = skirmishShown().phase === 'hold' || skirmishShown().phase === 'meet';
+    ui.setText('menu-skirmish-start', skirmishOn ? 'Restart' : 'Start');
     ui.setText('menu-hill-status', marchStatus('hill') || hillStatus());
     ui.setText('menu-hill-start', shownHill().phase === 'on' ? 'Restart' : 'Start');
+    ui.setText('menu-ctf-status', ctfStatus());
+    ui.setText('menu-ctf-start', ctfShown().phase === 'on' ? 'Restart' : 'Start');
+    const cs = ctfSettings();
+    for (const size of CTF.sizes) this.select(`menu-ctf-size-${size}`, size === cs.size);
+    for (const length of CTF_LENGTHS) this.select(`menu-ctf-length-${length}`, length === cs.length);
+    this.select('menu-ctf-guns-on', cs.guns);
+    this.select('menu-ctf-guns-off', !cs.guns);
+    this.select('menu-ctf-reinforce-on', cs.reinforce);
+    this.select('menu-ctf-reinforce-off', !cs.reinforce);
     ui.setText('menu-tune-status', tuningStatus());
     ui.setText('menu-escort-status', escortStatus());
     ui.setText('menu-escort-start', shownEscort().phase === 'on' ? 'Restart' : 'Start');
@@ -969,7 +1077,7 @@ export class GameMenuSystem extends createSystem({}) {
     this.select('height-own', body.choice.raise === 0);
     ui.setText('menu-swap', SWAP_LABELS[seating.swap]);
     this.select('menu-swap', seating.swap === 'offered');
-    ui.setText('menu-calib-status', calibrationShown(body.calibratedEye, body.reach));
+    ui.setText('menu-calib-status', calibrationShown(body.calibratedEye));
   }
 
   /**
@@ -1049,9 +1157,33 @@ export class GameMenuSystem extends createSystem({}) {
     for (const name of PRACTICE_NEWS) ui.show(`menu-${name}-status`, shown[name]);
   }
 
+  /** The Training page: the lesson on highlighted, its status, the setting it offers to choose, and the choices so far. */
+  private renderTraining(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const on = shownLesson();
+    for (const id of LESSON_BUTTON_IDS) this.select(id, id === `menu-lesson-${on}`);
+    ui.setText('menu-training-status', trainingStatus());
+    ui.setText('menu-training-tank', yourTankLine());
+    const item = trainingChoice();
+    ui.show('row-trainchoice', item !== null);
+    if (item === null) return;
+    ui.setText('row-trainchoice-label', `Your ${item.label.toLowerCase()}`);
+    const current = item.current(settings);
+    for (let i = 0; i < MAX_OPTIONS; i++) {
+      const option = item.options[i];
+      ui.show(`row-trainchoice-${i}`, option !== undefined);
+      if (option === undefined) continue;
+      ui.setText(`row-trainchoice-${i}`, option[1]);
+      this.select(`row-trainchoice-${i}`, option[0] === current);
+    }
+  }
+
   private renderTuning(): void {
     const skill = troopShown().skill;
     for (const s of ALLY_SKILLS) this.select(`menu-skill-${s}`, s === skill);
+    const size = unitsSkirmishSize();
+    for (const n of SKIRMISH.sizes) this.select(`menu-skirmish-size-${n}`, n === size);
     const tune = shownScenario().tune;
     for (const row of TUNE_ROWS) {
       row.options.forEach(([value], i) => this.select(`menu-tune-${row.key.toLowerCase()}-${i}`, tune[row.key] === value));

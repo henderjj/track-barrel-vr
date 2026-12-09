@@ -50,6 +50,7 @@ import { netLink } from './net-system.js';
 import { createLensMaterial, createScopeTarget, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
 import { seating } from './seating.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The reticle's texture, texels square: finer than the view so its marks stay crisp at 256² and 512². */
 const RETICLE_SIZE = 1024;
@@ -111,6 +112,30 @@ const next = <T>(list: readonly T[], value: T): T => list[(list.indexOf(value) +
 /** One line for the menu: what the gun was last laid on from here, and which mark to read. */
 export function sightStatus(): string {
   return active?.status ?? '';
+}
+
+/** The range's boards' aim points, made once a map (RANGE_TARGETS is replaced on a map switch). */
+const boardAims: AimPoint[] = [];
+let boardAimsFor: readonly unknown[] | null = null;
+
+/**
+ * Where range board `i` sits from the mark for its range, by the sums, as
+ * this page draws the tank and the turret: mils right and up, and its
+ * range, into `out` (false: no such board on this map). The training
+ * path's gunner lessons tick laying off by it (F4.5b). Allocates nothing
+ * once the map's boards are known.
+ */
+export function boardError(i: number, out: SightError): boolean {
+  if (boardAimsFor !== RANGE_TARGETS) {
+    boardAimsFor = RANGE_TARGETS;
+    boardAims.length = 0;
+    for (let k = 0; k < RANGE_TARGETS.length; k++) boardAims.push(aimPoint(k));
+  }
+  const aim = boardAims[i];
+  if (aim == null) return false;
+  const t = turretState();
+  sightError(tankState(), t.yaw, t.elevation, aim, out);
+  return true;
 }
 
 /** The game menu's Practice buttons for the gunsight. */
@@ -304,7 +329,8 @@ export class SightSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.stepDrill(delta);
     if (this.approachAfter >= 0 && seating.mine === 'gunner' && seating.placements > this.approachAfter) {
       this.approachAfter = -1;

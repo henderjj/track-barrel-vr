@@ -63,6 +63,7 @@ import {
 import { type PracticeButton, sightStats } from './sight-system.js';
 import { convoyUp } from './convoy-seat-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const DEG = Math.PI / 180;
 /** The camera's near and far planes, m: the head it sits in is hidden while it renders. Near enough not to cut away the roof in the bottom of the view or the hatch lid behind the driver's (John, 2026-11-07: 0.3 m let the view clip through the tank). */
@@ -381,7 +382,8 @@ export class PeriscopeSystem extends createSystem({}) {
     return periscopesLine(this.scopes.driver.angle, this.scopes.gunner.angle);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     for (const id of PERISCOPE_IDS) {
       const scope = this.scopes[id];

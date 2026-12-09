@@ -95,7 +95,7 @@ export function menuCrewLine(state: SessionState, room: string, crewmate: string
 }
 
 /** The game menu's tabs, top to bottom (`tab-<id>` and `page-<id>` in public/ui/menu.uikitml). */
-export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
+export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'training', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 
 /** What the Practice page's status lines (its last section, `menu-<name>-status`) need to know to decide which have news. */
@@ -159,13 +159,12 @@ export function raiseShown(raise: number): string {
   return `${cm > 0 ? '+' : '−'}${Math.abs(cm)} cm`;
 }
 
-/** The menu's line about the last calibration: eye height and reach, or that there was none. */
-export function calibrationShown(eye: number, reach: number): string {
+/** The menu's line about the last calibration: the eye height, or that there was none. */
+export function calibrationShown(eye: number): string {
   if (!Number.isFinite(eye)) {
     return 'Not calibrated yet: eyes measured as you play.';
   }
-  const reachText = Number.isFinite(reach) ? `, reach ${Math.round(reach * 100)} cm` : '';
-  return `Calibrated: eyes ${eye.toFixed(2)} m above your floor${reachText}.`;
+  return `Calibrated: eyes ${eye.toFixed(2)} m above your floor.`;
 }
 
 /** "You drive" or "You gun", for seat `seat`. */

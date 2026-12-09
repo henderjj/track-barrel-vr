@@ -76,6 +76,7 @@ import { handUse } from './grip-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
 const BAD_SIGNS = /thrown|straining|Bogged|stalled|overheating|drowned/;
@@ -111,8 +112,11 @@ export const drive = {
   choke: 0,
   starter: false,
   siren: false,
-  /** The parking brake (F1.18): its lever pulled up into the ratchet, or key P. */
-  parkingBrake: false,
+  /**
+   * The parking brake (F1.18): its lever pulled up into the ratchet, or key P.
+   * On at the start, as a parked tank is found (John, 4 December 2026), unless `brake=0`.
+   */
+  parkingBrake: settings.brake,
 };
 
 const SEND_HZ = 45;
@@ -397,7 +401,7 @@ export class DriveSystem extends createSystem({}) {
   readonly shown = createTankDrive();
   private controls = createControls();
   /** The controls the tank is driven by, as this page sees them (see shownDriverControls). */
-  readonly shownControls = createControls();
+  readonly shownControls = { ...createControls(), parkingBrake: settings.brake };
   private remoteControls = createControls();
   private remoteAt = Number.NEGATIVE_INFINITY;
   /** The usual gap between the guest driver's packets, ms (a running average). */
@@ -428,7 +432,6 @@ export class DriveSystem extends createSystem({}) {
   private time = 0;
   private wasGrinding = false;
   private wasBogging = false;
-  private wasPushingBrake = false;
   /** The stalls counted when last looked at (-1 before the first), and how long the starter has been held without turning, s. */
   private stallsSeen = -1;
   private starterHeld = 0;
@@ -690,19 +693,11 @@ export class DriveSystem extends createSystem({}) {
       stick: ['R trigger: go. Tillers: brakes. R stick or A/B: gears', 'W: go, S A D: brakes, E Q: gears'],
       clutch: ['Hold L trigger (clutch), R stick or A/B to shift', 'W: go, S A D: brakes, Shift: clutch, E Q: gears'],
     };
-    if (this.controls.parkingBrake) {
-      this.sayBrakeOn();
-      return;
-    }
     this.say(`Driving: ${GEARBOX_NAMES[this.mode].toLowerCase()}`, how[this.mode][vr ? 0 : 1], 'setup');
   }
 
-  private sayBrakeOn(): void {
-    const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say('Parking brake on', vr ? 'Lever by your left knee: hold its trigger, push it down' : 'P: parking brake off', 'setup');
-  }
-
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const isHost = netLink.isHost;
@@ -961,17 +956,11 @@ export class DriveSystem extends createSystem({}) {
       this.say('Gears grinding', this.mode === 'clutch' && this.controls.clutch < 0.8 ? 'Hold the clutch (left trigger) to change gear' : 'Too fast for that gear: slow down first');
     }
     if (bogging && !this.wasBogging && seating.mine === 'driver') {
-      if (this.controls.parkingBrake) this.sayBrakeOn();
-      else this.say('Engine labouring', 'Clutch in, or a lower gear');
+      // Against the parking brake it says nothing: no "Parking brake on" pop-up (John, 4 December 2026).
+      if (!this.controls.parkingBrake) this.say('Engine labouring', 'Clutch in, or a lower gear');
     }
     this.wasGrinding = grinding;
     this.wasBogging = bogging;
-    // Asking the tank to move against the parking brake (F1.18), once each time.
-    const c = this.controls;
-    const pushing = c.parkingBrake && this.shown.running && seating.mine === 'driver' &&
-      (Math.abs(c.left) > 0.3 || Math.abs(c.right) > 0.3 || c.accel > 0.3);
-    if (pushing && !this.wasPushingBrake) this.sayBrakeOn();
-    this.wasPushingBrake = pushing;
     this.engineSigns(delta);
     this.goingSigns();
     if (this.sign.visible) {

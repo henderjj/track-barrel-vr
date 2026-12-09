@@ -14,8 +14,17 @@ import { onMapTouch, showMapFix, showMapGoal } from './map-case-system.js';
 import { zeroTripCounter } from './driver-station-system.js';
 import { shownNav } from './nav-course-system.js';
 import { netLink } from './net-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 const SIGN_SECONDS = 6;
+
+/**
+ * This page's touches and orders, for the training path (F4.5c): how many
+ * touches on the map and where the last was; how many orders given, the
+ * last one's goal and whether it was the leg from a fix; and a fix waiting
+ * for its goal.
+ */
+export const navTouchesNow = { touches: 0, touchX: 0, touchZ: 0, orders: 0, orderX: 0, orderZ: 0, fromFix: false, fix: false };
 
 interface NavigatorDebug {
   /** The goal as this page has it, the last order given or heard, the headings the crewmate gave, and the sign. */
@@ -81,6 +90,7 @@ export class NavigatorSystem extends createSystem({}) {
       onSettingChange((key) => {
         if (key !== 'mapnav' || !this.touches.fix) return;
         this.touches.fix = null;
+        navTouchesNow.fix = false;
         showMapFix(null);
       }),
       () => onMapTouch(null),
@@ -106,6 +116,10 @@ export class NavigatorSystem extends createSystem({}) {
   /** This player touched the map: in Easy, or Realistic's second touch, the order to the driver, here and on the crewmate's page; Realistic's first touch, the fix. */
   private touched(x: number, z: number): void {
     const touch = navTouch(settings.mapnav, this.touches, x, z);
+    navTouchesNow.touches++;
+    navTouchesNow.touchX = x;
+    navTouchesNow.touchZ = z;
+    navTouchesNow.fix = this.touches.fix !== null;
     if (touch.kind === 'fix') {
       showMapFix({ x, z });
       crewLog.post(`You: fix at ${gridRef(x, z, 6)}`);
@@ -126,6 +140,10 @@ export class NavigatorSystem extends createSystem({}) {
   private order(x: number, z: number, from: { x: number; z: number } | null): void {
     const words = this.words(x, z, from);
     this.setGoal(x, z, from, words);
+    navTouchesNow.orders++;
+    navTouchesNow.orderX = x;
+    navTouchesNow.orderZ = z;
+    navTouchesNow.fromFix = from !== null;
     crewLog.post(`You: ${words}`);
     if (netLink.connected) {
       const event: GotoEvent = from ? { t: 'nav-goto', x, z, fx: from.x, fz: from.z } : { t: 'nav-goto', x, z };
@@ -167,7 +185,8 @@ export class NavigatorSystem extends createSystem({}) {
     zeroTripCounter();
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     this.commandCourse(delta);
     if (this.sign.visible) {

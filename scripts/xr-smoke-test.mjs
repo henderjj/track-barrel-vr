@@ -10,7 +10,7 @@
  *     the ray, its tabs included (later steps show a control's tab through
  *     the menu's hook before ray-clicking the control);
  *  0b. calibrates (F1.2): seated, the head held still puts the eyes on the
- *     seat's eye point and both hands held out record the reach; standing,
+ *     seat's eye point and the sign goes by itself; standing,
  *     the eyes land on the same point;
  *  1. checks this player's own hands are drawn and posed by the controller
  *     (flat, fist, point, thumbs-up);
@@ -381,7 +381,7 @@ async function rayClick(target, yaw = 0) {
 
 /**
  * The emulator's own clock moves on by a frame's time, but by no more than
- * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.1.0). A hold
+ * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.2.0). A hold
  * of `wallMs` on a page drawing a frame every `frameMs` is then this many of
  * the emulator's seconds: at 600 ms a frame a 1.5 s hold is 250 ms of its time.
  * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the ray's 5 s click
@@ -628,15 +628,15 @@ async function theMenuPointer() {
 const toRig = toOrigin;
 
 /** Calibration's state, and where the head is in hull space. */
-const calState = () => evalInApp('({ step: window.__calibration.step, eye: window.__calibration.eye, reach: window.__calibration.reach, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, bodyReach: window.__body.state.reach, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })');
+const calState = () => evalInApp('({ step: window.__calibration.step, eye: window.__calibration.eye, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })');
 
 /**
  * 0b. Calibration (F1.2): once the start screen and the menu are out of the
  *     way a sign asks the player to sit back and look ahead. Held still at a
- *     chair's height, the head's height is taken and the eyes land on the
- *     driver's eye point; both hands held out with both grips squeezed take
- *     the reach, and the sign goes. Standing, calibrating again puts the
- *     eyes on the same point.
+ *     chair's height, the head's height is taken, the eyes land on the
+ *     driver's eye point, and the sign says so and goes (the reach step was
+ *     dropped on 5 December 2026). Standing, calibrating again puts the eyes
+ *     on the same point.
  */
 async function calibrationStep() {
   iwsdk(['xr', 'set-device-state'], {});
@@ -644,63 +644,45 @@ async function calibrationStep() {
   evalInApp('(window.__seats.reseat(), window.__calibration.start(), true)');
   const asking = await waitFor('the eyes taken', () => {
     const c = calState();
-    return c.step === 'reach' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    return c.step === 'done' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
   }, 8000).catch(() => calState());
-  check('Calibration: a seated head held still is taken as the eye height, and the eyes land on the seat\'s eye point',
-    asking.step === 'reach' && Math.abs(asking.eye - 1.2) < 0.005 && Math.abs(asking.calibrated - 1.2) < 0.005 && Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 && asking.sign.startsWith('Hold both hands out'),
+  check('Calibration: a seated head held still is taken as the eye height, the eyes land on the seat\'s eye point and the sign says so',
+    asking.step === 'done' && Math.abs(asking.eye - 1.2) < 0.005 && Math.abs(asking.calibrated - 1.2) < 0.005 && Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 && asking.sign.startsWith('Calibrated'),
     `step ${asking.step}, eyes taken ${asking.eye?.toFixed?.(3)} m, head at ${fmt(asking.head)} for ${fmt(asking.seatEye)}, sign "${asking.sign}"`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-calibration.png'], {});
-
-  // Both hands 55 cm ahead and 15 cm out to the sides: 57 cm from the eyes, level.
-  iwsdk(['xr', 'set-transform'], { device: 'controller-left', position: { x: -0.15, y: 1.1, z: -0.55 } });
-  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: { x: 0.15, y: 1.1, z: -0.55 } });
-  await sleep(300);
-  for (const device of ['controller-left', 'controller-right']) {
-    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 1 }] });
-  }
-  const reached = await waitFor('the reach taken', () => {
-    const c = calState();
-    return c.step === 'done' || c.step === 'off' ? c : null;
-  }, 5000).catch(() => calState());
-  for (const device of ['controller-left', 'controller-right']) {
-    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 0 }] });
-  }
-  // Measured from the grip poses, which sit a few centimetres from the controllers' own.
-  const expected = evalInApp(`(() => { const p = window.__debug.world.player; const h = p.head.getWorldPosition(p.position.clone()); const d = (s) => { const g = p.gripSpaces[s].getWorldPosition(p.position.clone()); return Math.hypot(g.x - h.x, g.z - h.z); }; return (d('left') + d('right')) / 2; })()`);
   const gone = await waitFor('the calibration sign to go', () => {
     const c = calState();
     return c.step === 'off' && c.sign === '' ? c : null;
   }, 6000).catch(() => calState());
-  check('Calibration: both hands held out with both grips squeezed take the reach, and the sign goes',
-    expected > 0.45 && Math.abs(reached.reach - expected) < 0.01 && Math.abs(reached.bodyReach - expected) < 0.01 && gone.step === 'off' && gone.sign === '' && gone.status.includes(`reach ${Math.round(reached.reach * 100)} cm`),
-    `reach ${reached.reach?.toFixed?.(3)} m for ${expected.toFixed(3)}, then ${gone.step}, menu says "${gone.status}"`);
+  check('Calibration: no reach step; the sign goes by itself and the menu gives the eye height',
+    gone.step === 'off' && gone.sign === '' && gone.status === `Calibrated: eyes ${asking.eye.toFixed(2)} m above your floor.`,
+    `then ${gone.step}, sign "${gone.sign}", menu says "${gone.status}"`);
 
   // Standing mode: calibrated standing, the eyes land on the same point.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0, y: 1.68, z: 0 } });
   evalInApp('(window.__body.choose({ raise: 0, seated: false }), true)');
   const standing = await waitFor('the standing eyes taken', () => {
     const c = calState();
-    return c.step === 'reach' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    return c.step === 'done' && Math.abs(c.eye - 1.68) < 0.005 && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
   }, 8000).catch(() => calState());
   check('Calibration: standing, choosing standing play calibrates again and the eyes land on the same eye point',
-    standing.step === 'reach' && Math.abs(standing.eye - 1.68) < 0.005 && Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 && standing.sign.startsWith('Hold both hands out'),
+    standing.step === 'done' && Math.abs(standing.eye - 1.68) < 0.005 && Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 && standing.sign.startsWith('Calibrated'),
     `step ${standing.step}, eyes taken ${standing.eye?.toFixed?.(3)} m, head at ${fmt(standing.head)} for ${fmt(standing.seatEye)}`);
-  // Back to seated play with the headset where the later steps put it, skipping the reach this time. The reset
+  // Back to seated play with the headset where the later steps put it. The reset
   // lands a frame or more later: wait for it, or on a slow runner the seated eyes are taken at the standing 1.68 m
   // and every later seat check finds the head 8 cm low.
   iwsdk(['xr', 'set-device-state'], {});
   await waitFor('the headset back from standing', () => Math.abs(evalInApp('window.__debug.world.player.head.position.y') - 1.68) > 0.01, 8000).catch(() => null);
   evalInApp('(window.__body.choose({ raise: 0, seated: true }), true)');
-  await waitFor('the seated eyes again', () => calState().step === 'reach', 8000).catch(() => null);
-  evalInApp('(window.__calibration.skip(), true)');
+  await waitFor('the seated eyes again', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Math.abs(c.eye - 1.68) > 0.01; }, 8000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 6000).catch(() => null);
   await sleep(300);
 }
 
 /**
  * Parts 2 and 3 start the game the quick way (part 1 checks each of these):
- * Play solo on the start screen, then the eyes taken at the headset's height
- * and the reach skipped, as part 1 leaves them.
+ * Play solo on the start screen, then the eyes taken at the headset's height,
+ * as part 1 leaves them.
  */
 async function playSolo() {
   await waitFor('the start screen in front of the player', () => {
@@ -714,8 +696,7 @@ async function playSolo() {
   }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
   check('Play solo starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor('the eyes taken', () => calState().step === 'reach', 15000).catch(() => null);
-  evalInApp('(window.__calibration.skip(), true)');
+  await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);
   await sleep(300);
 }
@@ -734,10 +715,12 @@ const flatGap = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
  *     80 cm up, and back.
  */
 async function seatStep() {
+  // Wait for the reseat itself (it happens on the next frame), so the checks below count reseats from after it.
+  const reseatsBefore = seated().fixes.reseat;
   evalInApp('(window.__seats.reseat(), true)');
   const start = await waitFor("the driver's seat", () => {
     const s = seated();
-    return s.mine === 'driver' && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    return s.mine === 'driver' && s.fixes.reseat > reseatsBefore && flatGap(s.head, s.eye) < 0.01 ? s : null;
   }, 5000).catch(() => seated());
   check("Solo, the player sits in the driver's seat with their eyes on its eye point",
     start.mine === 'driver' && flatGap(start.head, start.eye) < 0.01 && Math.abs(start.head[1] - start.eye[1]) < 0.005 && Math.abs(start.rigY - start.offset) < 1e-6,
@@ -870,7 +853,11 @@ async function seatStep() {
   // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
   // accelerator, which ignores the trigger while the menu is open, works at once.
   evalInApp("(window.__seats.ask('gunner'), true)");
-  await waitFor("the gunner's seat", () => seated().mine === 'gunner', 5000).catch(() => null);
+  // The seat changes at once but the menu follows on the next frame: click it only once it is in front of the gunner.
+  await waitFor("the gunner's seat, the menu in front of them", () => {
+    const m = menuFollows();
+    return m.mine === 'gunner' && m.open && flatGap(m.at, followed.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+  }, 5000).catch(() => null);
   await menuClick('menu-swap');
   const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
     const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
@@ -2830,8 +2817,9 @@ async function driverStation() {
   await sleep(1500);
   const against = evalInApp('({ t: window.__drive.state(), sign: window.__drive.sign })');
   evalInApp('(window.__drive.set(null), true)');
-  check('With the parking brake on the tillers don\'t move the tank, and a sign says why',
-    Math.abs(against.t.speed) < 0.01 && against.t.running && against.sign.startsWith('Parking brake on'),
+  // No pop-up says so any more (John, 4 December 2026): the lever and its lamp do.
+  check('With the parking brake on the tillers don\'t move the tank, and no pop-up says so',
+    Math.abs(against.t.speed) < 0.01 && against.t.running && !against.sign.includes('Parking brake'),
     `${against.t.speed.toFixed(2)} m/s, sign "${against.sign}"`);
   await take('controller-left', 'brake');
   handTo('controller-left', handle('brake', 30), 0.4);
@@ -2859,8 +2847,11 @@ async function main() {
   // way) would start with them.
   // The gun's scatter and the biathlon's ranges picked afresh each race are
   // random: the test turns both off (as `scatter=0&boardranges=0` in the
-  // URL would), and its own checks of them set them on purpose.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0"), true)');
+  // URL would), and its own checks of them set them on purpose. The parking
+  // brake starts on in the game (F1.18): the test starts with it off
+  // (`brake=0`), as its driving steps drive at once, and its own check of
+  // the brake sets it.
+  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0"), true)');
 
   try {
     iwsdk(['browser', 'reload'], {});
@@ -3095,6 +3086,15 @@ async function partOne() {
 
   // 6zi. Touching the map: an order to the driver (F2.13).
   await touchingTheMap();
+
+  // 6zk. The training path (F4.5): Training → Engine.
+  await theTrainingPath();
+
+  // 6zl. The training path's Gunner course (F4.5b): Training → Load, fire, then The sight's choice.
+  await theGunnerCourse();
+
+  // 6zm. The training path's Commander course (F4.5c): Directions, then Orders.
+  await theCommanderCourse();
 }
 
 /**
@@ -3185,7 +3185,240 @@ async function leverTestAndBench() {
   //     twist grip twists with the wrist and fires with the trigger, and a
   //     squeeze presses the button and turns the switch on.
   await mechanismBench();
+}
 
+/**
+ * 6zk. The training path (F4.5, docs/training.md): Training → Engine
+ * (lesson D1) by a ray click seats the player as driver with the engine
+ * off, the lesson's first step on the board and an arrow over the starter;
+ * each step ticks itself off as the controls are worked (through the
+ * drive's test controls), the full procedure's step stopping the engine
+ * and trying the setting; done, the setting goes back, the lesson is kept,
+ * and the Training page offers the choice.
+ */
+async function theTrainingPath() {
+  const training = () => evalInApp('window.__training.state()');
+  const engineSetting = () => evalInApp('window.__settings.engine');
+  evalInApp('(window.__training.clear(), window.__drive.set(null), window.__gameMenu.toggle(true), true)');
+  const before = engineSetting();
+  await menuClick('menu-lesson-d1');
+  const on = await waitFor('lesson D1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Engine starts lesson D1 in the driver\'s seat, the engine off, its first step on the crew board',
+    on.lesson === 'd1' && on.step === 0 && on.probe.seat === 'driver' && !on.probe.running && board.objective.startsWith('Training: Start the engine (1 of') &&
+      board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, running ${on.probe.running}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  await sleep(300);
+  const marker = training().marker;
+  const starter = evalInApp("window.__mechanisms.handle('driver-starter')");
+  const gap = Math.hypot(marker.at[0] - starter[0], marker.at[2] - starter[2]);
+  const above = marker.at[1] - starter[1];
+  check('An arrow points down at the starter button, just above it',
+    marker.shown && on.target === 'driver-starter' && gap < 0.01 && above > 0.02 && above < 0.06,
+    `shown ${marker.shown}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(starter) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-starter.png'], {});
+
+  // Worked through the drive's test controls, each step ticks off on its own.
+  const stepTo = async (index, controls) => {
+    evalInApp(`(window.__drive.set(${JSON.stringify(controls)}), true)`);
+    return waitFor(`training step ${index + 1}`, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 20000).catch(() => training());
+  };
+  evalInApp('(window.__drive.set({ starter: true }), true)');
+  const resting = await waitFor('the starter step done, resting', () => { const t = training(); return (t.resting || t.step >= 1) && t; }, 20000).catch(() => training());
+  const restBoard = evalInApp('window.__crewBoard.text()');
+  check('Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
+    resting.resting && resting.step === 0 && !resting.marker.shown && restBoard.tasks.length === 2 && restBoard.tasks[0].done && restBoard.tasks[1].text.startsWith('Why:'),
+    `resting ${resting.resting}, step ${resting.step}, arrow ${resting.marker.shown}, board ${restBoard.tasks.map((t) => `${t.done ? '~' : ''}${t.text}`).join(' | ')}`);
+  await stepTo(1, { starter: true });
+  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 20000).catch(() => training());
+  check('The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
+    full.step === 1 && engineSetting() === 'full' && !full.probe.running && full.target === 'driver-battery',
+    `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`);
+  await stepTo(2, { battery: true });
+  await stepTo(3, { battery: true, ignition: true });
+  await stepTo(4, { battery: true, ignition: true, choke: 1 });
+  await stepTo(5, { battery: true, ignition: true, choke: 1, starter: true });
+  await stepTo(6, { battery: true, ignition: true, choke: 0.5 });
+  const done = await stepTo(7, { battery: true, ignition: true, choke: 0 });
+  const doneBoard = evalInApp('window.__crewBoard.text()');
+  check('Battery, ignition, choke out, starter, half choke, choke in: the lesson is done, kept, and the engine runs',
+    done.phase === 'done' && done.done.includes('d1') && done.skipped === 0 && done.probe.running && doneBoard.tasks[0]?.text.startsWith('Done in'),
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], skipped ${done.skipped}, running ${done.probe.running}, board ${doneBoard.tasks.map((t) => t.text).join(' | ')}`);
+  check('The engine start setting goes back to the player\'s own', engineSetting() === before, `${engineSetting()} (was ${before})`);
+
+  // The Training page offers the lesson's choice: picking one keeps it.
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), full: window.__gameMenu.text('row-trainchoice-2') })");
+  await menuClick('row-trainchoice-2');
+  const chosen = await waitFor('Full procedure chosen', () => engineSetting() === 'full', 5000).catch(() => false);
+  check('Training then offers Your engine start; choosing Full procedure keeps it',
+    offered.row && offered.label === 'Your engine start' && offered.full === 'Full procedure' && chosen,
+    `${JSON.stringify(offered)}, setting ${engineSetting()}`);
+  evalInApp(`(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`);
+  check('Stop puts the Training page back', engineSetting() === before && training().phase === 'idle', `setting ${engineSetting()}, phase ${training().phase}`);
+}
+
+/**
+ * 6zm. The training path's Commander course (F4.5c, docs/training.md):
+ * Training → Directions (C1) by a ray click seats the player as gunner with
+ * the gun ahead and an arrow over the gunner's compass; looking at it, the
+ * gun laid to 090, 9 and 12 o'clock and a look at the callout card tick
+ * each step off, the last trying the card off; done, the card is back and
+ * Training offers Your callout card. Then Training → Orders (C3): with the
+ * map case held, Easy's touch on the 400 m marker, Realistic's fix and the
+ * leg to the house by the range road, and the map let go; Map orders back
+ * to the player's own.
+ */
+async function theCommanderCourse() {
+  const training = () => evalInApp('window.__training.state()');
+  // Where a cabin object is in the world; the script names are fixed, so no value is built into the code.
+  const WORLD_OF = {
+    compass: "(() => { const o = window.__debug.world.scene.getObjectByName('Compass gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
+    card: "(() => { const o = window.__debug.world.scene.getObjectByName('Callout Card gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
+  };
+  const worldOf = (which) => evalInApp(WORLD_OF[which]);
+  const stepTo = (index, label) => waitFor(label, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 15000, 100).catch(() => training());
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__turret.set(null), window.__drive.set(null), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  const cardBefore = evalInApp('window.__settings.card');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  await menuClick('menu-lesson-c1');
+  const on = await waitFor('lesson C1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Directions starts lesson C1 in the gunner\'s seat, the gun ahead, its first step on the crew board',
+    on.lesson === 'c1' && on.step === 0 && on.probe.seat === 'gunner' && Math.abs(on.probe.commander.turretYaw) < 0.02 && board.objective.startsWith('Training: Directions (1 of 6)'),
+    `phase ${on.phase}, seat ${on.probe.seat}, turret ${on.probe.commander.turretYaw?.toFixed?.(3)}, board "${board.objective}"`);
+  await sleep(300);
+  const compass = worldOf('compass');
+  const marker = training().marker;
+  check('An arrow points down at the gunner\'s compass, just above it',
+    marker.shown && Math.hypot(marker.at[0] - compass[0], marker.at[2] - compass[2]) < 0.01 && marker.at[1] - compass[1] > 0.04 && marker.at[1] - compass[1] < 0.12,
+    `shown ${marker.shown}, marker ${fmt(marker.at)}, compass ${fmt(compass)}`);
+  // Eyes at the seat, looking at the compass.
+  const eye = evalInApp('window.__seats.eye("gunner")');
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(compass) });
+  const looked = await stepTo(1, 'the compass looked at');
+  check('Looking at the compass for a second ticks the first step off', looked.step === 1, `step ${looked.step}, looking ${looked.probe.commander.looking}`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.2, eye[2] - 1]) });
+  evalInApp('(window.__turret.aim(-90, 0), true)');
+  const east = await stepTo(2, 'the gun on 090');
+  evalInApp('(window.__turret.aim(90, 0), true)');
+  const nine = await stepTo(3, 'the gun on 9 o\'clock');
+  evalInApp('(window.__turret.aim(0, 0), true)');
+  const twelve = await stepTo(4, 'the gun on 12 o\'clock');
+  check('The gun laid to 090 on the compass, then 9 and 12 o\'clock from the hull, ticks each step off',
+    east.step >= 2 && nine.step >= 3 && twelve.step === 4, `steps ${east.step}, ${nine.step}, ${twelve.step}; bearing ${east.probe.commander.gunBearing.toFixed(1)}`);
+  await sleep(300);
+  const card = worldOf('card');
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(card) });
+  await sleep(Math.max(600, 2 * slowestFrameMs()));
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-card.png'], {});
+  const off = await waitFor('the card tried off', () => { const t = training(); return t.step === 5 && evalInApp('window.__settings.card') === false && t; }, 15000, 100).catch(() => training());
+  const done = await stepTo(6, 'lesson C1 done');
+  check('Reading the callout card ticks off; the last step tries it off; done, it is back and the lesson kept',
+    off.step === 5 && done.phase === 'done' && done.done.includes('c1') && evalInApp('window.__settings.card') === cardBefore,
+    `step ${off.step}, phase ${done.phase}, done [${done.done}], card ${evalInApp('window.__settings.card')} (was ${cardBefore})`);
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label') })");
+  check('Training then offers Your callout card', offered.row && offered.label === 'Your callout card', JSON.stringify(offered));
+
+  // C3: orders to the driver on the map, Easy then Realistic.
+  const mapnavBefore = evalInApp('window.__settings.mapnav');
+  await menuClick('menu-lesson-c3');
+  await waitFor('lesson C3 under way', () => training().phase === 'on', 20000).catch(() => null);
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin([eye[0] + 0.15, eye[1] - 0.2, eye[2] - 0.35]) });
+  evalInApp("(window.__mapCase.holdFor('right'), true)");
+  const held = await stepTo(1, 'the map taken');
+  evalInApp('(window.__mapCase.touch(15, -398), true)');
+  const easy = await stepTo(2, 'Easy\'s order');
+  const real = await waitFor('Realistic tried', () => { const t = training(); return t.step === 2 && !t.entering && evalInApp('window.__navigator.state().mode') === 'real'; }, 8000, 100).catch(() => false);
+  evalInApp('(window.__mapCase.touch(0, 0), true)');
+  const fixed = await stepTo(3, 'the fix');
+  evalInApp('(window.__mapCase.touch(50, -320), true)');
+  const leg = await stepTo(4, 'the leg');
+  const order = evalInApp('window.__navigator.state().lastOrder');
+  evalInApp('(window.__mapCase.holdFor(null), true)');
+  const ordered = await stepTo(5, 'lesson C3 done');
+  check('Orders: the map taken, Easy\'s touch on the 400 m marker, Realistic\'s fix and the leg to the house, the map put back',
+    held.step >= 1 && easy.step >= 2 && real && fixed.step >= 3 && leg.step >= 4 && /steer \d{3}°, \d+ m$/.test(order) && ordered.phase === 'done' && ordered.done.includes('c3'),
+    `steps ${held.step}, ${easy.step}, ${fixed.step}, ${leg.step}; real ${real}; "${order}"; phase ${ordered.phase}`);
+  check('Map orders go back to the player\'s own', evalInApp('window.__settings.mapnav') === mapnavBefore, `${evalInApp('window.__settings.mapnav')} (was ${mapnavBefore})`);
+  evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
+  iwsdk(['xr', 'set-device-state'], {});
+}
+
+/**
+ * 6zl. The Gunner course (F4.5b, docs/training.md): Training → Load, fire
+ * (lesson G3) by a ray click seats the player as gunner with the breech
+ * open, the first step on the board and an arrow over a shell in the rack;
+ * a Practice load ticks the four loading steps off in turn, the sight's lay
+ * on the 100 m tank the fifth, and the trigger the last. Then The sight
+ * (G2), skipped through, tries Hull in sights off, puts the player's own
+ * back and offers Your hull in sights.
+ */
+async function theGunnerCourse() {
+  const training = () => evalInApp('window.__training.state()');
+  evalInApp('(window.__training.clear(), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  await menuClick('menu-lesson-g3');
+  const on = await waitFor('lesson G3 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const board = evalInApp('window.__crewBoard.text()');
+  check('Training → Load, fire starts lesson G3 in the gunner\'s seat, the breech open, its first step on the crew board',
+    on.lesson === 'g3' && on.step === 0 && on.probe.seat === 'gunner' && !on.probe.loaded && !on.probe.inBreech &&
+      board.objective.startsWith('Training: Load and fire (1 of') && board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, loaded ${on.probe.loaded}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  await sleep(300);
+  const marker = training().marker;
+  const shell = evalInApp("(() => { const o = window.__debug.world.scene.getObjectByName('Shell 1'); o.updateWorldMatrix(true, false); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); return o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld).toArray(); })()");
+  const gap = Math.hypot(marker.at[0] - shell[0], marker.at[2] - shell[2]);
+  const above = marker.at[1] - shell[1];
+  check('An arrow points down at a shell in the rack, just above it',
+    marker.shown && on.target === 'Shell 1' && gap < 0.01 && above > 0.02 && above < 0.06,
+    `shown ${marker.shown}, at the sight ${training().probe.atSight}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(shell) });
+  await sleep(300);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-rack.png'], {});
+
+  // A Practice load goes straight to loaded: each loading step counts the ones after it, so they tick off one a frame.
+  evalInApp("(window.__loading.loadNow('ap'), true)");
+  const loaded = await waitFor('the loading steps ticked off', () => { const t = training(); return t.step >= 4 && t; }, 10000).catch(() => training());
+  check('A Practice load ticks off take, breech, ram and close in turn; the next step lays on the 100 m tank with the handwheel',
+    loaded.step === 4 && loaded.probe.loaded && loaded.target === 'turret-elevation',
+    `step ${loaded.step}, loaded ${loaded.probe.loaded}, target ${loaded.target}`);
+  evalInApp('(window.__sight.lay(0), true)');
+  const laid = await waitFor('laid on the 100 m tank', () => { const t = training(); return t.step >= 5 && t; }, 10000).catch(() => training());
+  check('Laid on the 100 m tank by the sight\'s sums, the step ticks off; the last says to fire',
+    laid.step === 5 && Math.abs(laid.probe.across[0]) <= 1 && Math.abs(laid.probe.up[0]) <= 1 && laid.target === 'turret-twist',
+    `step ${laid.step}, ${laid.probe.across[0]?.toFixed(2)} mils across, ${laid.probe.up[0]?.toFixed(2)} up, target ${laid.target}`);
+  evalInApp('(window.__turret.pullTrigger(), true)');
+  const done = await waitFor('lesson G3 done', () => { const t = training(); return t.phase === 'done' && t; }, 10000).catch(() => training());
+  check('The trigger fires the gun: the shot ticks the last step off and the lesson is done and kept',
+    done.phase === 'done' && done.done.includes('g3') && done.skipped === 0 && done.probe.shots > on.probe.shots,
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], shots ${on.probe.shots} → ${done.probe.shots}`);
+
+  // The sight (G2) tries Hull in sights each way, then offers it.
+  const hullmark = () => Boolean(evalInApp('window.__settings.hullmark'));
+  const before = hullmark();
+  evalInApp("(window.__training.start('g2'), true)");
+  const g2 = await waitFor('lesson G2 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  for (let i = g2.step; i < g2.steps - 1; i++) evalInApp('(window.__training.skip(), true)');
+  const without = await waitFor('Hull in sights off', () => !hullmark() && training().step === g2.steps - 1, 5000).catch(() => false);
+  check('The sight\'s last step tries the sight without the hull mark', without && !hullmark(), `step ${training().step} of ${g2.steps}, hull mark ${hullmark()}`);
+  evalInApp('(window.__training.skip(), true)');
+  await waitFor('lesson G2 done', () => training().phase === 'done', 5000).catch(() => false);
+  check('Done, Hull in sights goes back to the player\'s own', hullmark() === before && training().phase === 'done', `hull mark ${hullmark()} (was ${before}), phase ${training().phase}`);
+  evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), on: window.__gameMenu.text('row-trainchoice-0'), off: window.__gameMenu.text('row-trainchoice-1') })");
+  check('Training then offers Your hull in sights: On or Off',
+    offered.row && offered.label === 'Your hull in sights' && offered.on === 'On' && offered.off === 'Off',
+    JSON.stringify(offered));
+  evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
 }
 
 /**
@@ -4007,7 +4240,127 @@ async function partFour() {
 
   // 6zl. Two Farms, the capture the flag map (F5.21).
   await theTwoFarms();
+  // 6zm. Tank AI: Battle → Skirmish on Two Farms (F5.20).
+  await theSkirmish();
+  // 6zn. Capture the flag: Missions → Flag practice → At their flag (F5.22).
+  await theCaptureTheFlag();
   await toMap('training');
+}
+
+/**
+ * 6zn. Capture the flag (F5.22, docs/ctf.md): Missions → Team size → 3 a
+ *      side lights its button; Flag practice → At their flag starts a match
+ *      on Two Farms with the tank parked by their flag, both masts and their
+ *      flag drawn, our two guns dug in and theirs left out; placed in the
+ *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
+ *      says so; Stop ends the match and every AI tank and gun goes.
+ */
+async function theCaptureTheFlag() {
+  const ctf = () => evalInApp('window.__ctf.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-ctf-size-3');
+  const sized = await waitFor('3 a side', () => ctf().settings.size === 3 && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
+  await menuClick('menu-ctf-practice-their-flag');
+  const on = await waitFor('the match on, by their flag', () => {
+    const s = ctf();
+    const m = evalInApp('window.__map.state()');
+    return m.drawn === 'two-farms' && s.phase === 'on' && s.size === 3 && s;
+  }, 60000, 500).catch(() => ctf());
+  const tank = evalInApp('window.__drive.state()');
+  const theirs = on.flags?.[1] ?? { x: 0, z: 0 };
+  const near = Math.hypot(tank.x - theirs.x, tank.z - theirs.z);
+  const guns = (on.drawn?.guns ?? []).map((g) => `${g.team}${g.alive ? '+' : '-'}`).join(',');
+  check('Missions → Team size 3 → Flag practice → At their flag: the tank parked by their flag on Two Farms, both masts flying, our guns in, theirs out',
+    sized !== false && on.phase === 'on' && near < 30 && on.flags[1].at === 'home' && on.drawn.mastFlag.every(Boolean) && guns === '0+,0+,1-,1-',
+    `phase ${on.phase}, ${near.toFixed(1)} m from their flag, masts ${on.drawn?.mastFlag}, guns ${guns}, "${on.line}"`);
+
+  // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
+  evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
+  const aboard = await waitFor('their flag aboard', () => {
+    const s = ctf();
+    return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
+  }, 20000, 250).catch(() => ctf());
+  // The board's log is capped, so the newest few calls, not a slice from an old length.
+  const said = evalInApp('window.__crewBoard.calls().slice(-6).map((c) => c.text)');
+  check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
+    aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
+    `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);
+
+  await menuButtonPress();
+  await menuClick('menu-ctf-stop');
+  const gone = await waitFor('the match stopped', () => { const s = ctf(); return s.phase === 'off' && s; }, 8000).catch(() => ctf());
+  const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
+  check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
+    gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
+    `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), true)');
+}
+
+/**
+ * 6zm. Tank AI (F5.20, docs/tank-ai.md): Battle → Skirmish size → 2 a side
+ *      lights its button; Contact (on Two Farms) puts Baker on the crew's
+ *      side and Tank A and Tank B against it, all three drawn (the enemies in
+ *      their own instanced meshes) and the enemies' faces among the
+ *      gunsight's targets; Baker, seeing Tank A, fires until a hit knocks it
+ *      out, drawn a wreck and counted in the menu's line; Stop takes every
+ *      AI tank away.
+ */
+async function theSkirmish() {
+  const sk = () => evalInApp('window.__units.skirmish()');
+  iwsdk(['xr', 'set-device-state'], {});
+  evalInApp('(window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-skirmish-size-2');
+  const sized = await waitFor('2 a side', () => sk().size === 2 && evalInApp('window.__gameMenu.selected("menu-skirmish-size-2")'), 5000).catch(() => false);
+  await menuClick('menu-skirmish-contact');
+  const on = await waitFor('the skirmish on', () => {
+    const s = sk();
+    const m = evalInApp('window.__map.state()');
+    return m.drawn === 'two-farms' && m.phase === 'shown' && (s.phase === 'hold' || s.phase === 'meet') && s.drawn.length === 3 && s;
+  }, 60000, 500).catch(() => sk());
+  const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
+  const allyHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
+  const names = (on.drawn ?? []).map((d) => d.name).join(',');
+  check('Battle → Skirmish → 2 a side → Contact: Baker on our side, Tank A and B against us, drawn (the enemies instanced), their faces targets',
+    sized !== false && names === 'Baker,Tank A,Tank B' && on.drawn.filter((d) => d.enemy).length === 2 && hulls === 2 && allyHulls === 1
+      && on.faces.filter((f) => !f.off).length === 2,
+    `size ${on.size}, phase ${on.phase}, drawn ${names}, enemy hulls ${hulls}, ally hulls ${allyHulls}, faces on ${on.faces?.filter((f) => !f.off).length}`);
+
+  // Baker (id 1) sees Tank A (id 5) and fires until a hit knocks it out (each shot a die roll).
+  const baker = 1;
+  const tankA = 5;
+  const aliveA = () => { const f = sk().fight; return f.alive[f.ids.indexOf(tankA)]; };
+  evalInApp(`(window.__units.fightSpot(${baker}, ${tankA}), true)`);
+  for (let n = 0; n < 60 && aliveA(); n++) {
+    evalInApp(`(window.__units.fightFire(${baker}, ${tankA}), true)`);
+    await sleep(100);
+  }
+  const out = await waitFor('Tank A knocked out', () => {
+    const s = sk();
+    const shot = evalInApp('window.__units.fightShots()').filter((x) => x.by === baker && x.at === tankA).pop();
+    return !aliveA() && s.drawn.find((d) => d.id === tankA)?.alive === false && shot && { s, shot };
+  }, 10000).catch(() => null);
+  // Contact closed the menu: open it again to read the line (it is written while the menu is open).
+  await menuButtonPress();
+  const line = await waitFor("the menu's line counting it", () => {
+    const t = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
+    return /them 1\b.*allies 1 knocked out/.test(t) && t;
+  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-skirmish-status')"));
+  check("Baker fires on Tank A until a hit knocks it out, drawn a wreck; the menu's line counts it",
+    out !== null && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 && /them 1\b.*allies 1 knocked out/.test(line),
+    out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`);
+
+  await menuClick('menu-skirmish-stop');
+  const gone = await waitFor('the skirmish stopped', () => { const s = sk(); return s.phase === 'off' && s.drawn.length === 0 && s; }, 8000).catch(() => sk());
+  check('Stop takes every AI tank away',
+    gone.phase === 'off' && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count") === 0
+      && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
+    `phase ${gone.phase}, drawn ${gone.drawn?.length}`);
+  await menuButtonPress();
+  evalInApp('(window.__damage.repair(), true)');
 }
 
 /**
@@ -5214,12 +5567,13 @@ async function theCompasses() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   const north = await waitFor('both compasses on 000', () => { const s = state(); return s.driver.reads === '000' && s.gunner.reads === '000' && s; }, 8000).catch(() => state());
   evalInApp('(window.__drive.place(0, 0, -Math.PI / 2), true)');
-  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && s; }, 8000).catch(() => state());
+  // Wait for the card too: the bearing is read from the tank at once, the card only moves on the next frame.
+  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && Math.abs(s.driver.gyroDeg - 90) < 0.5 && s; }, 8000).catch(() => state());
   check("Both compasses read 000 facing north, and turned east the driver's gyro card slides round to show 090 on its lubber line",
     north.driver.reads === '000' && north.gunner.reads === '000' && east.driver.reads === '090' && Math.abs(east.driver.gyroDeg - 90) < 0.5,
     `north: driver ${north.driver.reads}, gunner ${north.gunner.reads}; east: driver ${east.driver.reads}, gyro card at ${east.driver.gyroDeg.toFixed(1)}°`);
   evalInApp('(window.__turretDial.toHour(9), true)');
-  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && s; }, 20000).catch(() => state());
+  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && Math.abs(((s.gunner.gyroDeg + 180) % 360) - 180) < 0.5 && s; }, 20000).catch(() => state());
   const gyroOff = Math.abs(((left.gunner.gyroDeg + 180) % 360) - 180);
   check("With the hull east and the turret at 9 o'clock the gunner's compass, turning with the turret, reads the gun's 000",
     left.gunner.reads === '000' && Math.round(left.gunner.hull) === 90 && gyroOff < 0.5,
@@ -5300,8 +5654,9 @@ async function theCompasses() {
  *      the map seats the player as gunner with a sign; the case hangs on its
  *      clips on the turret's right wall (screenshot from the gunner's eyes);
  *      the right hand squeezes at it and takes it; brought up in front of
- *      the eyes it turns its face to them (screenshot); let go, it springs
- *      back to its clips.
+ *      the eyes as a relaxed hand holds it, it faces them (screenshot); a
+ *      twist of the wrist turns it with the hand; let go, it springs back to
+ *      its clips.
  */
 async function theMapCase() {
   const state = () => evalInApp('window.__mapCase.state()');
@@ -5341,15 +5696,60 @@ async function theMapCase() {
   const taken = await waitFor('the case in the right hand', () => { const s = state(); return s.holder === 'right' && s; }, 3000, 100).catch(() => state());
   check('Squeezing at the map case takes it into the right hand', taken.holder === 'right', JSON.stringify(taken));
 
-  // Up in front of the eyes, a little low and to the right, as a map is read.
-  handTo([eye[0] + 0.2, eye[1] - 0.2, eye[2] - 0.3], 0.6);
-  await sleep(1200);
+  // Up in front of the eyes as a relaxed hand holds it (John, 2026-12-04: the map keeps its angle to the hand).
+  // relaxedGrip() gives the grip space's pose; the emulated controller's grip space sits at a fixed offset from the
+  // device's own pose, so measure that offset with the device unturned, then set the device so its grip lands there.
+  const relaxed = evalInApp(`window.__mapCase.relaxedGrip(${JSON.stringify(eye)})`);
+  const probe = toOrigin(relaxed.position);
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: probe, orientation: { x: 0, y: 0, z: 0, w: 1 } });
+  await sleep(500);
+  const devicePoses = evalInApp(`(() => {
+    const rig = window.__debug.world.player;
+    const g = rig.gripSpaces.right;
+    rig.updateMatrixWorld();
+    g.updateWorldMatrix(true, false);
+    const Q = rig.quaternion.constructor;
+    const V = rig.position.constructor;
+    const rigQ = rig.getWorldQuaternion(new Q());
+    const toRig = rigQ.clone().invert();
+    // The grip's turn and offset from the device, with the device unturned at the probe.
+    const tq = toRig.clone().multiply(g.getWorldQuaternion(new Q()));
+    const tp = rig.worldToLocal(g.getWorldPosition(new V())).sub(new V(${probe.x}, ${probe.y}, ${probe.z}));
+    const r = ${JSON.stringify(relaxed)};
+    const G = toRig.clone().multiply(new Q(r.quaternion.x, r.quaternion.y, r.quaternion.z, r.quaternion.w));
+    const Gp = rig.worldToLocal(new V(...r.position));
+    const pose = (grip) => {
+      const d = grip.clone().multiply(tq.clone().invert());
+      const p = Gp.clone().sub(tp.clone().applyQuaternion(d));
+      return { position: { x: p.x, y: p.y, z: p.z }, orientation: { x: d.x, y: d.y, z: d.z, w: d.w } };
+    };
+    // Twisted: the grip turned 60° about the line of sight (the rig's Z), its origin where it was.
+    const twist = new Q().setFromAxisAngle(new V(0, 0, 1), Math.PI / 3).multiply(G);
+    return { relaxed: pose(G), twisted: pose(twist) };
+  })()`);
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.relaxed, duration: 0.4 });
+  await sleep(1000);
   const reading = await waitFor('the case face to the eyes', () => { const s = state(); return s.holder === 'right' && s.facesEyes > 0.97 && s; }, 4000, 100).catch(() => state());
-  check('Held up, the case turns its face to the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
+  check('Held as a relaxed hand holds it, the case faces the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
     `holder ${reading.holder}, face to the eyes ${reading.facesEyes.toFixed(3)}`);
-  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0] + 0.05, eye[1] - 0.2, eye[2] - 0.3]) });
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.3, eye[2] - 0.4]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-case-held.png'], {});
+  // A twist of the wrist turns the map with the hand: its turn relative to the grip stays the same, and it turns 60°.
+  const caseTurn = () => evalInApp(`(() => { const g = window.__debug.world.scene.getObjectByName('Map Case Mount'); g.updateWorldMatrix(true, false); return g.getWorldQuaternion(g.quaternion.clone()).toArray(); })()`);
+  const inHand = evalInApp('window.__mapCase.inHand()');
+  const before = caseTurn();
+  iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.twisted, duration: 0.4 });
+  await sleep(900);
+  const twistedState = await waitFor('the case turned with the hand', () => {
+    const now = evalInApp('window.__mapCase.inHand()');
+    if (!now || !inHand || state().holder !== 'right') return false;
+    const kept = Math.abs(now[0] * inHand[0] + now[1] * inHand[1] + now[2] * inHand[2] + now[3] * inHand[3]);
+    const after = caseTurn();
+    const turned = (2 * Math.acos(Math.min(1, Math.abs(after[0] * before[0] + after[1] * before[1] + after[2] * before[2] + after[3] * before[3])))) * (180 / Math.PI);
+    return kept > 0.999 && Math.abs(turned - 60) < 3 && { kept, turned };
+  }, 3000, 100).catch(() => null);
+  check('Twisting the wrist 60° turns the held map 60° with the hand, keeping its angle to the hand', twistedState !== null, JSON.stringify(twistedState));
 
   squeeze(0);
   const back = await waitFor('the case back on its clips', () => { const s = state(); return s.clipped && s; }, 4000, 100).catch(() => state());

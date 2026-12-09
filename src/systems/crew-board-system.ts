@@ -34,6 +34,8 @@ import { shownNav } from './nav-course-system.js';
 import { navDone, navResult, navTasks } from '../sim/nav-course.js';
 import { shownReport } from './report-points-system.js';
 import { reportNextLine, reportTasks, ROUTES } from '../sim/report-points.js';
+import { frameDelta } from '../sim/frame-clock.js';
+import { trainingBoardV, trainingShown } from './training-system.js';
 
 interface CrewBoardDebug {
   /** What the boards say now. */
@@ -63,6 +65,8 @@ const PAPER = '#efe6cc';
 const RULE = '#3c3a30';
 const LABEL = '#4a463a';
 const INK = '#1a2a55';
+/** The tasks' lowest line, canvas px: above ROUND IN GUN's label. */
+const TASKS_BOTTOM = 452;
 const RED = '#b0261b';
 const OLD = '#4f566e';
 const DONE = '#6d6a5e';
@@ -97,8 +101,8 @@ export class CrewBoardSystem extends createSystem({}) {
   private draws = 0;
   private fontsReady = false;
   /** The last numbers looked at: a change in any means the board is built again. */
-  private seen = new Float64Array(17).fill(Number.NaN);
-  private now = new Float64Array(17);
+  private seen = new Float64Array(18).fill(Number.NaN);
+  private now = new Float64Array(18);
   private rack: Record<AmmoKind, number> = { ap: 0, he: 0, smoke: 0 };
   private guns: EnemyCount = { out: 0, total: 0, in: false };
   private tanks: EnemyCount = { out: 0, total: 0, in: false };
@@ -157,7 +161,8 @@ export class CrewBoardSystem extends createSystem({}) {
     this.redraw();
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += Math.min(delta, 0.25);
     if (this.time < this.lookAt) return;
     this.lookAt = this.time + LOOK_EVERY;
@@ -242,8 +247,10 @@ export class CrewBoardSystem extends createSystem({}) {
     n[15] = shownNav().v;
     // Mission report points (F2.12b).
     n[16] = shownReport().v;
+    // A training lesson (F4.5, docs/training.md): its step, hint and why.
+    n[17] = trainingBoardV();
     let differs = false;
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < 18; i++) {
       if (n[i] !== this.seen[i]) {
         differs = true;
         this.seen[i] = n[i];
@@ -277,12 +284,19 @@ export class CrewBoardSystem extends createSystem({}) {
     if (shells) shells.shells.forEach((shell, i) => shell.place === 'rack' && this.rack[shells.kinds[i]]++);
     let drill = '';
     let drillTasks: string[] = [];
+    let drillDone: boolean[] | undefined;
     const escort = shownEscort();
+    const training = trainingShown();
     const mission = missionBoard();
     const hill = shownHill();
     const nav = shownNav();
     const report = shownReport();
-    if (report.march && report.mission !== '') {
+    if (training) {
+      // A training lesson (F4.5): the step just done crossed off, the step on now, then its hint or the last one's why.
+      drill = training.objective;
+      drillTasks = training.tasks.map((t) => t.text);
+      drillDone = training.tasks.map((t) => t.done);
+    } else if (report.march && report.mission !== '') {
       // An approach march (F2.12b): what to report next, and the tally.
       drill = `Approach march: ${ROUTES[report.mission].name}`;
       drillTasks = reportTasks(report);
@@ -326,6 +340,7 @@ export class CrewBoardSystem extends createSystem({}) {
       rack: this.rack,
       drill,
       drillTasks,
+      drillDone,
       calls: crewLog.latest(BOARD_CALLS),
     };
   }
@@ -384,12 +399,18 @@ export class CrewBoardSystem extends createSystem({}) {
     }
     y += 40;
     label('TASKS', 26, y);
+    // A task too long for a line wraps onto the next (a training lesson's steps and hints, F4.5), down to the round's label; one done keeps its first line.
     for (const task of t.tasks.slice(0, 3)) {
-      y += 46;
-      hand(task.text, 26, y, 470, task.done ? DONE : INK, 36);
-      if (task.done) {
-        ctx.fillStyle = DONE;
-        ctx.fillRect(24, y - 12, Math.min(470, ctx.measureText(task.text).width) + 4, 4);
+      const lines = wrap(ctx, task.text, 470, `700 36px ${HAND}`);
+      for (let k = 0; k < (task.done ? 1 : lines.length); k++) {
+        const step = k === 0 ? 46 : 38;
+        if (y + step > TASKS_BOTTOM) break;
+        y += step;
+        hand(lines[k], 26, y, 470, task.done ? DONE : INK, 36);
+        if (task.done) {
+          ctx.fillStyle = DONE;
+          ctx.fillRect(24, y - 12, Math.min(470, ctx.measureText(lines[k]).width) + 4, 4);
+        }
       }
     }
     label('ROUND IN GUN', 26, 470);

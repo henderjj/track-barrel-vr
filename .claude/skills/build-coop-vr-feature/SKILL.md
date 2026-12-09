@@ -52,6 +52,7 @@ Performance (90 Hz on Quest 3 is 11.1 ms a frame):
 | Allocations in `update()` | 0 | 0 |
 
 - Allocate in `init()` or as class fields; treat any allocation in `update()` as a bug. Use `signal.peek()` in `update()`.
+- Time a system by `frameDelta(iwsdkDelta, time)` from `src/sim/frame-clock.ts`, never IWSDK's `delta` (capped at 0.1 s since IWSDK 1.2.0), then cap it yourself: 0.25 s for the tank and game clocks, 0.1 s for easing.
 - Merge static parts into one mesh, instance repeated scenery, two LOD levels for distant things, no post-processing, no real-time shadows by default, opaque clouds. Change the mood (weather, time of day) by retinting the existing lights, fog and sky rather than adding lights.
 - Check the perf HUD (X on the left controller, H on a PC page) after each feature and quote the numbers.
 

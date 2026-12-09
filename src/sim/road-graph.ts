@@ -1,0 +1,314 @@
+/**
+ * Planning a trip on a map's road graph (F5.20, docs/tank-ai.md; the plan
+ * is docs/ctf-plan.md, "Moving"). A map lists its roads, tracks, fords and
+ * bridges as points joined by straight stretches (MapDef.roadGraph, F5.21).
+ * An AI tank's trip goes from where it is to the graph's nearest point, along
+ * the graph by the quickest way (A*, each stretch costing its length over
+ * the speed its kind allows), and off the graph's nearest point to where it
+ * is going. A trip shorter than OFF_GRAPH goes straight there; the tank's
+ * own look ahead steers it round what stands in the way (src/sim/tank-ai.ts).
+ *
+ * Planning allocates nothing: the planner keeps typed arrays sized to the
+ * graph, made once per map. A plan over Two Farms' graph (about 140 points)
+ * takes a few microseconds. Engine-free.
+ */
+
+import type { MapRoadGraph } from './maps/map-def.js';
+
+/** How fast an AI tank takes each kind of stretch, m/s (docs/ctf-plan.md: 9 on roads, 7 across country, 2 in a ford). */
+export const LEG_SPEED: Readonly<Record<MapRoadGraph['edges'][number][2], number>> = {
+  road: 9,
+  bridge: 6,
+  track: 7,
+  open: 7,
+  ford: 2,
+};
+
+/** Across-country speed, m/s: a trip's legs off the graph. */
+export const OPEN_SPEED = 7;
+
+/** A trip shorter than this goes straight there, m. */
+export const OFF_GRAPH = 150;
+
+/** A tank joins the graph by the nearest of this many nearest points it has a clear way to. */
+export const ENTRY_CHOICES = 4;
+
+/** A near goal's straight line is looked along this often, m. */
+export const LINE_STEP = 4;
+
+/** Most points a planned trip holds (the rest is dropped: the tank plans again on the way). */
+export const MAX_TRIP = 48;
+
+/** A planned trip: its points, each with the speed of the leg that reaches it, m/s. */
+export interface Trip {
+  count: number;
+  x: Float32Array;
+  z: Float32Array;
+  speed: Float32Array;
+}
+
+export function createTrip(): Trip {
+  return { count: 0, x: new Float32Array(MAX_TRIP), z: new Float32Array(MAX_TRIP), speed: new Float32Array(MAX_TRIP) };
+}
+
+/** A binary heap of point indices by score, in arrays sized once. */
+class Heap {
+  readonly items: Int32Array;
+  size = 0;
+  constructor(
+    capacity: number,
+    private readonly score: Float64Array,
+  ) {
+    this.items = new Int32Array(Math.max(1, capacity));
+  }
+  push(i: number): void {
+    if (this.size >= this.items.length) return;
+    let k = this.size++;
+    this.items[k] = i;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (this.score[this.items[p]] <= this.score[this.items[k]]) break;
+      const t = this.items[p];
+      this.items[p] = this.items[k];
+      this.items[k] = t;
+      k = p;
+    }
+  }
+  pop(): number {
+    const top = this.items[0];
+    const last = this.items[--this.size];
+    let k = 0;
+    this.items[0] = last;
+    for (;;) {
+      const l = 2 * k + 1;
+      const r = l + 1;
+      let m = k;
+      if (l < this.size && this.score[this.items[l]] < this.score[this.items[m]]) m = l;
+      if (r < this.size && this.score[this.items[r]] < this.score[this.items[m]]) m = r;
+      if (m === k) break;
+      const t = this.items[m];
+      this.items[m] = this.items[k];
+      this.items[k] = t;
+      k = m;
+    }
+    return top;
+  }
+}
+
+/** A map's road graph made ready for planning. */
+export class RoadPlanner {
+  readonly n: number;
+  readonly px: Float64Array;
+  readonly pz: Float64Array;
+  /** Each point's stretches (compressed rows): first[i]..first[i+1] index next/time/speed. */
+  private readonly first: Int32Array;
+  private readonly next: Int32Array;
+  private readonly time: Float64Array;
+  private readonly speed: Float32Array;
+  private readonly cost: Float64Array;
+  private readonly score: Float64Array;
+  private readonly came: Int32Array;
+  private readonly cameSpeed: Float32Array;
+  private readonly closed: Uint8Array;
+  private readonly heap: Heap;
+  private readonly back: Int32Array;
+  private readonly near = new Int32Array(ENTRY_CHOICES);
+  private readonly nearD = new Float64Array(ENTRY_CHOICES);
+  /** Points expanded on the last plan (the work cap's test reads it). */
+  expanded = 0;
+
+  /**
+   * `blocked` says whether a tank can't stand at (x, z) (a wall, a house,
+   * deep water): a near goal is driven to straight only if nothing on the
+   * line is blocked.
+   */
+  constructor(
+    graph: Readonly<MapRoadGraph>,
+    private readonly blocked: (x: number, z: number) => boolean = () => false,
+  ) {
+    const n = graph.points.length;
+    this.n = n;
+    this.px = Float64Array.from(graph.points, (p) => p[0]);
+    this.pz = Float64Array.from(graph.points, (p) => p[1]);
+    const degree = new Int32Array(n + 1);
+    for (const [a, b] of graph.edges) {
+      degree[a]++;
+      degree[b]++;
+    }
+    this.first = new Int32Array(n + 1);
+    for (let i = 0; i < n; i++) this.first[i + 1] = this.first[i] + degree[i];
+    const m = this.first[n];
+    this.next = new Int32Array(m);
+    this.time = new Float64Array(m);
+    this.speed = new Float32Array(m);
+    const fill = Int32Array.from(this.first.subarray(0, n));
+    for (const [a, b, kind] of graph.edges) {
+      const length = Math.hypot(this.px[b] - this.px[a], this.pz[b] - this.pz[a]);
+      const v = LEG_SPEED[kind];
+      for (const [from, to] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const k = fill[from]++;
+        this.next[k] = to;
+        this.time[k] = length / v;
+        this.speed[k] = v;
+      }
+    }
+    this.cost = new Float64Array(n);
+    this.score = new Float64Array(n);
+    this.came = new Int32Array(n);
+    this.cameSpeed = new Float32Array(n);
+    this.closed = new Uint8Array(n);
+    this.heap = new Heap(m + n, this.score);
+    this.back = new Int32Array(n);
+  }
+
+  /** The graph's point nearest (x, z), or -1 with no points. */
+  nearest(x: number, z: number): number {
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < this.n; i++) {
+      const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The point to join (or leave) the graph by from (x, z): the nearest of the
+   * ENTRY_CHOICES nearest that nothing blocks the way to (so a tank outside a
+   * yard wall doesn't make for the gateway along the wall), else the nearest.
+   */
+  entry(x: number, z: number): number {
+    const k = this.near.length;
+    this.near.fill(-1);
+    this.nearD.fill(Infinity);
+    for (let i = 0; i < this.n; i++) {
+      const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
+      if (d >= this.nearD[k - 1]) continue;
+      let j = k - 1;
+      for (; j > 0 && this.nearD[j - 1] > d; j--) {
+        this.nearD[j] = this.nearD[j - 1];
+        this.near[j] = this.near[j - 1];
+      }
+      this.nearD[j] = d;
+      this.near[j] = i;
+    }
+    for (let j = 0; j < k; j++) {
+      const i = this.near[j];
+      if (i >= 0 && this.lineClear(x, z, this.px[i], this.pz[i])) return i;
+    }
+    return this.near[0];
+  }
+
+  /**
+   * The quickest trip from (fx, fz) to (tx, tz) into `out`: straight there if
+   * it is near or the graph doesn't help, else on to the graph, along it, and
+   * off it to the goal. Returns how many points.
+   */
+  plan(fx: number, fz: number, tx: number, tz: number, out: Trip): number {
+    out.count = 0;
+    const direct = Math.hypot(tx - fx, tz - fz);
+    const s = this.entry(fx, fz);
+    const g = this.entry(tx, tz);
+    this.expanded = 0;
+    if (s < 0 || g < 0) return straight(tx, tz, out);
+    if (direct < OFF_GRAPH && this.lineClear(fx, fz, tx, tz)) return straight(tx, tz, out);
+    if (s === g) {
+      // Near, but the way is shut (a yard wall): by the graph's point, then on.
+      out.x[0] = this.px[s];
+      out.z[0] = this.pz[s];
+      out.speed[0] = OPEN_SPEED;
+      out.x[1] = tx;
+      out.z[1] = tz;
+      out.speed[1] = OPEN_SPEED;
+      out.count = 2;
+      return 2;
+    }
+    // A* from s to g, the straight line at road speed the estimate (never more than the truth).
+    this.cost.fill(Infinity);
+    this.closed.fill(0);
+    this.heap.size = 0;
+    this.cost[s] = 0;
+    this.came[s] = -1;
+    this.score[s] = this.estimate(s, g);
+    this.heap.push(s);
+    let found = false;
+    while (this.heap.size > 0) {
+      const i = this.heap.pop();
+      if (this.closed[i]) continue;
+      this.closed[i] = 1;
+      this.expanded++;
+      if (i === g) {
+        found = true;
+        break;
+      }
+      for (let k = this.first[i]; k < this.first[i + 1]; k++) {
+        const j = this.next[k];
+        if (this.closed[j]) continue;
+        const c = this.cost[i] + this.time[k];
+        if (c < this.cost[j]) {
+          this.cost[j] = c;
+          this.came[j] = i;
+          this.cameSpeed[j] = this.speed[k];
+          this.score[j] = c + this.estimate(j, g);
+          this.heap.push(j);
+        }
+      }
+    }
+    // No way on the graph: straight there (its look-ahead steers it round what it can).
+    if (!found) return straight(tx, tz, out);
+    let len = 0;
+    for (let i = g; i >= 0 && len < this.n; i = this.came[i]) this.back[len++] = i;
+    // Onto the graph at s, or straight to its next point if that is no further back than s is ahead.
+    let start = len - 1;
+    if (len >= 2) {
+      const a = this.back[len - 1];
+      const b = this.back[len - 2];
+      const ab = Math.hypot(this.px[b] - this.px[a], this.pz[b] - this.pz[a]);
+      if (Math.hypot(this.px[b] - fx, this.pz[b] - fz) <= ab && this.lineClear(fx, fz, this.px[b], this.pz[b])) start = len - 2;
+    }
+    for (let k = start; k >= 0 && out.count < MAX_TRIP - 1; k--) {
+      const i = this.back[k];
+      out.x[out.count] = this.px[i];
+      out.z[out.count] = this.pz[i];
+      out.speed[out.count] = k === len - 1 || k === start ? OPEN_SPEED : this.cameSpeed[i];
+      out.count++;
+    }
+    // Off the graph to the goal, unless the graph's last point is it.
+    if (Math.hypot(tx - this.px[g], tz - this.pz[g]) > 1 && out.count < MAX_TRIP) {
+      out.x[out.count] = tx;
+      out.z[out.count] = tz;
+      out.speed[out.count] = OPEN_SPEED;
+      out.count++;
+    }
+    return out.count;
+  }
+
+  /** Whether nothing blocks the line from (fx, fz) to (tx, tz), looked at every LINE_STEP. */
+  private lineClear(fx: number, fz: number, tx: number, tz: number): boolean {
+    const d = Math.hypot(tx - fx, tz - fz);
+    const steps = Math.ceil(d / LINE_STEP);
+    for (let k = 1; k <= steps; k++) {
+      const f = k / steps;
+      if (this.blocked(fx + (tx - fx) * f, fz + (tz - fz) * f)) return false;
+    }
+    return true;
+  }
+
+  private estimate(i: number, g: number): number {
+    return Math.hypot(this.px[g] - this.px[i], this.pz[g] - this.pz[i]) / LEG_SPEED.road;
+  }
+}
+
+function straight(tx: number, tz: number, out: Trip): number {
+  out.x[0] = tx;
+  out.z[0] = tz;
+  out.speed[0] = OPEN_SPEED;
+  out.count = 1;
+  return 1;
+}

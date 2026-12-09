@@ -142,9 +142,8 @@ describe('eye height in the game menu', () => {
   });
 
   it('says what the last calibration found', () => {
-    expect(calibrationShown(Number.NaN, Number.NaN)).toBe('Not calibrated yet: eyes measured as you play.');
-    expect(calibrationShown(1.183, Number.NaN)).toBe('Calibrated: eyes 1.18 m above your floor.');
-    expect(calibrationShown(1.183, 0.584)).toBe('Calibrated: eyes 1.18 m above your floor, reach 58 cm.');
+    expect(calibrationShown(Number.NaN)).toBe('Not calibrated yet: eyes measured as you play.');
+    expect(calibrationShown(1.183)).toBe('Calibrated: eyes 1.18 m above your floor.');
   });
 });
 

@@ -2,6 +2,7 @@ import { createSystem } from '@iwsdk/core';
 import { type BodyChoice, clampEyeRaise, glide, rigOffset, targetEyeHeight, UprightEye } from '../sim/body-height.js';
 import { saveSettings, settings } from '../settings.js';
 import { netLink } from './net-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Eye height in the seat, seated or standing play and calibration, for the HUD and menus. */
 export const body = {
@@ -15,8 +16,6 @@ export const body = {
   crewEye: Number.NaN,
   /** The eye height calibration took, in the play space, m (NaN until calibrated this session; CalibrationSystem sets it). */
   calibratedEye: Number.NaN,
-  /** The reach calibration took, m (NaN until taken). */
-  reach: Number.NaN,
   /** Set by chooseBody and calibration: move straight to the new height rather than glide. */
   changed: false,
   /** Start calibrating again (CalibrationSystem sets it). */
@@ -66,7 +65,8 @@ export class BodyHeightSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.measureCrew(delta);
     const player = this.player;
     if (!this.world.session) {
@@ -82,7 +82,6 @@ export class BodyHeightSystem extends createSystem({}) {
       // Someone else may be wearing the headset now, or they've just sat down: measure afresh.
       if (!this.inVr) {
         body.calibratedEye = Number.NaN;
-        body.reach = Number.NaN;
       }
       this.inVr = true;
       body.changed = false;

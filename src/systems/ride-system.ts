@@ -45,6 +45,7 @@ import {
 import { createVignette } from './comfort-vignette.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { seating } from './seating.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 export type CabinView = 'open' | 'closed';
 export type TankMode = 'route' | 'stick' | 'parked';
@@ -269,7 +270,8 @@ export class RideSystem extends createSystem({}) {
     built.turretOpen.visible = !closed;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     if (!ride.active) return;
     const inVr = this.world.session != null;
     if (inVr && !this.inVr) this.reseat = true;

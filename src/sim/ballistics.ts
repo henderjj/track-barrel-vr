@@ -592,23 +592,53 @@ export function syncCourseFaces(faces: HitFace[], seen: number): number {
  * list.
  */
 export function targetFaces(): HitFace[] {
-  return [...rangeFaces(), ...(hasCourse ? courseFaces() : []), ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces()].map((f) => ({ ...f, off: true }))];
+  return [
+    ...rangeFaces(),
+    ...(hasCourse ? courseFaces() : []),
+    ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces(), ...aiTankFaces()].map((f) => ({ ...f, off: true })),
+  ];
+}
+
+/**
+ * The AI fight's enemies (F5.20, src/sim/tank-ai.ts): one face each for
+ * team 1's AI_TANK_TARGETS tanks, then (F5.22) its AI_GUN_TARGETS guns dug
+ * in at its farm, after the battery's enemies, off until a fight puts them
+ * there (UnitsSystem moves them as they drive). The crew's allies and
+ * guns have none: no friendly fire.
+ */
+export const AI_TANK_TARGETS = 5;
+export const AI_GUN_TARGETS = 2;
+export const AI_TARGETS = AI_TANK_TARGETS + AI_GUN_TARGETS;
+function aiTankFaces(): HitFace[] {
+  return Array.from({ length: AI_TARGETS }, () => ({ x: 0, y: -100, z: 0, halfWidth: 1, halfHeight: 1, yaw: 0 }));
 }
 
 /** Which of targetFaces() are soft, an anti-tank gun's board, an enemy gun or a column's lorry (F5.10): an HE burst within its blast counts on it (F3.1). */
 export function softTargets(): boolean[] {
-  return [...RANGE_TARGETS.map((t) => t.kind === 'gun'), ...(hasCourse ? COURSE_TARGETS.map(() => false) : []), ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i))];
+  return [
+    ...RANGE_TARGETS.map((t) => t.kind === 'gun'),
+    ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
+    ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i)),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => k >= AI_TANK_TARGETS),
+  ];
 }
 
 /** Which of targetFaces() are armoured, the enemy tanks (F3.3, and the column's, F5.10): only AP counts on them; HE bursts on their armour to no effect. */
 export function armouredTargets(): boolean[] {
-  return [...RANGE_TARGETS.map(() => false), ...(hasCourse ? COURSE_TARGETS.map(() => false) : []), ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i))];
+  return [
+    ...RANGE_TARGETS.map(() => false),
+    ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
+    ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i)),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => k < AI_TANK_TARGETS),
+  ];
 }
 
 /** Where the course's boards start in targetFaces(), on a map with the course. */
 export let COURSE_TARGET_FIRST = 0;
 /** Where the enemies start in targetFaces(): the guns (F3.2), then the tanks (F3.3, from ENEMY_TARGET_FIRST + FIRST_TANK). */
 export let ENEMY_TARGET_FIRST = 0;
+/** Where the AI fight's enemy tanks start in targetFaces() (F5.20): after the battery's enemies. */
+export let AI_TARGET_FIRST = 0;
 
 /** Every target by name, in targetFaces()'s order. */
 export let TARGET_NAMES: readonly string[] = [];
@@ -622,10 +652,12 @@ function listTargets(map: MapDef): void {
   RANGE_TARGET_NAMES = RANGE_TARGETS.map((t) => `the ${t.range} m ${t.kind}`);
   COURSE_TARGET_FIRST = RANGE_TARGETS.length;
   ENEMY_TARGET_FIRST = COURSE_TARGET_FIRST + (hasCourse ? COURSE_TARGETS.length : 0);
+  AI_TARGET_FIRST = ENEMY_TARGET_FIRST + ENEMY_COUNT;
   TARGET_NAMES = [
     ...RANGE_TARGET_NAMES,
     ...(hasCourse ? COURSE_TARGETS.map((t) => t.name) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => enemyName(i).replace(/^./, (c) => c.toLowerCase())),
+    ...Array.from({ length: AI_TARGETS }, (_, k) => (k < AI_TANK_TARGETS ? `tank ${String.fromCharCode(65 + k)}` : `their gun ${k - AI_TANK_TARGETS + 1}`)),
   ];
 }
 listTargets(activeMap());

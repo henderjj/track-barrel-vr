@@ -6,6 +6,7 @@ import type { Vec3 } from '../sim/ballistics.js';
 import { wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
 import { landedListeners } from './firing-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 let active: SmokeSystem | null = null;
 
@@ -95,7 +96,8 @@ export class SmokeSystem extends createSystem({}) {
     console.info(`[Smoke] laid at (${x.toFixed(0)}, ${z.toFixed(0)})`);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += Math.min(delta, 0.25);
     const tank = tankState();
     // The ground is drawn at the tank's position less whole tiles: world points are drawn that much nearer.

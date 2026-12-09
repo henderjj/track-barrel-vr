@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshLambertMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from '@iwsdk/core';
+import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from '@iwsdk/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as cabin from '../src/scene-assets/cabin.scene-asset.js';
 import * as ride from '../src/scene-assets/ride.scene-asset.js';
@@ -219,6 +219,18 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('on the training marker (F4.5): the arrow and its tag, alone (drawn over the cabin, so it never meets its faces)', async () => {
+    const { createTrainingMarker } = await import('../src/scene-assets/training-marker.scene-asset.js');
+    const marker = createTrainingMarker();
+    marker.updateMatrixWorld(true);
+    expectNone([marker], CABIN_GAP);
+    // Drawn over the cabin: neither the arrow nor the tag tests the depth buffer.
+    marker.traverse((o) => {
+      const material = (o as { material?: { depthTest: boolean } }).material;
+      if (material) expect(material.depthTest).toBe(false);
+    });
+  });
+
   it('with the hatches shut: the lids in their holes, the turret facing every way it turns', () => {
     const shut = (o: Object3D, hatch: 'driver' | 'gunner') => {
       o.getObjectByName(cabin.HATCH_LID_NAMES[hatch].open)!.visible = false;
@@ -276,7 +288,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it("on the driver's station (F1.5): its levers at both ends and in their notches, its needles, and the switch strip's caps in and out (F1.17) and its toggles both ways", async () => {
     const { Group } = await import('@iwsdk/core');
     const station = await import('../src/sim/driver-station.js');
-    const { createGearReadout, createLamp, createNeedle, createTripCounter } = await import('../src/scene-assets/driver-station.scene-asset.js');
+    const { createDialFaceGeometry, createGearReadout, createLamp, createNeedle, createTripCounter, tripCounterCentre } = await import('../src/scene-assets/driver-station.scene-asset.js');
     const fittings = await import('../src/sim/interior-fittings.js');
     const { createClutchPushRod, createPedal } = await import('../src/scene-assets/interior-fittings.js');
     const hull = cabin.createHull();
@@ -326,10 +338,13 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       station.dialCentre(station.GEAR_PLATE, at);
       readout.position.set(at[0], at[1] + station.GEAR_READOUT.y, 0);
       panel.add(readout);
-      // The trip counter's window in the speedometer (map orders, 1 December 2026), under its needle at every reading.
+      // The dials' face, the trip counter's window cut in it (4 December 2026), as DriverStationSystem paints it.
+      panel.add(new Mesh(createDialFaceGeometry(), new MeshBasicMaterial({ color: 0xefe6c8 })));
+      // The trip counter (map orders, 1 December 2026): its drums sunk in the window between the face and the housing,
+      // under the needle at every reading.
       const trip = createTripCounter();
-      station.dialCentre(station.DIALS.findIndex((d) => d.id === 'speed'), at);
-      trip.position.set(at[0], at[1] + station.TRIP_COUNTER.y, 0);
+      tripCounterCentre(at);
+      trip.position.set(at[0], at[1], 0);
       panel.add(trip);
       // The switch strip: the voltmeter's needle, the lamps, and each cap out, half in (a switch on) or fully in.
       const volt = createNeedle();
@@ -708,6 +723,15 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it('on an HE burst and a smoke cloud (F3.1)', () => {
     expectNone([loading.createBurst('he')], WORLD_GAP);
     expectNone([smoke.createSmokeCloud(0)], WORLD_GAP);
+  });
+
+  it("on capture the flag's masts with their flags and rings, and each team's pennant and dropped flag (F5.22)", async () => {
+    const { createDroppedFlag, createMast, createMastFlag, createPennant } = await import('../src/scene-assets/ctf-flag.scene-asset.js');
+    for (const team of [0, 1]) {
+      expectNone([createMast(team), createMastFlag(team)], WORLD_GAP);
+      expectNone([createPennant(team)], WORLD_GAP);
+      expectNone([createDroppedFlag(team)], WORLD_GAP);
+    }
   });
 
   it('on an enemy anti-tank gun, whole and knocked out (F3.2)', async () => {

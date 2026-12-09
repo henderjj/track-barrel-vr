@@ -23,6 +23,7 @@ import { seating } from './seating.js';
 import { describeBrowser, readGpu } from '../perf/platform-report.js';
 import { softwareRendererNote, vrStartMessage, vrSupportNote } from '../vr-messages.js';
 import { onVrStart, prepareVr, startVr, vrStartState } from '../vr-start.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /**
  * Two players in one place. Sends this player's head and hands 45 times a
@@ -630,7 +631,8 @@ export class NetSystem extends createSystem({}) {
     this.buffer.push(sentLocal, pose);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const session = this.session;
     netLink.connected = session.state === 'connected';
     netLink.isHost = session.isHost || !netLink.connected;

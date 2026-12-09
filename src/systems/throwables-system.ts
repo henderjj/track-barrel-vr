@@ -24,6 +24,7 @@ import { ReleaseVelocityTracker } from '../sim/release-velocity.js';
 import { FLAG_LEFT_TRACKED, FLAG_RIGHT_TRACKED, netLink } from './net-system.js';
 import { grip, handUse } from './grip-system.js';
 import { buzz } from './haptics.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /**
  * Picking up, throwing and catching loose objects, alone or with a
@@ -343,7 +344,8 @@ export class ThrowablesSystem extends createSystem({}) {
     out.speed = o.speed;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const now = performance.now();
     const dt = Math.min(delta, 0.1);
     this.checkSession();

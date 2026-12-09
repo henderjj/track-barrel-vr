@@ -37,6 +37,7 @@ import { AMBUSH_GROUND } from '../sim/maps/ambush.js';
 import { HILL_MAP } from '../sim/maps/hill.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** The host sends the run again this often while one is shown, s, in case a guest missed it. */
 const RESYNC_SECONDS = 5;
@@ -209,7 +210,8 @@ export class ReportPointsSystem extends createSystem({}) {
     console.info('[Report] march stopped');
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
     const s = this.shown;
     if (netLink.isHost) this.host(delta);

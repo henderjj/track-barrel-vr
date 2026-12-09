@@ -476,6 +476,8 @@ export const TWO_FARMS_TEAMS: readonly [MapTeam, MapTeam] = [
  * Points within a metre of each other are one (the tracks' junctions).
  */
 const GRAPH_STEP = 60;
+/** The graph's ring round each farmyard stands this far out from its walls, m. */
+const YARD_RING = 15;
 export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
   const points: [number, number][] = [];
   const edges: [number, number, MapRoadGraph['edges'][number][2]][] = [];
@@ -515,11 +517,33 @@ export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
     line(t, () => 'track');
     line(turnLine(t), () => 'track');
   }
-  // Across each yard: its four gateways to the flag.
+  // Across each yard: its four gateways to the flag. Each gateway also has a point YARD_RING m out
+  // in line with it (a tank comes at the 12 m gap square on), and those join round the yard by its
+  // corners, so a tank going past the farm drives round the walls rather than through two gateways.
+  const r = YARD_RING;
   for (const s of [1, -1]) {
     const flag = index([s * FLAG.x, s * FLAG.z]);
-    for (const g of [[FARM.x, FARM.z - FARM.hz], [FARM.x - FARM.hx, FARM.z], [FARM.x + FARM.hx, FARM.z], [FARM.x, FARM.z + FARM.hz]] as const) {
-      edges.push([index([s * g[0], s * g[1]]), flag, 'open']);
+    const ring: P[] = [
+      [FARM.x, FARM.z - FARM.hz - r],
+      [FARM.x + FARM.hx + r, FARM.z - FARM.hz - r],
+      [FARM.x + FARM.hx + r, FARM.z],
+      [FARM.x + FARM.hx + r, FARM.z + FARM.hz + r],
+      [FARM.x, FARM.z + FARM.hz + r],
+      [FARM.x - FARM.hx - r, FARM.z + FARM.hz + r],
+      [FARM.x - FARM.hx - r, FARM.z],
+      [FARM.x - FARM.hx - r, FARM.z - FARM.hz - r],
+    ];
+    const gates = [[FARM.x, FARM.z - FARM.hz], [FARM.x + FARM.hx, FARM.z], [FARM.x, FARM.z + FARM.hz], [FARM.x - FARM.hx, FARM.z]] as const;
+    gates.forEach((g, k) => {
+      const gate = index([s * g[0], s * g[1]]);
+      edges.push([gate, flag, 'open']);
+      const out = ring[k * 2];
+      edges.push([gate, index([s * out[0], s * out[1]]), 'open']);
+    });
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k];
+      const b = ring[(k + 1) % ring.length];
+      edges.push([index([s * a[0], s * a[1]]), index([s * b[0], s * b[1]]), 'open']);
     }
   }
   return { points, edges };

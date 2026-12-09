@@ -4,10 +4,12 @@ import {
   callSeconds,
   CommanderQueue,
   fireOrder,
+  forgetCalledOnce,
   hitCue,
   INTERCOM,
   missCue,
   LINE_IDS,
+  ONCE_A_SESSION,
   LINES,
   phaseCue,
   QUEUE_SIZE,
@@ -16,6 +18,7 @@ import {
   SIGN_LINES,
   signCue,
   STALE_SECONDS,
+  voiceHush,
 } from '../src/sim/commander-voice.js';
 import { CrewLog } from '../src/sim/crew-board.js';
 import { commander } from '../src/sim/commander-voice.js';
@@ -71,6 +74,22 @@ describe('which line a note calls', () => {
     expect(signCue('Engine overheating')).toEqual(['overheating']);
     expect(signCue('No power traverse')).toEqual(['no-power-traverse']);
     expect(signCue('Gears grinding')).toBeUndefined();
+  });
+
+  it('calls the turning-too-fast warning once a session, and no sign while a training lesson is on (John, 4 December 2026)', () => {
+    forgetCalledOnce();
+    expect(ONCE_A_SESSION.has(SIGN_LINES['Tracks straining'])).toBe(true);
+    // Hushed in a lesson: not said, and not counted as said.
+    voiceHush.signs = true;
+    expect(signCue('Tracks straining')).toBeUndefined();
+    expect(signCue('Engine stalled')).toBeUndefined();
+    voiceHush.signs = false;
+    expect(signCue('Tracks straining')).toEqual(['straining']);
+    expect(signCue('Tracks straining')).toBeUndefined();
+    // The other warnings are called each time.
+    expect(signCue('Engine stalled')).toEqual(['stalled']);
+    expect(signCue('Engine stalled')).toEqual(['stalled']);
+    forgetCalledOnce();
   });
 
   it('the brief, and the debrief by how the fight ended', () => {

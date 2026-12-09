@@ -1,21 +1,17 @@
 /**
  * Seat calibration (F1.2, docs/seat-choice.md): a short step as the player
- * starts in VR that records how high their eyes are as they play and how far
- * their arms reach. Engine-free, so it can be unit tested; CalibrationSystem
- * feeds it the head and hands each frame and shows the sign.
+ * starts in VR that records how high their eyes are as they play.
+ * Engine-free, so it can be unit tested; CalibrationSystem feeds it the head
+ * each frame and shows the sign.
  *
- * 1. Eyes: "sit back (or stand) as you'll play and look ahead". Once the head
- *    has held still for `STILL_SECONDS`, its average height in the play
- *    space is the player's eye height, and the body-height system puts it on
- *    the seat's eye point (src/sim/body-height.ts).
- * 2. Reach: "hold both hands out in front as far as is comfortable and
- *    squeeze both grips". The level distance from the eyes to each hand,
- *    averaged, is the reach. Phase 1 records it (for the controls' layout
- *    and the play-test stats); scaling the controls by it comes later if the
- *    play tests show short or long arms struggling (plan 4.1).
+ * Eyes: "sit back (or stand) as you'll play and look ahead". Once the head
+ * has held still for `STILL_SECONDS`, its average height in the play space is
+ * the player's eye height, and the body-height system puts it on the seat's
+ * eye point (src/sim/body-height.ts).
  *
- * Either step can be skipped; a skipped eye step leaves the body-height
- * system on its running measure (the highest the head has been).
+ * It can be skipped, which leaves the body-height system on its running
+ * measure (the highest the head has been). A second step that measured the
+ * arms' reach was dropped on 5 December 2026: nothing used it (John).
  */
 
 /** How long the head must hold still for its height to be taken, s. */
@@ -25,19 +21,13 @@ export const STILL_SPREAD = 0.03;
 /** Eye heights outside this band aren't taken (headset off, on the floor, or a bad floor), m. */
 export const MIN_EYE = 0.7;
 export const MAX_EYE = 2.3;
-/** Reaches outside this band aren't taken (hands at rest, or tracking lost), m. */
-export const MIN_REACH = 0.3;
-export const MAX_REACH = 0.95;
-
-/** Where the calibration is: not running, waiting for still eyes, waiting for the reach, or just finished. */
-export type CalibrationStep = 'off' | 'eyes' | 'reach' | 'done';
+/** Where the calibration is: not running, waiting for still eyes, or just finished. */
+export type CalibrationStep = 'off' | 'eyes' | 'done';
 
 export class Calibration {
   step: CalibrationStep = 'off';
   /** The eye height taken, in the play space, m (NaN until taken). */
   eye = Number.NaN;
-  /** The reach taken, m (NaN until taken). */
-  reach = Number.NaN;
   /** Seconds the head has held still so far. */
   still = 0;
   private low = Number.NaN;
@@ -51,11 +41,9 @@ export class Calibration {
     this.restartStill();
   }
 
-  /** Give up on the step in hand: the eye step moves on to the reach, the reach finishes. */
+  /** Give up on the eye step: it finishes without taking the eyes. */
   skip(): void {
     if (this.step === 'eyes') {
-      this.step = 'reach';
-    } else if (this.step === 'reach') {
       this.step = 'done';
     }
   }
@@ -95,19 +83,6 @@ export class Calibration {
       return false;
     }
     this.eye = this.sum / this.weight;
-    this.step = 'reach';
-    return true;
-  }
-
-  /**
-   * Add each hand's level distance from the eyes (m) and whether both grips
-   * are squeezed. Returns true on the frame the reach is taken.
-   */
-  pushReach(left: number, right: number, bothGripped: boolean): boolean {
-    if (this.step !== 'reach' || !bothGripped || !inReach(left) || !inReach(right)) {
-      return false;
-    }
-    this.reach = (left + right) / 2;
     this.step = 'done';
     return true;
   }
@@ -119,13 +94,4 @@ export class Calibration {
     this.sum = 0;
     this.weight = 0;
   }
-}
-
-function inReach(distance: number): boolean {
-  return distance >= MIN_REACH && distance <= MAX_REACH;
-}
-
-/** The level distance between two points (x and z only), m. */
-export function levelDistance(a: { x: number; z: number }, b: { x: number; z: number }): number {
-  return Math.hypot(a.x - b.x, a.z - b.z);
 }

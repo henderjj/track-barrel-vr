@@ -14,7 +14,7 @@
 import { BufferGeometry, Mesh } from '@iwsdk/core';
 import { describe, expect, it } from 'vitest';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
-import { armouredTargets, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, softTargets, TARGET_NAMES, targetFaces, type Vec3 } from '../src/sim/ballistics.js';
+import { AI_TARGET_FIRST, armouredTargets, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, softTargets, TARGET_NAMES, targetFaces, type Vec3 } from '../src/sim/ballistics.js';
 import { COLUMN_ROUTE } from '../src/sim/column.js';
 import { BOX_Z, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
 import { COURSE_ROUTE, RACE_ROUTE, ROUTE } from '../src/sim/crew-bot.js';
@@ -143,7 +143,9 @@ describe('the training map is the world as it was', () => {
   });
 
   it('has the same targets', () => {
-    check('TARGETS', of([targetFaces(), softTargets(), armouredTargets(), TARGET_NAMES, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]));
+    // The AI fight's enemy tanks' faces (F5.20) come after the map's own targets and aren't the map's: the hash stops short of them.
+    const own = (list: readonly unknown[]) => list.slice(0, AI_TARGET_FIRST);
+    check('TARGETS', of([own(targetFaces()), own(softTargets()), own(armouredTargets()), own(TARGET_NAMES), COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]));
     check('RANGE', of([RANGE_TARGETS, MARKER_RANGES, ROAD, FOG]));
     check('COURSE', of([COURSE_TARGETS, BOX_Z, COURSE_START, OBSTACLE_SPOTS]));
   });

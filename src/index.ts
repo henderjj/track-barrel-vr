@@ -43,6 +43,7 @@ import { SightSystem } from './systems/sight-system.js';
 import { SmokeSystem } from './systems/smoke-system.js';
 import { EnemySystem } from './systems/enemy-system.js';
 import { UnitsSystem } from './systems/units-system.js';
+import { CtfSystem } from './systems/ctf-system.js';
 import { DamageSystem } from './systems/damage-system.js';
 import { CombatSystem } from './systems/combat-system.js';
 import { EscortSystem } from './systems/escort-system.js';
@@ -58,6 +59,7 @@ import { NavCourseSystem } from './systems/nav-course-system.js';
 import { NavigatorSystem } from './systems/navigator-system.js';
 import { ReportPointsSystem } from './systems/report-points-system.js';
 import { TurretSystem } from './systems/turret-system.js';
+import { TrainingSystem } from './systems/training-system.js';
 
 // On a two-GPU PC, start on the graphics card Link uses (src/gpu-preference.ts).
 preferHighPerformanceGpu();
@@ -124,6 +126,8 @@ World.create(
   world.registerSystem(EnemySystem);
   // Sides and allied tanks (F5.19): after EnemySystem, whose battery the allies fight and whose enemies fight them back.
   world.registerSystem(UnitsSystem);
+  // Capture the flag's masts, flags, guns and the replacement's fade (F5.22): after UnitsSystem, which runs the match and draws its tanks.
+  world.registerSystem(CtfSystem);
   // The tank's damage (F3.4): after EnemySystem, whose shells strike it; it sets the drive's damage for the next frame.
   world.registerSystem(DamageSystem);
   // The combat scenario and the fight's tuning (F3.10): after DamageSystem and EnemySystem, whose state it judges and whose numbers it sets.
@@ -148,6 +152,9 @@ World.create(
   world.registerSystem(NavigatorSystem);
   // Mission report points (F2.12b): follows the missions above, draws its route on the map case and feeds the board below.
   world.registerSystem(ReportPointsSystem);
+  // The training path (F4.5, docs/training.md): after every system whose state its steps are ticked off by (the drive, the
+  // hatches, the periscope's open from last frame), before the crew board shows the lesson's step.
+  world.registerSystem(TrainingSystem);
   // The crew board (F6.5): after the systems whose notes it logs and whose state it shows (damage, the fight, the run, the course); it redraws only on a change.
   world.registerSystem(CrewBoardSystem);
   // After the kit has moved its levers: it reads them into the drive (DriveSystem drives by them next frame) and draws the gauges.

@@ -53,6 +53,7 @@ import { aimTurret, turretForward } from './turret-system.js';
 import { BIATHLON } from '../sim/maps/biathlon.js';
 import { needMap } from './map-need.js';
 import { TRAINING } from '../sim/maps/training.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** Ready to fire waits this long for the tank to reach the start before laying the gun, s. */
 const READY_WAIT = 5;
@@ -509,7 +510,8 @@ export class RangeRunSystem extends createSystem({}) {
     this.run.apply(incoming, age);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     const run = this.run;

@@ -24,6 +24,9 @@
     the other live settings.
   - Tank: the drive's state and gearbox, the range's state, and spike
     S2's ride options while riding.
+  - Training (F4.5, docs/training.md): the training path's lessons by
+    course (Driver, then Commander in the gunner's seat), Next lesson, Skip step and Stop, the setting the lesson on (or
+    just done) lets the player choose, and the choices made so far.
   - Practice, Sights and Test rigs hold shortcuts straight to a situation
     worth testing, so a headset check never has to play its way there.
     Practice (slimmed 2026-12-01, docs/menu-pointer.md; seats are taken
@@ -307,6 +310,7 @@
       <Button id="tab-comfort" class="tab" size="sm" variant="secondary">Comfort</Button>
       <Button id="tab-view" class="tab" size="sm" variant="secondary">Sound and view</Button>
       <Button id="tab-tank" class="tab" size="sm" variant="secondary">Tank</Button>
+      <Button id="tab-training" class="tab" size="sm" variant="secondary">Training</Button>
       <Button id="tab-practice" class="tab" size="sm" variant="secondary">Practice</Button>
       <Button id="tab-combat" class="tab" size="sm" variant="secondary">Combat</Button>
       <Button id="tab-battle" class="tab" size="sm" variant="secondary">Battle</Button>
@@ -657,6 +661,68 @@
           </div>
         </div>
       </div>
+      <div id="page-training" class="page" style="display: none">
+        <div class="section">
+          <div id="menu-training-status" class="hint">Pick a lesson, or Next lesson to start at the beginning</div>
+          <div class="setting">
+            <div class="label">Driver</div>
+            <div class="choices">
+              <Button id="menu-lesson-d1" class="choice" size="sm" variant="secondary">Engine</Button>
+              <Button id="menu-lesson-d2" class="choice" size="sm" variant="secondary">Moving</Button>
+              <Button id="menu-lesson-d3" class="choice" size="sm" variant="secondary">Gears</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label"></div>
+            <div class="choices">
+              <Button id="menu-lesson-d4" class="choice" size="sm" variant="secondary">Seeing out</Button>
+              <Button id="menu-lesson-d5" class="choice" size="sm" variant="secondary">Mud</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Gunner</div>
+            <div class="choices">
+              <Button id="menu-lesson-g1" class="choice" size="sm" variant="secondary">Traverse</Button>
+              <Button id="menu-lesson-g2" class="choice" size="sm" variant="secondary">Sight</Button>
+              <Button id="menu-lesson-g3" class="choice" size="sm" variant="secondary">Load, fire</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label"></div>
+            <div class="choices">
+              <Button id="menu-lesson-g4" class="choice" size="sm" variant="secondary">Ammunition</Button>
+              <Button id="menu-lesson-g5" class="choice" size="sm" variant="secondary">At range</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Commander</div>
+            <div class="choices">
+              <Button id="menu-lesson-c1" class="choice" size="sm" variant="secondary">Directions</Button>
+              <Button id="menu-lesson-c2" class="choice" size="sm" variant="secondary">Map case</Button>
+              <Button id="menu-lesson-c3" class="choice" size="sm" variant="secondary">Orders</Button>
+              <Button id="menu-lesson-c4" class="choice" size="sm" variant="secondary">Calls</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Lesson</div>
+            <div class="choices">
+              <Button id="menu-lesson-next" class="choice" size="sm" variant="secondary">Next lesson</Button>
+              <Button id="menu-lesson-skip" class="choice" size="sm" variant="secondary">Skip step</Button>
+              <Button id="menu-lesson-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div id="row-trainchoice" class="setting" style="display: none">
+            <div id="row-trainchoice-label" class="label">Your choice</div>
+            <div id="row-trainchoice-choices" class="choices">
+              <Button id="row-trainchoice-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-trainchoice-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-trainchoice-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-trainchoice-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
+          <div id="menu-training-tank" class="hint">Your tank</div>
+        </div>
+      </div>
       <div id="page-practice" class="page" style="display: none">
         <div class="section">
           <div id="row-map" class="setting">
@@ -824,6 +890,23 @@
             </div>
           </div>
           <div class="setting">
+            <div class="label">Skirmish on Two Farms</div>
+            <div class="choices">
+              <Button id="menu-skirmish-start" class="choice" size="sm" variant="secondary">Start</Button>
+              <Button id="menu-skirmish-contact" class="choice" size="sm" variant="secondary">Contact</Button>
+              <Button id="menu-skirmish-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Skirmish size</div>
+            <div class="choices">
+              <Button id="menu-skirmish-size-2" class="choice" size="sm" variant="secondary">2 a side</Button>
+              <Button id="menu-skirmish-size-3" class="choice" size="sm" variant="secondary">3 a side</Button>
+              <Button id="menu-skirmish-size-4" class="choice" size="sm" variant="secondary">4 a side</Button>
+              <Button id="menu-skirmish-size-5" class="choice" size="sm" variant="secondary">5 a side</Button>
+            </div>
+          </div>
+          <div class="setting">
             <div class="label">Enemy spotting</div>
             <div class="choices">
               <Button id="menu-tune-spot-0" class="choice" size="sm" variant="secondary">Slow</Button>
@@ -883,11 +966,58 @@
           </div>
           <div id="menu-battle-status" class="hint">Advance to contact: off</div>
           <div id="menu-troop-status" class="hint">No troop out</div>
+          <div id="menu-skirmish-status" class="hint">Skirmish: not running</div>
           <div id="menu-tune-status" class="hint">Recommended tuning</div>
         </div>
       </div>
       <div id="page-missions" class="page" style="display: none">
         <div class="section">
+          <div class="setting">
+            <div class="label">Capture the flag</div>
+            <div class="choices">
+              <Button id="menu-ctf-start" class="choice" size="sm" variant="secondary">Start</Button>
+              <Button id="menu-ctf-stop" class="choice" size="sm" variant="secondary">Stop</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Flag practice</div>
+            <div class="choices">
+              <Button id="menu-ctf-practice-their-flag" class="choice" size="sm" variant="secondary">At their flag</Button>
+              <Button id="menu-ctf-practice-carrying" class="choice" size="sm" variant="secondary">Carrying home</Button>
+              <Button id="menu-ctf-practice-defend" class="choice" size="sm" variant="secondary">Defend</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Team size</div>
+            <div class="choices">
+              <Button id="menu-ctf-size-3" class="choice" size="sm" variant="secondary">3 a side</Button>
+              <Button id="menu-ctf-size-4" class="choice" size="sm" variant="secondary">4 a side</Button>
+              <Button id="menu-ctf-size-5" class="choice" size="sm" variant="secondary">5 a side</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Match length</div>
+            <div class="choices">
+              <Button id="menu-ctf-length-short" class="choice" size="sm" variant="secondary">Short</Button>
+              <Button id="menu-ctf-length-standard" class="choice" size="sm" variant="secondary">Standard</Button>
+              <Button id="menu-ctf-length-long" class="choice" size="sm" variant="secondary">Long</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Base guns</div>
+            <div class="choices">
+              <Button id="menu-ctf-guns-on" class="choice" size="sm" variant="secondary">On</Button>
+              <Button id="menu-ctf-guns-off" class="choice" size="sm" variant="secondary">Off</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Reinforcements</div>
+            <div class="choices">
+              <Button id="menu-ctf-reinforce-on" class="choice" size="sm" variant="secondary">On</Button>
+              <Button id="menu-ctf-reinforce-off" class="choice" size="sm" variant="secondary">Off</Button>
+            </div>
+          </div>
+          <div id="menu-ctf-status" class="hint">Capture the flag: not running</div>
           <div class="setting">
             <div class="label">Escort a convoy</div>
             <div class="choices">

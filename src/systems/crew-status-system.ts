@@ -10,6 +10,7 @@ import {
   VisibilityState,
 } from '@iwsdk/core';
 import { type CrewStatus, crewPresence } from '../net/crew-presence.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How far in front of the player the sign floats, m, and how quickly it follows their gaze (per second). */
 const SIGN_DISTANCE = 1.2;
@@ -76,7 +77,8 @@ export class CrewStatusSystem extends createSystem({}) {
     };
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const text = crewPresence.paused ? crewPresence.message() : '';
     if (text !== this.signText) {
       this.signText = text;

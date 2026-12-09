@@ -8,12 +8,12 @@ The numbers are in [`src/sim/driver-station.ts`](../src/sim/driver-station.ts) (
 
 ## What players experience
 
+- **At the start** the brake is on, as a parked tank is found (John, 4 December 2026): the driver lets it off before the tank will move. The tests start with it off (`brake=0` in the URL or the saved settings).
 - **The lever** stands on a post from the floor just left of the left tiller's pedestal, where the M4A4's is (TM 9-754, figure 9), its handle by the left knee: a hand drops to it off the left tiller. Off, it lies 35° forwards.
 - **Putting it on**: grip it and pull it up and back. The ratchet clicks in the hand every 4°, and it stays wherever it is let go. From 20° back it holds, and the red BRAKE lamp on the switch strip lights (with the battery on).
 - **Letting it off**: grip it, hold the trigger and push it forwards. The trigger squeezes the red release latch on the handle's front, where the drawn hand's index finger rests (since 20 November 2026, [pedals-and-latch.md](pedals-and-latch.md)). Without the trigger the ratchet holds it and the hand strains against it (the drawn hand stays on the handle).
-- **With it on** the tracks are locked. With the automatic box or Stick shift the tank won't move, whatever the tillers or the accelerator ask, and a sign says "Parking brake on" and how to let it off; the engine runs on. With the Clutch, letting the clutch out in gear against it bogs the engine, and it stalls with a sign saying the parking brake is on. Put on while moving, it stops the tank as hard as the comfort cap allows (1 m/s²).
+- **With it on** the tracks are locked. With the automatic box or Stick shift the tank won't move, whatever the tillers or the accelerator ask; the engine runs on. No pop-up says so (John took the "Parking brake on" sign out on 4 December 2026): the lever standing up and the red BRAKE lamp do. With the Clutch, letting the clutch out in gear against it bogs the engine, and it stalls with a sign saying the parking brake is on. Put on while moving, it stops the tank as hard as the comfort cap allows (1 m/s²).
 - **Rolling on slopes**: out of gear, with the clutch in or the engine stopped, and with no brake on, the tank now rolls slowly downhill on slopes steeper than about 2°, at up to 0.4 m/s² and no faster than 9 km/h. In gear with the engine running it holds still as before, and so does a tiller pulled back with a Sherman's controls. The range is gentle (its steepest slope is about 3.5°, off the road), so this matters when stopping on a slope to start the engine, to let the gunner fire, or after a stall.
-- **Taking the driver's seat** with the brake on, the sign says so before how to drive.
 - On a PC page, P puts the brake on and off.
 
 ## Numbers
@@ -39,7 +39,7 @@ Driving with the brake on (after starting the engine, if it is stopped), its lef
 - `test/tank-net.test.ts`: the brake's bit both ways; an F1.16 packet reads it off.
 - `test/driver-station.test.ts` and `test/periscope.test.ts` take the lever in with the other handles: in seated reach at both ends, and clear of the others.
 - `test/hand-lock.test.ts`: its fake hold kinds moved past the 4 bits a pose packet sends, as HoldKind 13 is now the parking brake.
-- `npm run test:xr`, the driver's station step: the left hand pulls the lever up, it ratchets on and its lamp lights; the tillers don't move the tank and the sign says why; pushed down without the trigger it stays on, with it held it comes off and the lamp goes out.
+- `npm run test:xr`, the driver's station step: the left hand pulls the lever up, it ratchets on and its lamp lights; the tillers don't move the tank and no pop-up says so; pushed down without the trigger it stays on, with it held it comes off and the lamp goes out.
 - `npm run test:net`: a guest driver's parking brake holds the host's tank and lights the host's lamp; the practice crewmate lets the brake off by its lever (its hand seen on it) before it drives on "Driver, advance".
 
 `window.__drive.parkingBrake(on)` sets it on a page as the lever would; `window.__drive.set({ parkingBrake })` overrides the controls; `window.__driverStation.state()` has `parkingBrake` and `brakeFreed`, and `engine().lamps.brake`.
@@ -50,7 +50,7 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Stop at once if y
 
 1. Game menu (Y) → **the driver's seat (You → Swap seats)**, and start the engine.
 2. Take your left hand off the left tiller and find the parking brake lever by your left knee. Pull it up and back: feel the ratchet click, and see the BRAKE lamp light on the instrument box.
-3. Push both tillers forwards: the tank doesn't move, and a sign says the parking brake is on.
+3. Push both tillers forwards: the tank doesn't move, and no pop-up appears.
 4. Try pushing the lever down without the trigger: it won't go. Hold the left trigger and push it down: it goes, the lamp goes out, and the tank drives.
 5. Find a slope off the road (the ground rises either side of the range road, about 60 m out), stop on it and stop the engine: the tank creeps downhill. Put the brake on: it stops.
 6. **Gearbox: Clutch.** With the brake on, put it in 2nd and let the clutch out: the engine labours and stalls, and the sign says the parking brake is on.

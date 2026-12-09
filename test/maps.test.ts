@@ -10,7 +10,7 @@ import { type BufferGeometry, Mesh } from '@iwsdk/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
 import { parseSettings } from '../src/settings.js';
-import { COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
+import { AI_TARGETS, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
 import { COLUMN_LENGTH, COLUMN_ROUTE } from '../src/sim/column.js';
 import { COURSE_TARGETS } from '../src/sim/course.js';
 import { ROUTE } from '../src/sim/crew-bot.js';
@@ -199,8 +199,9 @@ describe('switching the active map', () => {
     expect([FIRST_TANK, FIRST_COLUMN, FIRST_HILL, ENEMY_COUNT]).toEqual([1, 1, 5, 5]);
     expect(COURSE_TARGET_FIRST).toBe(1);
     expect(ENEMY_TARGET_FIRST).toBe(1);
-    expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT);
-    expect(TARGET_NAMES).toEqual(['the 150 m tank', 'gun X', 'lead tank', 'lorry 1', 'lorry 2', 'rear tank']);
+    expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT + AI_TARGETS);
+    // Then the AI fight's enemy tanks (F5.20) and guns (F5.22), on every map.
+    expect(TARGET_NAMES).toEqual(['the 150 m tank', 'gun X', 'lead tank', 'lorry 1', 'lorry 2', 'rear tank', 'tank A', 'tank B', 'tank C', 'tank D', 'tank E', 'their gun 1', 'their gun 2']);
   });
 
   it('gives the commander its map and places, and the crewmate its route', () => {

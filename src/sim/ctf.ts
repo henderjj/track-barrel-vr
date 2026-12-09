@@ -1,0 +1,697 @@
+/**
+ * Capture the flag (F5.22, docs/ctf.md; the plan is docs/ctf-plan.md, "The
+ * rules"): two teams of tanks on Two Farms, the crew's Sherman and its AI
+ * allies at the south farm, an AI team at the north, each with a flag on a
+ * mast in its farmyard and two guns dug in round it. A team scores by
+ * halting in the other team's flag's ring to take it, and driving it into
+ * its own flag's ring while its own flag is at home.
+ *
+ * - **Taking**: halted (under CTF.halted m/s) within CTF.ring of their mast
+ *   for CTF.takeFor s. "Flag aboard."
+ * - **Carrying**: the carrier is spotted quicker and every enemy takes it
+ *   first (src/sim/tank-ai.ts); AI carriers drive straight home.
+ * - **Scoring**: the carrier inside its own flag's ring while its own flag
+ *   is home. Otherwise it waits there.
+ * - **Dropped**: a carrier knocked out drops the flag where it stopped. Its
+ *   own side halting within CTF.reach for CTF.pickFor s returns it home; the
+ *   other side picks it up. Left alone CTF.dropReturn s, it goes home.
+ * - **Replacements**: the crew's tank after CTF.crewBack s at its start,
+ *   mended (John's choice, docs/ctf-plan.md decision 1); an AI tank after
+ *   CTF.reinforce s, if reinforcements are on. The wreck stays.
+ * - **Match**: first to the length's captures, or most captures at its
+ *   limit (level is a draw).
+ *
+ * Engine-free over an AiFight: the host steps it; both pages show its
+ * shared state (the `ctf` event).
+ */
+
+import { clock } from './combat.js';
+import type { MapDef } from './maps/map-def.js';
+import { lineAbreast, startPlaces } from './skirmish.js';
+import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
+import { along, type BrainFlags, headingTo } from './team-ai.js';
+
+export type CtfLength = 'short' | 'standard' | 'long';
+export type CtfPhase = 'off' | 'on' | 'won' | 'lost' | 'draw';
+/** The menu's shortcuts for a headset check (docs/ctf-plan.md, "What players experience"). */
+export type CtfPractice = 'their-flag' | 'carrying' | 'defend';
+
+/** Capture the flag's numbers. */
+export const CTF = {
+  /** Tanks a side the menu offers, the crew's included, and the default. */
+  sizes: [3, 4, 5] as const,
+  size: 4,
+  /** Each match length: captures to win, and its limit, s. */
+  lengths: {
+    short: { captures: 1, limit: 12 * 60 },
+    standard: { captures: 2, limit: 20 * 60 },
+    long: { captures: 3, limit: 30 * 60 },
+  } as Readonly<Record<CtfLength, { captures: number; limit: number }>>,
+  length: 'standard' as CtfLength,
+  /** A flag's ring: within this of its mast, m (Two Farms' FLAG_RING is 25 m across). */
+  ring: 12.5,
+  /** Halted: slower than this, m/s. */
+  halted: 0.5,
+  /** Taking a flag from its mast: halted in the ring this long, s. */
+  takeFor: 5,
+  /** A dropped flag: within this of it, m, halted this long, s, returns it (its own side) or picks it up (the other). */
+  reach: 15,
+  pickFor: 3,
+  /** Left alone this long, s, a dropped flag goes home by itself. */
+  dropReturn: 60,
+  /** The crew's replacement tank after this, s; the view fades for the last `fadeFor` s and back in after. */
+  crewBack: 15,
+  fadeFor: 1.5,
+  /** An AI tank's replacement drives out after this, s (reinforcements on). */
+  reinforce: 90,
+  /** Wrecks kept on the ground (each replacement leaves one), the oldest going. */
+  wrecks: 16,
+  seed: 5220,
+  /** The practice shortcuts: the crew this far from their flag (At their flag), m; carrying, this far from home with two enemies this far behind (Carrying home); defending, two enemies this far out from our flag (Defend). */
+  practice: { flag: 22, home: 300, chasers: 250, attackers: 220 },
+} as const;
+
+/** One flag as both pages share it. */
+export interface CtfFlag {
+  at: 'home' | 'carried' | 'dropped';
+  /** Who carries it (a fight id; 0 the crew), -1. */
+  carrier: number;
+  /** Where it is now, m. */
+  x: number;
+  z: number;
+  /** Dropped: until it goes home by itself, s. */
+  left: number;
+  /** Who is taking, returning or picking it up (a fight id), -1, and how far they are, 0 to 1. */
+  by: number;
+  progress: number;
+  /** Carried into its carrier's own ring while the carrier's own flag is away: waiting there. */
+  waiting: boolean;
+}
+
+/** The match's tallies for the debrief. */
+export interface CtfStats {
+  /** Flags each team returned home. */
+  returns: [number, number];
+  /** Tanks each team lost (the crew's counted in team 0's). */
+  lost: [number, number];
+  /** Knocked out by the crew, and by its allies (tanks and guns). */
+  crewKills: number;
+  allyKills: number;
+  /** Times the crew's tank was knocked out, and how long it carried their flag, s. */
+  crewLost: number;
+  carried: number;
+}
+
+/** Capture the flag as both pages share it (the `ctf` event). */
+export interface CtfShared {
+  phase: CtfPhase;
+  size: number;
+  length: CtfLength;
+  guns: boolean;
+  reinforce: boolean;
+  /** Since it started, s (the guest's runs on between messages), and its limit, s. */
+  time: number;
+  limit: number;
+  /** Captures to win. */
+  captures: number;
+  score: [number, number];
+  flags: [CtfFlag, CtfFlag];
+  /** Since the crew's tank was knocked out, s; -1 in action. */
+  crewDown: number;
+  /** The wrecks left by replaced tanks: x, z, heading and team, four numbers each. */
+  wrecks: number[];
+  stats: CtfStats;
+  v: number;
+}
+
+/** The settings the next match starts with (the menu's rows). */
+export interface CtfSettings {
+  size: number;
+  length: CtfLength;
+  guns: boolean;
+  reinforce: boolean;
+}
+
+export function defaultCtfSettings(): CtfSettings {
+  return { size: CTF.size, length: CTF.length, guns: true, reinforce: true };
+}
+
+function freshFlag(x: number, z: number): CtfFlag {
+  return { at: 'home', carrier: -1, x, z, left: 0, by: -1, progress: 0, waiting: false };
+}
+
+function freshStats(): CtfStats {
+  return { returns: [0, 0], lost: [0, 0], crewKills: 0, allyKills: 0, crewLost: 0, carried: 0 };
+}
+
+export function noCtf(): CtfShared {
+  return {
+    phase: 'off',
+    ...defaultCtfSettings(),
+    time: 0,
+    limit: CTF.lengths[CTF.length].limit,
+    captures: CTF.lengths[CTF.length].captures,
+    score: [0, 0],
+    flags: [freshFlag(0, 0), freshFlag(0, 0)],
+    crewDown: -1,
+    wrecks: [],
+    stats: freshStats(),
+    v: 0,
+  };
+}
+
+/** Each team's flag's mast on `map`. */
+export function flagHomes(map: Readonly<MapDef>): [[number, number], [number, number]] {
+  const t = map.teams;
+  // A map without teams: the start, and 1,100 m ahead of it (as the skirmish's homes).
+  if (!t) return [[map.start.x, map.start.z], [map.start.x - Math.sin(map.start.heading) * 1100, map.start.z - Math.cos(map.start.heading) * 1100]];
+  return [
+    [t[0].flag.x, t[0].flag.z],
+    [t[1].flag.x, t[1].flag.z],
+  ];
+}
+
+/** Options for a match's start. */
+export interface CtfStart {
+  /** The crew in it (false in the headless AI-against-AI test). */
+  crew?: boolean;
+  seed?: number;
+  tuning?: Readonly<FightTuning>;
+  /** A practice shortcut's layout. */
+  practice?: CtfPractice;
+}
+
+/** A match: its fight, its flags, its clock and score. The host steps it. */
+export class CaptureTheFlag {
+  phase: CtfPhase = 'off';
+  settings: CtfSettings = defaultCtfSettings();
+  time = 0;
+  readonly score: [number, number] = [0, 0];
+  readonly flags: [CtfFlag, CtfFlag] = [freshFlag(0, 0), freshFlag(0, 0)];
+  crewDown = -1;
+  /** Wrecks: x, z, heading, team for each, oldest first. */
+  readonly wrecks: number[] = [];
+  stats: CtfStats = freshStats();
+  /** Bumped on every change both pages must agree on. */
+  version = 0;
+  /** Set when the crew's replacement tank is due: where it stands (the caller places, mends and fades). Cleared by the caller. */
+  crewBack: { x: number; z: number; heading: number } | null = null;
+  /** The brains' view of the flags (the fight's `flags` while a match is on). */
+  readonly brainFlags: BrainFlags = { x: [0, 0], z: [0, 0], homeX: [0, 0], homeZ: [0, 0], home: [true, true], carrier: [-1, -1] };
+  private homes: [[number, number], [number, number]] = [
+    [0, 0],
+    [0, 0],
+  ];
+  private places: [number, number, number][][] = [[], []];
+  private crew = true;
+  /** Each tank down since, s (-1 in action). */
+  private readonly down = new Float32Array(MAX_FIGHT).fill(-1);
+
+  constructor(readonly fight: AiFight) {}
+
+  get on(): boolean {
+    return this.phase === 'on';
+  }
+
+  get lengthOf(): { captures: number; limit: number } {
+    return CTF.lengths[this.settings.length];
+  }
+
+  /** Start a match on `map` with `settings`. */
+  start(map: Readonly<MapDef>, settings: Readonly<CtfSettings>, opts: CtfStart = {}): void {
+    this.settings = { ...settings, size: Math.max(1, Math.min(MAX_SIDE, Math.floor(settings.size))) };
+    this.crew = opts.crew ?? true;
+    const n = this.settings.size;
+    this.homes = flagHomes(map);
+    this.places = startPlaces(map, n);
+    const places = this.places.map((p) => p.map((q) => [...q] as [number, number, number]));
+    const guns = this.settings.guns && map.teams ? [map.teams[0].guns, opts.practice === 'their-flag' ? [] : map.teams[1].guns] : undefined;
+    const practice = opts.practice;
+    if (practice) this.practicePlaces(places, practice);
+    this.fight.start({
+      sizes: [n, n],
+      crew: this.crew,
+      places,
+      positions: map.positions ?? [],
+      homes: this.homes,
+      graph: map.roadGraph,
+      seed: opts.seed ?? CTF.seed,
+      tuning: opts.tuning,
+      guns,
+    });
+    this.fight.stance[0] = 'ctf';
+    this.fight.stance[1] = 'ctf';
+    this.fight.flags = this.brainFlags;
+    this.time = 0;
+    this.score[0] = this.score[1] = 0;
+    for (let t = 0; t < 2; t++) this.flags[t] = freshFlag(this.homes[t][0], this.homes[t][1]);
+    this.crewDown = -1;
+    this.crewBack = null;
+    this.wrecks.length = 0;
+    this.stats = freshStats();
+    this.down.fill(-1);
+    if (practice === 'carrying' && this.crew) this.carry(1, 0);
+    this.phase = 'on';
+    this.syncBrains();
+    this.version++;
+  }
+
+  /** The practice shortcuts' layouts (docs/ctf.md, Headset check). */
+  private practicePlaces(places: [number, number, number][][], practice: CtfPractice): void {
+    const [h0, h1] = this.homes;
+    const toHome = headingTo(h1[0], h1[1], h0[0], h0[1]);
+    const toThem = headingTo(h0[0], h0[1], h1[0], h1[1]);
+    const d = Math.hypot(h1[0] - h0[0], h1[1] - h0[1]) || 1;
+    const ux = (h1[0] - h0[0]) / d;
+    const uz = (h1[1] - h0[1]) / d;
+    const P = CTF.practice;
+    const put = (team: Team, k: number, x: number, z: number, h: number) => {
+      const p = lineAbreast(x, z, h, 1, 8)[0] ?? [x, z, h];
+      places[team][k] = [p[0], p[1], h];
+    };
+    if (practice === 'their-flag') {
+      // Parked by their flag, on our side of its mast, facing home.
+      put(0, 0, h1[0] - ux * P.flag, h1[1] - uz * P.flag, toHome);
+    } else if (practice === 'carrying') {
+      // Their flag aboard, 300 m from home; two of theirs 250 m behind, coming on.
+      const x = h0[0] + ux * P.home;
+      const z = h0[1] + uz * P.home;
+      put(0, 0, x, z, toHome);
+      const chase = lineAbreast(x + ux * P.chasers, z + uz * P.chasers, toHome, 2, 40);
+      for (let k = 0; k < chase.length && k < places[1].length; k++) places[1][k] = chase[k];
+    } else {
+      // Defend: the crew at our farm, two of theirs 220 m out, coming for our flag.
+      put(0, 0, h0[0] + ux * 45, h0[1] + uz * 45, toThem);
+      const raid = lineAbreast(h0[0] + ux * P.attackers, h0[1] + uz * P.attackers, toHome, 2, 50);
+      for (let k = 0; k < raid.length && k < places[1].length; k++) places[1][k] = raid[k];
+    }
+  }
+
+  /** Stop it: every AI tank and gun goes. */
+  stop(): void {
+    // The fight is shared with the skirmish: only this match's own is stopped.
+    this.crewBack = null;
+    if (this.phase !== 'off') {
+      this.fight.stop();
+      this.fight.flags = null;
+      this.phase = 'off';
+      this.version++;
+    }
+  }
+
+  /** `dt` s on: the fight, the flags, the replacements and the result. */
+  step(dt: number, ctx: Readonly<FightContext>, out: FightShot[]): void {
+    out.length = 0;
+    if (!this.on) return;
+    this.time += dt;
+    this.fight.step(dt, ctx, out);
+    this.losses(dt);
+    this.rules(dt, ctx);
+    this.syncBrains();
+    const win = this.lengthOf.captures;
+    let result: CtfPhase | null = null;
+    if (this.score[0] >= win) result = 'won';
+    else if (this.score[1] >= win) result = 'lost';
+    else if (this.time >= this.lengthOf.limit) result = this.score[0] > this.score[1] ? 'won' : this.score[1] > this.score[0] ? 'lost' : 'draw';
+    if (result) {
+      this.phase = result;
+      this.fight.stance[0] = this.fight.stance[1] = 'hold';
+      this.fight.flags = null;
+      this.version++;
+    }
+  }
+
+  /** Tanks knocked out (a carrier drops its flag), and their replacements when due. */
+  private losses(dt: number): void {
+    const f = this.fight;
+    for (let i = 0; i < MAX_FIGHT; i++) {
+      const u = f.units[i];
+      if (!u.present) continue;
+      if (u.alive) {
+        this.down[i] = -1;
+        continue;
+      }
+      if (this.down[i] < 0) {
+        // Just knocked out.
+        this.down[i] = 0;
+        this.stats.lost[u.team]++;
+        if (!u.ai) this.stats.crewLost++;
+        if (u.carrying) this.drop(1 - u.team, u.x, u.z);
+        this.version++;
+        continue;
+      }
+      this.down[i] += dt;
+      if (!u.ai) {
+        this.crewDown = this.down[i];
+        if (this.down[i] >= CTF.crewBack && this.crewBack === null) {
+          const p = this.places[0][0];
+          this.wreck(u.x, u.z, u.heading, 0);
+          f.revive(i, p[0], p[1], p[2]);
+          this.crewBack = { x: p[0], z: p[1], heading: p[2] };
+          this.crewDown = -1;
+          this.down[i] = -1;
+          this.version++;
+        }
+      } else if (this.settings.reinforce && this.down[i] >= CTF.reinforce) {
+        const p = this.places[u.team][i % MAX_SIDE];
+        if (!p) continue;
+        this.wreck(u.x, u.z, u.heading, u.team);
+        f.revive(i, p[0], p[1], p[2]);
+        this.down[i] = -1;
+        this.version++;
+      }
+    }
+    if (this.crew && f.units[0].alive) this.crewDown = -1;
+    this.stats.crewKills = this.crew ? f.units[0].kills : 0;
+    this.stats.allyKills = f.kills(0, true);
+  }
+
+  private wreck(x: number, z: number, heading: number, team: Team): void {
+    if (this.wrecks.length >= 4 * CTF.wrecks) this.wrecks.splice(0, 4);
+    this.wrecks.push(Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(heading * 1000) / 1000, team);
+  }
+
+  /** Team `t`'s flag dropped at (x, z). */
+  private drop(t: number, x: number, z: number): void {
+    const flag = this.flags[t];
+    const c = this.fight.units[flag.carrier];
+    if (c) c.carrying = false;
+    flag.at = 'dropped';
+    flag.carrier = -1;
+    flag.x = x;
+    flag.z = z;
+    flag.left = CTF.dropReturn;
+    flag.by = -1;
+    flag.progress = 0;
+    flag.waiting = false;
+    this.version++;
+  }
+
+  /** Team `t`'s flag home at its mast. */
+  private home(t: number): void {
+    const flag = this.flags[t];
+    const c = this.fight.units[flag.carrier];
+    if (c) c.carrying = false;
+    flag.at = 'home';
+    flag.carrier = -1;
+    flag.x = this.homes[t][0];
+    flag.z = this.homes[t][1];
+    flag.by = -1;
+    flag.progress = 0;
+    flag.waiting = false;
+    this.version++;
+  }
+
+  /** Team `t`'s flag taken by tank `id`. */
+  private carry(t: number, id: number): void {
+    const flag = this.flags[t];
+    const c = this.fight.units[id];
+    flag.at = 'carried';
+    flag.carrier = id;
+    flag.x = c.x;
+    flag.z = c.z;
+    flag.by = -1;
+    flag.progress = 0;
+    flag.waiting = false;
+    c.carrying = true;
+    c.treeIn = 0;
+    this.version++;
+  }
+
+  /** The flags' rules this step. */
+  private rules(dt: number, ctx: Readonly<FightContext>): void {
+    const units = this.fight.units;
+    for (let i = 0; i < MAX_FIGHT; i++) units[i].atFlag = false;
+    if (this.crew && this.flags[1].carrier === 0) this.stats.carried += dt;
+    for (let t = 0; t < 2; t++) {
+      const flag = this.flags[t];
+      const other = 1 - t;
+      if (flag.at === 'carried') {
+        const c = units[flag.carrier];
+        if (!c?.present || !c.alive) {
+          this.drop(t, c ? c.x : flag.x, c ? c.z : flag.z);
+          continue;
+        }
+        flag.x = c.x;
+        flag.z = c.z;
+        // Into its own ring: a capture, if its own flag is at home; else it waits there.
+        const own = this.homes[other];
+        const inRing = Math.hypot(c.x - own[0], c.z - own[1]) < CTF.ring;
+        const waiting = inRing && this.flags[other].at !== 'home';
+        if (waiting !== flag.waiting) {
+          flag.waiting = waiting;
+          this.version++;
+        }
+        if (inRing && !waiting) {
+          this.score[other]++;
+          this.home(t);
+        }
+        continue;
+      }
+      const home = flag.at === 'home';
+      if (!home) {
+        flag.left -= dt;
+        if (flag.left <= 0) {
+          this.home(t);
+          continue;
+        }
+      }
+      const reach = home ? CTF.ring : CTF.reach;
+      // Who is at it: the one already at it if still there, else the nearest halted there.
+      let by = flag.by >= 0 && this.atIt(units[flag.by], flag, reach, home, t, ctx) ? flag.by : -1;
+      if (by < 0) {
+        let bestD = Infinity;
+        for (let i = 0; i < MAX_FIGHT; i++) {
+          const u = units[i];
+          if (!this.atIt(u, flag, reach, home, t, ctx)) continue;
+          const d = Math.hypot(u.x - flag.x, u.z - flag.z);
+          if (d < bestD) {
+            bestD = d;
+            by = i;
+          }
+        }
+      }
+      if (by !== flag.by) {
+        flag.by = by;
+        flag.progress = 0;
+        this.version++;
+      }
+      if (by < 0) continue;
+      units[by].atFlag = units[by].ai;
+      flag.progress += dt / (home ? CTF.takeFor : CTF.pickFor);
+      if (flag.progress < 1) continue;
+      const u = units[by];
+      if (!home && u.team === t) {
+        this.stats.returns[t]++;
+        this.home(t);
+      } else {
+        this.carry(t, by);
+      }
+    }
+  }
+
+  /** Whether tank `u` is halted at team `t`'s flag, able to take it from home (the other side) or return or pick it up dropped. */
+  private atIt(u: AiTank | undefined, flag: CtfFlag, reach: number, home: boolean, t: number, ctx: Readonly<FightContext>): boolean {
+    if (!u?.present || !u.alive || u.gun) return false;
+    if (home && u.team === t) return false;
+    // A tank already carrying a flag can't take another; the crew's speed is its own.
+    if (u.carrying && u.team !== t) return false;
+    const speed = u.ai ? u.speed : ctx.crew.speed;
+    if (Math.abs(speed) >= CTF.halted) return false;
+    return Math.hypot(u.x - flag.x, u.z - flag.z) < reach;
+  }
+
+  /** The brains' view of the flags; a change makes both think again at once. */
+  private syncBrains(): void {
+    const b = this.brainFlags;
+    let changed = false;
+    for (let t = 0; t < 2; t++) {
+      const f = this.flags[t];
+      const home = f.at === 'home';
+      if (b.home[t] !== home || b.carrier[t] !== f.carrier) changed = true;
+      b.x[t] = f.x;
+      b.z[t] = f.z;
+      b.homeX[t] = this.homes[t][0];
+      b.homeZ[t] = this.homes[t][1];
+      b.home[t] = home;
+      b.carrier[t] = f.carrier;
+    }
+    if (changed) for (const brain of this.fight.brains) brain.thinkIn = 0;
+  }
+
+  /** As both pages share it. */
+  shared(): CtfShared {
+    const L = this.lengthOf;
+    return {
+      phase: this.phase,
+      ...this.settings,
+      time: this.time,
+      limit: L.limit,
+      captures: L.captures,
+      score: [this.score[0], this.score[1]],
+      flags: [{ ...this.flags[0] }, { ...this.flags[1] }],
+      crewDown: this.crewDown,
+      wrecks: [...this.wrecks],
+      stats: { ...this.stats, returns: [...this.stats.returns], lost: [...this.stats.lost] },
+      v: this.version,
+    };
+  }
+}
+
+/** Read capture the flag's shared state, or null if it is malformed. */
+export function parseCtf(raw: unknown): CtfShared | null {
+  const e = raw as Partial<Record<keyof CtfShared, unknown>>;
+  const phases: readonly CtfPhase[] = ['off', 'on', 'won', 'lost', 'draw'];
+  if (!phases.includes(e?.phase as CtfPhase)) return null;
+  const num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const pair = (v: unknown): [number, number] => (Array.isArray(v) ? [num(v[0], 0), num(v[1], 0)] : [0, 0]);
+  const flag = (v: unknown): CtfFlag => {
+    const f = (v ?? {}) as Partial<Record<keyof CtfFlag, unknown>>;
+    const at = f.at === 'carried' || f.at === 'dropped' ? f.at : 'home';
+    return {
+      at,
+      carrier: at === 'carried' ? num(f.carrier, -1) : -1,
+      x: num(f.x, 0),
+      z: num(f.z, 0),
+      left: num(f.left, 0),
+      by: num(f.by, -1),
+      progress: Math.max(0, Math.min(1, num(f.progress, 0))),
+      waiting: f.waiting === true,
+    };
+  };
+  const flags = Array.isArray(e.flags) ? e.flags : [];
+  const lengths: readonly CtfLength[] = ['short', 'standard', 'long'];
+  const length = lengths.includes(e.length as CtfLength) ? (e.length as CtfLength) : CTF.length;
+  const st = (e.stats ?? {}) as Partial<Record<keyof CtfStats, unknown>>;
+  const wrecks = Array.isArray(e.wrecks) ? e.wrecks.slice(0, 4 * CTF.wrecks).map((v) => num(v, 0)) : [];
+  wrecks.length -= wrecks.length % 4;
+  return {
+    phase: e.phase as CtfPhase,
+    size: num(e.size, CTF.size),
+    length,
+    guns: e.guns !== false,
+    reinforce: e.reinforce !== false,
+    time: num(e.time, 0),
+    limit: num(e.limit, CTF.lengths[length].limit),
+    captures: num(e.captures, CTF.lengths[length].captures),
+    score: pair(e.score),
+    flags: [flag(flags[0]), flag(flags[1])],
+    crewDown: num(e.crewDown, -1),
+    wrecks,
+    stats: {
+      returns: pair(st.returns),
+      lost: pair(st.lost),
+      crewKills: num(st.crewKills, 0),
+      allyKills: num(st.allyKills, 0),
+      crewLost: num(st.crewLost, 0),
+      carried: num(st.carried, 0),
+    },
+    v: num(e.v, 0),
+  };
+}
+
+const LENGTH_NAMES: Readonly<Record<CtfLength, string>> = { short: 'short', standard: 'standard', long: 'long' };
+
+/** Where a flag is, in a few words for the board's status. */
+export function flagWhere(s: Readonly<CtfShared>, t: Team, homes?: readonly (readonly [number, number])[]): string {
+  const f = s.flags[t];
+  if (f.at === 'home') return f.by >= 0 && f.progress > 0 ? `being taken by ${who(f.by)}` : 'home';
+  if (f.at === 'dropped') return `dropped, home in ${Math.ceil(Math.max(0, f.left))} s`;
+  const name = who(f.carrier);
+  if (!homes) return `${name} has it`;
+  // How far the carrier is from its own home.
+  const home = homes[1 - t];
+  const d = Math.round(Math.hypot(f.x - home[0], f.z - home[1]) / 10) * 10;
+  return `${name} has it, ${d} m out`;
+}
+
+function who(id: number): string {
+  return id === 0 ? 'we' : fightName(id);
+}
+
+/** One line for the menu. */
+export function ctfLine(s: Readonly<CtfShared>): string {
+  const score = `Us ${s.score[0]}, them ${s.score[1]}`;
+  switch (s.phase) {
+    case 'off':
+      return `${s.size} a side on Two Farms, ${LENGTH_NAMES[s.length]} (first to ${s.captures}, ${clock(s.limit)}). Not running`;
+    case 'on': {
+      const ours = flagWhere(s, 0);
+      const theirs = flagWhere(s, 1);
+      const down = s.crewDown >= 0 ? `. Knocked out: a new tank in ${Math.ceil(Math.max(0, CTF.crewBack - s.crewDown))} s` : '';
+      return `${score}, ${clock(Math.max(0, s.limit - s.time))} left. Our flag: ${ours}. Theirs: ${theirs}${down}`;
+    }
+    default:
+      return ctfDebrief(s);
+  }
+}
+
+/** The debrief (docs/ctf-plan.md): the result, captures, flags returned, knocked out by the crew and allies, the crew's losses and time carrying. */
+export function ctfDebrief(s: Readonly<CtfShared>): string {
+  const result = s.phase === 'won' ? 'Won' : s.phase === 'lost' ? 'Lost' : 'A draw';
+  const st = s.stats;
+  return `${result} ${s.score[0]} to ${s.score[1]} in ${clock(s.time)}. Flags returned ${st.returns[0]}. Knocked out: you ${st.crewKills}, allies ${st.allyKills}. You were knocked out ${st.crewLost} ${st.crewLost === 1 ? 'time' : 'times'}, carried their flag ${clock(st.carried)}`;
+}
+
+/** The briefing on the board as it starts. */
+export function ctfBrief(s: Readonly<CtfShared>, homes: readonly (readonly [number, number])[]): string {
+  const d = Math.round(Math.hypot(homes[1][0] - homes[0][0], homes[1][1] - homes[0][1]) / 100) * 100;
+  const allies = ['Baker', 'Charlie', 'Dog', 'Easy'].slice(0, Math.max(0, s.size - 1));
+  const with_ = allies.length === 0 ? '' : ` ${allies.length === 1 ? allies[0] : `${allies.slice(0, -1).join(', ')} and ${allies[allies.length - 1]}`} with us.`;
+  return `Capture the flag: their flag is at the north farm, ${d.toLocaleString('en-GB')} m. Bring it home to ours.${with_} First to ${s.captures}`;
+}
+
+/** A note for the board: its words and whether it is good or bad news. */
+export interface CtfNote {
+  text: string;
+  tone?: 'good' | 'bad';
+}
+
+/**
+ * What changed between two of the match's states, as notes for the crew
+ * board (docs/ctf.md, "The board"): flags taken, dropped, returned and
+ * scored, our carrier waiting for our flag, the crew's replacement tank,
+ * the result.
+ */
+export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): CtfNote[] {
+  const out: CtfNote[] = [];
+  if (now.phase !== 'on' && now.phase !== was.phase && was.phase === 'on') {
+    out.push({ text: ctfDebrief(now), tone: now.phase === 'won' ? 'good' : now.phase === 'lost' ? 'bad' : undefined });
+    return out;
+  }
+  if (now.phase !== 'on' || was.phase !== 'on') return out;
+  for (let t = 0; t < 2; t++) {
+    const a = was.flags[t];
+    const b = now.flags[t];
+    const ours = t === 0;
+    const scoredBy = 1 - t;
+    if (now.score[scoredBy] > was.score[scoredBy]) {
+      const n = now.score[scoredBy];
+      out.push(scoredBy === 0 ? { text: `Flag home! That's ${n} to us`, tone: 'good' } : { text: `They've brought our flag home: ${n} to them`, tone: 'bad' });
+      continue;
+    }
+    if (a.at !== 'carried' && b.at === 'carried') {
+      if (ours) out.push({ text: `They've got our flag! ${fightName(b.carrier)} has it`, tone: 'bad' });
+      else if (b.carrier === 0) out.push({ text: 'Flag aboard! Drive it home', tone: 'good' });
+      else out.push({ text: `Their flag's ours! ${fightName(b.carrier)} has it`, tone: 'good' });
+    } else if (a.at === 'carried' && b.at === 'dropped') {
+      out.push(ours ? { text: 'Our flag is dropped: get to it to send it home', tone: 'good' } : { text: `${a.carrier === 0 ? 'We' : fightName(a.carrier)} dropped their flag`, tone: 'bad' });
+    } else if (a.at !== 'home' && b.at === 'home') {
+      out.push(ours ? { text: "Our flag's back home", tone: 'good' } : { text: 'Their flag has gone back home', tone: 'bad' });
+    }
+    if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad' });
+  }
+  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank at the start line in ${CTF.crewBack} s`, tone: 'bad' });
+  return out;
+}
+
+/** How far through the replacement's fade the view is, 0 (clear) to 1 (black), from the crew's time down. */
+export function crewFade(crewDown: number, sinceBack: number): number {
+  if (crewDown >= 0) return Math.max(0, Math.min(1, (crewDown - (CTF.crewBack - CTF.fadeFor)) / CTF.fadeFor));
+  return Math.max(0, Math.min(1, 1 - sinceBack / CTF.fadeFor));
+}
+
+/** How far the crew's team has got towards their flag, for the tests: along the way from home, m. */
+export function towardThem(x: number, z: number, homes: readonly (readonly [number, number])[]): number {
+  return along(x, z, homes[0], homes[1]);
+}

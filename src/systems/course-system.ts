@@ -33,6 +33,7 @@ import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { BIATHLON } from '../sim/maps/biathlon.js';
 import { needMap } from './map-need.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long a note (a lap, a missed gate, a penalty loop, a halt in a box) stays on the sign, s. */
 const NOTE_SECONDS = 3;
@@ -243,7 +244,8 @@ export class CourseSystem extends createSystem({}) {
     this.progress.apply(incoming, age);
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.25);
     this.time += dt;
     this.frames++;

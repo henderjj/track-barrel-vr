@@ -17,6 +17,7 @@ import { LANE, LANE_HALF_WIDTH, LaneRun, TRACK_SPACING } from '../sim/lever-lane
 import { Lever, MechEvent } from '../sim/mechanism.js';
 import { HoldKind } from './hand-lock.js';
 import { addControl, type Control, letGo } from './mechanism-system.js';
+import { frameDelta } from '../sim/frame-clock.js';
 
 type Side = 'left' | 'right';
 const SIDES: readonly Side[] = ['left', 'right'];
@@ -142,7 +143,8 @@ export class LeverSystem extends createSystem({}) {
     (window as unknown as { __lever: LeverDebug }).__lever = debug;
   }
 
-  update(delta: number): void {
+  update(iwsdkDelta: number, time: number): void {
+    const delta = frameDelta(iwsdkDelta, time);
     const dt = Math.min(delta, 0.1);
     if (requested) {
       if (requested === 'show') this.place();
