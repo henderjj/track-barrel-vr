@@ -85,7 +85,7 @@ import {
   WATER_DRAG,
 } from './going.js';
 import { obstaclesNear } from './obstacle-grid.js';
-import { type Obstacle, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
+import { type Obstacle, obstacleAhead, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
 import { OUTLINE_EXTENT } from './exterior.js';
 
 /** Height of the hull floor above the ground under the tracks, m. */
@@ -172,6 +172,13 @@ export const ROLL_TOP = 2.5;
 
 /** Closer than this to an obstacle counts as touching it, m. */
 const TOUCH = 0.05;
+/**
+ * An outline point only slows the tank for an obstacle its way runs into
+ * (grown by this much, m, for a way that curves in): one it closes on but
+ * passes by, like a parapet's end beside the way onto a bridge or a
+ * gateway's post, doesn't (John's Two Farms drive, 2026-12-10).
+ */
+export const PASS_MARGIN = 0.3;
 /** A touch faster than this counts as a bump (for the sound and the stats), m/s. */
 const BUMP_SPEED = 0.3;
 
@@ -726,7 +733,10 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
       // The fastest it could close and still stop in the gap, braking from the next step on.
       const brake = BUMP_DECEL * dt;
       const allowed = Math.sqrt(brake * brake + 2 * BUMP_DECEL * Math.max(d, 0)) - brake;
-      if (closing > allowed) slowed.factor = Math.min(slowed.factor, allowed / closing);
+      if (closing <= allowed) continue;
+      // Passing it by (a parapet's end beside the way onto a bridge): going straight on, the point never reaches it.
+      if (!obstacleAhead(o, s.x + rx, s.z + rz, px, pz, PASS_MARGIN)) continue;
+      slowed.factor = Math.min(slowed.factor, allowed / closing);
     }
   }
   return slowed;

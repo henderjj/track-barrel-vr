@@ -71,7 +71,7 @@ After the deploy (Ctrl+Shift+R to clear the cache), solo:
 1. Practice → Map → Farms. The view goes black, "Loading the two farms", and comes back with the tank between two woods on a track, facing north. Say how long the black lasted.
 2. Drive up the track to the farm and through its south gateway into the yard: walls lower than the hull, a farmhouse and a barn behind you, gateways ahead and to each side. Say whether the yard reads as a farm and whether the gateways are easy to drive through.
 3. Out of the north gateway, up onto the low rise. Stop just behind its crest: only the turret should show from the road ahead. Say whether the road to the village is in view over the crest.
-4. Take the road north to the village and over the bridge, then come back.
+4. Take the road north to the village and over the bridge at full speed, then come back: the tank keeps its speed onto, across and off the deck, and the engine keeps running (until 2026-12-10 it slowed right down on the deck and the engine drowned).
 5. Take the west track: through the south-west wood (trees close either side), out to the west ford. Drive into the water slowly (under 8 km/h): the tracks splash and drag, and the tank comes out on the far bank. Then try it faster: the engine drowns.
 6. Look across the river to the north-west: the north team's ridge looks down on the ford. Say whether it feels exposed coming out of the water.
 7. Come back over the ford and along the farm track east, past the road, to the east ridge and the mill tower. From behind the crest, look down on the east ford.
