@@ -5,3 +5,5 @@ https://github.com/hexgrad/kokoro) and Chatterbox (MIT License, https://github.c
 and approved by John on 2026-11-15. Free to ship with the game.
 
 The biathlon miss calls (missed-*.ogg, just-left, left, just-right, right) were made the same way and approved by John on 2026-11-21.
+
+The capture the flag lines (ctf-*.ogg) were made the same way and approved by John on 2026-12-10.

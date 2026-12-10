@@ -10,6 +10,8 @@ interface CommanderDebug {
   said: () => (readonly string[])[];
   /** Calls asked for since the page loaded, said or not. */
   asked: () => number;
+  /** The last 20 calls asked for, said or not, by their first line, oldest first. */
+  askedKeys: () => string[];
   speaking: () => boolean;
   /** How many of the lines' clips have loaded, and how many there are. */
   loaded: () => [number, number];
@@ -63,6 +65,7 @@ export class CommanderVoiceSystem extends createSystem({}) {
     (window as unknown as { __commander: CommanderDebug }).__commander = {
       said: () => commander.said.map((s) => s.lines),
       asked: () => commander.asked,
+      askedKeys: () => [...commander.askedKeys],
       speaking: () => commanderSpeaking.now,
       loaded: () => [self.clips.size, LINE_IDS.length],
       context: () => self.ctx?.state ?? 'none',

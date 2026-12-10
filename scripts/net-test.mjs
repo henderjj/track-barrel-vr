@@ -1223,6 +1223,10 @@ async function ctfChecks(host, guest, label) {
   }, 20000).catch(() => null);
   check(`Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`, aboard !== null,
     aboard ? '' : JSON.stringify((await ctf(guest)).flags));
+  // The guest's own commander calls its board's notes: the brief as the match began there, then the flag.
+  const asked = await guest.page.evaluate(() => window.__commander.askedKeys());
+  check(`The guest's commander calls the brief and "Flag's aboard!" as its board posts them (${label})`,
+    asked.includes('ctf-brief') && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'), `asked [${asked.join(', ')}]`);
 
   await guest.page.evaluate(() => window.__ctf.stop());
   const off = await waitFor('the match over on both pages', async () => {

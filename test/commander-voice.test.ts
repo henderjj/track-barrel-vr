@@ -29,7 +29,7 @@ const hit = (over: object) => ({ zone: 'hull-side' as const, through: true, armo
 
 describe("the commander's lines (docs/commander-voice.md)", () => {
   it('has a small clip for every line John approved, and no clip without a line', () => {
-    expect(LINE_IDS.length).toBe(70);
+    expect(LINE_IDS.length).toBe(98);
     for (const id of LINE_IDS) {
       const file = `public/audio/commander/${id}.ogg`;
       expect(existsSync(file), file).toBe(true);
@@ -38,6 +38,7 @@ describe("the commander's lines (docs/commander-voice.md)", () => {
     expect(LINES['tank-out']).toBe("Target! Tank's knocked out!");
     expect(LINES['clock-10']).toBe("Ten o'clock!");
     expect(LINES['range-1000']).toBe('One thousand!');
+    expect(LINES['ctf-score-us-2']).toBe("Flag home! That's two to us!");
   });
 
   it('every line a note can call exists', () => {

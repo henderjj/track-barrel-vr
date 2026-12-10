@@ -15,6 +15,22 @@ Terms used here: the **ring** is the circle round a flag's mast where a tank hal
 - **Knocked out.** The crew's view fades to black over the last 1.5 s of 15 s, then the crew is in a new tank at the start line, mended and with a full rack, fading back in; the old tank stays as a wreck. An AI tank knocked out is replaced at its team's start line 90 s later, its wreck staying (Reinforcements off: never).
 - **The base guns.** Two dug-in anti-tank guns at each farm, where Two Farms placed them, each laying only on what comes into its 0.6 rad arc either side of where it points. One hit puts a gun out of action for the rest of the match. Ours are on our side: they fire on the enemy, and the enemy's tanks fire back. Theirs are the crew's targets, two more faces in the gunsight's list, soft (HE takes them).
 - **The AI teams** play the flag (below). The board posts the brief ("Capture the flag: their flag is at the north farm, 1,100 m. Bring it home to ours. Baker, Charlie and Dog with us. First to 2") and each flag's news: "Flag aboard! Drive it home", "Their flag's ours! Charlie has it", "They've got our flag! Tank B has it", "Our flag is dropped: get to it to send it home", "Our flag's back home", "Flag home! That's 1 to us", the crew's replacement and the result.
+- **The commander** calls each piece of news over the intercom ([commander-voice.md](commander-voice.md)), in the voice and filter of the rest of his lines; John approved the 28 lines on 10 December 2026. Both pages call their own board's notes, so the guest hears them too, and the guest's board now gets the brief as well.
+
+| News | He says |
+| --- | --- |
+| The match starts | "Right, lads! Their flag's at the north farm. Bring it home to ours. Driver, advance!" |
+| We take their flag | "Flag's aboard! Driver, take us home!" |
+| An ally takes it | "Their flag's ours! Charlie has it!" (Baker, Charlie, Dog or Easy) |
+| An ally carrying it is knocked out | "Our carrier's knocked out! Their flag's on the ground!" (our own drop isn't called: the knock-out is) |
+| Their flag goes home | "Their flag's gone back home!" |
+| We reach home with it while ours is away | "Our flag's taken! Hold here until it's back!" |
+| They take our flag, drop it, it goes home | "They've got our flag! Get after them!" / "Our flag's dropped! Get to it and send it home!" / "Our flag's back home!" |
+| A capture | "Flag home! That's two to us!" / "They've got our flag home! That's one to them!" (one to three) |
+| The crew knocked out, and back in a new tank | "We're knocked out! A new tank in fifteen seconds!" / "New tank! Back into the fight, lads!" |
+| An AI tank replaced (Reinforcements on) | "Reinforcements coming up!" / "More enemy tanks coming!" (new on the board too) |
+| Five minutes and one minute left | "Five minutes left!" / "One minute left!" (new on the board too) |
+| The result | "We've won! Well done, lads!" / "They've won it. Bad luck, lads." / "Time's up! It's a draw!" |
 - **The end.** The first team to the length's captures wins; when the time runs out the team with the most captures wins, and level is a draw. The debrief on the board and in the menu: "Won 2 to 1 in 17:42. Flags returned 1. Knocked out: you 3, allies 5. You were knocked out 1 time, carried their flag 2:10".
 
 ## How the AI plays it
@@ -80,7 +96,6 @@ Without a crew a standard match usually runs its full 20 minutes: about one flag
 ## Departures from the plan
 
 - **AI replacements after 90 s, not 30.** With 30 s, a team that lost tanks taking a flag had them back before the carrier got home, and the headless matches ended with almost no captures; at 90 s attacks can succeed while a lost defence still costs something.
-- **No new commander voice lines yet.** New lines are listened to by John before they ship, so the flag's calls are board notes for now; the voice lines are a follow-up.
 - **The board shows the news, not a standing score.** The score, clock and where each flag is are in the menu's line under the rows, and the board posts each change.
 - **The map case** doesn't show the flags or the allies yet: that comes with the orders on the map case (F5.23).
 - **Both sides' guns are the enemy gun model**, ours too.
@@ -95,9 +110,9 @@ Without a crew a standard match usually runs its full 20 minutes: about one flag
 
 ## Tests
 
-- `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the board's news and lines, and the headless matches (`AI_MATCHES=50` for more).
+- `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the board's news and lines, the commander's call for each note, the brief and the clock's warnings, and the headless matches (`AI_MATCHES=50` for more).
 - `test/z-fighting.test.ts`: the masts, flags, pennants and dropped flags.
-- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, placed in the ring and the flag aboard in 5 s and on the board, Stop.
+- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, the commander's brief, placed in the ring and the flag aboard in 5 s, on the board and called, Stop.
 - `scripts/net-test.mjs` `ctfChecks`: the guest's size reaching the host, the guest's practice shortcut starting the match on both pages, the host taking the flag and the guest's page showing it carried with the board's note, the guest's Stop. `ONLY_CTF=1` (or `=lag` for 150 ms) runs just these.
 
 ## Headset check
@@ -105,12 +120,13 @@ Without a crew a standard match usually runs its full 20 minutes: about one flag
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. Stop at once if you feel unwell.
 
 1. Enter VR alone, driver's seat. Game menu (Y) → **Missions → Team size → 3 a side**, then **Flag practice → At their flag**. The view fades to Two Farms with their farm ahead. Look out through the periscope: their red flag on its mast in the yard, the ring of white stones round it. Say whether you can tell where the ring is from the seat.
-2. Drive into the ring and halt. After 5 s the board should say "Flag aboard! Drive it home" and the red flag leave the mast.
+2. Drive into the ring and halt. After 5 s the board should say "Flag aboard! Drive it home", the commander should call "Flag's aboard! Driver, take us home!" over the intercom, and the red flag leave the mast. (He should also have given the brief as the match started.)
 3. **Flag practice → Carrying home**. Drive for our farm with their two tanks behind. Say whether they chase and fire, and whether the board's notes are clear.
-4. Reach our blue flag's ring: the board should say "Flag home! That's 1 to us" and their flag go back on its mast. Say whether you could find our ring easily.
+4. Reach our blue flag's ring: the board should say "Flag home! That's 1 to us", the commander "Flag home! That's one to us!", and their flag go back on its mast. Say whether you could find our ring easily.
 5. **Flag practice → Defend**. Watch their two tanks come for our flag; knock one out (HE or AP) and say whether it is clear when they have it.
 6. Let a tank knock you out (or stay in front of a gun): the view fades to black, then 15 s after you're back at the start line in a new tank, fading in. Say whether the fade is comfortable.
 7. **Team size → 4 a side**, **Start** and play a standard match for 5 minutes: say whether Baker, Charlie and Dog look purposeful (one staying home, the rest splitting by the lanes and going in together).
 8. Gunner's seat: find their base guns at their farm through the gunsight and knock one out with HE. Say whether the guns are easy to see.
 9. **Team size → 5 a side**, **Start**, press **X** for the perf HUD with several tanks in view: report the frame time.
-10. With two players: the guest presses **Flag practice → At their flag**; both should see the same match, the host halting takes the flag on both pages, and the guest's **Stop** ends it for both.
+10. **Start** a short match (Length → Short) and play to its end, listening to the commander: say whether his calls are clear over the tank, come at the right moments, and never pile up (the five-minute warning comes at 7:00 on the clock).
+11. With two players: the guest presses **Flag practice → At their flag**; both should see the same match, the host halting takes the flag on both pages, and the guest's **Stop** ends it for both. The guest should hear the commander's brief and "Flag's aboard!" too.
