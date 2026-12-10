@@ -411,6 +411,80 @@ describe('capture the flag (F5.22): the guns, the carrier and the AI tanks at a 
   });
 });
 
+describe('capture the flag: the carrier picks the safer lane home', () => {
+  /** A match of AI tanks only, everyone knocked out but our tank 1, which carries their flag from their farm. */
+  function carrierMatch(): CaptureTheFlag {
+    const c = new CaptureTheFlag(new AiFight());
+    c.start(TWO_FARMS, settings({ size: 3 }), { crew: false, seed: 7 });
+    for (let i = 0; i < MAX_FIGHT; i++) if (i !== 1) c.fight.kill(i, -1);
+    c.fight.revive(1, THEIR_FLAG[0], THEIR_FLAG[1], Math.PI);
+    c.flags[1].at = 'carried';
+    c.flags[1].carrier = 1;
+    c.fight.units[1].carrying = true;
+    return c;
+  }
+
+  /** Its trip's furthest point from the farms' line (x 0), m: about 50 on the road by the bridge, 440 by a ford. */
+  function wide(c: CaptureTheFlag): number {
+    const u = c.fight.units[1];
+    let most = 0;
+    for (let k = u.tripAt; k < u.trip.count; k++) most = Math.max(most, Math.abs(u.trip.x[k]));
+    return most;
+  }
+
+  /** An enemy tank held at (x, z), known to tank 1's team. */
+  function enemyAt(c: CaptureTheFlag, x: number, z: number): () => void {
+    const e = MAX_SIDE;
+    c.fight.revive(e, x, z, 0);
+    return () => {
+      c.fight.place(e, x, z, 0);
+      c.fight.spotNow(1, e);
+    };
+  }
+
+  const crew = crewAt(0, -900);
+  crew.in = false;
+  crew.alive = false;
+
+  it('goes by the bridge with no enemy known, by a ford when the enemy is on the bridge', () => {
+    const c = carrierMatch();
+    run(c, crew, 3);
+    expect(c.fight.units[1].job.kind).toBe('carry');
+    expect(wide(c)).toBeLessThan(100);
+
+    const d = carrierMatch();
+    const hold = enemyAt(d, 10, 20);
+    hold();
+    run(d, crew, 3, true, 0.1, hold);
+    expect(d.fight.units[1].job.kind).toBe('carry');
+    expect(wide(d)).toBeGreaterThan(350);
+  });
+
+  it('only counts an enemy its team has spotted', () => {
+    const c = carrierMatch();
+    const e = MAX_SIDE;
+    c.fight.revive(e, 10, 20, 0);
+    run(c, crew, 3, true, 0.1, () => c.fight.place(e, 10, 20, 0));
+    expect(wide(c)).toBeLessThan(100);
+  });
+
+  it('changes lane on its way when the enemy turns up on the bridge, and keeps its trip while the way it has is still best', () => {
+    const c = carrierMatch();
+    run(c, crew, 3);
+    const u = c.fight.units[1];
+    expect(wide(c)).toBeLessThan(100);
+    // Planning again with nothing new: the same trip (same object, not restarted).
+    const trip = u.trip;
+    run(c, crew, TANK_AI.carryReplan + 1);
+    expect(c.fight.units[1].trip).toBe(trip);
+    expect(wide(c)).toBeLessThan(100);
+    // The enemy on the bridge: at its next plan it turns off for a ford.
+    const hold = enemyAt(c, 10, 20);
+    run(c, crew, TANK_AI.carryReplan + 1, true, 0.1, hold);
+    expect(wide(c)).toBeGreaterThan(350);
+  });
+});
+
 describe('capture the flag (F5.22): practice layouts, sharing and the board', () => {
   it("lays out each shortcut: by their flag (their guns off), carrying home with two behind, and two raiders on our flag", () => {
     const a = matchOf(4, {}, 'their-flag');
