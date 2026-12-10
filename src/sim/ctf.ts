@@ -9,7 +9,10 @@
  * - **Taking**: halted (under CTF.halted m/s) within CTF.ring of their mast
  *   for CTF.takeFor s. "Flag aboard."
  * - **Carrying**: the carrier is spotted quicker and every enemy takes it
- *   first (src/sim/tank-ai.ts); AI carriers drive straight home.
+ *   first (src/sim/tank-ai.ts); AI carriers drive home by the lane their
+ *   team has seen fewest enemies near. Taking it, a carrier's smoke mortar
+ *   lays a screen behind it, and again CTF.mortar.volleys s later
+ *   (docs/ctf.md, "Getting away"): the crew's too.
  * - **Scoring**: the carrier inside its own flag's ring while its own flag
  *   is home. Otherwise it waits there.
  * - **Dropped**: a carrier knocked out drops the flag where it stopped. Its
@@ -25,11 +28,14 @@
  * shared state (the `ctf` event).
  */
 
+import { SMOKE_LIFE, smokeBlocks, type SmokeCloud } from './ammo.js';
+import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
 import type { MapDef } from './maps/map-def.js';
 import { lineAbreast, startPlaces } from './skirmish.js';
 import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
 import { along, type BrainFlags, headingTo } from './team-ai.js';
+import { groundHeight } from './terrain.js';
 
 export type CtfLength = 'short' | 'standard' | 'long';
 export type CtfPhase = 'off' | 'on' | 'won' | 'lost' | 'draw';
@@ -69,6 +75,16 @@ export const CTF = {
   seed: 5220,
   /** The practice shortcuts: the crew this far from their flag (At their flag), m; carrying, this far from home with two enemies this far behind (Carrying home); defending, two enemies this far out from our flag (Defend). */
   practice: { flag: 22, home: 300, chasers: 250, attackers: 220 },
+  /**
+   * The carrier's smoke mortar (the 2-inch bomb thrower in a Sherman's
+   * turret roof): as it takes the flag, and again at each of `volleys` s
+   * after, it throws two bombs `side` m either side of the way to the
+   * nearest enemy its team knows of within `threat` m, `out` m towards it
+   * (no nearer than half way), or with none known `back` m behind it:
+   * each a smoke round's cloud (SMOKE, src/sim/ammo.ts), so the enemy
+   * loses sight of it as it leaves. Measured headless: docs/ctf.md.
+   */
+  mortar: { volleys: [0, 15] as readonly number[], back: 15, side: 12, out: 35, threat: 400 },
   /** A page briefs a match only this soon after its start, s (a guest joining later isn't briefed). */
   briefWithin: 10,
 } as const;
@@ -124,6 +140,8 @@ export interface CtfShared {
   crewDown: number;
   /** The wrecks left by replaced tanks: x, z, heading and team, four numbers each. */
   wrecks: number[];
+  /** The carriers' smoke clouds still hanging: x, z and when each was laid (the match's time, s), three numbers each. */
+  smoke: number[];
   stats: CtfStats;
   v: number;
 }
@@ -159,6 +177,7 @@ export function noCtf(): CtfShared {
     flags: [freshFlag(0, 0), freshFlag(0, 0)],
     crewDown: -1,
     wrecks: [],
+    smoke: [],
     stats: freshStats(),
     v: 0,
   };
@@ -210,6 +229,18 @@ export class CaptureTheFlag {
   private crew = true;
   /** Each tank down since, s (-1 in action). */
   private readonly down = new Float32Array(MAX_FIGHT).fill(-1);
+  /** The carriers' smoke clouds (laidAt on the match's time), oldest first. */
+  readonly smoke: SmokeCloud[] = [];
+  /** Each tank carrying since, s, and the mortar's volleys it has fired since. */
+  private readonly carryingFor = new Float32Array(MAX_FIGHT);
+  private readonly volleys = new Uint8Array(MAX_FIGHT);
+  /** The step's context for the fight: the caller's, its sight check also stopped by the carriers' smoke. */
+  private outer: Readonly<FightContext> | null = null;
+  private readonly inner: FightContext = {
+    crew: { in: false, alive: false, x: 0, z: 0, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity },
+    clear: (a: Readonly<Vec3>, b: Readonly<Vec3>) => (this.outer === null || this.outer.clear(a, b)) && this.smokeClear(a, b),
+    hold: false,
+  };
 
   constructor(readonly fight: AiFight) {}
 
@@ -252,6 +283,8 @@ export class CaptureTheFlag {
     this.crewDown = -1;
     this.crewBack = null;
     this.wrecks.length = 0;
+    this.smoke.length = 0;
+    this.volleys.fill(0);
     this.stats = freshStats();
     this.down.fill(-1);
     if (practice === 'carrying' && this.crew) this.carry(1, 0);
@@ -308,9 +341,14 @@ export class CaptureTheFlag {
     out.length = 0;
     if (!this.on) return;
     this.time += dt;
-    this.fight.step(dt, ctx, out);
+    const inner = this.inner;
+    this.outer = ctx;
+    inner.crew = ctx.crew;
+    inner.hold = ctx.hold;
+    this.fight.step(dt, inner, out);
     this.losses(dt);
     this.rules(dt, ctx);
+    this.mortars(dt);
     this.syncBrains();
     const win = this.lengthOf.captures;
     let result: CtfPhase | null = null;
@@ -420,7 +458,48 @@ export class CaptureTheFlag {
     flag.waiting = false;
     c.carrying = true;
     c.treeIn = 0;
+    this.carryingFor[id] = 0;
+    this.volleys[id] = 0;
     this.version++;
+  }
+
+  /** Whether the line from `a` to `b` (world space) passes clear of the carriers' smoke now. */
+  smokeClear(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
+    return !smokeBlocks(this.smoke, this.time, a, b);
+  }
+
+  /** The carriers' smoke mortars: each volley when it is due, and the clouds gone thin cleared away. */
+  private mortars(dt: number): void {
+    const M = CTF.mortar;
+    for (let k = this.smoke.length - 1; k >= 0; k--) {
+      if (this.time - this.smoke[k].laidAt >= SMOKE_LIFE) {
+        this.smoke.splice(k, 1);
+        this.version++;
+      }
+    }
+    const units = this.fight.units;
+    for (let i = 0; i < MAX_FIGHT; i++) {
+      const u = units[i];
+      if (!u.present || !u.alive || !u.carrying) continue;
+      this.carryingFor[i] += dt;
+      const v = this.volleys[i];
+      if (v >= M.volleys.length || this.carryingFor[i] < M.volleys[v]) continue;
+      this.volleys[i] = v + 1;
+      // Towards the nearest enemy known, else behind (heading 0 faces −z: behind is +z).
+      const e = this.fight.nearestKnown(u, M.threat);
+      const foe = e >= 0 ? units[e] : null;
+      const away = foe ? Math.atan2(foe.x - u.x, foe.z - u.z) : Math.atan2(Math.sin(u.heading), Math.cos(u.heading));
+      const reach = foe ? Math.min(M.out, Math.hypot(foe.x - u.x, foe.z - u.z) / 2) : M.back;
+      // A unit way out (dx, dz) and across it (dz, −dx).
+      const dx = Math.sin(away);
+      const dz = Math.cos(away);
+      for (const side of [-M.side, M.side]) {
+        const x = u.x + dx * reach + dz * side;
+        const z = u.z + dz * reach - dx * side;
+        this.smoke.push({ x, y: groundHeight(x, z), z, laidAt: this.time });
+      }
+      this.version++;
+    }
   }
 
   /** The flags' rules this step. */
@@ -537,6 +616,7 @@ export class CaptureTheFlag {
       flags: [{ ...this.flags[0] }, { ...this.flags[1] }],
       crewDown: this.crewDown,
       wrecks: [...this.wrecks],
+      smoke: this.smoke.flatMap((c) => [Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10, Math.round(c.laidAt * 100) / 100]),
       stats: { ...this.stats, returns: [...this.stats.returns], lost: [...this.stats.lost], reinforced: [...this.stats.reinforced] },
       v: this.version,
     };
@@ -570,6 +650,8 @@ export function parseCtf(raw: unknown): CtfShared | null {
   const st = (e.stats ?? {}) as Partial<Record<keyof CtfStats, unknown>>;
   const wrecks = Array.isArray(e.wrecks) ? e.wrecks.slice(0, 4 * CTF.wrecks).map((v) => num(v, 0)) : [];
   wrecks.length -= wrecks.length % 4;
+  const smoke = Array.isArray(e.smoke) ? e.smoke.slice(0, 3 * 4 * MAX_FIGHT).map((v) => num(v, 0)) : [];
+  smoke.length -= smoke.length % 3;
   return {
     phase: e.phase as CtfPhase,
     size: num(e.size, CTF.size),
@@ -583,6 +665,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     flags: [flag(flags[0]), flag(flags[1])],
     crewDown: num(e.crewDown, -1),
     wrecks,
+    smoke,
     stats: {
       returns: pair(st.returns),
       lost: pair(st.lost),

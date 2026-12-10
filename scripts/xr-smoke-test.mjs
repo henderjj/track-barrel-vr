@@ -4253,7 +4253,9 @@ async function partFour() {
  *      on Two Farms with the tank parked by their flag, both masts and their
  *      flag drawn, our two guns dug in and theirs left out; placed in the
  *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
- *      says so, and the commander calls the brief and the flag; Stop ends the match and every AI tank and gun goes.
+ *      says so, and the commander calls the brief and the flag; the carrier's
+ *      smoke mortar lays two clouds by the tank, drawn on the page; Stop
+ *      ends the match and every AI tank and gun goes.
  */
 async function theCaptureTheFlag() {
   const ctf = () => evalInApp('window.__ctf.state()');
@@ -4295,6 +4297,14 @@ async function theCaptureTheFlag() {
   check('The commander calls the brief as the match begins and "Flag\'s aboard!" as it comes aboard',
     asked.indexOf('ctf-brief') >= 0 && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'),
     `asked [${asked.join(', ')}]`);
+  // The carrier's smoke mortar (docs/ctf.md, "Getting away"): two clouds laid by the tank as the flag came aboard, drawn on this page.
+  const smoked = await waitFor('the carrier\'s smoke drawn', () => {
+    const t = evalInApp('window.__drive.state()');
+    const near = evalInApp('window.__smoke.clouds()').filter((c) => Math.hypot(c.laidX - t.x, c.laidZ - t.z) < 45);
+    return ctf().smoke.length >= 6 && near.length >= 2 ? near : null;
+  }, 5000).catch(() => null);
+  check('Taking the flag fires the carrier\'s smoke mortar: two clouds laid by the tank, drawn on the page', smoked !== null,
+    smoked ? '' : `match smoke [${ctf().smoke.join(', ')}], clouds ${JSON.stringify(evalInApp('window.__smoke.clouds()'))}`);
 
   await menuButtonPress();
   await menuClick('menu-ctf-stop');

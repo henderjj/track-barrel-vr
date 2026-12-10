@@ -30,7 +30,9 @@ import {
   noCtf,
   parseCtf,
 } from '../src/sim/ctf.js';
-import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
+import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, firingShots, movingAim, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
+import { SMOKE, SMOKE_LIFE } from '../src/sim/ammo.js';
+import { groundHeight } from '../src/sim/terrain.js';
 import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain } from '../src/sim/team-ai.js';
 import { homesOf } from '../src/sim/skirmish.js';
 import { LINES } from '../src/sim/commander-voice.js';
@@ -482,6 +484,121 @@ describe('capture the flag: the carrier picks the safer lane home', () => {
     const hold = enemyAt(c, 10, 20);
     run(c, crew, TANK_AI.carryReplan + 1, true, 0.1, hold);
     expect(wide(c)).toBeGreaterThan(350);
+  });
+});
+
+describe('capture the flag: getting away (docs/ctf.md, "Getting away")', () => {
+  /** The crew halted in their flag's ring, facing home (heading 0 faces −z; home is south, +z): taken after CTF.takeFor s. */
+  function takeIt(c: CaptureTheFlag): FightCrew {
+    const crew = crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + 4, Math.PI);
+    run(c, crew, CTF.takeFor + 0.2);
+    expect(c.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+    return crew;
+  }
+
+  it("lays the carrier's smoke behind it as it takes the flag (no enemy known), again after each volley's wait, and lets it thin away", () => {
+    const c = matchOf(3, { guns: false });
+    emptyField(c);
+    expect(c.smoke).toHaveLength(0);
+    const crew = takeIt(c);
+    const M = CTF.mortar;
+    expect(c.smoke).toHaveLength(2);
+    // Facing home (+z), behind is −z, towards their farm: one bomb either side.
+    const xs = c.smoke.map((k) => k.x - crew.x).sort((a, b) => a - b);
+    expect(xs[0]).toBeCloseTo(-M.side, 3);
+    expect(xs[1]).toBeCloseTo(M.side, 3);
+    for (const k of c.smoke) {
+      expect(k.z - crew.z).toBeCloseTo(-M.back, 3);
+      expect(k.y).toBeCloseTo(groundHeight(k.x, k.z), 5);
+    }
+    expect(c.shared().smoke).toHaveLength(6);
+    // The next volley where the carrier is by then.
+    crew.z += 60;
+    run(c, crew, M.volleys[1] + 0.2);
+    expect(c.smoke).toHaveLength(2 * M.volleys.length);
+    expect(c.smoke[3].z - crew.z).toBeCloseTo(-M.back, 3);
+    // No more than its volleys a carry.
+    run(c, crew, 30);
+    expect(c.smoke).toHaveLength(2 * M.volleys.length);
+    // Gone once thinned away, off the shared state too.
+    run(c, crew, SMOKE_LIFE);
+    expect(c.smoke).toHaveLength(0);
+    expect(c.shared().smoke).toEqual([]);
+    // Every cloud a match's carriers can have at once fits the page's smoke (with the crew's own rounds).
+    expect(SMOKE.max).toBeGreaterThanOrEqual(2 * M.volleys.length * 2);
+  });
+
+  it('throws it towards the nearest enemy its team knows of, between the carrier and it', () => {
+    const c = matchOf(3, { guns: false });
+    // One enemy tank left, 150 m off to the carrier's side across open ground, and one ally beside the carrier to see it.
+    for (let i = 1; i < MAX_FIGHT; i++) if (i !== 1 && i !== 5) c.fight.kill(i, -1);
+    const foe = c.fight.units[5];
+    const ally = c.fight.units[1];
+    const crew = crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + 4, Math.PI);
+    let seen = false;
+    // Its team has it in sight as the flag comes aboard.
+    run(c, crew, CTF.takeFor + 0.2, true, 0.1, () => {
+      ally.x = crew.x - 15;
+      ally.z = crew.z + 10;
+      ally.speed = 0;
+      foe.x = crew.x + 150;
+      foe.z = crew.z - 40;
+      foe.speed = 0;
+      seen ||= c.fight.nearestKnown(c.fight.units[0], CTF.mortar.threat) === 5;
+    });
+    expect(c.flags[1].at).toBe('carried');
+    expect(seen).toBe(true);
+    expect(c.smoke).toHaveLength(2);
+    const mx = (c.smoke[0].x + c.smoke[1].x) / 2 - crew.x;
+    const mz = (c.smoke[0].z + c.smoke[1].z) / 2 - crew.z;
+    expect(Math.hypot(mx, mz)).toBeCloseTo(CTF.mortar.out, 0);
+    // Out towards it, not behind.
+    expect((mx * (foe.x - crew.x) + mz * (foe.z - crew.z)) / (Math.hypot(mx, mz) * Math.hypot(foe.x - crew.x, foe.z - crew.z))).toBeGreaterThan(0.95);
+  });
+
+  it('hides the carrier from the farm behind it once the smoke has grown, and from nobody before the take', () => {
+    const c = matchOf(3, { guns: false });
+    emptyField(c);
+    const behind: [number, number, number] = [THEIR_FLAG[0], groundHeight(THEIR_FLAG[0], THEIR_FLAG[1] - 80) + 2.4, THEIR_FLAG[1] - 80];
+    const carrier = (crew: FightCrew): [number, number, number] => [crew.x, groundHeight(crew.x, crew.z) + 1.5, crew.z];
+    const before = crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + 4, Math.PI);
+    expect(c.smokeClear(behind, carrier(before))).toBe(true);
+    const crew = takeIt(c);
+    // Driving off home, 40 m on, the screen grown.
+    crew.z += 40;
+    run(c, crew, 5);
+    expect(c.smokeClear(behind, carrier(crew))).toBe(false);
+    // Seen from the side, well clear of the screen.
+    const side: [number, number, number] = [crew.x + 150, groundHeight(crew.x + 150, crew.z) + 2.4, crew.z];
+    expect(c.smokeClear(side, carrier(crew))).toBe(true);
+  });
+
+  it('shares its smoke, so the guest lays the same clouds as old as the host\'s', () => {
+    const c = matchOf(3);
+    emptyField(c);
+    takeIt(c);
+    run(c, crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + 30, Math.PI), 2);
+    const s = c.shared();
+    const back = parseCtf(JSON.parse(JSON.stringify({ t: 'ctf', ...s })));
+    expect(back?.smoke).toHaveLength(6);
+    for (let k = 0; k < 2; k++) {
+      expect(back!.smoke[3 * k]).toBeCloseTo(c.smoke[k].x, 1);
+      expect(back!.smoke[3 * k + 1]).toBeCloseTo(c.smoke[k].z, 1);
+      expect(back!.time - back!.smoke[3 * k + 2]).toBeCloseTo(c.time - c.smoke[k].laidAt, 1);
+    }
+    expect(parseCtf({ phase: 'on', smoke: [1, 2] })?.smoke).toEqual([]);
+  });
+
+  it("aims worse the faster the AI tank firing is going, not a flat penalty on the move", () => {
+    expect(movingAim(0)).toBe(1);
+    expect(movingAim(0.4)).toBe(1);
+    expect(movingAim(2)).toBeCloseTo(2.2, 5);
+    expect(movingAim(4.5)).toBeCloseTo(3.7, 5);
+    expect(movingAim(9)).toBeCloseTo(6.4, 5);
+    expect(movingAim(-3)).toBe(movingAim(3));
+    // Each shot's fall corrects the next only from the halt.
+    expect(firingShots(3, 0)).toBe(3);
+    expect(firingShots(3, 4)).toBe(0);
   });
 });
 
