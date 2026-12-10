@@ -342,7 +342,10 @@ function inStreamBand(wx: number, wz: number): boolean {
  */
 export function mapWaterDepth(x: number, z: number): number {
   const w = waterAt(x, z);
-  return w === -Infinity ? 0 : Math.max(0, w - groundHeight(x, z));
+  if (w === -Infinity) return 0;
+  // On a bridge's deck over the water the tracks are dry (the river under it is no ford to slow or drown in).
+  if (bridgeDeckHeight(x, z) >= w) return 0;
+  return Math.max(0, w - groundHeight(x, z));
 }
 
 /** How deep the ford's water is at (x, z), m (0 dry): the course's ford, or a map's own ford (F5.21). */

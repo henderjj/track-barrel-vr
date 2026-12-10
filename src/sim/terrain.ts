@@ -232,3 +232,55 @@ export function obstacleDistance(o: Obstacle, px: number, pz: number, normal: [n
   normal[1] = -nx * s + nz * c;
   return d;
 }
+
+/**
+ * Whether a point at (px, pz) moving along (ux, uz) (any length) runs into
+ * obstacle `o`'s nearest copy grown by `margin` m if it keeps going
+ * straight: true if it is already within it. A point closing on a box's
+ * corner or a rock's side that passes it by (a parapet's end beside the
+ * way onto a bridge, a gateway's post) never reaches it.
+ */
+export function obstacleAhead(o: Obstacle, px: number, pz: number, ux: number, uz: number, margin: number): boolean {
+  const dx = wrapTile(px - o.x);
+  const dz = wrapTile(pz - o.z);
+  if (o.kind === 'rock') {
+    // Ray against the circle: the nearest the line comes to the middle, ahead of the point.
+    const r = o.r + margin;
+    const uu = ux * ux + uz * uz;
+    if (dx * dx + dz * dz <= r * r) return true;
+    if (uu === 0) return false;
+    const along = -(dx * ux + dz * uz) / uu;
+    if (along <= 0) return false;
+    const cx = dx + ux * along;
+    const cz = dz + uz * along;
+    return cx * cx + cz * cz <= r * r;
+  }
+  // Into the box's own axes, as obstacleDistance, then the slab test.
+  const c = Math.cos(o.yaw);
+  const s = Math.sin(o.yaw);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  const vx = ux * c - uz * s;
+  const vz = ux * s + uz * c;
+  // Each slab's entry and exit along the ray, without allocating (this runs for every outline point near an obstacle each step).
+  const hx = o.hx + margin;
+  const hz = o.hz + margin;
+  // Moving parallel to a slab and outside it: never inside it.
+  if (Math.abs(vx) < 1e-12 && Math.abs(lx) > hx) return false;
+  if (Math.abs(vz) < 1e-12 && Math.abs(lz) > hz) return false;
+  let near = 0;
+  let far = Infinity;
+  if (Math.abs(vx) >= 1e-12) {
+    const a = (-hx - lx) / vx;
+    const b = (hx - lx) / vx;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  if (Math.abs(vz) >= 1e-12) {
+    const a = (-hz - lz) / vz;
+    const b = (hz - lz) / vz;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  return near <= far;
+}
