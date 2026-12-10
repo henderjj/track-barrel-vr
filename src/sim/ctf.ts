@@ -69,6 +69,8 @@ export const CTF = {
   seed: 5220,
   /** The practice shortcuts: the crew this far from their flag (At their flag), m; carrying, this far from home with two enemies this far behind (Carrying home); defending, two enemies this far out from our flag (Defend). */
   practice: { flag: 22, home: 300, chasers: 250, attackers: 220 },
+  /** A page briefs a match only this soon after its start, s (a guest joining later isn't briefed). */
+  briefWithin: 10,
 } as const;
 
 /** One flag as both pages share it. */
@@ -94,6 +96,8 @@ export interface CtfStats {
   returns: [number, number];
   /** Tanks each team lost (the crew's counted in team 0's). */
   lost: [number, number];
+  /** AI tanks each team had replaced (reinforcements on). */
+  reinforced: [number, number];
   /** Knocked out by the crew, and by its allies (tanks and guns). */
   crewKills: number;
   allyKills: number;
@@ -141,7 +145,7 @@ function freshFlag(x: number, z: number): CtfFlag {
 }
 
 function freshStats(): CtfStats {
-  return { returns: [0, 0], lost: [0, 0], crewKills: 0, allyKills: 0, crewLost: 0, carried: 0 };
+  return { returns: [0, 0], lost: [0, 0], reinforced: [0, 0], crewKills: 0, allyKills: 0, crewLost: 0, carried: 0 };
 }
 
 export function noCtf(): CtfShared {
@@ -357,6 +361,7 @@ export class CaptureTheFlag {
         if (!p) continue;
         this.wreck(u.x, u.z, u.heading, u.team);
         f.revive(i, p[0], p[1], p[2]);
+        this.stats.reinforced[u.team]++;
         this.down[i] = -1;
         this.version++;
       }
@@ -532,7 +537,7 @@ export class CaptureTheFlag {
       flags: [{ ...this.flags[0] }, { ...this.flags[1] }],
       crewDown: this.crewDown,
       wrecks: [...this.wrecks],
-      stats: { ...this.stats, returns: [...this.stats.returns], lost: [...this.stats.lost] },
+      stats: { ...this.stats, returns: [...this.stats.returns], lost: [...this.stats.lost], reinforced: [...this.stats.reinforced] },
       v: this.version,
     };
   }
@@ -581,6 +586,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     stats: {
       returns: pair(st.returns),
       lost: pair(st.lost),
+      reinforced: pair(st.reinforced),
       crewKills: num(st.crewKills, 0),
       allyKills: num(st.allyKills, 0),
       crewLost: num(st.crewLost, 0),
@@ -641,22 +647,51 @@ export function ctfBrief(s: Readonly<CtfShared>, homes: readonly (readonly [numb
   return `Capture the flag: their flag is at the north farm, ${d.toLocaleString('en-GB')} m. Bring it home to ours.${with_} First to ${s.captures}`;
 }
 
-/** A note for the board: its words and whether it is good or bad news. */
+/**
+ * A note for the board: its words, whether it is good or bad news, and the
+ * commander's call for it (docs/ctf.md, "The commander": clips in
+ * public/audio/commander, words in LINES in src/sim/commander-voice.ts).
+ */
 export interface CtfNote {
   text: string;
   tone?: 'good' | 'bad';
+  say?: readonly string[];
+}
+
+/** The allies whose "has it" the commander can say (TEAM_NAMES[0] after Able). */
+const SAID_NAMES: ReadonlySet<string> = new Set(['Baker', 'Charlie', 'Dog', 'Easy']);
+
+/** Most captures the commander can count ("That's three to us"): the long match's. */
+const SAID_SCORES = 3;
+
+const score = (side: 'us' | 'them', n: number): readonly string[] => [`ctf-score-${side}-${Math.max(1, Math.min(SAID_SCORES, n))}`];
+
+/** The brief's call; the board's words are ctfBrief's. */
+export const CTF_BRIEF_SAY: readonly string[] = ['ctf-brief'];
+
+/**
+ * Whether a match has just begun, so the brief goes on this page's board
+ * and is called: on now, and either off before or its clock gone back (a
+ * new match over the old one). A guest who joins long after the start
+ * isn't briefed.
+ */
+export function ctfBegun(was: Readonly<CtfShared>, now: Readonly<CtfShared>): boolean {
+  if (now.phase !== 'on' || now.time > CTF.briefWithin) return false;
+  return was.phase !== 'on' || now.time < was.time - CTF.briefWithin / 5;
 }
 
 /**
  * What changed between two of the match's states, as notes for the crew
  * board (docs/ctf.md, "The board"): flags taken, dropped, returned and
  * scored, our carrier waiting for our flag, the crew's replacement tank,
- * the result.
+ * reinforcements, the result. Each says its commander's call, except our
+ * own carrier dropping their flag (the knock-out is called instead).
  */
 export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): CtfNote[] {
   const out: CtfNote[] = [];
   if (now.phase !== 'on' && now.phase !== was.phase && was.phase === 'on') {
-    out.push({ text: ctfDebrief(now), tone: now.phase === 'won' ? 'good' : now.phase === 'lost' ? 'bad' : undefined });
+    const end = now.phase === 'won' ? 'ctf-won' : now.phase === 'lost' ? 'ctf-lost' : 'ctf-draw';
+    out.push({ text: ctfDebrief(now), tone: now.phase === 'won' ? 'good' : now.phase === 'lost' ? 'bad' : undefined, say: [end] });
     return out;
   }
   if (now.phase !== 'on' || was.phase !== 'on') return out;
@@ -667,22 +702,54 @@ export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): Ctf
     const scoredBy = 1 - t;
     if (now.score[scoredBy] > was.score[scoredBy]) {
       const n = now.score[scoredBy];
-      out.push(scoredBy === 0 ? { text: `Flag home! That's ${n} to us`, tone: 'good' } : { text: `They've brought our flag home: ${n} to them`, tone: 'bad' });
+      out.push(
+        scoredBy === 0
+          ? { text: `Flag home! That's ${n} to us`, tone: 'good', say: score('us', n) }
+          : { text: `They've brought our flag home: ${n} to them`, tone: 'bad', say: score('them', n) },
+      );
       continue;
     }
     if (a.at !== 'carried' && b.at === 'carried') {
-      if (ours) out.push({ text: `They've got our flag! ${fightName(b.carrier)} has it`, tone: 'bad' });
-      else if (b.carrier === 0) out.push({ text: 'Flag aboard! Drive it home', tone: 'good' });
-      else out.push({ text: `Their flag's ours! ${fightName(b.carrier)} has it`, tone: 'good' });
+      if (ours) out.push({ text: `They've got our flag! ${fightName(b.carrier)} has it`, tone: 'bad', say: ['ctf-our-flag-taken'] });
+      else if (b.carrier === 0) out.push({ text: 'Flag aboard! Drive it home', tone: 'good', say: ['ctf-flag-aboard'] });
+      else {
+        const name = fightName(b.carrier);
+        const say = SAID_NAMES.has(name) ? ['ctf-ally-has-it', `ctf-${name.toLowerCase()}-has-it`] : ['ctf-ally-has-it'];
+        out.push({ text: `Their flag's ours! ${name} has it`, tone: 'good', say });
+      }
     } else if (a.at === 'carried' && b.at === 'dropped') {
-      out.push(ours ? { text: 'Our flag is dropped: get to it to send it home', tone: 'good' } : { text: `${a.carrier === 0 ? 'We' : fightName(a.carrier)} dropped their flag`, tone: 'bad' });
+      if (ours) out.push({ text: 'Our flag is dropped: get to it to send it home', tone: 'good', say: ['ctf-our-flag-dropped'] });
+      else if (a.carrier === 0) out.push({ text: 'We dropped their flag', tone: 'bad' });
+      else out.push({ text: `${fightName(a.carrier)} dropped their flag`, tone: 'bad', say: ['ctf-carrier-down'] });
     } else if (a.at !== 'home' && b.at === 'home') {
-      out.push(ours ? { text: "Our flag's back home", tone: 'good' } : { text: 'Their flag has gone back home', tone: 'bad' });
+      out.push(ours ? { text: "Our flag's back home", tone: 'good', say: ['ctf-our-flag-back'] } : { text: 'Their flag has gone back home', tone: 'bad', say: ['ctf-their-flag-back'] });
     }
-    if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad' });
+    if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad', say: ['ctf-hold-here'] });
   }
-  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank at the start line in ${CTF.crewBack} s`, tone: 'bad' });
+  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank at the start line in ${CTF.crewBack} s`, tone: 'bad', say: ['ctf-knocked-out'] });
+  if (was.crewDown >= 0 && now.crewDown < 0) out.push({ text: 'New tank: back in the fight', tone: 'good', say: ['ctf-back-in'] });
+  if (now.stats.reinforced[0] > was.stats.reinforced[0]) out.push({ text: 'Reinforcements: a new tank of ours coming up', tone: 'good', say: ['ctf-reinforcements'] });
+  if (now.stats.reinforced[1] > was.stats.reinforced[1]) out.push({ text: 'Enemy reinforcements: another of theirs coming', tone: 'bad', say: ['ctf-enemy-reinforcements'] });
   return out;
+}
+
+/** The match clock's warnings, latest first: this long before the limit, s, and their note. */
+const CLOCK_NOTES: readonly (readonly [number, CtfNote])[] = [
+  [60, { text: 'One minute left', say: ['ctf-one-minute'] }],
+  [300, { text: 'Five minutes left', say: ['ctf-five-minutes'] }],
+];
+
+/**
+ * The clock's warning as the match's time passes from `was` to `now`, s,
+ * against its `limit`, or null. Called every frame on both pages, so it
+ * allocates nothing.
+ */
+export function ctfClockNote(was: number, now: number, limit: number): CtfNote | null {
+  for (const [before, note] of CLOCK_NOTES) {
+    const at = limit - before;
+    if (at > 0 && was < at && now >= at) return note;
+  }
+  return null;
 }
 
 /** How far through the replacement's fade the view is, 0 (clear) to 1 (black), from the crew's time down. */

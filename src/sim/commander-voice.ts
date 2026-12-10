@@ -76,7 +76,34 @@ export const LINES: Readonly<Record<string, string>> = (() => {
     left: 'Left!',
     'just-right': 'Just right!',
     right: 'Right!',
+    // Capture the flag's news (docs/ctf.md, "The commander"; ctfNews in src/sim/ctf.ts). Approved by John on 10 December 2026.
+    'ctf-brief': "Right, lads! Their flag's at the north farm. Bring it home to ours. Driver, advance!",
+    'ctf-flag-aboard': "Flag's aboard! Driver, take us home!",
+    'ctf-ally-has-it': "Their flag's ours!",
+    'ctf-baker-has-it': 'Baker has it!',
+    'ctf-charlie-has-it': 'Charlie has it!',
+    'ctf-dog-has-it': 'Dog has it!',
+    'ctf-easy-has-it': 'Easy has it!',
+    'ctf-carrier-down': "Our carrier's knocked out! Their flag's on the ground!",
+    'ctf-their-flag-back': "Their flag's gone back home!",
+    'ctf-hold-here': "Our flag's taken! Hold here until it's back!",
+    'ctf-our-flag-taken': "They've got our flag! Get after them!",
+    'ctf-our-flag-dropped': "Our flag's dropped! Get to it and send it home!",
+    'ctf-our-flag-back': "Our flag's back home!",
+    'ctf-knocked-out': "We're knocked out! A new tank in fifteen seconds!",
+    'ctf-back-in': 'New tank! Back into the fight, lads!',
+    'ctf-reinforcements': 'Reinforcements coming up!',
+    'ctf-enemy-reinforcements': 'More enemy tanks coming!',
+    'ctf-five-minutes': 'Five minutes left!',
+    'ctf-one-minute': 'One minute left!',
+    'ctf-won': "We've won! Well done, lads!",
+    'ctf-lost': "They've won it. Bad luck, lads.",
+    'ctf-draw': "Time's up! It's a draw!",
   };
+  for (let n = 1; n <= 3; n++) {
+    lines[`ctf-score-us-${n}`] = `Flag home! That's ${NUMBERS[n - 1]} to us!`;
+    lines[`ctf-score-them-${n}`] = `They've got our flag home! That's ${NUMBERS[n - 1]} to them!`;
+  }
   for (let h = 1; h <= 12; h++) lines[`clock-${h}`] = `${cap(NUMBERS[h - 1])} o'clock!`;
   for (let r = 1; r <= 10; r++) lines[`range-${r * 100}`] = r === 10 ? 'One thousand!' : `${cap(NUMBERS[r - 1])} hundred!`;
   return lines;
@@ -213,6 +240,8 @@ export class CommanderQueue {
   private readonly lately = new Map<string, number>();
   /** Calls asked for since the page loaded (counted even when the voice is off). */
   asked = 0;
+  /** The last few calls asked for, by what the repeat check compares (their first line), newest last: for the tests. */
+  readonly askedKeys: string[] = [];
   /** The page's clock, s: the queue's own, as the board's clock stops and restarts with a fight or a drill. */
   now: () => number = () => performance.now() / 1000;
 
@@ -229,6 +258,8 @@ export class CommanderQueue {
     if (last !== undefined && now - last < REPEAT_SECONDS) return false;
     this.lately.set(first, now);
     this.asked++;
+    this.askedKeys.push(first);
+    if (this.askedKeys.length > 20) this.askedKeys.shift();
     this.waiting.push({ at: now, cue, first });
     while (this.waiting.length > QUEUE_SIZE) this.waiting.shift();
     return true;

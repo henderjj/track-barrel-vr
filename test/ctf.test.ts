@@ -15,10 +15,14 @@ const TWO_FARMS_TEAMS = TWO_FARMS.teams!;
 import {
   CaptureTheFlag,
   CTF,
+  CTF_BRIEF_SAY,
+  ctfBegun,
   ctfBrief,
+  ctfClockNote,
   ctfDebrief,
   ctfLine,
   ctfNews,
+  type CtfFlag,
   type CtfSettings,
   crewFade,
   defaultCtfSettings,
@@ -29,6 +33,7 @@ import {
 import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
 import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain } from '../src/sim/team-ai.js';
 import { homesOf } from '../src/sim/skirmish.js';
+import { LINES } from '../src/sim/commander-voice.js';
 
 beforeAll(() => useMap(TWO_FARMS));
 afterAll(() => useMap(DEFAULT_MAP));
@@ -253,12 +258,14 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(c.fight.units[e.id].alive).toBe(true);
     expect(c.wrecks[3]).toBe(1);
     expect(c.stats.lost[1]).toBe(1);
+    expect(c.stats.reinforced).toEqual([0, 1]);
     expect(c.fight.units[0].kills).toBe(1);
 
     const off = matchOf(3, { reinforce: false });
     off.fight.kill(MAX_SIDE + 1, 0);
     run(off, crew, CTF.reinforce + 5);
     expect(off.fight.units[MAX_SIDE + 1].alive).toBe(false);
+    expect(off.stats.reinforced).toEqual([0, 0]);
   });
 
   it('is won at the length\'s captures, lost if they get there first, and at the limit goes to the most captures or a draw', () => {
@@ -448,11 +455,11 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
     const c = matchOf(4);
     const was = c.shared();
     const now = { ...was, flags: [{ ...was.flags[0] }, { ...was.flags[1], at: 'carried' as const, carrier: 0 }] as typeof was.flags };
-    expect(ctfNews(was, now)).toEqual([{ text: 'Flag aboard! Drive it home', tone: 'good' }]);
+    expect(ctfNews(was, now)).toEqual([{ text: 'Flag aboard! Drive it home', tone: 'good', say: ['ctf-flag-aboard'] }]);
     const taken = { ...was, flags: [{ ...was.flags[0], at: 'carried' as const, carrier: MAX_SIDE + 1 }, { ...was.flags[1] }] as typeof was.flags };
     expect(ctfNews(was, taken)[0].text).toBe("They've got our flag! Tank B has it");
     const scored = { ...now, score: [1, 0] as [number, number], flags: [{ ...was.flags[0] }, { ...was.flags[1] }] as typeof was.flags };
-    expect(ctfNews(now, scored)[0]).toEqual({ text: "Flag home! That's 1 to us", tone: 'good' });
+    expect(ctfNews(now, scored)[0]).toEqual({ text: "Flag home! That's 1 to us", tone: 'good', say: ['ctf-score-us-1'] });
     const down = { ...was, crewDown: 0.1 };
     expect(ctfNews(was, down)[0].text).toMatch(/new tank/);
     const won = { ...scored, phase: 'won' as const };
@@ -460,6 +467,68 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
     expect(ctfLine(was)).toMatch(/^Us 0, them 0, 20:00 left. Our flag: home. Theirs: home$/);
     expect(ctfLine({ ...noCtf() })).toMatch(/Not running/);
     expect(ctfBrief(was, homes)).toMatch(/^Capture the flag: their flag is at the north farm, 1,100 m. Bring it home to ours. Baker, Charlie and Dog with us. First to 2$/);
+  });
+
+  it("has the commander call each piece of news (docs/ctf.md, \"The commander\"), every call a line John approved", () => {
+    const c = matchOf(5);
+    const was = c.shared();
+    const flags = (ours: Partial<CtfFlag>, theirs: Partial<CtfFlag>) => [{ ...was.flags[0], ...ours }, { ...was.flags[1], ...theirs }] as typeof was.flags;
+    const say = (now: typeof was, from = was) => ctfNews(from, now).map((n) => n.say);
+    // Their flag: taken by us, by each ally (named), dropped by an ally, by us (no call: the knock-out is called), gone home.
+    expect(say({ ...was, flags: flags({}, { at: 'carried', carrier: 0 }) })).toEqual([['ctf-flag-aboard']]);
+    expect(say({ ...was, flags: flags({}, { at: 'carried', carrier: 1 }) })).toEqual([['ctf-ally-has-it', 'ctf-baker-has-it']]);
+    expect(say({ ...was, flags: flags({}, { at: 'carried', carrier: 4 }) })).toEqual([['ctf-ally-has-it', 'ctf-easy-has-it']]);
+    const allyCarrying = { ...was, flags: flags({}, { at: 'carried', carrier: 2 }) };
+    expect(say({ ...was, flags: flags({}, { at: 'dropped' }) }, allyCarrying)).toEqual([['ctf-carrier-down']]);
+    const weCarry = { ...was, flags: flags({}, { at: 'carried', carrier: 0 }) };
+    expect(ctfNews(weCarry, { ...was, flags: flags({}, { at: 'dropped' }) })).toEqual([{ text: 'We dropped their flag', tone: 'bad' }]);
+    expect(say(was, { ...was, flags: flags({}, { at: 'dropped' }) })).toEqual([['ctf-their-flag-back']]);
+    expect(say({ ...weCarry, flags: flags({}, { at: 'carried', carrier: 0, waiting: true }) }, weCarry)).toEqual([['ctf-hold-here']]);
+    // Our flag: taken, dropped, back home.
+    const taken = { ...was, flags: flags({ at: 'carried', carrier: MAX_SIDE }, {}) };
+    expect(say(taken)).toEqual([['ctf-our-flag-taken']]);
+    expect(say({ ...was, flags: flags({ at: 'dropped' }, {}) }, taken)).toEqual([['ctf-our-flag-dropped']]);
+    expect(say(was, { ...was, flags: flags({ at: 'dropped' }, {}) })).toEqual([['ctf-our-flag-back']]);
+    // The score, up to three, either way.
+    for (const n of [1, 2, 3]) {
+      expect(say({ ...was, score: [n, 0] }, { ...was, score: [n - 1, 0] })).toEqual([[`ctf-score-us-${n}`]]);
+      expect(say({ ...was, score: [0, n] }, { ...was, score: [0, n - 1] })).toEqual([[`ctf-score-them-${n}`]]);
+    }
+    // The crew knocked out and back; reinforcements either side.
+    expect(say({ ...was, crewDown: 0.1 })).toEqual([['ctf-knocked-out']]);
+    expect(say(was, { ...was, crewDown: 14.9 })).toEqual([['ctf-back-in']]);
+    const st = was.stats;
+    expect(say({ ...was, stats: { ...st, reinforced: [1, 0] } })).toEqual([['ctf-reinforcements']]);
+    expect(say({ ...was, stats: { ...st, reinforced: [0, 2] } })).toEqual([['ctf-enemy-reinforcements']]);
+    // The result.
+    expect(say({ ...was, phase: 'won' })).toEqual([['ctf-won']]);
+    expect(say({ ...was, phase: 'lost' })).toEqual([['ctf-lost']]);
+    expect(say({ ...was, phase: 'draw' })).toEqual([['ctf-draw']]);
+    expect(CTF_BRIEF_SAY).toEqual(['ctf-brief']);
+    // Every call is a line with words (and so a clip: test/commander-voice.test.ts).
+    const all = [CTF_BRIEF_SAY, ['ctf-five-minutes', 'ctf-one-minute']].flat();
+    for (const id of all) expect(LINES[id], id).toBeTruthy();
+    for (const n of [1, 2, 3]) expect(LINES[`ctf-score-us-${n}`] && LINES[`ctf-score-them-${n}`]).toBeTruthy();
+    for (const name of ['baker', 'charlie', 'dog', 'easy']) expect(LINES[`ctf-${name}-has-it`]).toBeTruthy();
+  });
+
+  it('briefs a match as it begins on a page, not one joined late; warns at five minutes and one minute left', () => {
+    const off = noCtf();
+    const on = { ...matchOf(4).shared(), time: 0.2 };
+    expect(ctfBegun(off, on)).toBe(true);
+    expect(ctfBegun(on, { ...on, time: 0.4 })).toBe(false);
+    // A guest's clock runs on between messages: the host's a little behind isn't a new match, a restart is.
+    expect(ctfBegun({ ...on, time: 6 }, { ...on, time: 5.5 })).toBe(false);
+    expect(ctfBegun({ ...on, time: 300 }, { ...on, time: 0.1 })).toBe(true);
+    expect(ctfBegun(off, { ...on, time: 400 })).toBe(false);
+    const limit = 20 * 60;
+    expect(ctfClockNote(899, 900.02, limit)?.say).toEqual(['ctf-five-minutes']);
+    expect(ctfClockNote(900.02, 900.04, limit)).toBeNull();
+    expect(ctfClockNote(1139.99, 1140, limit)?.say).toEqual(['ctf-one-minute']);
+    expect(ctfClockNote(10, 11, limit)).toBeNull();
+    // A short match (12 minutes) still warns at five; a limit under five minutes only at one.
+    expect(ctfClockNote(419.9, 420, 12 * 60)?.text).toBe('Five minutes left');
+    expect(ctfClockNote(0, 0.1, 4 * 60)).toBeNull();
   });
 });
 

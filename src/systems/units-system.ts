@@ -15,7 +15,7 @@ import { AMMO, smokeBlocks } from '../sim/ammo.js';
 import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
 import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
-import { CaptureTheFlag, CTF, ctfBrief, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
+import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
 import {
   type FightContext,
   type FightCrew,
@@ -345,6 +345,8 @@ export class UnitsSystem extends createSystem({}) {
   private ctfV = -1;
   private ctfSentV = -1;
   private ctfSentAt = 0;
+  /** The match's time when the clock's warnings were last looked at, s. */
+  private ctfClockWas = 0;
   skirmishSize: number = SKIRMISH.size;
   shownFight: FightShared = noFight();
   shownSkirmish: SkirmishShared = noSkirmish();
@@ -690,7 +692,7 @@ export class UnitsSystem extends createSystem({}) {
     this.firedOnUs.fill(0);
     this.pendingKills.length = 0;
     this.fightSeen.length = 0;
-    crewLog.post(ctfBrief(this.ctf.shared(), flagHomes(activeMap())));
+    // The brief goes on the board with the match's first news (showCtf), on both pages.
     this.afterChange();
     console.info(`[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`);
   }
@@ -723,8 +725,26 @@ export class UnitsSystem extends createSystem({}) {
 
   /** The match as the host has it: its news on the board. */
   private showCtf(c: CtfShared): void {
-    for (const note of ctfNews(this.shownCtf, c)) crewLog.post(note.text, note.tone);
+    // A match begun, or first seen here part way through: its clock's warnings count from now.
+    if (c.phase === 'on' && this.shownCtf.phase !== 'on') this.ctfClockWas = c.time;
+    if (ctfBegun(this.shownCtf, c)) {
+      crewLog.post(ctfBrief(c, flagHomes(activeMap())), 'info', CTF_BRIEF_SAY);
+      this.ctfClockWas = c.time;
+    }
+    for (const note of ctfNews(this.shownCtf, c)) crewLog.post(note.text, note.tone, note.say);
     this.shownCtf = c;
+  }
+
+  /** The match clock's warnings (five minutes, one minute left), as its time passes on this page. */
+  private ctfClock(): void {
+    const c = this.shownCtf;
+    if (c.phase !== 'on') {
+      this.ctfClockWas = 0;
+      return;
+    }
+    const note = ctfClockNote(this.ctfClockWas, c.time, c.limit);
+    if (note) crewLog.post(note.text, note.tone, note.say);
+    this.ctfClockWas = c.time;
   }
 
   /** Where AI tank `id` is drawn here. */
@@ -821,6 +841,7 @@ export class UnitsSystem extends createSystem({}) {
     const paused = netLink.connected && crewPresence.paused;
     if (netLink.isHost) this.host(dt, paused);
     else this.guest(dt);
+    this.ctfClock();
     this.draw();
   }
 

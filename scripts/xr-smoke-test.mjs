@@ -4253,7 +4253,7 @@ async function partFour() {
  *      on Two Farms with the tank parked by their flag, both masts and their
  *      flag drawn, our two guns dug in and theirs left out; placed in the
  *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
- *      says so; Stop ends the match and every AI tank and gun goes.
+ *      says so, and the commander calls the brief and the flag; Stop ends the match and every AI tank and gun goes.
  */
 async function theCaptureTheFlag() {
   const ctf = () => evalInApp('window.__ctf.state()');
@@ -4287,6 +4287,14 @@ async function theCaptureTheFlag() {
   check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
     aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
     `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);
+  // The commander's calls for them (asked for whether or not this page's audio runs): the brief as it began, then the flag.
+  const asked = await waitFor('the commander asked to call the flag', () => {
+    const keys = evalInApp('window.__commander.askedKeys()');
+    return keys.includes('ctf-brief') && keys.includes('ctf-flag-aboard') ? keys : null;
+  }, 5000).catch(() => evalInApp('window.__commander.askedKeys()'));
+  check('The commander calls the brief as the match begins and "Flag\'s aboard!" as it comes aboard',
+    asked.indexOf('ctf-brief') >= 0 && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'),
+    `asked [${asked.join(', ')}]`);
 
   await menuButtonPress();
   await menuClick('menu-ctf-stop');
