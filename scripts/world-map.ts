@@ -58,7 +58,6 @@ import { LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
 import { HILL as HOLD } from '../src/sim/hill.js';
 import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, riverZ, VILLAGE } from '../src/sim/maps/escort.js';
 import { FLAG_RING, FORDS, TWO_FARMS } from '../src/sim/maps/two-farms.js';
-import { MAP_ROADS } from '../src/sim/map-roads.js';
 import { MAP_BRIDGES, MAP_WATERS } from '../src/sim/map-bridges.js';
 import { MAP_WOODS } from '../src/sim/map-woods.js';
 
