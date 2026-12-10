@@ -1223,6 +1223,15 @@ async function ctfChecks(host, guest, label) {
   }, 20000).catch(() => null);
   check(`Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`, aboard !== null,
     aboard ? '' : JSON.stringify((await ctf(guest)).flags));
+  // The carrier's smoke mortar (docs/ctf.md, "Getting away"): the host's clouds laid on the guest's page too, where the host laid them.
+  const smoked = await waitFor("the carrier's smoke on the guest's page", async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds() }))));
+    if (h.smoke.length < 6) return null;
+    const laid = [0, 3].map((k) => [h.smoke[k], h.smoke[k + 1]]);
+    return laid.every(([x, z]) => g.clouds.some((c) => Math.hypot(c.laidX - x, c.laidZ - z) < 0.5)) ? g : null;
+  }, 10000).catch(() => null);
+  check(`The host's smoke mortar, fired as the flag came aboard, lays the same clouds on the guest's page (${label})`, smoked !== null,
+    smoked ? '' : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds().map((c) => [c.laidX, c.laidZ]) }))))));
   // The guest's own commander calls its board's notes: the brief as the match began there, then the flag.
   const asked = await guest.page.evaluate(() => window.__commander.askedKeys());
   check(`The guest's commander calls the brief and "Flag's aboard!" as its board posts them (${label})`,

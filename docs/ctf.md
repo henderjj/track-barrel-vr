@@ -10,6 +10,7 @@ Terms used here: the **ring** is the circle round a flag's mast where a tank hal
 - **Flag practice** has the plan's three shortcuts for headset checks: **At their flag** (the crew's tank parked 22 m from their flag on our side of its mast, their guns left out), **Carrying home** (their flag aboard, 300 m from home, two of theirs 250 m behind and coming on) and **Defend** (the crew at our farm, two of theirs 220 m out and coming for our flag).
 - **Team size** (3, 4 or 5 a side, the crew's tank counted; 4 by default), **Match length** (Short: first to 1 capture, 12 minutes; Standard: first to 2, 20 minutes; Long: first to 3, 30 minutes), **Base guns** (on or off) and **Reinforcements** (on or off) set the next match. Battle → Allies' skill and the Battle tab's tuning apply as in a skirmish. The line under the rows reads, for example, "Us 1, them 0, 14:20 left. Our flag: home. Theirs: Charlie has it, 400 m out".
 - **The flags.** Each farm has a 6 m mast with its team's flag (ours blue, theirs red) and a ring of 24 white stones 25 m across round it. A tank that halts (under 0.5 m/s) inside the enemy's ring for 5 s takes the flag: it leaves the mast, and an AI carrier flies it as a pennant from its aerial. A carrier is spotted 1.5 times quicker, and every enemy that can see it takes it as its target first.
+- **The smoke mortar.** As a tank takes the flag, its 2-inch smoke mortar (the bomb thrower in a Sherman's turret roof) throws two bombs towards the nearest enemy its team has seen within 400 m, 35 m out (or half way, if the enemy is nearer than 70 m) and 12 m either side of the line to it, and two more 15 s later from where it is by then; with no enemy seen, 15 m behind it. That is four smoke rounds' clouds (each as a smoke shell's, about 22 m across and a minute long) between the carrier and whoever would shoot at it as it drives off. Every carrier fires it, the crew's tank too (the crew needn't do anything), and both pages draw the clouds.
 - **Scoring.** The carrier scores by driving into its own ring while its own flag is on its mast. If its own flag is away, it waits there ("Our flag is taken: hold here until it's back").
 - **Dropped.** A carrier knocked out drops the flag where it stands, on a short stake. A tank of the flag's own side halting within 15 m of it for 3 s sends it home; a tank of the other side halting there for 3 s picks it up. Left alone for 60 s it goes home by itself.
 - **Knocked out.** The crew's view fades to black over the last 1.5 s of 15 s, then the crew is in a new tank at the start line, mended and with a full rack, fading back in; the old tank stays as a wreck. An AI tank knocked out is replaced at its team's start line 90 s later, its wreck staying (Reinforcements off: never).
@@ -47,7 +48,8 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
   6. the rest **take** their flag by the three lanes (the middle, our left and our right), each first to a fighting position on its lane on our side of the river, then, once all are posted or after 40 s, on to the flag together;
   7. their flag already away: the rest **advance** to forward positions.
 - **The carrier's lane.** A carrier plans its way home round the enemy its team knows of: every live enemy tank or gun that any of its team's tanks has spotted (spotting fades once out of sight, so one seen a little while ago still counts). Each stretch of the road graph within 450 m of a known enemy costs more time in the plan, up to five times its own right beside one (`THREAT` in `road-graph.ts`), so with the enemy on the bridge it takes a ford, about 480 m and two minutes longer, and with the enemy at a ford it keeps to the bridge. It plans again every 6 s on the way, and changes trip only for another lane (its furthest point 120 m or more to the other side of the straight way home), so it keeps its pace on the way it has.
-- **The tree** (`tank-ai.ts`) gained two branches: a tank halted at a flag holds there (taking, returning or picking it up) before anything else but being knocked out, and a carrier drives home before fighting. A tank on a take, chase or recover job never halts to fight: it fires on the move at what is within 200 m, its aim 2.5 times wider, and it doesn't bound on a long trip.
+- **The tree** (`tank-ai.ts`) gained two branches: a tank halted at a flag holds there (taking, returning or picking it up) before anything else but being knocked out, and a carrier drives home before fighting. A tank on a take, chase or recover job never halts to fight: it fires on the move at what is within 200 m, and it doesn't bound on a long trip.
+- **Firing on the move** (every AI tank, 10 December 2026): the faster it goes, the wider its shots fall: 1 + 0.6 × its speed in m/s times the spread from the halt (`movingAim`), so 2.2 times at a crawl of 2 m/s, 3.7 times at 10 mph and 6.4 times at full road speed (it was a flat 2.5 times at any speed). And a gunner on the move can't walk his shots onto the target: each shot on the move is laid like a first shot, its fall correcting nothing (`firingShots`). Wartime trials found the Sherman's gyrostabiliser gained little over a gun with none on the move, and much less beyond 250 yards, and British crews found hits on the move so rare that they fired from the halt ([US trial report](https://digirepo.nlm.nih.gov/pdf/nlm:nlmuid-101677968-bk), [British report via Battlefront forum](https://community.battlefront.com/topic/32314-british-use-of-gyros-and-other-good-info)).
 - **The base guns** are units of the fight (ids 10 to 13 after the ten tanks), so the same spotting, sight lines and fall of shot serve them. They never move or join a brain; a gun shows only 1.1 m above the ground and is a smaller target than a tank (its hit box 0.55 of a tank's). Guns aren't tanks: a team with no tank left has none, guns or no.
 
 ## The numbers
@@ -76,11 +78,11 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 
 | Size | South captures | North captures | Flags taken | Decided | Mean length |
 | --- | --- | --- | --- | --- | --- |
-| 3 a side | 17 | 12 | 58 | 17 of 24 | 19:55 |
-| 4 a side | 17 | 14 | 60 | 18 of 24 | 19:21 |
-| 5 a side | 7 | 8 | 42 | 14 of 24 | 19:47 |
+| 3 a side | 22 | 15 | 52 | 16 of 24 | 18:54 |
+| 4 a side | 18 | 12 | 54 | 17 of 24 | 19:14 |
+| 5 a side | 13 | 11 | 34 | 14 of 24 | 19:09 |
 
-(Numbers since the carrier's lane choice, 2026-12-10.) Without a crew a standard match usually runs its full 20 minutes: about one flag in three taken reaches home, and the rest are dropped and returned. A crew that drives for the flag shortens it. CI checks that captures come to at least a quarter of a match each, every match sees at least one flag taken on average, stuck tanks stay rare and the work caps hold.
+(Numbers since the smoke mortar and aim on the move, 2026-12-10. A 24-match run's south and north differ by chance: over 1,200 matches they are even.) Without a crew a standard match usually runs its full 20 minutes: about one flag in three taken reaches home, and the rest are dropped and returned. A crew that drives for the flag shortens it. CI checks that captures come to at least a quarter of a match each, every match sees at least one flag taken on average, stuck tanks stay rare and the work caps hold.
 
 ### The carrier's lane choice (2026-12-10)
 
@@ -94,9 +96,21 @@ Measured with many more matches than CI plays (200 a size, 800 at 5 a side, the 
 
 Captures stay within run-to-run noise (about ±0.1 a match at 200 matches), and the sides stay even (south 442, north 442 captures over all 1,200 matches). Carriers now take a ford when the enemy is seen on the bridge, but that is not often: in 60 matches a size, 56 to 80% of flags dropped were dropped within 220 m of the farm they were taken from, before the carrier reaches the river, and three in four or more carriers were knocked out from behind by the enemy chasing them. Lane choice can't save those; what would is getting the flag out of the farm (the escort, the takers staying to cover the carrier).
 
+### Getting away (2026-12-10)
+
+Most taken flags were lost leaving the enemy's farm. Over 200 matches a size (main after #195), chasers knocked out 92 to 97% of the carriers lost, 66 to 77% of them from behind, at a median of 68 m; the base guns knocked out none of 593. John chose the carrier's smoke mortar and aim that worsens with the firer's speed (rather than making chasers halt to fire). Same seeds, before and after:
+
+| Size | Captures a match | Taken flags that got home | Decided |
+| --- | --- | --- | --- |
+| 3 a side | 1.19 → 1.66 | 51% → 71% | 62% → 68% |
+| 4 a side | 0.87 → 1.35 | 39% → 59% | 58% → 74% |
+| 5 a side | 0.63 → 1.04 | 43% → 66% | 44% → 62% |
+
+What each part does (captures a match at 3, 4 and 5 a side): the aim on the move alone, with no corrections on the move, 1.54, 1.37 and 0.89; with corrections still counted on the move, 1.26, 1.01 and 0.65. The smoke adds 0.12 and 0.15 at 3 and 5 a side thrown towards the enemy, about nothing thrown behind the carrier (1.48, 1.35, 0.96), so it is aimed. Run-to-run noise is about ±0.1. Other options measured and dropped: three escorts (0.98 at 4 a side), a 2 s take (0.86), the carrier no longer shot first (0.88). Report and probe: project files `ctf-balance/2026-12-10-getaway-options.md`.
+
 ## Sharing
 
-- **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings, clock, score, both flags, the crew's time down, the wrecks, the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
+- **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings, clock, score, both flags, the crew's time down, the wrecks, the carriers' smoke clouds (where and when each was laid; each page lays a new one as old as the match says), the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
 - **`ctf-ask`** (new, in `MAP_EVENTS`): the guest's Start, practice shortcut, Stop and settings go to the host, which waits for Two Farms first.
 - **PacketType 11 `Units`** carries the AI tanks' places as in a skirmish, the `Carrying` flag set on a carrier, and the guns' places never (they don't move). The fight's roster in the `units` event says which guns are in action.
 - The guest's shells at an AI tank or gun are decided on the host like any other shot.
@@ -117,17 +131,19 @@ Captures stay within run-to-run noise (about ±0.1 a match at 200 matches), and 
 
 ## Known gaps
 
-- The carrier steers round the enemy it knows of, but most carriers are lost leaving the enemy's farm, before a lane matters (above).
+- Most carriers that are lost are still lost leaving the enemy's farm, though fewer since the smoke mortar (above).
+- The crew's smoke mortar fires by itself as the flag comes aboard; there is no control in the turret to fire it.
+- With more captures the south (the crew's side) scores a little more than the north headless: 869 to 720 captures over 1,200 matches on two sets of seeds (it was even, 442 to 442, before). Every option that let more carriers home leant the same way, so something in the AI or the map favours the south's way home; not yet found.
 - Wrecks are drawn but aren't obstacles to drive round.
 - Guns fire with no muzzle flash of their own; their shots show as the tracer.
 - Standard matches between AI teams alone often go the full 20 minutes (above).
 
 ## Tests
 
-- `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the board's news and lines, the commander's call for each note, the brief and the clock's warnings, and the headless matches (`AI_MATCHES=50` for more).
+- `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the smoke mortar (where and when its volleys land, hiding the carrier, shared), aim on the move by speed, the board's news and lines, the commander's call for each note, the brief and the clock's warnings, and the headless matches (`AI_MATCHES=50` for more).
 - `test/z-fighting.test.ts`: the masts, flags, pennants and dropped flags.
-- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, the commander's brief, placed in the ring and the flag aboard in 5 s, on the board and called, Stop.
-- `scripts/net-test.mjs` `ctfChecks`: the guest's size reaching the host, the guest's practice shortcut starting the match on both pages, the host taking the flag and the guest's page showing it carried with the board's note, the guest's Stop. `ONLY_CTF=1` (or `=lag` for 150 ms) runs just these.
+- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, the commander's brief, placed in the ring and the flag aboard in 5 s, on the board and called, the smoke mortar's two clouds drawn, Stop.
+- `scripts/net-test.mjs` `ctfChecks`: the guest's size reaching the host, the guest's practice shortcut starting the match on both pages, the host taking the flag and the guest's page showing it carried with the board's note, the host's smoke clouds laid on the guest's page, the guest's Stop. `ONLY_CTF=1` (or `=lag` for 150 ms) runs just these.
 
 ## Headset check
 
@@ -135,7 +151,8 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. St
 
 1. Enter VR alone, driver's seat. Game menu (Y) → **Missions → Team size → 3 a side**, then **Flag practice → At their flag**. The view fades to Two Farms with their farm ahead. Look out through the periscope: their red flag on its mast in the yard, the ring of white stones round it. Say whether you can tell where the ring is from the seat.
 2. Drive into the ring and halt. After 5 s the board should say "Flag aboard! Drive it home", the commander should call "Flag's aboard! Driver, take us home!" over the intercom, and the red flag leave the mast. (He should also have given the brief as the match started.)
-3. **Flag practice → Carrying home**. Drive for our farm with their two tanks behind. Say whether they chase and fire, and whether the board's notes are clear.
+2b. As the flag comes aboard, look round through the periscope: two smoke clouds should be growing near the tank, between it and the nearest enemy your side has seen (15 m behind it if none), and two more 15 s later. Say whether they hide you from their farm, and whether they look right for a tank's smoke mortar.
+3. **Flag practice → Carrying home**. Drive for our farm with their two tanks behind. Say whether they chase and fire, whether their shots fall wide while they drive fast and closer when they slow or stop, and whether the board's notes are clear.
 4. Reach our blue flag's ring: the board should say "Flag home! That's 1 to us", the commander "Flag home! That's one to us!", and their flag go back on its mast. Say whether you could find our ring easily.
 5. **Flag practice → Defend**. Watch their two tanks come for our flag; knock one out (HE or AP) and say whether it is clear when they have it.
 6. Let a tank knock you out (or stay in front of a gun): the view fades to black, then 15 s after you're back at the start line in a new tank, fading in. Say whether the fade is comfortable.

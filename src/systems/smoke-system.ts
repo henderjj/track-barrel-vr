@@ -15,6 +15,11 @@ export function smokeClouds(): readonly Readonly<SmokeCloud>[] {
   return active?.clouds ?? [];
 }
 
+/** Lay a cloud at world (x, y, z) as a smoke round landing there would, laid `age` s ago (a capture the flag carrier's mortar, F5.22). */
+export function laySmoke(x: number, y: number, z: number, age = 0): void {
+  active?.lay(x, y, z, age);
+}
+
 /** The time the clouds' `laidAt` is on, s (this page's own clock). */
 export function smokeNow(): number {
   return active?.time ?? 0;
@@ -85,14 +90,14 @@ export class SmokeSystem extends createSystem({}) {
     };
   }
 
-  /** A smoke round landed at (x, y, z), world space: a new cloud, the oldest giving way if there are already SMOKE.max. */
-  lay(x: number, y: number, z: number): void {
+  /** A smoke round landed at (x, y, z), world space, `age` s ago: a new cloud, the oldest giving way if there are already SMOKE.max. */
+  lay(x: number, y: number, z: number, age = 0): void {
     // Clouds that have thinned away go first.
     for (let i = this.clouds.length - 1; i >= 0; i--) {
       if (smokeRadius(this.time - this.clouds[i].laidAt) <= 0) this.clouds.splice(i, 1);
     }
     if (this.clouds.length >= SMOKE.max) this.clouds.shift();
-    this.clouds.push({ x, y, z, laidAt: this.time });
+    this.clouds.push({ x, y, z, laidAt: this.time - age });
     console.info(`[Smoke] laid at (${x.toFixed(0)}, ${z.toFixed(0)})`);
   }
 

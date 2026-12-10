@@ -149,14 +149,24 @@ export const TANK_AI = {
   /** Its turret scans this far either side of its way while watching, rad, at this rate, rad/s. */
   scan: 0.6,
   scanRate: 0.25,
-  /** Capture the flag (F5.22): a flag's carrier is spotted this much quicker; it fires on the move at what is within `carrierFire` m, its aim this much the worse. */
+  /** Capture the flag (F5.22): a flag's carrier is spotted this much quicker; it fires on the move at what is within `carrierFire` m. */
   carrierSpot: 1.5,
   /** Going for a flag (take, recover, chase), it halts to fight only an enemy within this, m. */
   pushFight: 300,
   /** Within this of the flag (or the carrier) it is going for, m, it rushes in: no halting to fight, firing on the move. */
   rush: 300,
   carrierFire: 200,
-  movingAim: 2.5,
+  /**
+   * Firing on the move (every AI tank, the carrier's chasers too): its
+   * spread grows by this much a m/s of its own speed, so a tank creeping at
+   * 2 m/s shoots about 2.2 times as wide as from the halt, one at 10 mph
+   * (4.5 m/s) 3.7 times and one at full road speed (9 m/s) 6.4 times.
+   * Wartime trials found the Sherman's gyrostabiliser gained little, and
+   * fell off sharply beyond 250 yards; crews fired from the halt
+   * (docs/ctf.md, "Getting away"). Was a flat 2.5 at any speed. Nor
+   * does a shot on the move correct the next (firingShots).
+   */
+  movingAimPerSpeed: 0.6,
   /**
    * A carrier plans its way home again this often, s, round the enemy its
    * team knows of (spotted, or seen and not yet forgotten): a lane watched
@@ -169,6 +179,23 @@ export const TANK_AI = {
   /** An enemy counts as known to the carrier's team while any of the team's tanks has spotted it at least this much (spotting fades out of sight). */
   known: 0.5,
 } as const;
+
+/** How much wider an AI tank's shots fall fired at `speed` m/s than from the halt (TANK_AI.movingAimPerSpeed); 1 halted (under 0.5 m/s). */
+export function movingAim(speed: number): number {
+  const v = Math.abs(speed);
+  return v > 0.5 ? 1 + TANK_AI.movingAimPerSpeed * v : 1;
+}
+
+/**
+ * The shots a gunner counts towards laying on its target (the battery's
+ * layError: each shot's fall lets him correct the next): from the halt,
+ * every shot it has fired at it; on the move none, since a gun bouncing
+ * over the ground can't be walked onto the target, so each shot is laid
+ * like a first.
+ */
+export function firingShots(shots: number, speed: number): number {
+  return Math.abs(speed) > 0.5 ? 0 : shots;
+}
 
 /** How AI tanks lay and fire: the allies' numbers (F5.19) for both sides, so equal teams are equal. */
 export const AI_SPEC = ALLY_SPEC;
@@ -1060,6 +1087,25 @@ export class AiFight {
     }
   }
 
+  /** The nearest live enemy (tank or gun) of tank `u` that its team has spotted at least TANK_AI.known, within `within` m: its id, or -1. */
+  nearestKnown(u: Readonly<AiTank>, within: number): number {
+    let best = -1;
+    let bestD = within;
+    for (const e of this.units) {
+      if (!e.present || !e.alive || e.team === u.team) continue;
+      const d = Math.hypot(e.x - u.x, e.z - u.z);
+      if (d >= bestD) continue;
+      for (const v of this.units) {
+        if (v.present && v.alive && v.team === u.team && this.spotted[v.id * MAX_UNITS + e.id] >= TANK_AI.known) {
+          best = e.id;
+          bestD = d;
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
   /** The enemy of team `team` known to it, into `threats`: every live tank or gun of the other side any of its tanks has spotted at least TANK_AI.known. */
   private knownEnemy(team: Team): void {
     const th = this.threats;
@@ -1163,7 +1209,7 @@ export class AiFight {
     const crew = !t.ai;
     // A gun shows only its shield and carriage: aimed at as a small target seen whole, turned to the shooter.
     const view = t.gun ? 'full' : VIEWS[this.view[u.id * MAX_UNITS + t.id]] === 'turret' ? 'turret' : 'full';
-    const aim = (u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim) * (Math.abs(u.speed) > 0.5 ? TANK_AI.movingAim : 1);
+    const aim = (u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim) * movingAim(u.speed);
     const tt = this.target;
     tt.x = t.x;
     tt.z = t.z;
@@ -1174,7 +1220,7 @@ export class AiFight {
     const ahead = u.gun ? AI_GUN.muzzleAhead : ALLY.muzzleAhead;
     const from: Vec3 = [u.x - Math.sin(h) * ahead, groundHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight), u.z - Math.cos(h) * ahead];
     const box = t.gun ? AI_GUN.box : crew ? this.tuning.box : 1;
-    const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, u.shots, this.random, { aim, view, box });
+    const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, firingShots(u.shots, u.speed), this.random, { aim, view, box });
     let result: FightShot['result'] = 'miss';
     let damage: DamageHit | undefined;
     if (shot.hit && t.gun) {

@@ -1,12 +1,14 @@
 import { BackSide, createSystem, Mesh, MeshBasicMaterial, SphereGeometry } from '@iwsdk/core';
 import { createDroppedFlag, createMast, createMastFlag, createPennant, AERIAL_AT } from '../scene-assets/ctf-flag.scene-asset.js';
 import { createEnemyGun } from '../scene-assets/enemy-gun.scene-asset.js';
+import { SMOKE_LIFE } from '../sim/ammo.js';
 import { type CtfPractice, type CtfSettings, type CtfShared, crewFade } from '../sim/ctf.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { GUN_FIRST, MAX_GUNS } from '../sim/tank-ai.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
+import { laySmoke } from './smoke-system.js';
 import { ctfSettings, ctfShown, ctfStatus, fightRosterShown, setCtfSetting, startCtf, stopCtf, unitDrawn } from './units-system.js';
 
 interface CtfDebug {
@@ -49,6 +51,9 @@ export class CtfSystem extends createSystem({}) {
   private fade = 0;
   private readonly at = { x: 0, z: 0, heading: 0, carrying: false, alive: false };
   private readonly pennantAt: (null | { x: number; z: number })[] = [null, null];
+  /** The carriers' smoke this page has laid: up to this match time, s, and the match's time last frame (a new match starts it again). */
+  private smokeTo = -1;
+  private matchTime = 0;
 
   init(): void {
     const ground = this.world.getSceneEntity('ground') ?? null;
@@ -88,6 +93,7 @@ export class CtfSystem extends createSystem({}) {
           score: [...s.score] as [number, number],
           flags: [{ ...s.flags[0] }, { ...s.flags[1] }],
           wrecks: [...s.wrecks],
+          smoke: [...s.smoke],
           stats: { ...s.stats, returns: [...s.stats.returns] as [number, number], lost: [...s.stats.lost] as [number, number] },
           settings: { ...ctfSettings() },
           line: ctfStatus(),
@@ -155,6 +161,23 @@ export class CtfSystem extends createSystem({}) {
     }
     this.drawGuns(offX, offZ);
     this.drawFade(s);
+    this.laySmoke(s);
+  }
+
+  /** The carriers' smoke mortars (docs/ctf.md, "Getting away"): each new cloud the match lists, laid on this page as a smoke round's, as old as the match says. */
+  private laySmoke(s: Readonly<CtfShared>): void {
+    if (s.phase === 'off' || s.time < this.matchTime - 1) this.smokeTo = -1;
+    this.matchTime = s.time;
+    const smoke = s.smoke;
+    const from = this.smokeTo;
+    for (let k = 0; k + 2 < smoke.length; k += 3) {
+      const laidAt = smoke[k + 2];
+      if (laidAt <= from) continue;
+      this.smokeTo = Math.max(this.smokeTo, laidAt);
+      const age = Math.max(0, s.time - laidAt);
+      if (age >= SMOKE_LIFE) continue;
+      laySmoke(smoke[k], groundHeight(smoke[k], smoke[k + 1]), smoke[k + 1], age);
+    }
   }
 
   /** Both teams' guns while a match has them: whole or wrecked, as the fight's roster says. */
