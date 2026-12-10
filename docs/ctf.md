@@ -46,6 +46,7 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
   5. one tank **defends** at our farm (two in a team of four or five while the crew is past the middle), the same tanks each time unless a much nearer one is free;
   6. the rest **take** their flag by the three lanes (the middle, our left and our right), each first to a fighting position on its lane on our side of the river, then, once all are posted or after 40 s, on to the flag together;
   7. their flag already away: the rest **advance** to forward positions.
+- **The carrier's lane.** A carrier plans its way home round the enemy its team knows of: every live enemy tank or gun that any of its team's tanks has spotted (spotting fades once out of sight, so one seen a little while ago still counts). Each stretch of the road graph within 450 m of a known enemy costs more time in the plan, up to five times its own right beside one (`THREAT` in `road-graph.ts`), so with the enemy on the bridge it takes a ford, about 480 m and two minutes longer, and with the enemy at a ford it keeps to the bridge. It plans again every 6 s on the way, and changes trip only for another lane (its furthest point 120 m or more to the other side of the straight way home), so it keeps its pace on the way it has.
 - **The tree** (`tank-ai.ts`) gained two branches: a tank halted at a flag holds there (taking, returning or picking it up) before anything else but being knocked out, and a carrier drives home before fighting. A tank on a take, chase or recover job never halts to fight: it fires on the move at what is within 200 m, its aim 2.5 times wider, and it doesn't bound on a long trip.
 - **The base guns** are units of the fight (ids 10 to 13 after the ten tanks), so the same spotting, sight lines and fall of shot serve them. They never move or join a brain; a gun shows only 1.1 m above the ground and is a smaller target than a tank (its hit box 0.55 of a tank's). Guns aren't tanks: a team with no tank left has none, guns or no.
 
@@ -65,6 +66,7 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 | Chasers, recoverers, escorts | 2, 1, 1 |
 | Defenders | 1; 2 in a team of 4 or 5 while the crew is past the middle |
 | Take by the lanes | positions within 260 m of the map's middle, on our side; on together after 40 s |
+| Carrier's lane | known enemy within 450 m of a stretch makes it up to 5× slower in the plan; plans again every 6 s, changes only for another lane (120 m) |
 | Firing on the move | take, chase, recover and carry jobs, within 200 m, aim 2.5× wider |
 | Base guns | 2 a farm, arc ±0.6 rad, one hit puts one out |
 
@@ -74,11 +76,23 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 
 | Size | South captures | North captures | Flags taken | Decided | Mean length |
 | --- | --- | --- | --- | --- | --- |
-| 3 a side | 15 | 10 | 65 | 16 of 24 | 19:06 |
-| 4 a side | 11 | 10 | 54 | 14 of 24 | 19:40 |
-| 5 a side | 6 | 4 | 34 | 9 of 24 | 19:42 |
+| 3 a side | 17 | 12 | 58 | 17 of 24 | 19:55 |
+| 4 a side | 17 | 14 | 60 | 18 of 24 | 19:21 |
+| 5 a side | 7 | 8 | 42 | 14 of 24 | 19:47 |
 
-Without a crew a standard match usually runs its full 20 minutes: about one flag in three taken reaches home, and the rest are dropped and returned. A crew that drives for the flag shortens it. CI checks that captures come to at least a quarter of a match each, every match sees at least one flag taken on average, stuck tanks stay rare and the work caps hold.
+(Numbers since the carrier's lane choice, 2026-12-10.) Without a crew a standard match usually runs its full 20 minutes: about one flag in three taken reaches home, and the rest are dropped and returned. A crew that drives for the flag shortens it. CI checks that captures come to at least a quarter of a match each, every match sees at least one flag taken on average, stuck tanks stay rare and the work caps hold.
+
+### The carrier's lane choice (2026-12-10)
+
+Measured with many more matches than CI plays (200 a size, 800 at 5 a side, the same seeds both times), before (main after the bridge fix, #192) and after:
+
+| Size | Captures a match | Decided | Taken flags that got home | Carriers' river crossings by a ford |
+| --- | --- | --- | --- | --- |
+| 3 a side | 1.25 → 1.19 | 68% → 62% | 52% → 50% | 0% → 9% |
+| 4 a side | 0.90 → 0.87 | 58% → 58% | 39% → 38% | 0% → 4% |
+| 5 a side | 0.64 → 0.59 | 47% → 45% | 43% → 40% | 0% → 11% |
+
+Captures stay within run-to-run noise (about ±0.1 a match at 200 matches), and the sides stay even (south 442, north 442 captures over all 1,200 matches). Carriers now take a ford when the enemy is seen on the bridge, but that is not often: in 60 matches a size, 56 to 80% of flags dropped were dropped within 220 m of the farm they were taken from, before the carrier reaches the river, and three in four or more carriers were knocked out from behind by the enemy chasing them. Lane choice can't save those; what would is getting the flag out of the farm (the escort, the takers staying to cover the carrier).
 
 ## Sharing
 
@@ -103,7 +117,7 @@ Without a crew a standard match usually runs its full 20 minutes: about one flag
 
 ## Known gaps
 
-- The carrier drives home by the quickest way, not the safest.
+- The carrier steers round the enemy it knows of, but most carriers are lost leaving the enemy's farm, before a lane matters (above).
 - Wrecks are drawn but aren't obstacles to drive round.
 - Guns fire with no muzzle flash of their own; their shots show as the tracer.
 - Standard matches between AI teams alone often go the full 20 minutes (above).
@@ -126,6 +140,7 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. St
 5. **Flag practice → Defend**. Watch their two tanks come for our flag; knock one out (HE or AP) and say whether it is clear when they have it.
 6. Let a tank knock you out (or stay in front of a gun): the view fades to black, then 15 s after you're back at the start line in a new tank, fading in. Say whether the fade is comfortable.
 7. **Team size → 4 a side**, **Start** and play a standard match for 5 minutes: say whether Baker, Charlie and Dog look purposeful (one staying home, the rest splitting by the lanes and going in together).
+7b. In the same match, when Baker, Charlie or Dog takes their flag (the board says "Their flag's ours!"), follow it on the map case or through the periscope: with their tanks seen near the bridge it should head for a ford, otherwise by the bridge. Say whether its way home looks sensible.
 8. Gunner's seat: find their base guns at their farm through the gunsight and knock one out with HE. Say whether the guns are easy to see.
 9. **Team size → 5 a side**, **Start**, press **X** for the perf HUD with several tanks in view: report the frame time.
 10. **Start** a short match (Length → Short) and play to its end, listening to the commander: say whether his calls are clear over the tank, come at the right moments, and never pile up (the five-minute warning comes at 7:00 on the clock).

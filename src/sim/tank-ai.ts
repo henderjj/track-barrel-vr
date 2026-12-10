@@ -12,7 +12,8 @@
  * 1. knocked out: nothing;
  * 2. (F5.22: taking or returning a flag);
  * 3. a track off: it fights where it stands;
- * 4. (F5.22: carrying the flag home);
+ * 4. (F5.22: carrying the flag home, by the lane its team has seen
+ *    fewest enemies near, planned again every TANK_AI.carryReplan s);
  * 5. shot at from somewhere it can't see: it backs off, turret to the flash;
  * 6. an order from the commander (F5.23's slot, read from `order`);
  * 7. an enemy in its sight: into cover if a position is near, else halt,
@@ -49,7 +50,7 @@ import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
 import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
-import { createTrip, RoadPlanner, type Trip } from './road-graph.js';
+import { createThreats, createTrip, MAX_THREATS, RoadPlanner, type Trip } from './road-graph.js';
 import { type BrainFlags, headingTo, noJob, type Job, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
 import { groundHeight } from './terrain.js';
 import { wrapAngle } from './turret.js';
@@ -156,6 +157,17 @@ export const TANK_AI = {
   rush: 300,
   carrierFire: 200,
   movingAim: 2.5,
+  /**
+   * A carrier plans its way home again this often, s, round the enemy its
+   * team knows of (spotted, or seen and not yet forgotten): a lane watched
+   * by the enemy costs more (THREAT, src/sim/road-graph.ts), so it takes a
+   * ford when the bridge is held and the bridge when a ford is.
+   */
+  carryReplan: 6,
+  /** A carrier's new plan replaces its trip only if it goes this much further to one side of the straight way home than the trip it has, m (another lane). */
+  otherLane: 120,
+  /** An enemy counts as known to the carrier's team while any of the team's tanks has spotted it at least this much (spotting fades out of sight). */
+  known: 0.5,
 } as const;
 
 /** How AI tanks lay and fire: the allies' numbers (F5.19) for both sides, so equal teams are equal. */
@@ -417,6 +429,24 @@ function freshTank(id: number): AiTank {
   };
 }
 
+/**
+ * Which way trip `t` goes from (x, z), on from its point `from`, to (gx, gz):
+ * how far its furthest point lies to the right (+) or left (−) of the
+ * straight way, m. Two trips by different lanes differ by about the lanes'
+ * distance apart.
+ */
+function laneOf(t: Readonly<Trip>, from: number, x: number, z: number, gx: number, gz: number): number {
+  const dx = gx - x;
+  const dz = gz - z;
+  const d = Math.hypot(dx, dz) || 1;
+  let side = 0;
+  for (let k = from; k < t.count; k++) {
+    const a = ((t.x[k] - x) * -dz + (t.z[k] - z) * dx) / d;
+    if (Math.abs(a) > Math.abs(side)) side = a;
+  }
+  return side;
+}
+
 /** Past a finite map's edge, or in water deeper than a ford: never driven onto. */
 function hardBlocked(x: number, z: number): boolean {
   const map = activeMap();
@@ -476,6 +506,11 @@ export class AiFight {
     [0, 0],
   ];
   private planner: RoadPlanner | null = null;
+  /** The enemy a carrier's plan steers round, and each tank's time until a carrier plans again, s. */
+  private readonly threats = createThreats();
+  private readonly replanIn = new Float32Array(MAX_UNITS);
+  /** A carrier's trip planned again, swapped in for its own if it goes by another lane. */
+  private spare = createTrip();
   private random: () => number = rng(1);
   /** Per viewer and target (viewer × MAX_UNITS + target): what it sees, how far it has got to spotting it. */
   private readonly view = new Uint8Array(MAX_UNITS * MAX_UNITS);
@@ -681,6 +716,7 @@ export class AiFight {
       u.branch = this.ctx.branch;
       w.trees++;
     }
+    this.replanCarriers(dt);
     this.plan();
     // Each team first on alternate steps, so neither always fires or moves first.
     this.flip = !this.flip;
@@ -981,7 +1017,27 @@ export class AiFight {
       if (!u.wantsPlan || !u.present || !u.alive) continue;
       u.wantsPlan = false;
       const job = u.order ?? u.job;
-      if (this.planner) this.planner.plan(u.x, u.z, job.x, job.z, u.trip);
+      const carrying = u.carrying && !u.order;
+      if (carrying) {
+        this.knownEnemy(u.team);
+        this.replanIn[u.id] = TANK_AI.carryReplan;
+      }
+      if (carrying && u.tripKey === job.key && this.planner) {
+        // A carrier on its way, planning again: it changes its trip only for another lane, so
+        // it keeps its pace (a fresh trip starts across country) when the way it has is still best.
+        this.planner.plan(u.x, u.z, job.x, job.z, this.spare, this.threats);
+        const now = laneOf(u.trip, u.tripAt, u.x, u.z, job.x, job.z);
+        const then = laneOf(this.spare, 0, u.x, u.z, job.x, job.z);
+        if (Math.abs(then - now) > TANK_AI.otherLane) {
+          const t = u.trip;
+          u.trip = this.spare;
+          this.spare = t;
+          u.tripAt = 0;
+        }
+        this.work.plans++;
+        continue;
+      }
+      if (this.planner) this.planner.plan(u.x, u.z, job.x, job.z, u.trip, carrying ? this.threats : null);
       else {
         u.trip.x[0] = job.x;
         u.trip.z[0] = job.z;
@@ -992,6 +1048,35 @@ export class AiFight {
       u.tripKey = job.key;
       u.boundLeft = TANK_AI.bound;
       this.work.plans++;
+    }
+  }
+
+  /** Carriers on their way home plan again every TANK_AI.carryReplan s, as the enemy they know of moves. */
+  private replanCarriers(dt: number): void {
+    for (const u of this.tanks) {
+      if (!u.present || !u.ai || !u.alive || !u.carrying || u.order || u.wantsPlan || u.tripKey !== u.job.key) continue;
+      this.replanIn[u.id] -= dt;
+      if (this.replanIn[u.id] <= 0) u.wantsPlan = true;
+    }
+  }
+
+  /** The enemy of team `team` known to it, into `threats`: every live tank or gun of the other side any of its tanks has spotted at least TANK_AI.known. */
+  private knownEnemy(team: Team): void {
+    const th = this.threats;
+    th.count = 0;
+    for (const e of this.units) {
+      if (!e.present || !e.alive || e.team === team || th.count >= MAX_THREATS) continue;
+      let known = false;
+      for (const v of this.units) {
+        if (v.present && v.alive && v.team === team && this.spotted[v.id * MAX_UNITS + e.id] >= TANK_AI.known) {
+          known = true;
+          break;
+        }
+      }
+      if (!known) continue;
+      th.x[th.count] = e.x;
+      th.z[th.count] = e.z;
+      th.count++;
     }
   }
 
