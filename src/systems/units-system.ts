@@ -312,7 +312,7 @@ interface UnitsDebug {
     work: { lines: number; trees: number; plans: number; looks: number; brains: number };
     faces: { id: number; off: boolean; x: number; z: number }[];
   };
-  /** Host: AI tank `by` fires at tank `at` now (ids in the fight; the crew's tank is 0). */
+  /** Host: AI tank `by` halts and fires at tank `at` now (ids in the fight; the crew's tank is 0): from the halt, as a shot on the move rarely hits (docs/ctf.md, "Getting away"). */
   fightFire(by: number, at: number): void;
   /** Host: tank `v` has tank `t` spotted already. */
   fightSpot(v: number, t: number): void;
@@ -621,7 +621,9 @@ export class UnitsSystem extends createSystem({}) {
         const f = self.skirmish.fight;
         const u = f.units[by];
         const t = f.units[at];
-        if (netLink.isHost && f.on && u?.present && u.ai && u.alive && t?.present && t.alive && u.team !== t.team) self.sendFightShot(f.fire(u, t));
+        if (!netLink.isHost || !f.on || !u?.present || !u.ai || !u.alive || !t?.present || !t.alive || u.team === t.team) return;
+        u.speed = 0;
+        self.sendFightShot(f.fire(u, t));
       },
       fightSpot: (v, t) => {
         if (netLink.isHost) self.skirmish.fight.spotNow(v, t);
