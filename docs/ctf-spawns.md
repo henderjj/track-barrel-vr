@@ -33,11 +33,31 @@ Every tank of a team started in one line abreast, 30 m apart, at its start line 
 - `MapTeam.spawns` (new, `src/sim/maps/map-def.ts`): a team's spawns in lane order. Two Farms sets them (`src/sim/maps/two-farms.ts`), and their tracks join `SIDE_TRACKS` and the road graph. A map without them falls back to its start.
 - `src/sim/ctf.ts`: `ctfSpawns` (each spawn and its slots), `spawnSlots` (the column, falling back to a line abreast where a slot is in a wood), `startSpawns` and `ctfStartPlaces` (the start), and `CaptureTheFlag.spawnFor` and `slotAt` (a replacement's spawn and slot). `crewBack` gained the spawn's name.
 - `src/sim/tank-ai.ts`: an AI tank's brain slot now counts past the crew in the crew's own team only. Before, the north's first two tanks with the crew in the match shared slot 0, so the north's lanes came out middle, middle, left, right, middle.
+- `src/sim/tank-ai.ts`, fair turns (below): `AiFight.start` draws from the seed which team goes first where both are due in one step, and the trees and brains swap the lead each round.
 - Nothing new goes over the network: the host places tanks as before.
+
+## Fair turns
+
+The balance run found the south winning about 60% of the 4-a-side matches with the spawns (54 to 57% before them, the lean earlier threads saw and couldn't place). It was turn order. Both teams start alike, so their tanks meet alike, and whichever team's behaviour trees and team brain go first in a step acts first. That was always team 0. Changing only which team went first flipped the lean to the north at the same 60%. Two changes:
+
+- The trees take each pair of tanks the other way round each round (0, 5, 1, 6... then 5, 0, 6, 1...). The brains also swap which thinks first each round. Before, both swaps happened within a round, so team 0 always led.
+- Which team leads at the start of a fight (trees, brain, plans and fire) is drawn from its seed, a coin toss each match.
+
+Over many matches the sides come out even. In any one match one side still goes first, but with the crew playing, the crew's own driving breaks the symmetry anyway.
 
 ## Measured (headless, AI against AI)
 
-Before, 20 matches at five a side: within 10 s of the start, three pairs of a team within 15 m and two tanks 0.2 m apart. After: no two tanks of a side within 20 m for the first 25 s (now a unit test), and the columns keep about 27 m apart out along their tracks. Before the change, AI tanks rarely camped a spawn anyway: 4 of 513 replacements were knocked out within 30 s. So the spawn rule matters most for the crew. The balance run (200 matches a size, before and after) is in [ctf.md](ctf.md#spawns-2026-12-12).
+Before, 20 matches at five a side: within 10 s of the start, three pairs of a team within 15 m and two tanks 0.2 m apart. After: no two tanks of a side within 20 m for the first 25 s (now a unit test), and the columns keep about 27 m apart out along their tracks. Before the change, AI tanks rarely camped a spawn anyway: 4 of 513 replacements were knocked out within 30 s. So the spawn rule matters most for the crew.
+
+Balance (200 matches a size on two seed sets, AI against AI, main against this change with fair turns):
+
+| Size | Captures a match | Decided | River crossings by a ford | South's share of captures |
+| --- | --- | --- | --- | --- |
+| 3 a side | 1.66 → 1.67 | 68% → 65% | 24% → 52% | 55% → 49% |
+| 4 a side | 1.33 → 1.59 | 73% → 72% | 17% → 46% | 55% → 52% |
+| 5 a side | 1.02 → 0.87 | 63% → 56% | 26% → 60% | 52% → 55% |
+
+All sizes pooled, the south takes 51.5% of captures (849 to 798), within noise of even. The side spawns send a tank down each flank lane from the start, so the fords now carry about half the crossings instead of a fifth, and the bridge is no longer the whole fight. At five a side the first capture comes later (12 min against 10) and a few more matches end level. At four a side there are more captures. The probe is `ctf-balance/ctf-probe.test.ts` in the project files.
 
 ## Tests
 

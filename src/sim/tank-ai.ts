@@ -547,6 +547,8 @@ export class AiFight {
   private planCursor = 0;
   private lookCursor = 0;
   private brainTurn = 0;
+  /** Which team's tree comes first in each pair this round of the trees (swapped each round), so neither side always thinks first (docs/ctf-spawns.md, "Fair turns"). */
+  private treeSide = 0;
   private readonly arrivals: Arrival[] = Array.from({ length: 24 }, () => ({ at: 0, shot: null }));
   private readonly ctx: AiContext = { branch: '', f: this, u: this.units[0] };
   private readonly eyeAt: Vec3 = [0, 0, 0];
@@ -576,6 +578,16 @@ export class AiFight {
     this.time = 0;
     this.shotsFired = 0;
     this.cursor = 0;
+    // Which team goes first where both are due in one step (its trees, its brain, its plans and
+    // fire): drawn from the seed, a coin toss each fight. Equal AI teams start alike, so whoever
+    // goes first meets the other first and fires first: it won about 60% of headless matches
+    // when it was always team 0 (docs/ctf-spawns.md, "Fair turns").
+    const first = this.random() < 0.5 ? 0 : 1;
+    this.treeSide = first;
+    this.brainTurn = first;
+    this.treeCursor = 0;
+    this.planCursor = first;
+    this.flip = first === 0;
     this.view.fill(0);
     this.spotted.fill(0);
     for (const a of this.arrivals) a.shot = null;
@@ -731,10 +743,13 @@ export class AiFight {
     // The trees, round-robin, each about four times a second, at most TANK_AI.trees a step.
     for (const u of this.units) if (u.present && u.ai) u.treeIn -= dt;
     for (let n = 0; n < MAX_FIGHT && w.trees < TANK_AI.trees; n++) {
-      // Team 0's and team 1's tanks in turn (0, 5, 1, 6...), so neither side thinks first.
+      // Team 0's and team 1's tanks in turn (0, 5, 1, 6...), the other team first each next round
+      // (5, 0, 6, 1...): a tree ticked first in a step can act first, and with team 0 always
+      // first it won about 60% of headless matches at 4 a side.
       const c = this.treeCursor;
       this.treeCursor = (this.treeCursor + 1) % MAX_FIGHT;
-      const u = this.units[(c >> 1) + (c & 1) * MAX_SIDE];
+      if (this.treeCursor === 0) this.treeSide ^= 1;
+      const u = this.units[(c >> 1) + ((c & 1) ^ this.treeSide) * MAX_SIDE];
       if (!u.present || !u.ai || u.treeIn > 0) continue;
       u.treeIn += TANK_AI.treeEvery;
       if (u.treeIn < 0) u.treeIn = 0;
@@ -1030,7 +1045,10 @@ export class AiFight {
       b.thinkIn += TEAM_AI.every;
       if (b.thinkIn < 0) b.thinkIn = 0;
       b.think(this.tanks, this.stance[t], t === 0 ? crew : -1, this.flags);
-      this.brainTurn = (t + 1) % 2;
+      // Both brains fall due on the same step each round and only one thinks a step: the
+      // other team leads the next round, so neither always thinks a step ahead (before,
+      // team 0 always did, worth about 60% of headless matches at 4 a side).
+      if (t !== this.brainTurn) this.brainTurn = t;
       this.work.brains++;
       break;
     }

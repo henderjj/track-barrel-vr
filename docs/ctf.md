@@ -108,6 +108,10 @@ Most taken flags were lost leaving the enemy's farm. Over 200 matches a size (ma
 
 What each part does (captures a match at 3, 4 and 5 a side): the aim on the move alone, with no corrections on the move, 1.54, 1.37 and 0.89; with corrections still counted on the move, 1.26, 1.01 and 0.65. The smoke adds 0.12 and 0.15 at 3 and 5 a side thrown towards the enemy, about nothing thrown behind the carrier (1.48, 1.35, 0.96), so it is aimed. Run-to-run noise is about ±0.1. Other options measured and dropped: three escorts (0.98 at 4 a side), a 2 s take (0.86), the carrier no longer shot first (0.88). Report and probe: project files `ctf-balance/2026-12-10-getaway-options.md`.
 
+### Spawns (2026-12-12)
+
+Three spawns a side, and fair turns between the teams: see [ctf-spawns.md](ctf-spawns.md#measured-headless-ai-against-ai). The sides' lean (south 54 to 57%) was turn order, team 0's AI always going first in a step; who goes first is now a coin toss each match.
+
 ## Sharing
 
 - **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings, clock, score, both flags, the crew's time down, the wrecks, the carriers' smoke clouds (where and when each was laid; each page lays a new one as old as the match says), the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
