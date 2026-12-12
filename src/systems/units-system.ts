@@ -956,7 +956,7 @@ export class UnitsSystem extends createSystem({}) {
     if (ctf.on) {
       ctf.step(dt, this.fightCtx, this.fightShots);
       this.shownCtf.time = ctf.time;
-      // The crew's replacement tank (F5.22): mended, warm, a full rack, at the start line; the view faded meanwhile (CtfSystem).
+      // The crew's replacement tank (F5.22): mended, warm, a full rack, at the safest spawn (docs/ctf-spawns.md); the view faded meanwhile (CtfSystem).
       const back = ctf.crewBack;
       if (back) {
         ctf.crewBack = null;
@@ -964,7 +964,7 @@ export class UnitsSystem extends createSystem({}) {
         resetTank('warm');
         setAmmoRack('mixed');
         placeTank(back.x, back.z, back.heading);
-        crewLog.post('A new tank: back in the fight', 'good');
+        crewLog.post(`A new tank at the ${back.spawn}: back in the fight`, 'good');
       }
     } else sk.step(dt, this.fightCtx, this.fightShots);
     this.shownSkirmish.time = sk.time;

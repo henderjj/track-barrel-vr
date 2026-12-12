@@ -412,7 +412,15 @@ function overlay(): string {
       const c = colours[k];
       out.push(`<circle cx="${f1(t.flag.x)}" cy="${f1(t.flag.z)}" r="${FLAG_RING / 2}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 3"/>`);
       out.push(`<line x1="${f1(t.flag.x)}" y1="${f1(t.flag.z)}" x2="${f1(t.flag.x)}" y2="${f1(t.flag.z - 22)}" stroke="#111" stroke-width="1.6"/><path d="M${f1(t.flag.x)} ${f1(t.flag.z - 22)} l14 4 l-14 4 Z" fill="${c}"/>`);
-      out.push(`<path d="M${f1(t.start.x - 18)} ${f1(t.start.z)} H${f1(t.start.x + 18)}" stroke="${c}" stroke-width="4"/>`);
+      // Its spawns (docs/ctf-spawns.md): a ring, a bar across its way out, and its name; else its start line.
+      const spawns = t.spawns ?? [{ name: '', ...t.start }];
+      for (const s of spawns) {
+        const rx = Math.cos(s.heading) * 14;
+        const rz = -Math.sin(s.heading) * 14;
+        out.push(`<circle cx="${f1(s.x)}" cy="${f1(s.z)}" r="24" fill="${c}" fill-opacity="0.12" stroke="${c}" stroke-width="2" stroke-dasharray="5 3"/>`);
+        out.push(`<path d="M${f1(s.x - rx)} ${f1(s.z - rz)} L${f1(s.x + rx)} ${f1(s.z + rz)}" stroke="${c}" stroke-width="4"/>`);
+        if (s.name) out.push(label(s.x, s.z + (k === 0 ? 40 : -32), s.name.replace(/^./, (a) => a.toUpperCase()), { size: 11, anchor: 'middle', color: c, weight: 700 }));
+      }
       for (const g of t.guns) out.push(`<circle cx="${f1(g.x)}" cy="${f1(g.z)}" r="5" fill="${c}" stroke="#fff" stroke-width="1.2"/><line x1="${f1(g.x)}" y1="${f1(g.z)}" x2="${f1(g.x + 16 * Math.sin(g.yaw))}" y2="${f1(g.z + 16 * Math.cos(g.yaw))}" stroke="${c}" stroke-width="2.4"/>`);
       out.push(label(t.flag.x + 44, t.flag.z + (k === 0 ? 50 : -38), t.name, { anchor: 'start', size: 14, color: c, weight: 700 }));
     });
@@ -476,7 +484,7 @@ function legend(): string {
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>', 'Far ridge crest', 'hill'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Attackers' routes (one way, to the foot)", 'hill'],
     ['<path d="M9 -10 V4 M9 -10 l8 3 l-8 3" stroke="#111" fill="#2456a6"/>', "Each team's flag and the 25 m ring it is taken in (blue south, red north)", 'teams'],
-    ['<path d="M0 -1 H18" stroke="#2456a6" stroke-width="4"/>', 'Start line (and where a replacement tank appears)', 'teams'],
+    ['<path d="M0 -1 H18" stroke="#2456a6" stroke-width="4"/>', "A team's spawns: where its tanks start and a replacement appears", 'teams'],
     ['<circle cx="9" cy="-1" r="4" fill="#2456a6"/>', "A team's dug-in guns", 'teams'],
     ['<path d="M3 3 L9 -5 L15 3" fill="none" stroke="#2456a6" stroke-width="2.4"/>', 'Fighting positions, pointing the way they face', 'teams'],
     ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks', ''],

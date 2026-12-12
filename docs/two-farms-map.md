@@ -24,7 +24,7 @@ How good capture the flag maps are made, from the [Unreal wiki's CTF](https://un
 | A few natural choke points | The three river crossings. |
 | The base obvious and team coloured | A walled farm with the flag on a 6 m mast (mast and team colours come with F5.22). |
 | Defensible but never a dead end | Four 12 m gateways; a low rise in front with four hull-down spots; two guns covering the flanks. |
-| Spawn near the base, not nearer the middle | The start line, where a replacement tank appears, is 170 m behind the flag. |
+| Spawn near the base, not nearer the middle | Three spawns a side, all behind the flag: the back spawn 170 m behind it, and the west and east spawns 330 m either side of that, each with its own track out to its flank lane ([ctf-spawns.md](ctf-spawns.md), 2026-12-12). A replacement appears at one no enemy tank is near. |
 | Getting out with the flag easier than getting in | Each team's ridge overlooks the ford its own carriers come home by. |
 | Break up long sight lines | Hedgerows, copses and the ridges along the open lanes; the village and woods close the others. |
 
@@ -46,7 +46,7 @@ Considered and set aside: mirror symmetry (it needs a dead straight river), farm
 
 ## For the AI and the mode
 
-- `MapDef.teams` (new): each team's name, flag, start and guns.
+- `MapDef.teams` (new): each team's name, flag, start and guns, and (2026-12-12) its spawns.
 - `MapDef.positions` (new): 22 fighting positions, each with its heading and kind: 16 hull-down (rise and ridge), 2 at a wood's edge watching a ford, 4 watch spots (village, farm gate). The hull-down test checks from open ground 150 to 600 m ahead within 35° of the facing: the hull never shows, and the gun clears the crest to over three-quarters of the places that see the turret.
 - `MapDef.roadGraph` (new): every road and track as points at most 60 m apart, one bridge edge, a ford edge at each ford, and each yard's gateways joined to its flag. Tested connected, clear of obstacles by 3 m, dry but at the fords, and on firm ground.
 - A map's own water can now be a ford (`mapWaterDepth` in `src/sim/course.ts`): where its bed is shallow enough, the tank's going, its sounds and the drowning rule use the depth; elsewhere banks keep a tank out, so the convoy road is unchanged.
