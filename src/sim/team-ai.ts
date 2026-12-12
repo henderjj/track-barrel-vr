@@ -32,7 +32,7 @@ import { wedgePlace } from './units.js';
  * `chase` the enemy carrying ours, `recover` a dropped flag (ours to return
  * it, theirs to pick it up), `escort` our carrier.
  */
-export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort' | 'hunt' | 'assault';
+export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort' | 'hunt' | 'regroup';
 
 /**
  * A tank's personality in capture the flag (experiment, thread "Try AI tank
@@ -176,36 +176,15 @@ export const TEAM_AI = {
 } as const;
 
 /**
- * Capture the flag's assault (experiment, thread "Try AI tank personalities
- * in team mixes"): once the takers are at their lanes' posts, rather than
- * all driving straight in, they first close to overwatch spots `range` m
- * from the flag, one a lane (so from different sides), and halt there to
- * fight what defends the farm. They go in for the flag once they have
- * watched `minFor` s and the team knows of no enemy tank within `clear` m
- * of it, or after `maxFor` s. Runners
- * skip it. Off: the old straight push.
+ * Capture the flag's takers go in together (thread "Try AI tank
+ * personalities in team mixes", docs/ctf.md "Breaking a defence"): once
+ * they push from their lanes' posts, one more than `spread` m nearer the
+ * flag than the furthest of them halts (job `regroup`) till the others come
+ * up level, so they reach the farm together from their lanes rather than
+ * one by one (the lanes' posts lie at different distances). Not within
+ * `near` m of the flag: it is in. Runners don't wait. Off: the old push.
  */
-export const ASSAULT = {
-  on: false,
-  range: 380,
-  clear: 300,
-  /** They watch from there at least this long, s (a farm's defenders are seldom known before), and at most `maxFor`. */
-  minFor: 20,
-  maxFor: 60,
-  /** A taker within this of its spot is there, m; and the assault goes in after this long however it went, s. */
-  there: 30,
-  longest: 150,
-  /** An overwatch spot moves to a fighting position within this of it, m (cover). */
-  snap: 100,
-};
-
-/**
- * Going in together (experiment, outnumbered defence): once the takers push,
- * one more than `spread` m nearer the flag than the furthest of them halts
- * till the others come up level, so they reach the farm together from their
- * lanes rather than one by one. Not within `near` m of the flag (it is in).
- */
-export const CONVERGE = { on: false, spread: 60, near: 150 };
+export const TOGETHER = { on: true, spread: 60, near: 150 };
 
 /** One team's brain. */
 export class TeamBrain {
@@ -236,11 +215,6 @@ export class TeamBrain {
   /** Capture the flag: the takers are going in together; they have waited at their posts this long, s. */
   pushing = false;
   gathering = 0;
-  /** Capture the flag: the takers are clearing the farm from their overwatch spots (ASSAULT), this long, s. */
-  assaulting = false;
-  assaultFor = 0;
-  assaultAll = 0;
-  private readonly overwatch = new Int16Array(3).fill(-2);
   private readonly ctfAway: [number, number] = [0, 0];
 
   constructor(
@@ -264,8 +238,6 @@ export class TeamBrain {
     this.attacking = false;
     this.pushing = false;
     this.gathering = 0;
-    this.assaulting = false;
-    this.assaultFor = 0;
   }
 
   /** The time passes: whether any of the team has an enemy. */
@@ -525,16 +497,14 @@ export class TeamBrain {
     let takers = 0;
     let posted = 0;
     let going = 0;
-    let watching = 0;
     let furthest = 0;
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
       if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai || !flags.home[other]) continue;
       takers++;
       if (this.atPost(t, home, away)) posted++;
-      if (t.job.kind === 'assault' && Math.hypot(t.job.x - t.x, t.job.z - t.z) < ASSAULT.there) watching++;
-      const holding = this.pushing && t.job.kind === 'assault' && CONVERGE.on;
-      if (holding || (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other])) {
+      // Going in: on its way to the flag, or halted for the others to come up level.
+      if ((this.pushing && t.job.kind === 'regroup') || (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other])) {
         going++;
         if (t.persona !== 'runner') furthest = Math.max(furthest, Math.hypot(t.x - away[0], t.z - away[1]));
       }
@@ -542,26 +512,10 @@ export class TeamBrain {
     if (takers === 0 || (this.pushing && going === 0)) {
       this.pushing = false;
       this.gathering = 0;
-      this.assaulting = false;
-      this.assaultFor = 0;
     }
-    if (this.assaulting) {
-      // The clock runs once any is at its spot; the whole assault gives up waiting after `longest` s.
-      if (watching > 0) this.assaultFor += TEAM_AI.every;
-      this.assaultAll += TEAM_AI.every;
-      if (this.assaultFor >= ASSAULT.maxFor || this.assaultAll >= ASSAULT.longest || (this.assaultFor >= ASSAULT.minFor && this.farmClear(tanks, flags.homeX[other], flags.homeZ[other]))) {
-        this.assaulting = false;
-        this.pushing = true;
-      }
-    } else if (!this.pushing && posted > 0) {
+    if (!this.pushing && posted > 0) {
       this.gathering += TEAM_AI.every;
-      if (posted === takers || this.gathering >= TEAM_AI.pushAfter) {
-        if (ASSAULT.on) {
-          this.assaulting = true;
-          this.assaultFor = 0;
-          this.assaultAll = 0;
-        } else this.pushing = true;
-      }
+      if (posted === takers || this.gathering >= TEAM_AI.pushAfter) this.pushing = true;
     }
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
@@ -573,19 +527,14 @@ export class TeamBrain {
         const going = t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other];
         // A runner doesn't wait at its post for the others.
         const posted = this.atPost(t, home, away);
-        const holding = this.pushing && t.job.kind === 'assault' && CONVERGE.on;
-        const toFlag = !p || going || holding || ((this.pushing || t.persona === 'runner') && posted);
+        const regrouping = this.pushing && t.job.kind === 'regroup';
+        const toFlag = !p || going || regrouping || ((this.pushing || t.persona === 'runner') && posted);
         const d = Math.hypot(t.x - away[0], t.z - away[1]);
         // Going in together: one well ahead of the furthest of the others halts where it is till they come up level.
-        if (toFlag && CONVERGE.on && this.pushing && t.persona !== 'runner' && d < furthest - CONVERGE.spread && d > CONVERGE.near) {
-          this.give(t, 'assault', t.job.kind === 'assault' ? t.job.x : t.x, t.job.kind === 'assault' ? t.job.z : t.z, headingTo(t.x, t.z, away[0], away[1]), -1);
+        if (toFlag && TOGETHER.on && this.pushing && t.persona !== 'runner' && d < furthest - TOGETHER.spread && d > TOGETHER.near) {
+          this.give(t, 'regroup', regrouping ? t.job.x : t.x, regrouping ? t.job.z : t.z, headingTo(t.x, t.z, away[0], away[1]), -1);
         } else if (toFlag) this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
-        else if (this.assaulting && posted) {
-          const o = this.overwatchOf(t.slot % 3, away);
-          const ox = o >= 0 ? this.positions[o].x : this.place[0];
-          const oz = o >= 0 ? this.positions[o].z : this.place[1];
-          this.give(t, 'assault', ox, oz, headingTo(ox, oz, away[0], away[1]), -1);
-        } else this.give(t, 'take', p.x, p.z, p.heading, -1);
+        else this.give(t, 'take', p.x, p.z, p.heading, -1);
       } else {
         if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
         this.takePosition(t, 'advance', this.nearestPosition(t, this.mid, false), this.mid, away);
@@ -631,43 +580,6 @@ export class TeamBrain {
         this.lanes[0] = p;
       }
     }
-  }
-
-  /**
-   * Lane `lane`'s overwatch spot: ASSAULT.range m from their flag towards
-   * the lane's post, moved to the fighting position nearest it within
-   * ASSAULT.snap m (its index), or -1 with the spot itself in `place`. Found once a lane.
-   */
-  private overwatchOf(lane: number, away: readonly [number, number]): number {
-    const post = this.lanes[lane];
-    const px = post >= 0 ? this.positions[post].x : this.mid[0];
-    const pz = post >= 0 ? this.positions[post].z : this.mid[1];
-    const d = Math.hypot(px - away[0], pz - away[1]) || 1;
-    this.place[0] = away[0] + ((px - away[0]) / d) * ASSAULT.range;
-    this.place[1] = away[1] + ((pz - away[1]) / d) * ASSAULT.range;
-    if (this.overwatch[lane] === -2) {
-      let best = -1;
-      let bestD = ASSAULT.snap;
-      for (let q = 0; q < this.positions.length; q++) {
-        const pos = this.positions[q];
-        const e = Math.hypot(pos.x - this.place[0], pos.z - this.place[1]);
-        if (e < bestD) {
-          bestD = e;
-          best = q;
-        }
-      }
-      this.overwatch[lane] = best;
-    }
-    return this.overwatch[lane];
-  }
-
-  /** Whether the team knows of no live enemy tank within ASSAULT.clear of their flag's home (x, z). */
-  private farmClear(tanks: readonly BrainTank[], x: number, z: number): boolean {
-    for (const e of tanks) {
-      if (e.team === this.team || !e.present || !e.alive || !e.known) continue;
-      if (Math.hypot(e.x - x, e.z - z) < ASSAULT.clear) return false;
-    }
-    return true;
   }
 
   /** Whether taker `t` is at (or past) its lane's post. */

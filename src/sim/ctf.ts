@@ -101,14 +101,16 @@ export const CTF = {
    */
   mortar: { volleys: [0, 15] as readonly number[], back: 15, side: 12, out: 35, threat: 400 },
   /**
-   * Smoke on the farm (experiment, thread "Try AI tank personalities in
-   * team mixes"): once a team's takers go in together and the first is
-   * within `at` m of the flag, they fire 75 mm smoke onto the enemy they
-   * know of within `near` m of it, and the rest of `rounds` onto the
-   * fighting positions nearest it (where defenders sit), so the farm's
-   * defenders can't see them coming in.
+   * Smoke on the farm (docs/ctf.md, "Breaking a defence"): once a team's
+   * takers go in together and the first is within `at` m of the flag (so
+   * the clouds still hang when they all get there), they fire `rounds` of
+   * 75 mm smoke: onto the other team's base guns still in action (dug in
+   * where everyone knows, if `guns`), the enemy tanks they know of within
+   * `near` m of the flag, and the rest onto the fighting positions nearest
+   * it (where defenders sit), so the farm's defenders can't see them come.
+   * The AI's teams only: the players' tank fires its own smoke.
    */
-  screen: { on: false, rounds: 4, at: 450, near: 350, guns: false },
+  screen: { on: true, rounds: 6, at: 250, near: 350, guns: true },
   /** A page briefs a match only this soon after its start, s (a guest joining later isn't briefed). */
   briefWithin: 10,
 } as const;
@@ -182,7 +184,7 @@ export interface CtfSettings {
 }
 
 export function defaultCtfSettings(): CtfSettings {
-  return { size: CTF.size, length: CTF.length, guns: true, reinforce: true, remains: true };
+  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true };
 }
 
 function freshFlag(x: number, z: number): CtfFlag {
@@ -908,7 +910,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     phase: e.phase as CtfPhase,
     size: num(e.size, CTF.size),
     length,
-    guns: e.guns !== false,
+    guns: e.guns === true,
     reinforce: e.reinforce !== false,
     remains: e.remains !== false,
     time: num(e.time, 0),

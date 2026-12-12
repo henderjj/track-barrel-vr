@@ -153,6 +153,15 @@ export const TANK_AI = {
   carrierSpot: 1.5,
   /** Going for a flag (take, recover, chase), it halts to fight only an enemy within this, m. */
   pushFight: 300,
+  /**
+   * Within this of the other team's flag, m, a taker halts to fight an
+   * enemy it sees (into cover, or halt and fire) rather than driving on
+   * firing on the move, so a farm's defenders are fought, not driven past
+   * (docs/ctf.md, "Breaking a defence"). Further out it drives on as
+   * before: taking it everywhere stalled both teams' takers in the middle
+   * (captures 1.57 → 0.15 a match). 0: never.
+   */
+  takerFights: 450,
   /** Within this of the flag (or the carrier) it is going for, m, it rushes in: no halting to fight, firing on the move. */
   rush: 300,
   carrierFire: 200,
@@ -201,7 +210,7 @@ export function firingShots(shots: number, speed: number): number {
 export const AI_SPEC = ALLY_SPEC;
 
 /** The jobs a tank goes to by bounds on a long trip (one following the crew, carrying, chasing or escorting a flag keeps going). */
-const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, hunt: false, assault: false, none: false };
+const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, hunt: false, regroup: false, none: false };
 
 /** The jobs that push on past enemies further than TANK_AI.pushFight (capture the flag's, F5.22). */
 const PUSHES: Readonly<Record<string, boolean>> = { take: true, recover: true, chase: true };
@@ -211,8 +220,6 @@ export const PERSONA_TREE = {
   /** A defender looks this much further for cover, and backs off and stays wary this much longer. */
   defenderCover: 2,
   defenderWary: 1.5,
-  /** Experiment (outnumbered defence): within this of the other team's flag, m, a taker halts to fight an enemy it sees, as any other job, rather than driving on firing on the move (0: never). */
-  takersFight: 0 as number,
 } as const;
 
 /** What the tree asks the tank to do until it's asked again. */
@@ -834,7 +841,8 @@ export class AiFight {
     if (u.order) return true;
     // Going for a flag (or after its carrier), it halts only for an enemy close by; one further off it drives on
     // past. In its last stretch it rushes in, firing on the move.
-    if (this.pushes(u) && !(u.job.kind === 'take' && u.persona !== 'runner' && this.nearTheirFlag(u, PERSONA_TREE.takersFight))) return false;
+    // Near their farm a taker halts to fight what it sees (a runner never does).
+    if (this.pushes(u) && !(u.job.kind === 'take' && u.persona !== 'runner' && this.nearTheirFlag(u, TANK_AI.takerFights))) return false;
     if (u.job.kind !== 'follow') return true;
     return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
   }
