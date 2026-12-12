@@ -106,7 +106,7 @@
     flex-direction: column;
     flex-shrink: 0;
     width: 476px;
-    min-height: 540px;
+    min-height: 560px;
   }
 
   .page {
@@ -1001,6 +1001,15 @@
               <Button id="menu-ctf-length-short" class="choice" size="sm" variant="secondary">Short</Button>
               <Button id="menu-ctf-length-standard" class="choice" size="sm" variant="secondary">Standard</Button>
               <Button id="menu-ctf-length-long" class="choice" size="sm" variant="secondary">Long</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Style</div>
+            <div class="choices">
+              <Button id="menu-ctf-style-standard" class="choice" size="sm" variant="secondary">Standard</Button>
+              <Button id="menu-ctf-style-race" class="choice" size="sm" variant="secondary">Flag race</Button>
+              <Button id="menu-ctf-style-brawl" class="choice" size="sm" variant="secondary">Brawl</Button>
+              <Button id="menu-ctf-style-hunt" class="choice" size="sm" variant="secondary">Tank hunt</Button>
             </div>
           </div>
           <div class="setting">
