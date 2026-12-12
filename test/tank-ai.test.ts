@@ -8,10 +8,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { action, condition, FAILURE, RUNNING, selector, sequence, SUCCESS, type TreeContext, when } from '../src/sim/behaviour-tree.js';
 import { AI_TANK_TARGETS, AI_TARGETS } from '../src/sim/ballistics.js';
-import { waterDepth } from '../src/sim/course.js';
+import { driveHeight, waterDepth } from '../src/sim/course.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
-import { TWO_FARMS, TWO_FARMS_GRAPH, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
+import { TWO_FARMS, TWO_FARMS_BRIDGE, TWO_FARMS_GRAPH, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
+import { groundHeight } from '../src/sim/terrain.js';
 import { createThreats, createTrip, exposure, LEG_SPEED, OFF_GRAPH, RoadPlanner, THREAT } from '../src/sim/road-graph.js';
 import { contactPlaces, homesOf, noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishLine, skirmishSetup, startPlaces } from '../src/sim/skirmish.js';
 import {
@@ -398,6 +399,25 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     expect(most.lines).toBeGreaterThan(0);
     expect(most.trees).toBeGreaterThan(0);
     expect(most.plans).toBe(1);
+  });
+
+  it('stands a tank on the bridge on its deck, not on the river bed under it (John, 2026-12-12: an ally crossing dipped into the river)', () => {
+    const f = new AiFight();
+    f.start(skirmishSetup(TWO_FARMS, 2, false, 1, false));
+    const u = f.units[0];
+    const t = f.units[MAX_SIDE];
+    // On the bridge's middle, the river 3 m below its deck, firing at a tank 200 m south.
+    u.x = 0;
+    u.z = 0;
+    t.x = 0;
+    t.z = 200;
+    const shot = f.fire(u, t);
+    expect(driveHeight(0, 0)).toBeCloseTo(TWO_FARMS_BRIDGE.y, 5);
+    expect(groundHeight(0, 0)).toBeLessThan(-3);
+    // Its gun fires from over the deck, and a shell at it is aimed at its hull over the deck.
+    expect(shot.from[1]).toBeGreaterThan(TWO_FARMS_BRIDGE.y + 1);
+    const back = f.fire(t, u);
+    if (back.hit) expect(back.to[1]).toBeGreaterThan(TWO_FARMS_BRIDGE.y);
   });
 
   it('counts the crew\'s tank as team 0\'s first: the enemy spots it, fires on it and its hits come back as damage to take', () => {

@@ -85,7 +85,7 @@ import {
   WATER_DRAG,
 } from './going.js';
 import { obstaclesNear } from './obstacle-grid.js';
-import { type Obstacle, obstacleAhead, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
+import { AHEAD, type Obstacle, obstacleAhead, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
 import { OUTLINE_EXTENT } from './exterior.js';
 
 /** Height of the hull floor above the ground under the tracks, m. */
@@ -736,7 +736,18 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
       if (closing <= allowed) continue;
       // Passing it by (a parapet's end beside the way onto a bridge): going straight on, the point never reaches it.
       if (!obstacleAhead(o, s.x + rx, s.z + rz, px, pz, PASS_MARGIN)) continue;
-      slowed.factor = Math.min(slowed.factor, allowed / closing);
+      // Going straight on, it meets the obstacle AHEAD.time seconds on, closing at AHEAD.closing across the face it
+      // meets there: a way a little aslant onto a bridge meets the parapet's side metres along, not the end it is
+      // nearest now (John's Two Farms drive, 2026-12-12). Where that face is still more than PASS_MARGIN off (past
+      // the margin it is grown by), braked for whichever of the two allows more; nearer, a graze is close enough to
+      // brake for as before, so a tank turning along a wall eases off it rather than pinning itself to it.
+      let factor = allowed / closing;
+      const gap = AHEAD.closing * AHEAD.time;
+      if (gap > PASS_MARGIN) {
+        const meets = Math.sqrt(brake * brake + 2 * BUMP_DECEL * gap) - brake;
+        factor = Math.max(factor, Math.min(1, meets / AHEAD.closing));
+      }
+      slowed.factor = Math.min(slowed.factor, factor);
     }
   }
   return slowed;

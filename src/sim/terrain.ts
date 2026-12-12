@@ -234,13 +234,24 @@ export function obstacleDistance(o: Obstacle, px: number, pz: number, normal: [n
 }
 
 /**
+ * Where a point's straight way meets an obstacle (obstacleAhead): `time`,
+ * how many of its (ux, uz) steps until it reaches the grown obstacle (0 if
+ * already within it), and `closing`, how fast it closes on the face it
+ * meets there, across that face (per the same step). Filled by each call.
+ */
+export const AHEAD = { time: 0, closing: 0 };
+
+/**
  * Whether a point at (px, pz) moving along (ux, uz) (any length) runs into
  * obstacle `o`'s nearest copy grown by `margin` m if it keeps going
  * straight: true if it is already within it. A point closing on a box's
  * corner or a rock's side that passes it by (a parapet's end beside the
- * way onto a bridge, a gateway's post) never reaches it.
+ * way onto a bridge, a gateway's post) never reaches it. Where it does,
+ * AHEAD says when and how fast across the face it meets.
  */
 export function obstacleAhead(o: Obstacle, px: number, pz: number, ux: number, uz: number, margin: number): boolean {
+  AHEAD.time = 0;
+  AHEAD.closing = 0;
   const dx = wrapTile(px - o.x);
   const dz = wrapTile(pz - o.z);
   if (o.kind === 'rock') {
@@ -253,7 +264,12 @@ export function obstacleAhead(o: Obstacle, px: number, pz: number, ux: number, u
     if (along <= 0) return false;
     const cx = dx + ux * along;
     const cz = dz + uz * along;
-    return cx * cx + cz * cz <= r * r;
+    if (cx * cx + cz * cz > r * r) return false;
+    // Back from the nearest approach to where it enters the circle, and the speed in along the radius there.
+    const t = along - Math.sqrt((r * r - cx * cx - cz * cz) / uu);
+    AHEAD.time = Math.max(0, t);
+    AHEAD.closing = -((dx + ux * t) * ux + (dz + uz * t) * uz) / r;
+    return true;
   }
   // Into the box's own axes, as obstacleDistance, then the slab test.
   const c = Math.cos(o.yaw);
@@ -270,17 +286,28 @@ export function obstacleAhead(o: Obstacle, px: number, pz: number, ux: number, u
   if (Math.abs(vz) < 1e-12 && Math.abs(lz) > hz) return false;
   let near = 0;
   let far = Infinity;
+  // The speed across the face it enters by: the slab whose entry is the last.
+  let closing = 0;
   if (Math.abs(vx) >= 1e-12) {
     const a = (-hx - lx) / vx;
     const b = (hx - lx) / vx;
-    near = Math.max(near, Math.min(a, b));
+    if (Math.min(a, b) > near) {
+      near = Math.min(a, b);
+      closing = Math.abs(vx);
+    }
     far = Math.min(far, Math.max(a, b));
   }
   if (Math.abs(vz) >= 1e-12) {
     const a = (-hz - lz) / vz;
     const b = (hz - lz) / vz;
-    near = Math.max(near, Math.min(a, b));
+    if (Math.min(a, b) > near) {
+      near = Math.min(a, b);
+      closing = Math.abs(vz);
+    }
     far = Math.min(far, Math.max(a, b));
   }
-  return near <= far;
+  if (near > far) return false;
+  AHEAD.time = near;
+  AHEAD.closing = closing;
+  return true;
 }

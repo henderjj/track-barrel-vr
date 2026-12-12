@@ -43,7 +43,7 @@ import type { MapDef, MapPosition } from './maps/map-def.js';
 import { lineAbreast, teamStarts } from './skirmish.js';
 import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
 import { along, type BrainFlags, headingTo, parseMix, type Persona } from './team-ai.js';
-import { groundHeight } from './terrain.js';
+import { driveHeight } from './course.js';
 import { allyBlocked } from './units.js';
 
 export type CtfLength = 'short' | 'standard' | 'long';
@@ -733,7 +733,7 @@ export class CaptureTheFlag {
       for (const side of [-M.side, M.side]) {
         const x = u.x + dx * reach + dz * side;
         const z = u.z + dz * reach - dx * side;
-        this.smoke.push({ x, y: groundHeight(x, z), z, laidAt: this.time });
+        this.smoke.push({ x, y: driveHeight(x, z), z, laidAt: this.time });
       }
       this.version++;
     }
@@ -765,7 +765,7 @@ export class CaptureTheFlag {
         if (rounds <= 0) break;
         if (e.gun !== k < units.length) continue;
         if (!e.present || !e.alive || e.team !== other || !(e.gun ? S.guns : e.known) || Math.hypot(e.x - fx, e.z - fz) > (e.gun ? Infinity : S.near)) continue;
-        this.smoke.push({ x: e.x, y: groundHeight(e.x, e.z), z: e.z, laidAt: this.time });
+        this.smoke.push({ x: e.x, y: driveHeight(e.x, e.z), z: e.z, laidAt: this.time });
         rounds--;
       }
       // The rest onto the fighting positions nearest the flag, nearest first.
@@ -784,7 +784,7 @@ export class CaptureTheFlag {
         if (best < 0) break;
         last = best;
         const pos = this.positions[best];
-        this.smoke.push({ x: pos.x, y: groundHeight(pos.x, pos.z), z: pos.z, laidAt: this.time });
+        this.smoke.push({ x: pos.x, y: driveHeight(pos.x, pos.z), z: pos.z, laidAt: this.time });
       }
       while (this.smoke.length > SMOKE.max) this.smoke.shift();
       this.version++;

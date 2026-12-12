@@ -44,7 +44,7 @@ import { action, RUNNING, selector, SUCCESS, type TreeContext, type TreeNode, wh
 import { SPOTTING, spotRate, type TankView } from './combat.js';
 import { type DamageHit, resolveDamage, type TankPose } from './damage.js';
 import { ENEMY_GUN, fallOfShot, groundBlocks, HULL_SIGHT, obstaclesBlock, type SightCheck, TANK_SILHOUETTE, type TankTarget } from './enemy-guns.js';
-import { waterDepth } from './course.js';
+import { driveHeight, waterDepth } from './course.js';
 import { onBridgeWay } from './map-bridges.js';
 import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
 import { activeMap } from './maps/active-map.js';
@@ -52,7 +52,6 @@ import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
 import { createThreats, createTrip, MAX_THREATS, RoadPlanner, type Trip } from './road-graph.js';
 import { type BrainFlags, headingTo, noJob, type Job, type Persona, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
-import { groundHeight } from './terrain.js';
 import { wrapAngle } from './turret.js';
 import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
 
@@ -1018,9 +1017,9 @@ export class AiFight {
   /** Tank v looks for tank t; returns the sight lines it took. */
   private lookAt(v: AiTank, t: AiTank, p: number, ctx: Readonly<FightContext>): number {
     this.eyeAt[0] = v.x;
-    this.eyeAt[1] = groundHeight(v.x, v.z) + (v.gun ? AI_GUN.eye : TANK_AI.eye);
+    this.eyeAt[1] = driveHeight(v.x, v.z) + (v.gun ? AI_GUN.eye : TANK_AI.eye);
     this.eyeAt[2] = v.z;
-    const ground = groundHeight(t.x, t.z);
+    const ground = driveHeight(t.x, t.z);
     this.toAt[0] = t.x;
     this.toAt[2] = t.z;
     if (t.gun) {
@@ -1286,12 +1285,12 @@ export class AiFight {
     const tt = this.target;
     tt.x = t.x;
     tt.z = t.z;
-    tt.ground = groundHeight(t.x, t.z);
+    tt.ground = driveHeight(t.x, t.z);
     tt.heading = t.gun ? headingTo(t.x, t.z, u.x, u.z) : t.heading;
     tt.speed = t.speed;
     const h = u.gun ? headingTo(u.x, u.z, t.x, t.z) : u.heading + u.turret;
     const ahead = u.gun ? AI_GUN.muzzleAhead : ALLY.muzzleAhead;
-    const from: Vec3 = [u.x - Math.sin(h) * ahead, groundHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight), u.z - Math.cos(h) * ahead];
+    const from: Vec3 = [u.x - Math.sin(h) * ahead, driveHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight), u.z - Math.cos(h) * ahead];
     const box = t.gun ? AI_GUN.box : crew ? this.tuning.box : 1;
     const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, firingShots(u.shots, u.speed), this.random, { aim, view, box });
     let result: FightShot['result'] = 'miss';
@@ -1425,7 +1424,7 @@ export class AiFight {
       if (waterDepth(u.x, u.z) > TANK_AI.wade) want = Math.min(want, TANK_AI.wadeSpeed);
       const ax = u.x - Math.sin(u.heading) * 4;
       const az = u.z - Math.cos(u.heading) * 4;
-      if ((groundHeight(ax, az) - groundHeight(u.x, u.z)) / 4 > TANK_AI.climb) want *= TANK_AI.climbShare;
+      if ((driveHeight(ax, az) - driveHeight(u.x, u.z)) / 4 > TANK_AI.climb) want *= TANK_AI.climbShare;
     }
     const err = wrapAngle(way + u.steer - u.heading);
     const turn = ALLY.turnRate * dt;

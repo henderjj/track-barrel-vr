@@ -24,7 +24,7 @@
  */
 
 import type { RouteLeg } from '../crew-bot.js';
-import { parapets } from '../map-bridges.js';
+import { DECK_Y, parapets } from '../map-bridges.js';
 import { roadFlat, roadOffset } from '../map-roads.js';
 import { naturalWood, outsideWoods, type WoodCut, type WoodWobble, woodStrips } from '../map-woods.js';
 import type { NavPlace } from '../nav-course.js';
@@ -153,7 +153,7 @@ export function riverOffset(x: number, z: number): number {
 }
 
 /** The stone bridge carrying the road over the river at the middle. */
-export const TWO_FARMS_BRIDGE: MapBridge = { x: 0, z: 0, alongZ: true, half: 4, length: 2 * RIVER.half + 8, y: 0.08 };
+export const TWO_FARMS_BRIDGE: MapBridge = { x: 0, z: 0, alongZ: true, half: 4, length: 2 * RIVER.half + 8, y: DECK_Y };
 
 /** The river's water: a sheet over each stretch of its line. */
 const WATERS: readonly MapWater[] = (() => {

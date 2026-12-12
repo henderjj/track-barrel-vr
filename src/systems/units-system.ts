@@ -34,7 +34,8 @@ import {
   parseFight,
   parseFightShot,
 } from '../sim/tank-ai.js';
-import { groundHeight, wrapTile } from '../sim/terrain.js';
+import { wrapTile } from '../sim/terrain.js';
+import { driveHeight } from '../sim/course.js';
 import {
   ALLY,
   type AllySkill,
@@ -1095,12 +1096,12 @@ export class UnitsSystem extends createSystem({}) {
       }
       const x = this.drawnX[k];
       const z = this.drawnZ[k];
-      const y = groundHeight(x, z);
+      const y = driveHeight(x, z);
       const yaw = this.drawnHeading[k] + Math.PI;
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
-      const front = groundHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
-      const rear = groundHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
+      const front = driveHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
+      const rear = driveHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
       this.euler.set(Math.atan2(rear - front, 2 * PITCH_SPAN), yaw, 0);
       this.quaternion.setFromEuler(this.euler);
       this.position.set(x - offX, y, z - offZ);
@@ -1156,11 +1157,11 @@ export class UnitsSystem extends createSystem({}) {
         const yaw = w[k + 2] + Math.PI;
         const fx = Math.sin(yaw);
         const fz = Math.cos(yaw);
-        const front = groundHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
-        const rear = groundHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
+        const front = driveHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
+        const rear = driveHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
         this.euler.set(Math.atan2(rear - front, 2 * PITCH_SPAN), yaw, 0);
         this.quaternion.setFromEuler(this.euler);
-        this.position.set(x - offX, groundHeight(x, z), z - offZ);
+        this.position.set(x - offX, driveHeight(x, z), z - offZ);
         this.matrix.compose(this.position, this.quaternion, this.one);
         if (w[k + 3] === 1) {
           if (enemyRemains < this.enemyRemains.instanceMatrix.count) this.enemyRemains.setMatrixAt(enemyRemains++, this.matrix);
@@ -1205,7 +1206,7 @@ export class UnitsSystem extends createSystem({}) {
       const f = this.face;
       f.x = wrapTile(spot.x);
       f.z = wrapTile(spot.z);
-      f.y = groundHeight(spot.x, spot.z) + GUN_SHIELD.middle;
+      f.y = driveHeight(spot.x, spot.z) + GUN_SHIELD.middle;
       f.halfWidth = GUN_SHIELD.halfWidth;
       f.halfHeight = GUN_SHIELD.halfHeight;
       f.yaw = spot.yaw;
@@ -1228,7 +1229,7 @@ export class UnitsSystem extends createSystem({}) {
     const rel = yaw - Math.atan2(-Math.sin(h), -Math.cos(h));
     f.x = wrapTile(x);
     f.z = wrapTile(z);
-    f.y = groundHeight(x, z) + ENEMY_TANK.height / 2;
+    f.y = driveHeight(x, z) + ENEMY_TANK.height / 2;
     f.halfWidth = 0.5 * (Math.abs(Math.cos(rel)) * ENEMY_TANK.width + Math.abs(Math.sin(rel)) * ENEMY_TANK.length);
     f.halfHeight = ENEMY_TANK.height / 2;
     f.yaw = yaw;

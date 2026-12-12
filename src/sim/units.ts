@@ -48,14 +48,14 @@ import {
   type EnemySpec,
   type TankTarget,
 } from './enemy-guns.js';
-import { waterDepth } from './course.js';
+import { driveHeight, waterDepth } from './course.js';
 import { onBridgeWay } from './map-bridges.js';
 import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { obstaclesNear } from './obstacle-grid.js';
 import { rng } from './random.js';
 import { ENEMY_TANK, type RoutePose } from './enemy-tanks.js';
-import { groundHeight, obstacleDistance, OBSTACLES } from './terrain.js';
+import { obstacleDistance, OBSTACLES } from './terrain.js';
 import { wrapAngle } from './turret.js';
 
 /** Which side a unit fights on. The crew's tank is always on the allies' side. */
@@ -539,9 +539,9 @@ export class Troop {
       return 0;
     }
     this.eye[0] = u.x;
-    this.eye[1] = groundHeight(u.x, u.z) + ALLY.eye;
+    this.eye[1] = driveHeight(u.x, u.z) + ALLY.eye;
     this.eye[2] = u.z;
-    const ground = groundHeight(this.at[0], this.at[1]);
+    const ground = driveHeight(this.at[0], this.at[1]);
     const open = () => !groundBlocks(this.eye, this.to) && !obstaclesBlock(this.eye, this.to) && ctx.clear(this.eye, this.to);
     this.to[0] = this.at[0];
     this.to[2] = this.at[1];
@@ -585,7 +585,7 @@ export class Troop {
     const t = this.target;
     t.x = u.x;
     t.z = u.z;
-    t.ground = groundHeight(u.x, u.z);
+    t.ground = driveHeight(u.x, u.z);
     t.heading = u.heading;
     t.speed = u.speed;
     return t;
@@ -718,7 +718,7 @@ export class Troop {
     gunNear(e, u.x, u.z, this.at, g.d, g.off);
     const ex = this.at[0];
     const ez = this.at[1];
-    const ground = groundHeight(ex, ez);
+    const ground = driveHeight(ex, ez);
     const dx = ex - u.x;
     const dz = ez - u.z;
     const range = Math.hypot(dx, dz) || 1;
@@ -756,7 +756,7 @@ export class Troop {
         if (facing > Math.cos(ALLY.frontArc) && range > ALLY.bounceRange && this.random() < ALLY.bounceChance) result = 'bounce';
       }
     }
-    const from: Vec3 = [u.x + Math.sin(u.heading + u.turret) * -ALLY.muzzleAhead, groundHeight(u.x, u.z) + ALLY.muzzleHeight, u.z + Math.cos(u.heading + u.turret) * -ALLY.muzzleAhead];
+    const from: Vec3 = [u.x + Math.sin(u.heading + u.turret) * -ALLY.muzzleAhead, driveHeight(u.x, u.z) + ALLY.muzzleHeight, u.z + Math.cos(u.heading + u.turret) * -ALLY.muzzleAhead];
     const to: Vec3 = [0, 0, 0];
     if (hit) {
       const near = Math.min(halfWidth, 1.4);
@@ -768,7 +768,7 @@ export class Troop {
       const short = up < -halfHeight ? Math.min(40, Math.max(4, (-halfHeight - up) * 15)) : -120;
       to[0] = ex + rx * across - ux * short;
       to[2] = ez + rz * across - uz * short;
-      to[1] = groundHeight(to[0], to[2]);
+      to[1] = driveHeight(to[0], to[2]);
     }
     const flight = Math.hypot(to[0] - from[0], to[2] - from[2]) / ALLY.muzzleSpeed;
     u.shots++;
@@ -871,7 +871,7 @@ export class Troop {
       const p = this.tankPose;
       p.x = u.x;
       p.z = u.z;
-      p.ground = groundHeight(u.x, u.z);
+      p.ground = driveHeight(u.x, u.z);
       p.heading = u.heading;
       p.turretYaw = u.turret;
       const damage = resolveDamage(shot.from, shot.to, shot.range, p, this.random);
