@@ -4324,13 +4324,25 @@ async function theCaptureTheFlag() {
     missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true, `${Math.round(missions)} px, lit ${lit}`);
   await menuButtonPress();
   const knocked = evalInApp('window.__drive.state()');
+  // Disabled (docs/ctf.md, "Disabled"): a track broken, the tank fights on and its 30 s clock runs; knocked out meanwhile, the clock runs on from the disablement.
+  evalInApp("(window.__damage.test('track'), true)");
+  const disabled = await waitFor('the crew\'s tank disabled', () => { const s = ctf(); return s.crewDown > 2 && s; }, 8000, 200).catch(() => ctf());
+  const asked2 = evalInApp('window.__commander.askedKeys()');
+  check('A broken track disables the crew\'s tank: still fighting, its 30 s to a new tank running, on the board and called',
+    disabled.crewDown > 2 && disabled.crewOut === false && evalInApp('window.__damage.state().out') === false && asked2.includes('ctf-disabled'),
+    `crew down ${disabled.crewDown}, out ${disabled.crewOut}, asked [${asked2.join(', ')}]`);
+  const disabledAt = disabled.time - disabled.crewDown;
   for (let k = 0; k < 4 && !evalInApp('window.__damage.state().out'); k++) evalInApp("(window.__damage.test('engine'), true)");
-  const back = await waitFor("the crew's replacement tank", () => { const s = ctf(); return s.wrecks.length === 4 && s.crewDown < 0 && s; }, 40000, 500).catch(() => ctf());
+  const out = await waitFor('the crew\'s tank knocked out', () => { const s = ctf(); return s.crewOut && s; }, 5000, 100).catch(() => ctf());
+  const back = await waitFor("the crew's replacement tank", () => { const s = ctf(); return s.wrecks.length === 4 && s.crewDown < 0 && s; }, 60000, 500).catch(() => ctf());
+  check('Knocked out after the disablement, the new tank still comes 30 s from the disablement',
+    out.crewOut === true && out.crewDown > disabled.crewDown && back.crewDown < 0 && back.time - disabledAt < 33,
+    `knocked out ${out.crewOut} at ${out.crewDown?.toFixed(1)} s down, back ${(back.time - disabledAt).toFixed(1)} s after the disablement`);
   const remainsDrawn = await waitFor('the remains drawn', () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1, 5000).catch(() => false);
   const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
   const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);
   // (Whole wrecks are only the AI tanks still down, so their count is logged, not checked.)
-  check("Knocked out, the crew's tank comes back after 15 s and leaves smaller remains where it was",
+  check("Knocked out, the crew's tank comes back and leaves smaller remains where it was",
     back.wrecks.length === 4 && back.wrecks[3] === 0 && where < 5 && remainsDrawn === true,
     `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`);
 

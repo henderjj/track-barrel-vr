@@ -949,7 +949,10 @@ export class UnitsSystem extends createSystem({}) {
     if ((!sk.on && !ctf.on) || paused) return;
     const c = this.fightCrew;
     const tank = tankState();
-    c.alive = !damageState().out;
+    const damage = damageState();
+    c.alive = !damage.out;
+    // Can't move (capture the flag's 30 s to a new tank, docs/ctf.md "Disabled"): a broken track or transmission, or the engine knocked out.
+    c.disabled = damage.immobile !== '' || damage.engine >= 2;
     c.x = tank.x;
     c.z = tank.z;
     c.heading = tank.heading;

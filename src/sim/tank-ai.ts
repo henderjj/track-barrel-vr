@@ -324,6 +324,11 @@ export interface FightCrew {
   /** In this fight at all. */
   in: boolean;
   alive: boolean;
+  /**
+   * Alive but can't move: a track or the transmission broken, or the engine
+   * knocked out (capture the flag's replacement clock starts, docs/ctf.md).
+   */
+  disabled?: boolean;
   x: number;
   z: number;
   heading: number;

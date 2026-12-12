@@ -29,7 +29,7 @@ const hit = (over: object) => ({ zone: 'hull-side' as const, through: true, armo
 
 describe("the commander's lines (docs/commander-voice.md)", () => {
   it('has a small clip for every line John approved, and no clip without a line', () => {
-    expect(LINE_IDS.length).toBe(98);
+    expect(LINE_IDS.length).toBe(99);
     for (const id of LINE_IDS) {
       const file = `public/audio/commander/${id}.ogg`;
       expect(existsSync(file), file).toBe(true);
