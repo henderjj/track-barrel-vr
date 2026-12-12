@@ -18,6 +18,15 @@ onMapChange((map) => {
   MAP_WATERS = map.waters ?? [];
 });
 
+/**
+ * A bridge deck's height over the ground at its ends, m: a centimetre under
+ * a map road's drawn surface (MAP_ROAD_LIFT, 4 cm), the least that keeps
+ * the two from flickering (docs/testing.md#z-fighting), so the road runs
+ * onto it with no step to see (8 cm before 2026-12-12 showed one). Not
+ * 5 cm: a tank parked at the bridge has a face there.
+ */
+export const DECK_Y = 0.03;
+
 /** A bridge's parapets: 0.4 m thick, standing this high over its deck, m. */
 export const PARAPET = { thick: 0.4, height: 0.9 } as const;
 
@@ -35,6 +44,31 @@ export function bridgeDeckHeight(x: number, z: number): number {
   for (const b of MAP_BRIDGES) {
     local(b, x, z, p);
     if (Math.abs(p[0]) <= b.length / 2 && Math.abs(p[1]) <= b.half) h = Math.max(h, b.y);
+  }
+  return h;
+}
+
+/**
+ * How far off each end of a bridge's deck its tracks start to rise onto it,
+ * m: the deck stands a hair over the road (MapBridge.y), and the tracks
+ * ride up that over this much rather than meeting a step (John's Two
+ * Farms drive, 2026-12-12).
+ */
+export const DECK_APPROACH = 2;
+
+/**
+ * The height the tracks ride on at (x, z) because of a bridge, m: its deck
+ * on it, easing from the ground up to the deck over DECK_APPROACH m off
+ * each end, or -Infinity where no bridge is (src/sim/course.ts driveHeight).
+ */
+export function bridgeRideHeight(x: number, z: number): number {
+  let h = -Infinity;
+  for (const b of MAP_BRIDGES) {
+    local(b, x, z, p);
+    if (Math.abs(p[1]) > b.half) continue;
+    const past = Math.abs(p[0]) - b.length / 2;
+    if (past <= 0) h = Math.max(h, b.y);
+    else if (past < DECK_APPROACH) h = Math.max(h, b.y * (1 - past / DECK_APPROACH));
   }
   return h;
 }

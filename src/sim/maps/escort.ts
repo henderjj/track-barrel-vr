@@ -20,7 +20,7 @@ import type { RouteLeg } from '../crew-bot.js';
 import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import { roadFlat } from '../map-roads.js';
-import { parapets } from '../map-bridges.js';
+import { DECK_Y, parapets } from '../map-bridges.js';
 import { naturalWood, outsideWoods, type WoodWobble, woodStrips } from '../map-woods.js';
 import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
@@ -148,8 +148,8 @@ export function riverOffset(x: number, z: number): number {
   return best;
 }
 
-/** The stone bridge carrying the road over the river, its deck 8 cm over the road at each end. */
-export const ESCORT_BRIDGE: MapBridge = { x: BRIDGE_X, z: RIVER.z, alongZ: true, half: 4, length: 2 * RIVER.half + 8, y: 0.08 };
+/** The stone bridge carrying the road over the river, its deck just over the road at each end. */
+export const ESCORT_BRIDGE: MapBridge = { x: BRIDGE_X, z: RIVER.z, alongZ: true, half: 4, length: 2 * RIVER.half + 8, y: DECK_Y };
 
 /**
  * The road's straight stretches, as the map draws them: each polyline step
