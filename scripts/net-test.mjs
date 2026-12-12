@@ -1688,7 +1688,22 @@ async function bothOn(host, guest, id, asker = host) {
  */
 async function mapChecks(host, guest, label) {
   const before = await host.page.evaluate(() => window.__map.state());
+  // The guest's whole view goes black with the loading words in it, no board (John 2026-12-12): sampled in its page,
+  // since its build can be over between two of this script's looks.
+  await guest.page.evaluate(() => {
+    const w = (window.__mapWatch = { darkest: 0, words: '', board: false, timer: 0 });
+    w.timer = setInterval(() => {
+      const m = window.__map.state();
+      w.darkest = Math.max(w.darkest, window.__seats.fade);
+      if (m.sign && m.signOnBlack && window.__seats.fade > 0.5) w.words = m.sign;
+      if (m.sign && !m.signOnBlack) w.board = true;
+    }, 10);
+  });
   const there = await bothOn(host, guest, 'biathlon').catch(() => null);
+  const watched = await guest.page.evaluate(() => (clearInterval(window.__mapWatch.timer), { ...window.__mapWatch, fade: window.__seats.fade }));
+  check(`The guest's whole view fades to black with "Loading the biathlon ground" in it, no board, and clears again (${label})`,
+    watched.darkest >= 0.5 && /^Loading the biathlon ground$/.test(watched.words) && !watched.board && watched.fade === 0,
+    `guest: darkest ${watched.darkest.toFixed(2)}, words "${watched.words}", board ${watched.board}, now ${watched.fade.toFixed(2)}`);
   const seen = await waitFor("the guest to see the tank at the biathlon ground's start", async () => {
     const t = await guest.page.evaluate(() => window.__drive.state());
     return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
