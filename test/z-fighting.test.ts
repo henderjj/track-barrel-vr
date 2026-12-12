@@ -725,12 +725,12 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([smoke.createSmokeCloud(0)], WORLD_GAP);
   });
 
-  it("on capture the flag's masts with their flags and rings, and each team's pennant and dropped flag (F5.22)", async () => {
-    const { createDroppedFlag, createMast, createMastFlag, createPennant } = await import('../src/scene-assets/ctf-flag.scene-asset.js');
+  it("on capture the flag's masts with their flags and rings, the ring filled as it is taken, and each team's pennant and dropped flag with its ring of stakes (F5.22, docs/ctf-zone.md)", async () => {
+    const { createDropRing, createDroppedFlag, createMast, createMastFlag, createPennant, createRingFill } = await import('../src/scene-assets/ctf-flag.scene-asset.js');
     for (const team of [0, 1]) {
-      expectNone([createMast(team), createMastFlag(team)], WORLD_GAP);
+      expectNone([createMast(team), createMastFlag(team), createRingFill(team)], WORLD_GAP);
       expectNone([createPennant(team)], WORLD_GAP);
-      expectNone([createDroppedFlag(team)], WORLD_GAP);
+      expectNone([createDroppedFlag(team), createDropRing(team)], WORLD_GAP);
     }
   });
 
