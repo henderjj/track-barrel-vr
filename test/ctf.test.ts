@@ -22,6 +22,9 @@ import {
   ctfDebrief,
   ctfLine,
   ctfNews,
+  ctfSpawns,
+  ctfStartPlaces,
+  type CtfSpawn,
   type CtfFlag,
   type CtfSettings,
   crewFade,
@@ -35,6 +38,7 @@ import { SMOKE, SMOKE_LIFE } from '../src/sim/ammo.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain } from '../src/sim/team-ai.js';
 import { homesOf } from '../src/sim/skirmish.js';
+import { allyBlocked } from '../src/sim/units.js';
 import { LINES } from '../src/sim/commander-voice.js';
 
 beforeAll(() => useMap(TWO_FARMS));
@@ -270,6 +274,37 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(off.stats.reinforced).toEqual([0, 0]);
   });
 
+  it('leaves smaller remains where a replaced tank was knocked out, or with Wrecks: Clear away nothing at all', () => {
+    expect(defaultCtfSettings().remains).toBe(true);
+    for (const remains of [true, false]) {
+      const c = matchOf(3, { remains });
+      const crew = crewAt(0, 300);
+      const e = c.fight.units[MAX_SIDE + 1];
+      c.fight.kill(e.id, 0);
+      run(c, crew, 0.2);
+      // Knocked out, it is a whole wreck (drawn from the fight's roster) until its replacement comes.
+      expect(c.wrecks).toEqual([]);
+      run(c, crew, CTF.reinforce + 1);
+      expect(c.fight.units[e.id].alive).toBe(true);
+      expect(c.stats.reinforced).toEqual([0, 1]);
+      expect(c.wrecks.length).toBe(remains ? 4 : 0);
+      expect(c.shared().remains).toBe(remains);
+    }
+    // No more than CTF.wrecks kept, the oldest going.
+    const c = matchOf(3);
+    const crew = crewAt(0, 300);
+    for (let k = 0; k < CTF.wrecks + 3; k++) {
+      crew.alive = false;
+      run(c, crew, CTF.crewBack + 0.2, true, 0.1, () => {
+        if (c.crewBack) {
+          c.crewBack = null;
+          crew.alive = true;
+        }
+      });
+    }
+    expect(c.wrecks.length).toBe(4 * CTF.wrecks);
+  });
+
   it('is won at the length\'s captures, lost if they get there first, and at the limit goes to the most captures or a draw', () => {
     for (const length of ['short', 'standard', 'long'] as const) {
       const c = matchOf(3, { length });
@@ -293,6 +328,120 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     c.stop();
     expect(c.phase).toBe('off');
     expect(c.fight.on).toBe(false);
+  });
+});
+
+describe('capture the flag: the spawns (docs/ctf-spawns.md)', () => {
+  const spawns = ctfSpawns(TWO_FARMS);
+  const near = (p: readonly number[], s: CtfSpawn) => Math.hypot(p[0] - s.x, p[1] - s.z) < CTF.spawn.gap * (MAX_SIDE - 1) + 1;
+  const spawnOf = (t: number, p: readonly number[]) => spawns[t].findIndex((s) => near(p, s) && Math.abs((p[0] - s.x) * Math.cos(s.heading) - (p[1] - s.z) * Math.sin(s.heading)) < 1);
+
+  it('has three spawns a side behind each farm, the north\'s the south\'s turned half round, every slot clear ground in a column out', () => {
+    expect(spawns[0].map((s) => s.name)).toEqual(['back spawn', 'west spawn', 'east spawn']);
+    expect(spawns[1].map((s) => s.name)).toEqual(['back spawn', 'east spawn', 'west spawn']);
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [spawns[0][k], spawns[1][k]];
+      expect(b.x).toBeCloseTo(-a.x, 6);
+      expect(b.z).toBeCloseTo(-a.z, 6);
+      expect(Math.cos(b.heading - a.heading)).toBeCloseTo(-1, 6);
+    }
+    for (const [t, list] of spawns.entries()) {
+      const flag = TWO_FARMS_TEAMS[t].flag;
+      for (const s of list) {
+        // Behind the flag: no nearer the middle than it.
+        expect(Math.abs(s.z)).toBeGreaterThanOrEqual(Math.abs(flag.z));
+        expect(s.slots).toHaveLength(MAX_SIDE);
+        for (const [i, p] of s.slots.entries()) {
+          expect(allyBlocked(p[0], p[1])).toBe(false);
+          // Out along its way: each next slot gap m further ahead.
+          expect(-(p[0] - s.x) * Math.sin(s.heading) - (p[1] - s.z) * Math.cos(s.heading)).toBeCloseTo(i * CTF.spawn.gap, 3);
+        }
+      }
+    }
+    // Spawns far enough apart that one enemy can't watch two (the replacement rule's 300 m).
+    for (const list of spawns) for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) expect(Math.hypot(list[a].x - list[b].x, list[a].z - list[b].z)).toBeGreaterThan(CTF.spawn.clear);
+  });
+
+  it('starts a match with one tank at each side spawn and the rest in a column at the back, the crew at its rear, both teams alike', () => {
+    for (const size of [3, 4, 5]) {
+      for (const crew of [true, false]) {
+        const places = ctfStartPlaces(spawns, size, crew);
+        for (let t = 0; t < 2; t++) {
+          const at = places[t].map((p) => spawnOf(t, p));
+          expect(at.every((s) => s >= 0)).toBe(true);
+          expect([0, 1, 2].map((s) => at.filter((x) => x === s).length)).toEqual([size - 2, 1, 1]);
+          // A column, the front one first: lower ids (each AI tank follows a friend of a lower id ahead) further out.
+          const back = places[t].filter((_, k) => at[k] === 0 && !(crew && t === 0 && k === 0));
+          for (let k = 1; k < back.length; k++) expect(back[k][1] * Math.sign(back[k][1])).toBeGreaterThan(back[k - 1][1] * Math.sign(back[k - 1][1]));
+        }
+        if (crew) expect(places[0][0].slice(0, 2)).toEqual([spawns[0][0].x, spawns[0][0].z]);
+      }
+    }
+    // The crew's tank where the match puts it.
+    const c = matchOf(5);
+    expect([c.fight.units[0].x, c.fight.units[0].z]).toEqual([0, 730]);
+  });
+
+  it('opens with no two tanks of a side within 20 m of each other for the first 25 s', () => {
+    for (const size of [4, 5]) {
+      const c = matchOf(size);
+      const crew = crewAt(0, 730);
+      let closest = Infinity;
+      run(c, crew, 25, true, 0.1, () => {
+        const tanks = c.fight.tanks.filter((u) => u.present && u.alive);
+        for (const a of tanks) for (const b of tanks) if (a.id < b.id && a.team === b.team) closest = Math.min(closest, Math.hypot(a.x - b.x, a.z - b.z));
+      });
+      expect(closest).toBeGreaterThan(20);
+    }
+  });
+
+  it('brings the crew back at a spawn with no enemy tank within 300 m, the farthest from them, in a free slot', () => {
+    const c = matchOf(3, { reinforce: false });
+    const crew = crewAt(0, 300);
+    // An enemy tank parked by our back spawn, the others far off in their farm.
+    const watcher = MAX_SIDE;
+    const park = () => {
+      const e = c.fight.units[watcher];
+      e.x = -40;
+      e.z = 640;
+      e.speed = 0;
+    };
+    run(c, crew, 0.2, true, 0.1, park);
+    crew.alive = false;
+    run(c, crew, CTF.crewBack + 0.4, true, 0.1, () => {
+      park();
+      if (c.crewBack) crew.alive = true;
+    });
+    expect(c.crewBack).not.toBeNull();
+    // West is nearer the watcher than east: east it is.
+    expect(c.crewBack!.spawn).toBe('east spawn');
+    expect(Math.hypot(c.crewBack!.x - spawns[0][2].x, c.crewBack!.z - spawns[0][2].z)).toBeLessThan(CTF.spawn.gap * MAX_SIDE);
+    expect(Math.hypot(c.crewBack!.x + 40, c.crewBack!.z - 640)).toBeGreaterThan(CTF.spawn.clear);
+  });
+
+  it("sends an AI tank's replacement out at its own lane's spawn while that is clear, else away from the enemy, never on a friend", () => {
+    const c = matchOf(3);
+    const crew = crewAt(0, 730);
+    // The north's slot 1: its left lane, the north's east spawn (x 330, z -660).
+    const id = MAX_SIDE + 1;
+    expect(c.fight.units[id].slot).toBe(1);
+    c.fight.kill(id, 0);
+    run(c, crew, CTF.reinforce + 0.5);
+    let u = c.fight.units[id];
+    expect(u.alive).toBe(true);
+    expect(spawnOf(1, [u.x, u.z])).toBe(1);
+
+    // Again, with our crew parked by that spawn: the clear spawn farthest from it, the north's west one (645 m; the back is 345 m).
+    const d = matchOf(3);
+    const parked = crewAt(300, -560);
+    d.fight.kill(id, 0);
+    run(d, parked, CTF.reinforce + 0.5);
+    u = d.fight.units[id];
+    expect(u.alive).toBe(true);
+    const at = spawnOf(1, [u.x, u.z]);
+    expect(at).toBe(2);
+    expect(Math.hypot(u.x - 300, u.z + 560)).toBeGreaterThan(CTF.spawn.clear);
+    for (const o of d.fight.tanks) if (o.id !== id && o.present && o.alive) expect(Math.hypot(o.x - u.x, o.z - u.z)).toBeGreaterThan(CTF.spawn.room - 1);
   });
 });
 
@@ -639,6 +788,8 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
     expect(odd?.flags[0]).toMatchObject({ at: 'carried', carrier: -1 });
     expect(odd?.wrecks).toEqual([]);
     expect(odd?.length).toBe('standard');
+    expect(odd?.remains).toBe(true);
+    expect(parseCtf({ phase: 'on', remains: false })?.remains).toBe(false);
     expect(noCtf().phase).toBe('off');
   });
 

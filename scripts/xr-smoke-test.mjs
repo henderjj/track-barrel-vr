@@ -4254,8 +4254,14 @@ async function partFour() {
  *      flag drawn, our two guns dug in and theirs left out; placed in the
  *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
  *      says so, and the commander calls the brief and the flag; the carrier's
- *      smoke mortar lays two clouds by the tank, drawn on the page; Stop
- *      ends the match and every AI tank and gun goes.
+ *      smoke mortar lays two clouds by the tank, drawn on the page; the
+ *      Missions page still fits the menu with its Wrecks row, Leave remains
+ *      lit; knocked out, the crew's tank comes back after 15 s and leaves
+ *      smaller remains where it was, drawn instead of a whole wreck
+ *      (docs/ctf.md, "Wrecks"); Stop ends the match and every AI tank and
+ *      gun goes. A full match at 5 a side starts each team 3, 1 and 1 at
+ *      its spawns, the crew at the rear of the back spawn's column
+ *      (docs/ctf-spawns.md).
  */
 async function theCaptureTheFlag() {
   const ctf = () => evalInApp('window.__ctf.state()');
@@ -4306,6 +4312,26 @@ async function theCaptureTheFlag() {
   check('Taking the flag fires the carrier\'s smoke mortar: two clouds laid by the tank, drawn on the page', smoked !== null,
     smoked ? '' : `match smoke [${ctf().smoke.join(', ')}], clouds ${JSON.stringify(evalInApp('window.__smoke.clouds()'))}`);
 
+  // Wrecks (docs/ctf.md): the row on the Missions page, and the crew's replaced tank leaving smaller remains.
+  await menuButtonPress();
+  evalInApp("window.__gameMenu.showTab('missions')");
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const missions = evalInApp("window.__debug.world.getSceneObject('menu-panel').getElementById('page-missions').size.value[1]");
+  const lit = evalInApp('window.__gameMenu.selected("menu-ctf-remains-on")') && !evalInApp('window.__gameMenu.selected("menu-ctf-remains-off")');
+  check(`The Missions page, with its Wrecks row, fits the menu's ${PAGES_HEIGHT} px page height; Leave remains lit`,
+    missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true, `${Math.round(missions)} px, lit ${lit}`);
+  await menuButtonPress();
+  const knocked = evalInApp('window.__drive.state()');
+  for (let k = 0; k < 4 && !evalInApp('window.__damage.state().out'); k++) evalInApp("(window.__damage.test('engine'), true)");
+  const back = await waitFor("the crew's replacement tank", () => { const s = ctf(); return s.wrecks.length === 4 && s.crewDown < 0 && s; }, 40000, 500).catch(() => ctf());
+  const remainsDrawn = await waitFor('the remains drawn', () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1, 5000).catch(() => false);
+  const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
+  const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);
+  // (Whole wrecks are only the AI tanks still down, so their count is logged, not checked.)
+  check("Knocked out, the crew's tank comes back after 15 s and leaves smaller remains where it was",
+    back.wrecks.length === 4 && back.wrecks[3] === 0 && where < 5 && remainsDrawn === true,
+    `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`);
+
   await menuButtonPress();
   await menuClick('menu-ctf-stop');
   const gone = await waitFor('the match stopped', () => { const s = ctf(); return s.phase === 'off' && s; }, 8000).catch(() => ctf());
@@ -4313,6 +4339,29 @@ async function theCaptureTheFlag() {
   check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
     gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
     `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+
+  // The spawns (docs/ctf-spawns.md): a full match at 5 a side starts one tank at each side spawn and three at the back, the crew's at the rear of that column.
+  await menuClick('menu-ctf-size-5');
+  await menuClick('menu-ctf-start');
+  const started = await waitFor('a 5-a-side match on', () => {
+    const s = ctf();
+    // Fight ids 0 to 9 are the tanks (10 to 13 the base guns); read as soon as they're placed, before they drive far.
+    const tanks = evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10);
+    return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
+  }, 20000, 100).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
+  const crewTank = evalInApp('window.__drive.state()');
+  const spawnsOf = (team) => {
+    const s = team === 0 ? 1 : -1;
+    const spots = [[0, 730], [-330, 660], [330, 660]].map(([x, z]) => [s * x, s * z]);
+    return spots.map(([x, z]) => started.filter((u) => u.team === team && Math.hypot(u.x - x, u.z - z) < 70).length).join('/');
+  };
+  check('Start at 5 a side: each team 3 at the back spawn, 1 at each side spawn, the crew at the rear of the back column',
+    spawnsOf(0) === '3/1/1' && spawnsOf(1) === '3/1/1' && Math.hypot(crewTank.x, crewTank.z - 730) < 2,
+    `south ${spawnsOf(0)}, north ${spawnsOf(1)}, crew at (${crewTank.x.toFixed(1)}, ${crewTank.z.toFixed(1)})`);
+  // Start closed the menu.
+  await menuButtonPress();
+  await menuClick('menu-ctf-stop');
+  await waitFor('the match stopped again', () => ctf().phase === 'off', 8000).catch(() => false);
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }

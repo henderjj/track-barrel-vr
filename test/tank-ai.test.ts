@@ -333,6 +333,10 @@ describe('an AI tank\'s behaviour tree (F5.20)', () => {
     if (u.alive && !u.immobile) {
       run(f, ctxOf(), 0.5);
       expect(u.branch).toBe('back off from the flash');
+      // Reversing: at once if it was halted, after braking if it was still rolling forward
+      // when the shell landed (which it is depends on which team's turn came first).
+      for (let n = 0; n < 15 && u.speed >= 0; n++) run(f, ctxOf(), 0.1);
+      expect(u.branch).toBe('back off from the flash');
       expect(u.speed).toBeLessThan(0);
     }
     u.alive = true;

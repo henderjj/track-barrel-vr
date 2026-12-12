@@ -43,6 +43,7 @@ import {
   type MapPosition,
   type MapRoad,
   type MapRoadGraph,
+  type MapSpawn,
   type MapTeam,
   type MapWater,
   type MapWood,
@@ -300,7 +301,17 @@ export const FLANK_TRACKS: readonly RoadPath[] = [new RoadPath(FLANK, 30), new R
 const CROSS_TRACK: readonly P[] = [[-440, 140], [-320, 200], [-200, 250], [-40, 300], [140, 330], [260, 300], [380, 320]];
 /** The track from the farm's south gateway back to the start line in the wood. */
 const BACK_TRACK: readonly P[] = [[FARM.x, FARM.z + FARM.hz], [0, 650], [0, 730]];
-export const SIDE_TRACKS: readonly RoadPath[] = [CROSS_TRACK, BACK_TRACK].flatMap((t) => [new RoadPath(t, 30), new RoadPath(turnLine(t), 30)]);
+/**
+ * The south team's spawns (docs/ctf-spawns.md), in lane order: the back
+ * spawn at the start line in the wood behind the farm, then the west and
+ * east spawns either side of it, behind the guns, each facing out along
+ * its own farm track. The north team's are them turned half round.
+ */
+export const SPAWN_SPREAD = { x: 330, z: 660 } as const;
+/** The west and east spawns' tracks: out to the corner where the west track enters the south-west wood, and where the east track starts its climb to the ridge. */
+const WEST_SPAWN_TRACK: readonly P[] = [[-SPAWN_SPREAD.x, SPAWN_SPREAD.z], [-300, 560], WEST_TRACK[2]];
+const EAST_SPAWN_TRACK: readonly P[] = [[SPAWN_SPREAD.x, SPAWN_SPREAD.z], [300, 560], EAST_TRACK[2]];
+export const SIDE_TRACKS: readonly RoadPath[] = [CROSS_TRACK, BACK_TRACK, WEST_SPAWN_TRACK, EAST_SPAWN_TRACK].flatMap((t) => [new RoadPath(t, 30), new RoadPath(turnLine(t), 30)]);
 /** A track's half-width, m: a farm track, a little narrower than the road. */
 export const TRACK_HALF = 3;
 
@@ -445,7 +456,8 @@ const SOUTH_POSITIONS: readonly MapPosition[] = [
   ...[310, 370, 545, 590].map((x, k): MapPosition => ({ name: `ridge ${k + 1}`, x, z: Math.round(crestOf(EAST_RIDGE, x) + HULL_DOWN_BACK.ridge), heading: 0, kind: 'hull-down', team: 0 })),
   { name: 'ford copse', x: -490, z: 40, heading: -0.4, kind: 'wood-edge', team: 0 },
   { name: 'village', x: -20, z: 190, heading: 0, kind: 'watch', team: 0 },
-  { name: 'farm gate', x: 0, z: 515, heading: 0, kind: 'watch', team: 0 },
+  // Beside the road out of the north gateway, not on it, so a tank going out through the gateway passes the one watching there (docs/ctf-spawns.md).
+  { name: 'farm gate', x: 16, z: 515, heading: 0, kind: 'watch', team: 0 },
 ];
 export const TWO_FARMS_POSITIONS: readonly MapPosition[] = [...SOUTH_POSITIONS, ...SOUTH_POSITIONS.map(turnPosition)];
 
@@ -463,10 +475,25 @@ const turnGun = (g: { x: number; z: number; yaw: number }) => ({ x: -g.x, z: -g.
 /** The mill tower on the south team's ridge: a landmark, a little behind the crest east of the saddle. */
 const MILL: Obstacle = block('house', 480, Math.round(crestOf(EAST_RIDGE, 480) + 14), 3, 3, 0.3, 10);
 
-/** The two teams: south (team 0, the crew's start) and north. */
+/** A spawn at the first point of `track`, facing along it. */
+function spawnOn(name: string, track: readonly P[]): MapSpawn {
+  const [a, b] = track;
+  return { name, x: a[0], z: a[1], heading: Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])) };
+}
+const SOUTH_START: MapSpawn = { name: 'back spawn', x: 0, z: 730, heading: 0 };
+const SOUTH_SPAWNS: readonly MapSpawn[] = [SOUTH_START, spawnOn('west spawn', WEST_SPAWN_TRACK), spawnOn('east spawn', EAST_SPAWN_TRACK)];
+const turnSpawn = (s: MapSpawn, name: string): MapSpawn => ({ name, x: -s.x, z: -s.z, heading: s.heading + Math.PI });
+
+/** The two teams: south (team 0, the crew's start) and north. Each team's spawns are back, its left, its right; the north's left is the east. */
 export const TWO_FARMS_TEAMS: readonly [MapTeam, MapTeam] = [
-  { name: 'South Farm', flag: FLAG, start: { x: 0, z: 730, heading: 0 }, guns: SOUTH_GUNS },
-  { name: 'North Farm', flag: { x: -FLAG.x, z: -FLAG.z }, start: { x: 0, z: -730, heading: Math.PI }, guns: SOUTH_GUNS.map(turnGun) },
+  { name: 'South Farm', flag: FLAG, start: SOUTH_START, spawns: SOUTH_SPAWNS, guns: SOUTH_GUNS },
+  {
+    name: 'North Farm',
+    flag: { x: -FLAG.x, z: -FLAG.z },
+    start: turnSpawn(SOUTH_START, 'back spawn'),
+    spawns: [turnSpawn(SOUTH_SPAWNS[0], 'back spawn'), turnSpawn(SOUTH_SPAWNS[1], 'east spawn'), turnSpawn(SOUTH_SPAWNS[2], 'west spawn')],
+    guns: SOUTH_GUNS.map(turnGun),
+  },
 ];
 
 /**
@@ -513,7 +540,7 @@ export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
   // The ford: the stretch straight across the river's line at a ford's x.
   const fording = (a: P, b: P) => a[0] === b[0] && Math.abs(a[0]) === FORD.x && (a[1] - riverZ(a[0])) * (b[1] - riverZ(a[0])) < 0;
   for (const flank of [FLANK, turnLine(FLANK)]) line(flank, (a, b) => (fording(a, b) ? 'ford' : 'track'));
-  for (const t of [CROSS_TRACK, BACK_TRACK]) {
+  for (const t of [CROSS_TRACK, BACK_TRACK, WEST_SPAWN_TRACK, EAST_SPAWN_TRACK]) {
     line(t, () => 'track');
     line(turnLine(t), () => 'track');
   }
