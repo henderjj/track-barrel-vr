@@ -25,7 +25,10 @@
  *   choice, docs/ctf-plan.md decision 1); an AI tank after CTF.reinforce s,
  *   if reinforcements are on. Each at a spawn no enemy tank is within
  *   CTF.spawn.clear of (its own lane's if that is clear, else the
- *   farthest from them), so a watched spawn isn't used. The wreck stays.
+ *   farthest from them), so a watched spawn isn't used. The knocked-out tank stays
+ *   a whole wreck until then; as its replacement comes, it gives way to
+ *   smaller remains, a burnt patch with low scraps (the `remains` setting,
+ *   on by default), or with it off goes altogether (docs/ctf.md, "Wrecks").
  * - **Match**: first to the length's captures, or most captures at its
  *   limit (level is a draw).
  *
@@ -82,7 +85,7 @@ export const CTF = {
    * a line across its way out; a slot with a tank within `room` m is taken.
    */
   spawn: { clear: 300, gap: 28, room: 15 },
-  /** Wrecks kept on the ground (each replacement leaves one), the oldest going. */
+  /** Remains kept on the ground (each replacement leaves one, `remains` on), the oldest going. */
   wrecks: 16,
   seed: 5220,
   /** The practice shortcuts: the crew this far from their flag (At their flag), m; carrying, this far from home with two enemies this far behind (Carrying home); defending, two enemies this far out from our flag (Defend). */
@@ -141,6 +144,7 @@ export interface CtfShared {
   length: CtfLength;
   guns: boolean;
   reinforce: boolean;
+  remains: boolean;
   /** Since it started, s (the guest's runs on between messages), and its limit, s. */
   time: number;
   limit: number;
@@ -150,7 +154,7 @@ export interface CtfShared {
   flags: [CtfFlag, CtfFlag];
   /** Since the crew's tank was knocked out, s; -1 in action. */
   crewDown: number;
-  /** The wrecks left by replaced tanks: x, z, heading and team, four numbers each. */
+  /** The remains left by replaced tanks: x, z, heading and team, four numbers each. */
   wrecks: number[];
   /** The carriers' smoke clouds still hanging: x, z and when each was laid (the match's time, s), three numbers each. */
   smoke: number[];
@@ -164,10 +168,12 @@ export interface CtfSettings {
   length: CtfLength;
   guns: boolean;
   reinforce: boolean;
+  /** A replaced tank leaves smaller remains where it was knocked out (true), or nothing (false). */
+  remains: boolean;
 }
 
 export function defaultCtfSettings(): CtfSettings {
-  return { size: CTF.size, length: CTF.length, guns: true, reinforce: true };
+  return { size: CTF.size, length: CTF.length, guns: true, reinforce: true, remains: true };
 }
 
 function freshFlag(x: number, z: number): CtfFlag {
@@ -328,7 +334,7 @@ export class CaptureTheFlag {
   readonly score: [number, number] = [0, 0];
   readonly flags: [CtfFlag, CtfFlag] = [freshFlag(0, 0), freshFlag(0, 0)];
   crewDown = -1;
-  /** Wrecks: x, z, heading, team for each, oldest first. */
+  /** Remains: x, z, heading, team for each, oldest first. */
   readonly wrecks: number[] = [];
   stats: CtfStats = freshStats();
   /** Bumped on every change both pages must agree on. */
@@ -580,7 +586,9 @@ export class CaptureTheFlag {
     return best;
   }
 
+  /** A tank replaced: the remains it leaves where it was knocked out (none with `remains` off). */
   private wreck(x: number, z: number, heading: number, team: Team): void {
+    if (!this.settings.remains) return;
     if (this.wrecks.length >= 4 * CTF.wrecks) this.wrecks.splice(0, 4);
     this.wrecks.push(Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(heading * 1000) / 1000, team);
   }
@@ -829,6 +837,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     length,
     guns: e.guns !== false,
     reinforce: e.reinforce !== false,
+    remains: e.remains !== false,
     time: num(e.time, 0),
     limit: num(e.limit, CTF.lengths[length].limit),
     captures: num(e.captures, CTF.lengths[length].captures),

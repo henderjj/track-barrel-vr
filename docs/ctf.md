@@ -13,7 +13,7 @@ Terms used here: the **ring** is the circle round a flag's mast where a tank hal
 - **The smoke mortar.** As a tank takes the flag, its 2-inch smoke mortar (the bomb thrower in a Sherman's turret roof) throws two bombs towards the nearest enemy its team has seen within 400 m, 35 m out (or half way, if the enemy is nearer than 70 m) and 12 m either side of the line to it, and two more 15 s later from where it is by then; with no enemy seen, 15 m behind it. That is four smoke rounds' clouds (each as a smoke shell's, about 22 m across and a minute long) between the carrier and whoever would shoot at it as it drives off. Every carrier fires it, the crew's tank too (the crew needn't do anything), and both pages draw the clouds.
 - **Scoring.** The carrier scores by driving into its own ring while its own flag is on its mast. If its own flag is away, it waits there ("Our flag is taken: hold here until it's back").
 - **Dropped.** A carrier knocked out drops the flag where it stands, on a short stake. A tank of the flag's own side halting within 15 m of it for 3 s sends it home; a tank of the other side halting there for 3 s picks it up. Left alone for 60 s it goes home by itself.
-- **Knocked out.** The crew's view fades to black over the last 1.5 s of 15 s, then the crew is in a new tank at a spawn no enemy tank is within 300 m of ([ctf-spawns.md](ctf-spawns.md)), mended and with a full rack, fading back in; the old tank stays as a wreck. An AI tank knocked out is replaced at one of its team's spawns the same way 90 s later, its wreck staying (Reinforcements off: never).
+- **Knocked out.** The crew's view fades to black over the last 1.5 s of 15 s, then the crew is in a new tank at a spawn no enemy tank is within 300 m of ([ctf-spawns.md](ctf-spawns.md)), mended and with a full rack, fading back in; the old tank gives way to smaller remains (below, "Wrecks"). An AI tank knocked out is replaced at one of its team's spawns the same way 90 s later, its wreck giving way to remains likewise (Reinforcements off: never, and it stays a whole wreck).
 - **The base guns.** Two dug-in anti-tank guns at each farm, where Two Farms placed them, each laying only on what comes into its 0.6 rad arc either side of where it points. One hit puts a gun out of action for the rest of the match. Ours are on our side: they fire on the enemy, and the enemy's tanks fire back. Theirs are the crew's targets, two more faces in the gunsight's list, soft (HE takes them).
 - **The AI teams** play the flag (below). The board posts the brief ("Capture the flag: their flag is at the north farm, 1,100 m. Bring it home to ours. Baker, Charlie and Dog with us. First to 2") and each flag's news: "Flag aboard! Drive it home", "Their flag's ours! Charlie has it", "They've got our flag! Tank B has it", "Our flag is dropped: get to it to send it home", "Our flag's back home", "Flag home! That's 1 to us", the crew's replacement and the result.
 - **The commander** calls each piece of news over the intercom ([commander-voice.md](commander-voice.md)), in the voice and filter of the rest of his lines; John approved the 28 lines on 10 December 2026. Both pages call their own board's notes, so the guest hears them too, and the guest's board now gets the brief as well.
@@ -63,7 +63,8 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 | Take; return or pick up | 5 s in the ring; 3 s within 15 m |
 | Dropped flag goes home | after 60 s alone |
 | Crew's replacement | 15 s, fading over the last 1.5 s |
-| AI replacement | 90 s, at most 16 wrecks kept |
+| AI replacement | 90 s |
+| Remains | at most 16 kept, the oldest going; no higher than 0.65 m, within 3.1 m of where the tank stood |
 | Carrier | spotted 1.5× quicker, targeted first |
 | Chasers, recoverers, escorts | 2, 1, 1 |
 | Defenders | 1; 2 in a team of 4 or 5 while the crew is past the middle |
@@ -71,6 +72,15 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 | Carrier's lane | known enemy within 450 m of a stretch makes it up to 5× slower in the plan; plans again every 6 s, changes only for another lane (120 m) |
 | Firing on the move | take, chase, recover and carry jobs, within 200 m, aim 2.5× wider |
 | Base guns | 2 a farm, arc ±0.6 rad, one hit puts one out |
+
+## Wrecks
+
+John (2026-12-12): destroyed tanks littering the map isn't great; they should either go when the tank is replaced or leave smaller remains. He chose both, as a row: **Missions → Wrecks → Leave remains** (the default) or **Clear away**.
+
+- A knocked-out tank stays a whole wreck while it waits for its replacement (15 s for the crew's, 90 s for an AI tank's), so it is clear what was hit and where.
+- As the replacement comes, the whole wreck goes. With **Leave remains** a burnt patch with low scraps takes its place, tilted to the ground: the hull's floor broken in two, the engine's burnt block, a thrown track, two road wheels, a hatch in the team's paint (olive or dark yellow, so you can tell whose it was) and the gun's barrel. Nothing on it stands higher than 0.65 m (a Sherman's hull top is 1.8 m), so it hides nothing and is easy to see past. With **Clear away** nothing is left.
+- Like the other rows it applies from the next match (Start or a Flag practice shortcut); the host decides it and a guest's press asks the host.
+- Model: `src/scene-assets/tank-remains.scene-asset.ts`, about 300 triangles a side, one instanced mesh each side (two draw calls, however many). Pictures: [today's wrecks beside the remains](images/ctf-wrecks/wrecks-now-vs-remains.png), [the remains close](images/ctf-wrecks/remains-close.png), [from a tank driving past](images/ctf-wrecks/remains-from-a-tank.png).
 
 ## Headless balance
 
@@ -114,14 +124,14 @@ Three spawns a side, and fair turns between the teams: see [ctf-spawns.md](ctf-s
 
 ## Sharing
 
-- **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings, clock, score, both flags, the crew's time down, the wrecks, the carriers' smoke clouds (where and when each was laid; each page lays a new one as old as the match says), the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
+- **`ctf` event** (new, in `MAP_EVENTS`): the host's match state (phase, settings (the Wrecks row's `remains` among them), clock, score, both flags, the crew's time down, the remains left by replaced tanks, the carriers' smoke clouds (where and when each was laid; each page lays a new one as old as the match says), the debrief's counts), sent on a change, when a player joins and every 5 s. The guest's page runs its clock and the crew's fade between them.
 - **`ctf-ask`** (new, in `MAP_EVENTS`): the guest's Start, practice shortcut, Stop and settings go to the host, which waits for Two Farms first.
 - **PacketType 11 `Units`** carries the AI tanks' places as in a skirmish, the `Carrying` flag set on a carrier, and the guns' places never (they don't move). The fight's roster in the `units` event says which guns are in action.
 - The guest's shells at an AI tank or gun are decided on the host like any other shot.
 
 ## The Quest budget
 
-- **Draw calls**: two masts with their flags, two carrier pennants, two dropped flags, four guns and four gun wrecks, most hidden at a time; the AI tanks and their wrecks are the skirmish's instanced meshes, which now hold 16 more for the wrecks.
+- **Draw calls**: two masts with their flags, two carrier pennants, two dropped flags, four guns and four gun wrecks, most hidden at a time; the AI tanks and their wrecks are the skirmish's instanced meshes; the remains are two more instanced meshes, one a side, holding 16 each.
 - **Game JavaScript**: a 5-a-side match step took 41 µs on average and 0.14 ms at the 99th percentile on the cloud CPU at 72 steps a second (4 matches, 345,600 steps); 19 steps took over 5 ms (most with no capped work in them, so garbage collection or compiling, the rest long sight lines over new ground). The work caps hold in every step.
 - Nothing allocated per frame in the match's step, the brains or the drawing, except the shot records and events, which are rare.
 
@@ -138,15 +148,16 @@ Three spawns a side, and fair turns between the teams: see [ctf-spawns.md](ctf-s
 - Most carriers that are lost are still lost leaving the enemy's farm, though fewer since the smoke mortar (above).
 - The crew's smoke mortar fires by itself as the flag comes aboard; there is no control in the turret to fire it.
 - With more captures the south (the crew's side) scores a little more than the north headless: 869 to 720 captures over 1,200 matches on two sets of seeds (it was even, 442 to 442, before). Every option that let more carriers home leant the same way, so something in the AI or the map favours the south's way home; not yet found.
-- Wrecks are drawn but aren't obstacles to drive round.
+- Whole wrecks and remains are drawn but aren't obstacles to drive round.
 - Guns fire with no muzzle flash of their own; their shots show as the tracer.
 - Standard matches between AI teams alone often go the full 20 minutes (above).
 
 ## Tests
 
 - `test/ctf.test.ts`: the start (flags home, guns dug in, teams), taking (halted, inside the ring, 5 s), scoring and waiting for our own flag, dropping, returning, picking up and going home alone, the crew's replacement and its fade, the AI's reinforcements and Reinforcements off, the result by captures and time, the brain's flag jobs (lanes, posts then on together, defend, carry, chase, recover, escort), the guns' arc, fire and one-hit knock-out, a raider holding at our flag, the three practice layouts, the shared state round trip, the smoke mortar (where and when its volleys land, hiding the carrier, shared), aim on the move by speed, the board's news and lines, the commander's call for each note, the brief and the clock's warnings, and the headless matches (`AI_MATCHES=50` for more).
-- `test/z-fighting.test.ts`: the masts, flags, pennants and dropped flags.
-- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, the commander's brief, placed in the ring and the flag aboard in 5 s, on the board and called, the smoke mortar's two clouds drawn, Stop.
+- `test/z-fighting.test.ts`: the masts, flags, pennants and dropped flags, and either side's remains.
+- `test/tank-remains.test.ts`: the remains lie low (under 0.65 m, under half a hull's height) within their patch, cost under 600 triangles, and have room for every remains kept. `test/ctf.test.ts` checks that a replaced tank leaves remains, none with Clear away, at most 16 kept.
+- `scripts/xr-smoke-test.mjs` step 6zn (part 4): Team size 3, Flag practice → At their flag, both masts flying, our guns in and theirs out, the commander's brief, placed in the ring and the flag aboard in 5 s, on the board and called, the smoke mortar's two clouds drawn, the Missions page fitting the menu with its Wrecks row (Leave remains lit), the crew's tank knocked out and back after 15 s leaving remains drawn where it was hit, Stop.
 - `scripts/net-test.mjs` `ctfChecks`: the guest's size reaching the host, the guest's practice shortcut starting the match on both pages, the host taking the flag and the guest's page showing it carried with the board's note, the host's smoke clouds laid on the guest's page, the guest's Stop. `ONLY_CTF=1` (or `=lag` for 150 ms) runs just these.
 
 ## Headset check
@@ -160,6 +171,7 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. St
 4. Reach our blue flag's ring: the board should say "Flag home! That's 1 to us", the commander "Flag home! That's one to us!", and their flag go back on its mast. Say whether you could find our ring easily.
 5. **Flag practice → Defend**. Watch their two tanks come for our flag; knock one out (HE or AP) and say whether it is clear when they have it.
 6. Let a tank knock you out (or stay in front of a gun): the view fades to black, then 15 s after you're back at one of our spawns in a new tank, fading in, and the board names the spawn. Say whether the fade is comfortable. (The spawns' own check is in [ctf-spawns.md](ctf-spawns.md#headset-check).)
+6b. Wrecks: drive back to where you were knocked out. Instead of your old tank there should be a low burnt patch with scraps (floor, engine block, a track, wheels, an olive hatch, the barrel). Knock out an enemy tank in a match with reinforcements on: it stays a whole wreck for 90 s, then becomes dark-yellow remains as its replacement drives out. Say whether the remains read as a knocked-out tank from the turret and through the gunsight, and whether they still clutter the field. Then **Missions → Wrecks → Clear away**, start again and repeat: the old tank should simply go. Say which you'd keep as the default.
 7. **Team size → 4 a side**, **Start** and play a standard match for 5 minutes: say whether Baker, Charlie and Dog look purposeful (one staying home, the rest splitting by the lanes and going in together).
 7b. In the same match, when Baker, Charlie or Dog takes their flag (the board says "Their flag's ours!"), follow it on the map case or through the periscope: with their tanks seen near the bridge it should head for a ford, otherwise by the bridge. Say whether its way home looks sensible.
 8. Gunner's seat: find their base guns at their farm through the gunsight and knock one out with HE. Say whether the guns are easy to see.

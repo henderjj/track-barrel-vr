@@ -274,6 +274,37 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(off.stats.reinforced).toEqual([0, 0]);
   });
 
+  it('leaves smaller remains where a replaced tank was knocked out, or with Wrecks: Clear away nothing at all', () => {
+    expect(defaultCtfSettings().remains).toBe(true);
+    for (const remains of [true, false]) {
+      const c = matchOf(3, { remains });
+      const crew = crewAt(0, 300);
+      const e = c.fight.units[MAX_SIDE + 1];
+      c.fight.kill(e.id, 0);
+      run(c, crew, 0.2);
+      // Knocked out, it is a whole wreck (drawn from the fight's roster) until its replacement comes.
+      expect(c.wrecks).toEqual([]);
+      run(c, crew, CTF.reinforce + 1);
+      expect(c.fight.units[e.id].alive).toBe(true);
+      expect(c.stats.reinforced).toEqual([0, 1]);
+      expect(c.wrecks.length).toBe(remains ? 4 : 0);
+      expect(c.shared().remains).toBe(remains);
+    }
+    // No more than CTF.wrecks kept, the oldest going.
+    const c = matchOf(3);
+    const crew = crewAt(0, 300);
+    for (let k = 0; k < CTF.wrecks + 3; k++) {
+      crew.alive = false;
+      run(c, crew, CTF.crewBack + 0.2, true, 0.1, () => {
+        if (c.crewBack) {
+          c.crewBack = null;
+          crew.alive = true;
+        }
+      });
+    }
+    expect(c.wrecks.length).toBe(4 * CTF.wrecks);
+  });
+
   it('is won at the length\'s captures, lost if they get there first, and at the limit goes to the most captures or a draw', () => {
     for (const length of ['short', 'standard', 'long'] as const) {
       const c = matchOf(3, { length });
@@ -757,6 +788,8 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
     expect(odd?.flags[0]).toMatchObject({ at: 'carried', carrier: -1 });
     expect(odd?.wrecks).toEqual([]);
     expect(odd?.length).toBe('standard');
+    expect(odd?.remains).toBe(true);
+    expect(parseCtf({ phase: 'on', remains: false })?.remains).toBe(false);
     expect(noCtf().phase).toBe('off');
   });
 
