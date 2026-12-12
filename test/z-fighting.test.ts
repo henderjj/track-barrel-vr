@@ -769,6 +769,12 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([createAllyTankWreck()], WORLD_GAP);
   });
 
+  it("on a replaced tank's remains, either side's (capture the flag)", async () => {
+    const { createTankRemains } = await import('../src/scene-assets/tank-remains.scene-asset.js');
+    expectNone([createTankRemains(0)], WORLD_GAP);
+    expectNone([createTankRemains(1)], WORLD_GAP);
+  });
+
   it('on an enemy lorry, whole and knocked out (F5.10)', async () => {
     const { createEnemyTruck } = await import('../src/scene-assets/enemy-truck.scene-asset.js');
     expectNone([createEnemyTruck(0)], WORLD_GAP);

@@ -1017,6 +1017,13 @@
               <Button id="menu-ctf-reinforce-off" class="choice" size="sm" variant="secondary">Off</Button>
             </div>
           </div>
+          <div class="setting">
+            <div class="label">Wrecks</div>
+            <div class="choices">
+              <Button id="menu-ctf-remains-on" class="choice" size="sm" variant="secondary">Leave remains</Button>
+              <Button id="menu-ctf-remains-off" class="choice" size="sm" variant="secondary">Clear away</Button>
+            </div>
+          </div>
           <div id="menu-ctf-status" class="hint">Capture the flag: not running</div>
           <div class="setting">
             <div class="label">Escort a convoy</div>
