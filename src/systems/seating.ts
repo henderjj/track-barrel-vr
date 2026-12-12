@@ -55,6 +55,13 @@ export const seating = {
    */
   fallDark: 0,
   /**
+   * How dark a map switch has made the view, 0 (clear) to 1 (black):
+   * MapSystem sets it from its fade, on both pages, while it builds the new
+   * map's ground behind it (docs/map-switching.md). SeatSystem darkens the
+   * whole view, the cabin and the hands too, at least this much.
+   */
+  mapDark: 0,
+  /**
    * An eye is at the gunsight's eyepiece, whatever the sight's draw mode
    * (SightSystem sets it): the gunner lays the gun blind, by feel, so the
    * gun's cranks help the hands find them (docs/turret.md "Laying blind").

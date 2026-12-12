@@ -5086,7 +5086,7 @@ async function switchingMaps() {
   await menuClick('row-map-1');
   await menuButtonPress();
   const black = await waitFor('the view black, loading the map', () => {
-    const s = map();
+    const s = { ...map(), view: evalInApp('window.__seats.fade') };
     return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
   }, 30000, 100).catch(() => map());
   if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
@@ -5096,15 +5096,18 @@ async function switchingMaps() {
   }, 240000, 500).catch(() => map());
   const tank = evalInApp('window.__drive.state()');
   const enemies = evalInApp('window.__enemy.state().guns.length');
-  check('Practice → Map → Biathlon ground fades to black, says it is loading, and builds the biathlon ground in place of the training area',
-    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
+  check('Practice → Map → Biathlon ground fades the whole view to black, says it is loading in the black, and builds the biathlon ground in place of the training area',
+    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && black.view > 0.9 && /Loading the biathlon ground/.test(black.sign) && black.signOnBlack : true) &&
       there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
     `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
-      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} with "${black.sign}"` : 'over between two looks'}; switch ${there.gen}`);
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} (whole view ${black.view?.toFixed?.(2)}) with "${black.sign}"${black.signOnBlack ? ' on the black' : ' on a board'}` : 'over between two looks'}; switch ${there.gen}`);
   check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
     Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
     `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
   await sleep(600);
+  const clear = evalInApp("({ view: window.__seats.fade, sign: window.__map.state().sign })");
+  check('The view comes back clear once the biathlon ground is built, the loading words gone',
+    clear.view === 0 && clear.sign === '', `whole view ${clear.view}, words "${clear.sign}"`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
 
   // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.
