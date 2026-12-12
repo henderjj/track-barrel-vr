@@ -719,6 +719,10 @@ export class GameMenuSystem extends createSystem({}) {
         setCtfSetting({ reinforce: on });
         this.render();
       });
+      ui.on(`menu-ctf-remains-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ remains: on });
+        this.render();
+      });
     }
     // The Missions tab (F5.8): Start and Ambush close the menu, to fight; the status line sits below the buttons.
     ui.on('menu-escort-start', () => {
@@ -1047,6 +1051,8 @@ export class GameMenuSystem extends createSystem({}) {
     this.select('menu-ctf-guns-off', !cs.guns);
     this.select('menu-ctf-reinforce-on', cs.reinforce);
     this.select('menu-ctf-reinforce-off', !cs.reinforce);
+    this.select('menu-ctf-remains-on', cs.remains);
+    this.select('menu-ctf-remains-off', !cs.remains);
     ui.setText('menu-tune-status', tuningStatus());
     ui.setText('menu-escort-status', escortStatus());
     ui.setText('menu-escort-start', shownEscort().phase === 'on' ? 'Restart' : 'Start');
