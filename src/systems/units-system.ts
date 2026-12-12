@@ -16,6 +16,7 @@ import { AMMO, smokeBlocks } from '../sim/ammo.js';
 import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
 import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
+import { runOnProgress } from '../sim/ctf-zone.js';
 import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, type CtfStyle, CTF_STYLES, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
 import {
   type FightContext,
@@ -961,6 +962,8 @@ export class UnitsSystem extends createSystem({}) {
     if (ctf.on) {
       ctf.step(dt, this.fightCtx, this.fightShots);
       this.shownCtf.time = ctf.time;
+      // Each flag's take as it goes, for its countdown (docs/ctf-zone.md); who is at it changes the version, sent at once.
+      for (let t = 0; t < 2; t++) this.shownCtf.flags[t].progress = ctf.flags[t].progress;
       // The crew's replacement tank (F5.22): mended, warm, a full rack, at the safest spawn (docs/ctf-spawns.md); the view faded meanwhile (CtfSystem).
       const back = ctf.crewBack;
       if (back) {
@@ -1015,6 +1018,8 @@ export class UnitsSystem extends createSystem({}) {
     if (this.shownCtf.phase === 'on') {
       this.shownCtf.time += dt;
       if (this.shownCtf.crewDown >= 0) this.shownCtf.crewDown += dt;
+      // The takes run on at their pace between the host's messages, for their countdowns (docs/ctf-zone.md).
+      runOnProgress(this.shownCtf, dt);
     }
     if (!this.shown.on && !this.shownFight.on) {
       this.drawnCount = 0;
