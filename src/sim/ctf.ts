@@ -108,7 +108,7 @@ export const CTF = {
    * fighting positions nearest it (where defenders sit), so the farm's
    * defenders can't see them coming in.
    */
-  screen: { on: false, rounds: 4, at: 450, near: 350 },
+  screen: { on: false, rounds: 4, at: 450, near: 350, guns: false },
   /** A page briefs a match only this soon after its start, s (a guest joining later isn't briefed). */
   briefWithin: 10,
 } as const;
@@ -335,6 +335,8 @@ export interface CtfStart {
   practice?: CtfPractice;
   /** Each team's tanks' personalities by slot (all steady if left out). */
   personas?: readonly (readonly Persona[])[];
+  /** Each team's size, if not the setting's (the headless outnumbered-defence test). */
+  sizes?: readonly [number, number];
 }
 
 /** A match: its fight, its flags, its clock and score. The host steps it. */
@@ -396,12 +398,14 @@ export class CaptureTheFlag {
     const n = this.settings.size;
     this.homes = flagHomes(map);
     this.spawns = ctfSpawns(map);
-    const places = ctfStartPlaces(this.spawns, n, this.crew);
+    const sizes: [number, number] = opts.sizes ? [Math.min(MAX_SIDE, opts.sizes[0]), Math.min(MAX_SIDE, opts.sizes[1])] : [n, n];
+    const placesFor = ctfStartPlaces(this.spawns, Math.max(sizes[0], sizes[1]), this.crew);
+    const places = sizes.map((m, t) => placesFor[t].slice(0, m));
     const guns = this.settings.guns && map.teams ? [map.teams[0].guns, opts.practice === 'their-flag' ? [] : map.teams[1].guns] : undefined;
     const practice = opts.practice;
     if (practice) this.practicePlaces(places, practice);
     this.fight.start({
-      sizes: [n, n],
+      sizes,
       crew: this.crew,
       places,
       positions: (this.positions = map.positions ?? []),
@@ -700,7 +704,7 @@ export class CaptureTheFlag {
 
   /** Smoke on the farm as a team's takers go in (CTF.screen). */
   private screens(): void {
-    const S = CTF.screen as { on: boolean; rounds: number; at: number; near: number };
+    const S = CTF.screen as { on: boolean; rounds: number; at: number; near: number; guns: boolean };
     if (!S.on) return;
     const units = this.fight.units;
     for (let t = 0; t < 2; t++) {
@@ -718,9 +722,12 @@ export class CaptureTheFlag {
       if (!near) continue;
       this.screened[t] = true;
       let rounds = S.rounds;
-      for (const e of units) {
+      // Their guns first (dug in where everyone knows), then the tanks we know of near the flag.
+      for (let k = 0; k < 2 * units.length; k++) {
+        const e = units[k % units.length];
         if (rounds <= 0) break;
-        if (!e.present || !e.alive || e.team !== other || !e.known || Math.hypot(e.x - fx, e.z - fz) > S.near) continue;
+        if (e.gun !== k < units.length) continue;
+        if (!e.present || !e.alive || e.team !== other || !(e.gun ? S.guns : e.known) || Math.hypot(e.x - fx, e.z - fz) > (e.gun ? Infinity : S.near)) continue;
         this.smoke.push({ x: e.x, y: groundHeight(e.x, e.z), z: e.z, laidAt: this.time });
         rounds--;
       }

@@ -211,6 +211,8 @@ export const PERSONA_TREE = {
   /** A defender looks this much further for cover, and backs off and stays wary this much longer. */
   defenderCover: 2,
   defenderWary: 1.5,
+  /** Experiment (outnumbered defence): within this of the other team's flag, m, a taker halts to fight an enemy it sees, as any other job, rather than driving on firing on the move (0: never). */
+  takersFight: 0 as number,
 } as const;
 
 /** What the tree asks the tank to do until it's asked again. */
@@ -832,9 +834,16 @@ export class AiFight {
     if (u.order) return true;
     // Going for a flag (or after its carrier), it halts only for an enemy close by; one further off it drives on
     // past. In its last stretch it rushes in, firing on the move.
-    if (this.pushes(u)) return false;
+    if (this.pushes(u) && !(u.job.kind === 'take' && u.persona !== 'runner' && this.nearTheirFlag(u, PERSONA_TREE.takersFight))) return false;
     if (u.job.kind !== 'follow') return true;
     return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
+  }
+
+  /** Whether tank `u` is within `within` m of the other team's flag's home (capture the flag). */
+  nearTheirFlag(u: Readonly<AiTank>, within: number): boolean {
+    if (within <= 0 || !this.flags) return false;
+    const o = 1 - u.team;
+    return Math.hypot(this.flags.homeX[o] - u.x, this.flags.homeZ[o] - u.z) < within;
   }
 
   /** Whether tank `u` drives on past enemies rather than halting to fight: going for a flag, or a runner on any job but defending. */

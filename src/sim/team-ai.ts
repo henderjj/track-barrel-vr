@@ -44,23 +44,23 @@ export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'foll
  * doesn't wait for the others at its lane's post and doesn't halt to fight
  * on the way, firing on the move.
  */
-export type Persona = 'steady' | 'hunter' | 'defender' | 'runner';
+export type Persona = 'steady' | 'hunter' | 'defender' | 'runner' | 'attacker';
 
-/** A team's mix by its letters, one a tank in slot order: S steady, H hunter, D defender, R runner (others steady). */
+/** A team's mix by its letters, one a tank in slot order: S steady, H hunter, D defender, R runner, A attacker (steady that never defends; the outnumbered-defence test), others steady. */
 export function parseMix(mix: string): Persona[] {
   const out: Persona[] = [];
-  for (const ch of mix.toUpperCase()) out.push(ch === 'H' ? 'hunter' : ch === 'D' ? 'defender' : ch === 'R' ? 'runner' : 'steady');
+  for (const ch of mix.toUpperCase()) out.push(ch === 'H' ? 'hunter' : ch === 'D' ? 'defender' : ch === 'R' ? 'runner' : ch === 'A' ? 'attacker' : 'steady');
   return out;
 }
 
 /** The personalities' numbers. */
 export const PERSONA = {
   /** How much nearer (−) or further (+) a flag job's place looks to each, m (the brain gives the nearest free tank each job). */
-  lean: { steady: {}, hunter: { chase: -250 }, defender: { defend: -2000 }, runner: { recover: -250, chase: 250, escort: 250 } } as Readonly<
+  lean: { steady: {}, hunter: { chase: -250 }, defender: { defend: -2000 }, runner: { recover: -250, chase: 250, escort: 250 }, attacker: {} } as Readonly<
     Record<Persona, Readonly<Partial<Record<JobKind, number>>>>
   >,
   /** Jobs each never takes. */
-  never: { steady: {}, hunter: { defend: true, escort: true }, defender: {}, runner: { defend: true } } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, boolean>>>>>,
+  never: { steady: {}, hunter: { defend: true, escort: true }, defender: {}, runner: { defend: true }, attacker: { defend: true } } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, boolean>>>>>,
   /** At most this many defend a team (one more at 5 a side): a defender past it plays as steady. 0: no cap. */
   maxDefenders: 1,
   /** A defender takes no job further than this from home, m. */
@@ -198,6 +198,14 @@ export const ASSAULT = {
   /** An overwatch spot moves to a fighting position within this of it, m (cover). */
   snap: 100,
 };
+
+/**
+ * Going in together (experiment, outnumbered defence): once the takers push,
+ * one more than `spread` m nearer the flag than the furthest of them halts
+ * till the others come up level, so they reach the farm together from their
+ * lanes rather than one by one. Not within `near` m of the flag (it is in).
+ */
+export const CONVERGE = { on: false, spread: 60, near: 150 };
 
 /** One team's brain. */
 export class TeamBrain {
@@ -518,13 +526,18 @@ export class TeamBrain {
     let posted = 0;
     let going = 0;
     let watching = 0;
+    let furthest = 0;
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
       if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai || !flags.home[other]) continue;
       takers++;
       if (this.atPost(t, home, away)) posted++;
       if (t.job.kind === 'assault' && Math.hypot(t.job.x - t.x, t.job.z - t.z) < ASSAULT.there) watching++;
-      if (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other]) going++;
+      const holding = this.pushing && t.job.kind === 'assault' && CONVERGE.on;
+      if (holding || (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other])) {
+        going++;
+        if (t.persona !== 'runner') furthest = Math.max(furthest, Math.hypot(t.x - away[0], t.z - away[1]));
+      }
     }
     if (takers === 0 || (this.pushing && going === 0)) {
       this.pushing = false;
@@ -560,7 +573,13 @@ export class TeamBrain {
         const going = t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other];
         // A runner doesn't wait at its post for the others.
         const posted = this.atPost(t, home, away);
-        if (!p || going || ((this.pushing || t.persona === 'runner') && posted)) this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
+        const holding = this.pushing && t.job.kind === 'assault' && CONVERGE.on;
+        const toFlag = !p || going || holding || ((this.pushing || t.persona === 'runner') && posted);
+        const d = Math.hypot(t.x - away[0], t.z - away[1]);
+        // Going in together: one well ahead of the furthest of the others halts where it is till they come up level.
+        if (toFlag && CONVERGE.on && this.pushing && t.persona !== 'runner' && d < furthest - CONVERGE.spread && d > CONVERGE.near) {
+          this.give(t, 'assault', t.job.kind === 'assault' ? t.job.x : t.x, t.job.kind === 'assault' ? t.job.z : t.z, headingTo(t.x, t.z, away[0], away[1]), -1);
+        } else if (toFlag) this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
         else if (this.assaulting && posted) {
           const o = this.overwatchOf(t.slot % 3, away);
           const ox = o >= 0 ? this.positions[o].x : this.place[0];
