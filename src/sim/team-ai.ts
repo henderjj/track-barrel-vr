@@ -32,7 +32,42 @@ import { wedgePlace } from './units.js';
  * `chase` the enemy carrying ours, `recover` a dropped flag (ours to return
  * it, theirs to pick it up), `escort` our carrier.
  */
-export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort';
+export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort' | 'hunt' | 'assault';
+
+/**
+ * A tank's personality in capture the flag (experiment, thread "Try AI tank
+ * personalities in team mixes"): `steady` is the brain as it was; a
+ * `hunter` goes after enemy tanks its team knows of, never defends or
+ * escorts, and doesn't back off from unseen fire; a `defender` stays near
+ * home (defends, and chases or returns only near it), uses cover further
+ * out and backs off longer; a `runner` goes for flags, never defends,
+ * doesn't wait for the others at its lane's post and doesn't halt to fight
+ * on the way, firing on the move.
+ */
+export type Persona = 'steady' | 'hunter' | 'defender' | 'runner';
+
+/** A team's mix by its letters, one a tank in slot order: S steady, H hunter, D defender, R runner (others steady). */
+export function parseMix(mix: string): Persona[] {
+  const out: Persona[] = [];
+  for (const ch of mix.toUpperCase()) out.push(ch === 'H' ? 'hunter' : ch === 'D' ? 'defender' : ch === 'R' ? 'runner' : 'steady');
+  return out;
+}
+
+/** The personalities' numbers. */
+export const PERSONA = {
+  /** How much nearer (−) or further (+) a flag job's place looks to each, m (the brain gives the nearest free tank each job). */
+  lean: { steady: {}, hunter: { chase: -250 }, defender: { defend: -2000 }, runner: { recover: -250, chase: 250, escort: 250 } } as Readonly<
+    Record<Persona, Readonly<Partial<Record<JobKind, number>>>>
+  >,
+  /** Jobs each never takes. */
+  never: { steady: {}, hunter: { defend: true, escort: true }, defender: {}, runner: { defend: true } } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, boolean>>>>>,
+  /** At most this many defend a team (one more at 5 a side): a defender past it plays as steady. 0: no cap. */
+  maxDefenders: 1,
+  /** A defender takes no job further than this from home, m. */
+  defenderReach: 450,
+  /** A hunter goes after a known enemy tank within this, m (none: it takes the flag as the rest). */
+  huntRange: 900,
+} as const;
 
 export interface Job {
   kind: JobKind;
@@ -69,6 +104,10 @@ export interface BrainTank {
   slot: number;
   /** It carries the other team's flag (F5.22). */
   carrying?: boolean;
+  /** Its personality (capture the flag; steady if left out). */
+  persona?: Persona;
+  /** The other team knows of it (any of its tanks has it spotted enough). */
+  known?: boolean;
 }
 
 /**
@@ -136,6 +175,30 @@ export const TEAM_AI = {
   keepJob: 150,
 } as const;
 
+/**
+ * Capture the flag's assault (experiment, thread "Try AI tank personalities
+ * in team mixes"): once the takers are at their lanes' posts, rather than
+ * all driving straight in, they first close to overwatch spots `range` m
+ * from the flag, one a lane (so from different sides), and halt there to
+ * fight what defends the farm. They go in for the flag once they have
+ * watched `minFor` s and the team knows of no enemy tank within `clear` m
+ * of it, or after `maxFor` s. Runners
+ * skip it. Off: the old straight push.
+ */
+export const ASSAULT = {
+  on: false,
+  range: 380,
+  clear: 300,
+  /** They watch from there at least this long, s (a farm's defenders are seldom known before), and at most `maxFor`. */
+  minFor: 20,
+  maxFor: 60,
+  /** A taker within this of its spot is there, m; and the assault goes in after this long however it went, s. */
+  there: 30,
+  longest: 150,
+  /** An overwatch spot moves to a fighting position within this of it, m (cover). */
+  snap: 100,
+};
+
 /** One team's brain. */
 export class TeamBrain {
   /** Since the team last had an enemy in a tank's sight, s. */
@@ -165,6 +228,11 @@ export class TeamBrain {
   /** Capture the flag: the takers are going in together; they have waited at their posts this long, s. */
   pushing = false;
   gathering = 0;
+  /** Capture the flag: the takers are clearing the farm from their overwatch spots (ASSAULT), this long, s. */
+  assaulting = false;
+  assaultFor = 0;
+  assaultAll = 0;
+  private readonly overwatch = new Int16Array(3).fill(-2);
   private readonly ctfAway: [number, number] = [0, 0];
 
   constructor(
@@ -188,6 +256,8 @@ export class TeamBrain {
     this.attacking = false;
     this.pushing = false;
     this.gathering = 0;
+    this.assaulting = false;
+    this.assaultFor = 0;
   }
 
   /** The time passes: whether any of the team has an enemy. */
@@ -410,6 +480,7 @@ export class TeamBrain {
     const crewTank = crew >= 0 ? tanks[crew] : null;
     const crewOut = crewTank !== null && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
     const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
+    let defending = 0;
     for (let n = 0; n < defenders; n++) {
       const i = this.nearestFree(tanks, home[0], home[1], 'defend');
       if (i < 0) break;
@@ -417,6 +488,27 @@ export class TeamBrain {
       const t = tanks[i];
       if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
       this.takePosition(t, 'defend', this.nearestPosition(t, home, true), home, away);
+      defending++;
+    }
+    const cap = PERSONA.maxDefenders > 0 ? PERSONA.maxDefenders + (size >= 5 ? 1 : 0) : Infinity;
+    // Personalities: every defender left defends; every hunter left goes after the nearest enemy tank its team knows of.
+    for (let i = 0; i < tanks.length && i < given.length; i++) {
+      const t = tanks[i];
+      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai) continue;
+      if (t.persona === 'defender') {
+        if (defending >= cap) continue;
+        defending++;
+        given[i] = 1;
+        if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+        this.takePosition(t, 'defend', this.nearestPosition(t, home, true), home, away);
+      } else if (t.persona === 'hunter') {
+        const e = this.nearestEnemy(tanks, t, true);
+        if (e < 0 || Math.hypot(tanks[e].x - t.x, tanks[e].z - t.z) > PERSONA.huntRange) continue;
+        given[i] = 1;
+        const f = tanks[e];
+        if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+        if (t.job.kind !== 'hunt' || Math.hypot(t.job.x - f.x, t.job.z - f.z) > TEAM_AI.huntMoved) this.give(t, 'hunt', f.x, f.z, headingTo(t.x, t.z, f.x, f.z), -1);
+      }
     }
     // The rest: their flag, if it is at home, each by its lane: out to the lane's post, and once the
     // takers are at their posts (or have waited there long enough), on to the flag together, so they
@@ -425,20 +517,38 @@ export class TeamBrain {
     let takers = 0;
     let posted = 0;
     let going = 0;
+    let watching = 0;
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
       if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai || !flags.home[other]) continue;
       takers++;
       if (this.atPost(t, home, away)) posted++;
+      if (t.job.kind === 'assault' && Math.hypot(t.job.x - t.x, t.job.z - t.z) < ASSAULT.there) watching++;
       if (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other]) going++;
     }
     if (takers === 0 || (this.pushing && going === 0)) {
       this.pushing = false;
       this.gathering = 0;
+      this.assaulting = false;
+      this.assaultFor = 0;
     }
-    if (!this.pushing && posted > 0) {
+    if (this.assaulting) {
+      // The clock runs once any is at its spot; the whole assault gives up waiting after `longest` s.
+      if (watching > 0) this.assaultFor += TEAM_AI.every;
+      this.assaultAll += TEAM_AI.every;
+      if (this.assaultFor >= ASSAULT.maxFor || this.assaultAll >= ASSAULT.longest || (this.assaultFor >= ASSAULT.minFor && this.farmClear(tanks, flags.homeX[other], flags.homeZ[other]))) {
+        this.assaulting = false;
+        this.pushing = true;
+      }
+    } else if (!this.pushing && posted > 0) {
       this.gathering += TEAM_AI.every;
-      if (posted === takers || this.gathering >= TEAM_AI.pushAfter) this.pushing = true;
+      if (posted === takers || this.gathering >= TEAM_AI.pushAfter) {
+        if (ASSAULT.on) {
+          this.assaulting = true;
+          this.assaultFor = 0;
+          this.assaultAll = 0;
+        } else this.pushing = true;
+      }
     }
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
@@ -448,8 +558,15 @@ export class TeamBrain {
         const post = this.lanes[t.slot % 3];
         const p = post >= 0 ? this.positions[post] : null;
         const going = t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other];
-        if (p && !going && !(this.pushing && this.atPost(t, home, away))) this.give(t, 'take', p.x, p.z, p.heading, -1);
-        else this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
+        // A runner doesn't wait at its post for the others.
+        const posted = this.atPost(t, home, away);
+        if (!p || going || ((this.pushing || t.persona === 'runner') && posted)) this.give(t, 'take', flags.x[other], flags.z[other], headingTo(away[0], away[1], home[0], home[1]), -1);
+        else if (this.assaulting && posted) {
+          const o = this.overwatchOf(t.slot % 3, away);
+          const ox = o >= 0 ? this.positions[o].x : this.place[0];
+          const oz = o >= 0 ? this.positions[o].z : this.place[1];
+          this.give(t, 'assault', ox, oz, headingTo(ox, oz, away[0], away[1]), -1);
+        } else this.give(t, 'take', p.x, p.z, p.heading, -1);
       } else {
         if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
         this.takePosition(t, 'advance', this.nearestPosition(t, this.mid, false), this.mid, away);
@@ -497,6 +614,43 @@ export class TeamBrain {
     }
   }
 
+  /**
+   * Lane `lane`'s overwatch spot: ASSAULT.range m from their flag towards
+   * the lane's post, moved to the fighting position nearest it within
+   * ASSAULT.snap m (its index), or -1 with the spot itself in `place`. Found once a lane.
+   */
+  private overwatchOf(lane: number, away: readonly [number, number]): number {
+    const post = this.lanes[lane];
+    const px = post >= 0 ? this.positions[post].x : this.mid[0];
+    const pz = post >= 0 ? this.positions[post].z : this.mid[1];
+    const d = Math.hypot(px - away[0], pz - away[1]) || 1;
+    this.place[0] = away[0] + ((px - away[0]) / d) * ASSAULT.range;
+    this.place[1] = away[1] + ((pz - away[1]) / d) * ASSAULT.range;
+    if (this.overwatch[lane] === -2) {
+      let best = -1;
+      let bestD = ASSAULT.snap;
+      for (let q = 0; q < this.positions.length; q++) {
+        const pos = this.positions[q];
+        const e = Math.hypot(pos.x - this.place[0], pos.z - this.place[1]);
+        if (e < bestD) {
+          bestD = e;
+          best = q;
+        }
+      }
+      this.overwatch[lane] = best;
+    }
+    return this.overwatch[lane];
+  }
+
+  /** Whether the team knows of no live enemy tank within ASSAULT.clear of their flag's home (x, z). */
+  private farmClear(tanks: readonly BrainTank[], x: number, z: number): boolean {
+    for (const e of tanks) {
+      if (e.team === this.team || !e.present || !e.alive || !e.known) continue;
+      if (Math.hypot(e.x - x, e.z - z) < ASSAULT.clear) return false;
+    }
+    return true;
+  }
+
   /** Whether taker `t` is at (or past) its lane's post. */
   private atPost(t: BrainTank, home: readonly [number, number], away: readonly [number, number]): boolean {
     const post = this.lanes[t.slot % 3];
@@ -512,8 +666,11 @@ export class TeamBrain {
     for (let i = 0; i < tanks.length && i < this.given.length; i++) {
       const t = tanks[i];
       if (this.given[i] || t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
+      const persona = t.persona ?? 'steady';
+      if (PERSONA.never[persona][keep]) continue;
+      if (persona === 'defender' && Math.hypot(x - this.ctfHome[0], z - this.ctfHome[1]) > PERSONA.defenderReach) continue;
       // One already on the job keeps it, unless another is much nearer.
-      const d = Math.hypot(t.x - x, t.z - z) - (t.job.kind === keep ? TEAM_AI.keepJob : 0);
+      const d = Math.hypot(t.x - x, t.z - z) - (t.job.kind === keep ? TEAM_AI.keepJob : 0) + (PERSONA.lean[persona][keep] ?? 0);
       if (d < bestD) {
         bestD = d;
         best = i;
@@ -577,13 +734,13 @@ export class TeamBrain {
     return best;
   }
 
-  /** The nearest live enemy tank to `t` (index in `tanks`), -1 none. */
-  private nearestEnemy(tanks: readonly BrainTank[], t: BrainTank): number {
+  /** The nearest live enemy tank to `t` (index in `tanks`), only those the team knows of if `known`; -1 none. */
+  private nearestEnemy(tanks: readonly BrainTank[], t: BrainTank, known = false): number {
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < tanks.length; i++) {
       const e = tanks[i];
-      if (e.team === this.team || !e.present || !e.alive) continue;
+      if (e.team === this.team || !e.present || !e.alive || (known && !e.known)) continue;
       const d = Math.hypot(e.x - t.x, e.z - t.z);
       if (d < bestD) {
         bestD = d;

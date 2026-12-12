@@ -51,7 +51,7 @@ import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
 import { createThreats, createTrip, MAX_THREATS, RoadPlanner, type Trip } from './road-graph.js';
-import { type BrainFlags, headingTo, noJob, type Job, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
+import { type BrainFlags, headingTo, noJob, type Job, type Persona, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
 import { groundHeight } from './terrain.js';
 import { wrapAngle } from './turret.js';
 import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
@@ -201,10 +201,17 @@ export function firingShots(shots: number, speed: number): number {
 export const AI_SPEC = ALLY_SPEC;
 
 /** The jobs a tank goes to by bounds on a long trip (one following the crew, carrying, chasing or escorting a flag keeps going). */
-const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, none: false };
+const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, hunt: false, assault: false, none: false };
 
 /** The jobs that push on past enemies further than TANK_AI.pushFight (capture the flag's, F5.22). */
 const PUSHES: Readonly<Record<string, boolean>> = { take: true, recover: true, chase: true };
+
+/** The personalities' numbers in the tree (the brain's are PERSONA, src/sim/team-ai.ts). */
+export const PERSONA_TREE = {
+  /** A defender looks this much further for cover, and backs off and stays wary this much longer. */
+  defenderCover: 2,
+  defenderWary: 1.5,
+} as const;
 
 /** What the tree asks the tank to do until it's asked again. */
 const HALT = 0;
@@ -284,6 +291,9 @@ export interface AiTank {
   /** Capture the flag (F5.22, src/sim/ctf.ts): it carries the other team's flag; it is in a flag's ring taking, returning or picking one up. */
   carrying: boolean;
   atFlag: boolean;
+  /** Its personality (capture the flag; src/sim/team-ai.ts PERSONA), and whether the other team knows of it (the brain's hunters read it). */
+  persona: Persona;
+  known: boolean;
 }
 
 /** A shot in an AI fight (the `unit-shot` event with `side: 'fight'`). */
@@ -350,6 +360,8 @@ export interface FightSetup {
   tuning?: Readonly<FightTuning>;
   /** Each team's guns dug in (F5.22): x, z and the yaw its model is laid at (as MapTeam.guns); none if left out. */
   guns?: readonly (readonly { x: number; z: number; yaw: number }[])[];
+  /** Each team's tanks' personalities, by slot in the team (steady if left out). */
+  personas?: readonly (readonly Persona[])[];
 }
 
 /** A shell on its way, applied when it gets there. */
@@ -453,6 +465,8 @@ function freshTank(id: number): AiTank {
     gun,
     carrying: false,
     atFlag: false,
+    persona: 'steady',
+    known: false,
   };
 }
 
@@ -599,6 +613,7 @@ export class AiFight {
       u.present = k < n;
       u.ai = !(team === 0 && k === 0 && setup.crew);
       u.slot = Math.max(0, k - (setup.crew ? 1 : 0));
+      u.persona = setup.personas?.[team]?.[k] ?? 'steady';
       const place = setup.places[team]?.[k];
       if (place) {
         u.x = place[0];
@@ -695,6 +710,7 @@ export class AiFight {
     u.present = true;
     u.ai = old.ai;
     u.slot = old.slot;
+    u.persona = old.persona;
     u.kills = old.kills;
     u.x = u.checkX = x;
     u.z = u.checkZ = z;
@@ -800,9 +816,14 @@ export class AiFight {
     if (u.order) return true;
     // Going for a flag (or after its carrier), it halts only for an enemy close by; one further off it drives on
     // past. In its last stretch it rushes in, firing on the move.
-    if (PUSHES[u.job.kind]) return false;
+    if (this.pushes(u)) return false;
     if (u.job.kind !== 'follow') return true;
     return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
+  }
+
+  /** Whether tank `u` drives on past enemies rather than halting to fight: going for a flag, or a runner on any job but defending. */
+  pushes(u: Readonly<AiTank>): boolean {
+    return PUSHES[u.job.kind] === true || (u.persona === 'runner' && u.job.kind !== 'defend' && u.job.kind !== 'hold' && u.job.kind !== 'none');
   }
 
   /** Whether tank `u` is in the last stretch to a flag (or its carrier): it drives on in, firing on the move. */
@@ -813,7 +834,7 @@ export class AiFight {
   /** A fighting position within coverReach, not where it is already, and not a friend's: its index, or -1. */
   private coverOf(u: AiTank): number {
     let best = -1;
-    let bestD: number = TANK_AI.coverReach;
+    let bestD: number = TANK_AI.coverReach * (u.persona === 'defender' ? PERSONA_TREE.defenderCover : 1);
     for (let p = 0; p < this.positions.length; p++) {
       const pos = this.positions[p];
       const d = Math.hypot(pos.x - u.x, pos.z - u.z);
@@ -883,8 +904,8 @@ export class AiFight {
         if (near && t.wary <= 0 && !t.immobile && !t.gun) {
           t.alarmX = shot.from[0];
           t.alarmZ = shot.from[2];
-          t.wary = TANK_AI.waryFor;
-          t.backing = TANK_AI.reverseFor;
+          t.wary = TANK_AI.waryFor * (t.persona === 'defender' ? PERSONA_TREE.defenderWary : 1);
+          t.backing = t.persona === 'hunter' ? 0 : TANK_AI.reverseFor * (t.persona === 'defender' ? PERSONA_TREE.defenderWary : 1);
           t.treeIn = 0;
         }
       }
@@ -1017,6 +1038,7 @@ export class AiFight {
   /** The brains: both watch every step; one thinks a step, each every TEAM_AI.every s. */
   private think(dt: number): void {
     const crew = !this.units[0].ai && this.units[0].present ? 0 : -1;
+    if (this.brains[0].thinkIn - dt <= 0 || this.brains[1].thinkIn - dt <= 0) this.markKnown();
     for (let t = 0; t < 2; t++) {
       const b = this.brains[t];
       b.watch(dt, this.tanks, this.stance[t]);
@@ -1032,6 +1054,20 @@ export class AiFight {
       this.brainTurn = (t + 1) % 2;
       this.work.brains++;
       break;
+    }
+  }
+
+  /** Each tank: whether the other team knows of it (any of its tanks has it spotted at least TANK_AI.known). */
+  private markKnown(): void {
+    for (const e of this.tanks) {
+      e.known = false;
+      if (!e.present || !e.alive) continue;
+      for (const v of this.units) {
+        if (v.present && v.alive && v.team !== e.team && this.spotted[v.id * MAX_UNITS + e.id] >= TANK_AI.known) {
+          e.known = true;
+          break;
+        }
+      }
     }
   }
 
@@ -1195,7 +1231,7 @@ export class AiFight {
     u.ready -= dt;
     // A carrier fires on the move, at what is close.
     const moving = Math.abs(u.speed) > 0.5;
-    const onTheMove = moving && (u.carrying || PUSHES[u.job.kind] === true) && Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
+    const onTheMove = moving && (u.carrying || this.pushes(u)) && Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
     if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || (moving && !onTheMove)) return;
     out.push(this.fire(u, this.units[u.target]));
     u.ready = spec.reload * react;
