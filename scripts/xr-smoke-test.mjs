@@ -4345,9 +4345,10 @@ async function theCaptureTheFlag() {
   await menuClick('menu-ctf-start');
   const started = await waitFor('a 5-a-side match on', () => {
     const s = ctf();
-    const tanks = evalInApp('window.__units.skirmish().tanks');
+    // Fight ids 0 to 9 are the tanks (10 to 13 the base guns); read as soon as they're placed, before they drive far.
+    const tanks = evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10);
     return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
-  }, 20000, 250).catch(() => evalInApp('window.__units.skirmish().tanks'));
+  }, 20000, 100).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
   const crewTank = evalInApp('window.__drive.state()');
   const spawnsOf = (team) => {
     const s = team === 0 ? 1 : -1;
