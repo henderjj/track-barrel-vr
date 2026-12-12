@@ -8,9 +8,9 @@ import {
   createPennant,
   createRingFill,
   DROP_FLAG_TRAVEL,
-  DROP_STAKE_VERTICES,
   dropStakeAt,
   FILL_PIECE_VERTICES,
+  MARKER_FLAG_VERTICES,
   MAST_FLAG_TRAVEL,
 } from '../scene-assets/ctf-flag.scene-asset.js';
 import { DROP_MARK, droppedDown, FLAG_RAISE_SPEED, flagDown, RING_MARK, ringFilled } from '../sim/ctf-zone.js';
@@ -281,7 +281,7 @@ export class CtfSystem extends createSystem({}) {
       for (let k = 0; k < DROP_MARK.count; k++) {
         const [sx, sz] = dropStakeAt(k);
         const dy = groundHeight(wx + sx, wz + sz) - y;
-        for (let i = k * DROP_STAKE_VERTICES; i < (k + 1) * DROP_STAKE_VERTICES; i++) array[i * 3 + 1] = base[i * 3 + 1] + dy;
+        for (let i = k * MARKER_FLAG_VERTICES; i < (k + 1) * MARKER_FLAG_VERTICES; i++) array[i * 3 + 1] = base[i * 3 + 1] + dy;
       }
       position.needsUpdate = true;
       ring.geometry.computeBoundingSphere();

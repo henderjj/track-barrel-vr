@@ -11,11 +11,11 @@ import { mergeParts, type Part, shade } from './lowpoly.js';
  *
  * - The **mast**: a 6 m pole on a stone footing, a continuous whitewashed
  *   kerb round it on the ground CTF.ring out, the ring a tank halts in to
- *   take the flag, and eight tall posts topped in the team's colour just
- *   outside it, so the ring reads from a seat (docs/ctf-zone.md).
+ *   take the flag, and eight small flags in the team's colour on white
+ *   poles just outside it, so the ring reads from a seat (docs/ctf-zone.md).
  * - The **ring's fill**: the taker's colour painted over the kerb, a piece
  *   at a time as the flag is taken (drawn up to the take's progress).
- * - A **dropped flag's ring**: twelve short stakes topped in its colour,
+ * - A **dropped flag's ring**: twelve small flags in its colour,
  *   CTF.reach round it, each stood on the ground where it is.
  * - The **flag** on the mast: a long swallow-tailed pennant in the team's
  *   colour near its top (hidden while the flag is away).
@@ -72,7 +72,7 @@ function flagGeometry(length: number, height: number, thick: number): BufferGeom
   return g;
 }
 
-/** The mast, its footing, the ring's kerb and its posts topped in team `team`'s colour, without the flag. */
+/** The mast, its footing, the ring's kerb and its small flags in team `team`'s colour, without the flag. */
 export function mastParts(team: number): Part[] {
   const parts: Part[] = [];
   parts.push({ geometry: new BoxGeometry(1.1, 0.5, 1.1), color: STONE, position: [0, 0.25, 0] });
@@ -86,24 +86,30 @@ export function mastParts(team: number): Part[] {
     const a = ((k + 0.5) / pieces) * Math.PI * 2;
     parts.push({ geometry: new BoxGeometry(length, height, width), color: RING, position: [Math.sin(a) * CTF.ring, height / 2, Math.cos(a) * CTF.ring], rotation: [0, a, 0] });
   }
-  // Tall posts just outside it, white with the team's colour on top.
-  const P = RING_MARK.posts;
-  const r = CTF.ring + width / 2 + P.out;
-  for (let j = 0; j < P.count; j++) {
-    const a = (j / P.count) * Math.PI * 2;
-    parts.push(...stake(Math.sin(a) * r, Math.cos(a) * r, a, P.height, P.size, P.top, TEAM_COLOURS[team]));
+  // Small flags just outside it in the team's colour.
+  const F = RING_MARK.flags;
+  const r = CTF.ring + width / 2 + F.out;
+  for (let j = 0; j < F.count; j++) {
+    const a = (j / F.count) * Math.PI * 2;
+    parts.push(...markerFlag(Math.sin(a) * r, Math.cos(a) * r, a, F, TEAM_COLOURS[team]));
   }
   return parts;
 }
 
-/** A square stake `height` tall, white, its top `top` long in `colour` (a cap 1 cm proud of the white all round, over its top), standing at x, z turned `a`. */
-function stake(x: number, z: number, a: number, height: number, size: number, top: number, colour: number): Part[] {
-  const white = height - top + 0.02;
+/** A small marker flag standing at x, z: a white pole `height` tall, its flag in `colour` at the top flying along the ring (turned `a`, so it shows broadside from inside and outside). */
+function markerFlag(x: number, z: number, a: number, m: { height: number; pole: number; length: number; depth: number }, colour: number): Part[] {
+  // Along the ring at x, z: the flag's fly from the pole.
+  const along = m.pole + m.length / 2 - 0.005;
+  const fx = x + Math.cos(a) * along;
+  const fz = z - Math.sin(a) * along;
   return [
-    { geometry: new BoxGeometry(size, white, size), color: RING, position: [x, white / 2, z], rotation: [0, a, 0] },
-    { geometry: new BoxGeometry(size + 0.02, top, size + 0.02), color: colour, position: [x, height - top / 2, z], rotation: [0, a, 0] },
+    { geometry: new CylinderGeometry(m.pole, m.pole, m.height, 6, 1), color: RING, position: [x, m.height / 2, z], rotation: [0, a, 0] },
+    { geometry: new BoxGeometry(m.length, m.depth, 0.02), color: colour, position: [fx, m.height - 0.03 - m.depth / 2, fz], rotation: [0, a, 0] },
   ];
 }
+
+/** Vertices in one marker flag (pole and flag, unindexed). */
+export const MARKER_FLAG_VERTICES = 72 + 36;
 
 /** The ring's fill on team `ring`'s kerb, in the taking team's colour: a cap over each kerb piece's top and the top of its sides, piece 0 at +Z, on round towards +X. The system draws the first n pieces (FILL_PIECE_VERTICES each). */
 export function ringFillParts(ring: number): Part[] {
@@ -124,20 +130,17 @@ export function ringFillParts(ring: number): Part[] {
 /** Vertices in each piece of the ring's fill (a box, unindexed). */
 export const FILL_PIECE_VERTICES = 36;
 
-/** A dropped flag's ring of stakes, CTF.reach round it, each at y = 0 (the system stands each on the ground). Stake k's vertices start at k times DROP_STAKE_VERTICES. */
+/** A dropped flag's ring of small flags, CTF.reach round it, each at y = 0 (the system stands each on the ground). Flag k's vertices start at k times MARKER_FLAG_VERTICES. */
 export function dropRingParts(team: number): Part[] {
   const parts: Part[] = [];
   for (let k = 0; k < DROP_MARK.count; k++) {
     const [x, z] = dropStakeAt(k);
-    parts.push(...stake(x, z, (k / DROP_MARK.count) * Math.PI * 2, DROP_MARK.height, DROP_MARK.size, DROP_MARK.top, TEAM_COLOURS[team]));
+    parts.push(...markerFlag(x, z, (k / DROP_MARK.count) * Math.PI * 2, DROP_MARK, TEAM_COLOURS[team]));
   }
   return parts;
 }
 
-/** Vertices in each stake of a dropped flag's ring (two boxes, unindexed). */
-export const DROP_STAKE_VERTICES = 72;
-
-/** Where stake k of a dropped flag's ring stands, round its middle, m. */
+/** Where marker flag k of a dropped flag's ring stands, round its middle, m. */
 export function dropStakeAt(k: number): [number, number] {
   const a = (k / DROP_MARK.count) * Math.PI * 2;
   return [Math.sin(a) * CTF.reach, Math.cos(a) * CTF.reach];

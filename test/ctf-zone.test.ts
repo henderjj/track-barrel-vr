@@ -10,9 +10,9 @@ import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
 import { TWO_FARMS } from '../src/sim/maps/two-farms.js';
 import { CaptureTheFlag, CTF, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../src/sim/ctf.js';
-import { crewCue, ctfBoard, ctfClock, cueLine, droppedDown, flagDown, RING_MARK, ringFilled, runOnProgress, secondsLeft } from '../src/sim/ctf-zone.js';
+import { crewCue, ctfBoard, ctfClock, cueLine, DROP_MARK, droppedDown, flagDown, RING_MARK, ringFilled, runOnProgress, secondsLeft } from '../src/sim/ctf-zone.js';
 import { AiFight, type FightCrew, MAX_FIGHT, MAX_SIDE } from '../src/sim/tank-ai.js';
-import { mastParts, MAST_FLAG_TRAVEL, ringFillParts, dropRingParts, DROP_STAKE_VERTICES, FILL_PIECE_VERTICES, dropStakeAt } from '../src/scene-assets/ctf-flag.scene-asset.js';
+import { mastParts, MAST_FLAG_TRAVEL, ringFillParts, dropRingParts, MARKER_FLAG_VERTICES, FILL_PIECE_VERTICES, dropStakeAt } from '../src/scene-assets/ctf-flag.scene-asset.js';
 import { mergeParts } from '../src/scene-assets/lowpoly.js';
 
 beforeAll(() => useMap(TWO_FARMS));
@@ -45,11 +45,11 @@ function shown(c: CaptureTheFlag): CtfShared {
 }
 
 describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
-  it("marks the ring with a continuous kerb CTF.ring out and tall posts in the team's colour just outside it", () => {
+  it("marks the ring with a continuous kerb CTF.ring out and small flags in the team's colour just outside it", () => {
     const g = mergeParts(mastParts(1));
     g.computeBoundingBox();
     const box = g.boundingBox!;
-    // The kerb reaches past the ring's edge, and the posts stand above a tank's hull top seen from the seat.
+    // The kerb reaches past the ring's edge, and the flags stand above the grass seen from the seat.
     expect(box.max.x).toBeGreaterThan(CTF.ring + RING_MARK.kerb.width / 2);
     expect(box.max.x).toBeLessThan(CTF.ring + 1.2);
     // Every kerb piece's outer corners meet the next's: no gaps round the ring.
@@ -57,7 +57,7 @@ describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
     const outer = CTF.ring + width / 2;
     const length = 2 * outer * Math.tan(Math.PI / pieces);
     expect(length * pieces).toBeGreaterThanOrEqual(2 * Math.PI * outer - 1e-6);
-    expect(RING_MARK.posts.height).toBeGreaterThan(1);
+    expect(RING_MARK.flags.height).toBeGreaterThan(1);
   });
 
   it('builds the fill a piece at a time and the dropped ring a stake at a time, so the system can draw or stand each', () => {
@@ -78,10 +78,10 @@ describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
     expect(middle(12)).toBeCloseTo(Math.PI / 2 + Math.PI / RING_MARK.kerb.pieces, 2);
     const ring = mergeParts(dropRingParts(1));
     const rp = ring.getAttribute('position');
-    expect(rp.count).toBe(12 * DROP_STAKE_VERTICES);
+    expect(rp.count).toBe(12 * MARKER_FLAG_VERTICES);
     for (let k = 0; k < 12; k++) {
       const [sx, sz] = dropStakeAt(k);
-      for (let i = k * DROP_STAKE_VERTICES; i < (k + 1) * DROP_STAKE_VERTICES; i++) expect(Math.hypot(rp.getX(i) - sx, rp.getZ(i) - sz)).toBeLessThan(0.1);
+      for (let i = k * MARKER_FLAG_VERTICES; i < (k + 1) * MARKER_FLAG_VERTICES; i++) expect(Math.hypot(rp.getX(i) - sx, rp.getZ(i) - sz)).toBeLessThan(DROP_MARK.length + 0.1);
     }
   });
 

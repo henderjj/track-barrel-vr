@@ -4,10 +4,10 @@
  * and a countdown he can see. Nothing floats in front of the eyes:
  *
  * - **In the world**: each farm's ring is a continuous whitewashed kerb with
- *   eight tall marker posts, and while a tank halts in it the kerb fills
+ *   eight small marker flags, and while a tank halts in it the kerb fills
  *   with the taker's colour round from where it sits, and the flag comes
  *   down its mast, both at the take's pace, so a full ring and a lowered
- *   flag mean it is taken. A dropped flag stands in a ring of short stakes
+ *   flag mean it is taken. A dropped flag stands in a ring of small flags
  *   CTF.reach out, its pennant sliding down its stake as it is picked up or
  *   sent home.
  * - **In the tank**: the orders board shows the match (score and time left,
@@ -32,12 +32,12 @@ export const RING_MARK = {
   kerb: { width: 0.45, height: 0.12, pieces: 48 },
   /** The taker's colour painted over the kerb: a cap this much wider than the kerb each side (the 8 mm rule), from this far down its sides to this far over its top. */
   fill: { over: 0.012, down: 0.06, up: 0.02 },
-  /** Marker posts just outside the kerb so the ring reads from a seat over the grass: this many, this tall and square, the top this long in the team's colour. */
-  posts: { count: 8, height: 1.5, size: 0.1, top: 0.4, out: 0.35 },
+  /** Small marker flags just outside the kerb so the ring reads from a seat over the grass (John, 12 December 2026, in place of posts): this many, their white poles this tall and this thick (radius), each flag this long and deep in the team's colour. */
+  flags: { count: 8, height: 1.6, pole: 0.022, length: 0.6, depth: 0.4, out: 0.35 },
 } as const;
 
-/** A dropped flag's ring: short stakes CTF.reach out, this many, this tall, the top this long in the flag's colour, m. */
-export const DROP_MARK = { count: 12, height: 0.9, size: 0.07, top: 0.25 } as const;
+/** A dropped flag's ring: small marker flags CTF.reach out, this many, their poles this tall and thick (radius), each flag this long and deep in the dropped flag's colour, m. */
+export const DROP_MARK = { count: 12, height: 1.0, pole: 0.018, length: 0.4, depth: 0.27 } as const;
 
 /** The flag on the mast comes down from its top to this high above the mast's foot as it is taken, m (the mast's flag hoist is 1.2 m deep). */
 export const FLAG_LOW = 1.0;
