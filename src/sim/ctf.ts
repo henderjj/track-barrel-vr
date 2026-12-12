@@ -18,9 +18,14 @@
  * - **Dropped**: a carrier knocked out drops the flag where it stopped. Its
  *   own side halting within CTF.reach for CTF.pickFor s returns it home; the
  *   other side picks it up. Left alone CTF.dropReturn s, it goes home.
- * - **Replacements**: the crew's tank after CTF.crewBack s at its start,
- *   mended (John's choice, docs/ctf-plan.md decision 1); an AI tank after
- *   CTF.reinforce s, if reinforcements are on. The wreck stays.
+ * - **Spawns** (docs/ctf-spawns.md): each team's spawns behind its farm
+ *   (MapTeam.spawns: back, left, right). A match starts with the crew at
+ *   the back spawn and each AI tank at its lane's spawn.
+ * - **Replacements**: the crew's tank after CTF.crewBack s, mended (John's
+ *   choice, docs/ctf-plan.md decision 1); an AI tank after CTF.reinforce s,
+ *   if reinforcements are on. Each at a spawn no enemy tank is within
+ *   CTF.spawn.clear of (its own lane's if that is clear, else the
+ *   farthest from them), so a watched spawn isn't used. The wreck stays.
  * - **Match**: first to the length's captures, or most captures at its
  *   limit (level is a draw).
  *
@@ -32,10 +37,11 @@ import { SMOKE_LIFE, smokeBlocks, type SmokeCloud } from './ammo.js';
 import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
 import type { MapDef } from './maps/map-def.js';
-import { lineAbreast, startPlaces } from './skirmish.js';
+import { lineAbreast, teamStarts } from './skirmish.js';
 import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
 import { along, type BrainFlags, headingTo } from './team-ai.js';
 import { groundHeight } from './terrain.js';
+import { allyBlocked } from './units.js';
 
 export type CtfLength = 'short' | 'standard' | 'long';
 export type CtfPhase = 'off' | 'on' | 'won' | 'lost' | 'draw';
@@ -70,6 +76,12 @@ export const CTF = {
   fadeFor: 1.5,
   /** An AI tank's replacement drives out after this, s (reinforcements on). */
   reinforce: 90,
+  /**
+   * The spawns (docs/ctf-spawns.md): a spawn with an enemy tank within
+   * `clear` m isn't used for a replacement; its slots are `gap` m apart in
+   * a line across its way out; a slot with a tank within `room` m is taken.
+   */
+  spawn: { clear: 300, gap: 28, room: 15 },
   /** Wrecks kept on the ground (each replacement leaves one), the oldest going. */
   wrecks: 16,
   seed: 5220,
@@ -194,6 +206,110 @@ export function flagHomes(map: Readonly<MapDef>): [[number, number], [number, nu
   ];
 }
 
+/** A team's spawn as a match keeps it: its name, its place facing the way out, and its slots (clear ground, CTF.spawn.gap apart). */
+export interface CtfSpawn {
+  name: string;
+  x: number;
+  z: number;
+  heading: number;
+  slots: readonly (readonly [number, number, number])[];
+}
+
+/** Each team's spawns on `map`: its teams' spawns, else its start alone (teamStarts). */
+export function ctfSpawns(map: Readonly<MapDef>): [CtfSpawn[], CtfSpawn[]] {
+  const starts = teamStarts(map);
+  const out: [CtfSpawn[], CtfSpawn[]] = [[], []];
+  for (let t = 0; t < 2; t++) {
+    const list = map.teams?.[t].spawns ?? [{ name: 'start', ...starts[t] }];
+    for (const s of list) out[t].push({ name: s.name, x: s.x, z: s.z, heading: s.heading, slots: spawnSlots(s.x, s.z, s.heading) });
+  }
+  return out;
+}
+
+/**
+ * A spawn's MAX_SIDE slots at (x, z) facing `heading`: a column out along
+ * its way out, CTF.spawn.gap apart, the first on the spawn itself, so the
+ * tanks of one spawn drive out one after another, the front one first (an
+ * AI tank follows a friend driving ahead, no faster). A slot an AI tank
+ * couldn't stand on (in a wood, by a wall, in the river) gives way to the
+ * next free place in a line abreast.
+ */
+export function spawnSlots(x: number, z: number, heading: number): [number, number, number][] {
+  const g = CTF.spawn.gap;
+  // Ahead of heading h is (−sin h, −cos h).
+  const ax = -Math.sin(heading);
+  const az = -Math.cos(heading);
+  const spare = lineAbreast(x, z, heading, 2 * MAX_SIDE, g);
+  const out: [number, number, number][] = [];
+  const far = (px: number, pz: number) => out.every((p) => Math.hypot(p[0] - px, p[1] - pz) >= g * 0.9);
+  for (let k = 0; k < MAX_SIDE; k++) {
+    const px = x + ax * k * g;
+    const pz = z + az * k * g;
+    if (!allyBlocked(px, pz) && far(px, pz)) out.push([px, pz, heading]);
+    else {
+      const p = spare.find((q) => far(q[0], q[1]));
+      if (p) out.push([p[0], p[1], heading]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Which spawn each of a team's `size` tanks (0 the crew's when `crew`)
+ * starts a match at: each AI tank at its lane's (its slot in the team
+ * brain, k less the crew, round the spawns) while that side spawn has no
+ * one yet, else the back spawn, the crew at the back; then a side spawn
+ * left empty takes the last AI tank from the back. So the side spawns take
+ * one each and the back the rest (John, 2026-12-12: 3, 1 and 1 at five a
+ * side, both teams alike).
+ */
+export function startSpawns(size: number, crew: boolean, count: number): number[] {
+  const at: number[] = [];
+  const taken = new Array<number>(count).fill(0);
+  for (let k = 0; k < size; k++) {
+    const lane = count <= 1 || (crew && k === 0) ? 0 : (crew ? k - 1 : k) % count;
+    const s = lane > 0 && taken[lane] === 0 ? lane : 0;
+    at.push(s);
+    taken[s]++;
+  }
+  for (let s = 1; s < count; s++) {
+    if (taken[s] > 0) continue;
+    for (let k = size - 1; k >= (crew ? 1 : 0); k--) {
+      if (at[k] !== 0 || taken[0] <= 1) continue;
+      at[k] = s;
+      taken[0]--;
+      taken[s]++;
+      break;
+    }
+  }
+  return at;
+}
+
+/**
+ * Each team's tanks at their spawns (startSpawns), `size` a side: each
+ * spawn's in a column out along its way (spawnSlots), the AI tanks in
+ * order from the front and the crew's at the back of it, so it never holds
+ * them up.
+ */
+export function ctfStartPlaces(spawns: readonly (readonly CtfSpawn[])[], size: number, crew: boolean): [number, number, number][][] {
+  return spawns.map((list, t) => {
+    const withCrew = crew && t === 0;
+    const at = startSpawns(size, withCrew, list.length);
+    const taken = new Array<number>(list.length).fill(0);
+    for (const s of at) taken[s]++;
+    const out: [number, number, number][] = [];
+    const placed = new Array<number>(list.length).fill(0);
+    for (let k = 0; k < size; k++) {
+      const s = list[at[k]];
+      // The crew last in its column; each AI tank in order from the front.
+      const j = withCrew && k === 0 ? taken[at[k]] - 1 : placed[at[k]]++;
+      const slot = s.slots[Math.min(taken[at[k]] - 1 - j, s.slots.length - 1)];
+      out.push([slot[0], slot[1], s.heading]);
+    }
+    return out;
+  });
+}
+
 /** Options for a match's start. */
 export interface CtfStart {
   /** The crew in it (false in the headless AI-against-AI test). */
@@ -218,14 +334,15 @@ export class CaptureTheFlag {
   /** Bumped on every change both pages must agree on. */
   version = 0;
   /** Set when the crew's replacement tank is due: where it stands (the caller places, mends and fades). Cleared by the caller. */
-  crewBack: { x: number; z: number; heading: number } | null = null;
+  crewBack: { x: number; z: number; heading: number; spawn: string } | null = null;
   /** The brains' view of the flags (the fight's `flags` while a match is on). */
   readonly brainFlags: BrainFlags = { x: [0, 0], z: [0, 0], homeX: [0, 0], homeZ: [0, 0], home: [true, true], carrier: [-1, -1] };
   private homes: [[number, number], [number, number]] = [
     [0, 0],
     [0, 0],
   ];
-  private places: [number, number, number][][] = [[], []];
+  /** Each team's spawns (ctfSpawns). */
+  private spawns: [CtfSpawn[], CtfSpawn[]] = [[], []];
   private crew = true;
   /** Each tank down since, s (-1 in action). */
   private readonly down = new Float32Array(MAX_FIGHT).fill(-1);
@@ -258,8 +375,8 @@ export class CaptureTheFlag {
     this.crew = opts.crew ?? true;
     const n = this.settings.size;
     this.homes = flagHomes(map);
-    this.places = startPlaces(map, n);
-    const places = this.places.map((p) => p.map((q) => [...q] as [number, number, number]));
+    this.spawns = ctfSpawns(map);
+    const places = ctfStartPlaces(this.spawns, n, this.crew);
     const guns = this.settings.guns && map.teams ? [map.teams[0].guns, opts.practice === 'their-flag' ? [] : map.teams[1].guns] : undefined;
     const practice = opts.practice;
     if (practice) this.practicePlaces(places, practice);
@@ -386,19 +503,21 @@ export class CaptureTheFlag {
       if (!u.ai) {
         this.crewDown = this.down[i];
         if (this.down[i] >= CTF.crewBack && this.crewBack === null) {
-          const p = this.places[0][0];
+          const s = this.spawnFor(i, 0, 0);
+          const p = this.slotAt(s, i);
           this.wreck(u.x, u.z, u.heading, 0);
-          f.revive(i, p[0], p[1], p[2]);
-          this.crewBack = { x: p[0], z: p[1], heading: p[2] };
+          f.revive(i, p[0], p[1], s.heading);
+          this.crewBack = { x: p[0], z: p[1], heading: s.heading, spawn: s.name };
           this.crewDown = -1;
           this.down[i] = -1;
           this.version++;
         }
       } else if (this.settings.reinforce && this.down[i] >= CTF.reinforce) {
-        const p = this.places[u.team][i % MAX_SIDE];
-        if (!p) continue;
+        const s = this.spawnFor(i, u.team, u.slot);
+        if (!s) continue;
+        const p = this.slotAt(s, i);
         this.wreck(u.x, u.z, u.heading, u.team);
-        f.revive(i, p[0], p[1], p[2]);
+        f.revive(i, p[0], p[1], s.heading);
         this.stats.reinforced[u.team]++;
         this.down[i] = -1;
         this.version++;
@@ -407,6 +526,58 @@ export class CaptureTheFlag {
     if (this.crew && f.units[0].alive) this.crewDown = -1;
     this.stats.crewKills = this.crew ? f.units[0].kills : 0;
     this.stats.allyKills = f.kills(0, true);
+  }
+
+  /**
+   * Where tank `i` of `team` (its lane `lane`) comes back: among the spawns
+   * no live enemy tank is within CTF.spawn.clear of, its lane's, else the
+   * one farthest from them; none clear, the farthest anyway.
+   */
+  spawnFor(i: number, team: Team, lane: number): CtfSpawn {
+    const list = this.spawns[team];
+    const own = list.length > 0 ? lane % list.length : 0;
+    let best = own;
+    let bestD = -1;
+    for (let s = 0; s < list.length; s++) {
+      const d = this.nearestEnemy(team, list[s].x, list[s].z, i);
+      if (s === own && d >= CTF.spawn.clear) return list[s];
+      if (d > bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return list[best];
+  }
+
+  /** The distance from (x, z) to the nearest live tank not of `team` (but `skip`), m (Infinity none). */
+  private nearestEnemy(team: Team, x: number, z: number, skip: number): number {
+    let d = Infinity;
+    for (let k = 0; k < MAX_FIGHT; k++) {
+      const e = this.fight.units[k];
+      if (k === skip || !e.present || !e.alive || e.team === team) continue;
+      d = Math.min(d, Math.hypot(e.x - x, e.z - z));
+    }
+    return d;
+  }
+
+  /** Spawn `s`'s first slot no other live tank is within CTF.spawn.room of (else the roomiest), for tank `i`. */
+  private slotAt(s: CtfSpawn, i: number): readonly [number, number, number] {
+    let best = s.slots[0] ?? ([s.x, s.z, s.heading] as const);
+    let room = -1;
+    for (const slot of s.slots) {
+      let near = Infinity;
+      for (let k = 0; k < MAX_FIGHT; k++) {
+        const u = this.fight.units[k];
+        if (k === i || !u.present || !u.alive) continue;
+        near = Math.min(near, Math.hypot(u.x - slot[0], u.z - slot[1]));
+      }
+      if (near >= CTF.spawn.room) return slot;
+      if (near > room) {
+        room = near;
+        best = slot;
+      }
+    }
+    return best;
   }
 
   private wreck(x: number, z: number, heading: number, team: Team): void {
@@ -809,7 +980,7 @@ export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): Ctf
     }
     if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad', say: ['ctf-hold-here'] });
   }
-  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank at the start line in ${CTF.crewBack} s`, tone: 'bad', say: ['ctf-knocked-out'] });
+  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank behind our farm in ${CTF.crewBack} s`, tone: 'bad', say: ['ctf-knocked-out'] });
   if (was.crewDown >= 0 && now.crewDown < 0) out.push({ text: 'New tank: back in the fight', tone: 'good', say: ['ctf-back-in'] });
   if (now.stats.reinforced[0] > was.stats.reinforced[0]) out.push({ text: 'Reinforcements: a new tank of ours coming up', tone: 'good', say: ['ctf-reinforcements'] });
   if (now.stats.reinforced[1] > was.stats.reinforced[1]) out.push({ text: 'Enemy reinforcements: another of theirs coming', tone: 'bad', say: ['ctf-enemy-reinforcements'] });

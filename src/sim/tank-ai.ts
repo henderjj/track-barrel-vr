@@ -598,7 +598,8 @@ export class AiFight {
       const n = Math.max(0, Math.min(MAX_SIDE, Math.floor(setup.sizes[team])));
       u.present = k < n;
       u.ai = !(team === 0 && k === 0 && setup.crew);
-      u.slot = Math.max(0, k - (setup.crew ? 1 : 0));
+      // Its slot among its team's AI tanks: past the crew in the crew's team only.
+      u.slot = Math.max(0, k - (setup.crew && team === 0 ? 1 : 0));
       const place = setup.places[team]?.[k];
       if (place) {
         u.x = place[0];

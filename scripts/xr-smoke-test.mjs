@@ -4255,7 +4255,9 @@ async function partFour() {
  *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
  *      says so, and the commander calls the brief and the flag; the carrier's
  *      smoke mortar lays two clouds by the tank, drawn on the page; Stop
- *      ends the match and every AI tank and gun goes.
+ *      ends the match and every AI tank and gun goes. A full match at 5 a
+ *      side starts each team 3, 1 and 1 at its spawns, the crew at the rear
+ *      of the back spawn's column (docs/ctf-spawns.md).
  */
 async function theCaptureTheFlag() {
   const ctf = () => evalInApp('window.__ctf.state()');
@@ -4313,6 +4315,28 @@ async function theCaptureTheFlag() {
   check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
     gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
     `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+
+  // The spawns (docs/ctf-spawns.md): a full match at 5 a side starts one tank at each side spawn and three at the back, the crew's at the rear of that column.
+  await menuClick('menu-ctf-size-5');
+  await menuClick('menu-ctf-start');
+  const started = await waitFor('a 5-a-side match on', () => {
+    const s = ctf();
+    const tanks = evalInApp('window.__units.skirmish().tanks');
+    return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
+  }, 20000, 250).catch(() => evalInApp('window.__units.skirmish().tanks'));
+  const crewTank = evalInApp('window.__drive.state()');
+  const spawnsOf = (team) => {
+    const s = team === 0 ? 1 : -1;
+    const spots = [[0, 730], [-330, 660], [330, 660]].map(([x, z]) => [s * x, s * z]);
+    return spots.map(([x, z]) => started.filter((u) => u.team === team && Math.hypot(u.x - x, u.z - z) < 70).length).join('/');
+  };
+  check('Start at 5 a side: each team 3 at the back spawn, 1 at each side spawn, the crew at the rear of the back column',
+    spawnsOf(0) === '3/1/1' && spawnsOf(1) === '3/1/1' && Math.hypot(crewTank.x, crewTank.z - 730) < 2,
+    `south ${spawnsOf(0)}, north ${spawnsOf(1)}, crew at (${crewTank.x.toFixed(1)}, ${crewTank.z.toFixed(1)})`);
+  // Start closed the menu.
+  await menuButtonPress();
+  await menuClick('menu-ctf-stop');
+  await waitFor('the match stopped again', () => ctf().phase === 'off', 8000).catch(() => false);
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }

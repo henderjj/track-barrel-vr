@@ -376,6 +376,16 @@ export interface MapRoadGraph {
 }
 
 /**
+ * A team's spawn on a capture the flag map (docs/ctf-spawns.md): where a
+ * group of its tanks starts a match, and where a replacement tank may
+ * appear, facing the way out.
+ */
+export interface MapSpawn extends MapStart {
+  /** As the board says it ("west spawn"). */
+  name: string;
+}
+
+/**
  * One of two teams on a map made for capture the flag (F5.21): its name,
  * where its flag's mast stands, where its tanks start (and a replacement
  * tank appears), and its guns. Team 0's start is the map's own.
@@ -384,6 +394,12 @@ export interface MapTeam {
   name: string;
   flag: { x: number; z: number };
   start: MapStart;
+  /**
+   * Its spawns (docs/ctf-spawns.md), in lane order: the middle (behind the
+   * flag; the crew's), its left, its right, as the team brain numbers its
+   * lanes. None: everyone at `start`.
+   */
+  spawns?: readonly MapSpawn[];
   /** Its anti-tank guns dug in round its flag: where each stands and its yaw (as an EnemyGunSpot's: the model's +Z turned towards where it is laid). */
   guns: readonly { x: number; z: number; yaw: number }[];
 }
