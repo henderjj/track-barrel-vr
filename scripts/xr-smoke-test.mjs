@@ -4269,7 +4269,9 @@ async function theCaptureTheFlag() {
   evalInApp('(window.__damage.repair(), true)');
   await menuButtonPress();
   await menuClick('menu-ctf-size-3');
-  const sized = await waitFor('3 a side', () => ctf().settings.size === 3 && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
+  // Base guns are off by default since 2026-12-12 (docs/ctf.md, "Breaking a defence"): on for this practice's check.
+  await menuClick('menu-ctf-guns-on');
+  const sized = await waitFor('3 a side, guns on', () => ctf().settings.size === 3 && ctf().settings.guns === true && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
   await menuClick('menu-ctf-practice-their-flag');
   const on = await waitFor('the match on, by their flag', () => {
     const s = ctf();

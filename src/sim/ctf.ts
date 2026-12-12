@@ -36,13 +36,13 @@
  * shared state (the `ctf` event).
  */
 
-import { SMOKE_LIFE, smokeBlocks, type SmokeCloud } from './ammo.js';
+import { SMOKE, SMOKE_LIFE, smokeBlocks, type SmokeCloud } from './ammo.js';
 import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
-import type { MapDef } from './maps/map-def.js';
+import type { MapDef, MapPosition } from './maps/map-def.js';
 import { lineAbreast, teamStarts } from './skirmish.js';
 import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
-import { along, type BrainFlags, headingTo } from './team-ai.js';
+import { along, type BrainFlags, headingTo, type Persona } from './team-ai.js';
 import { groundHeight } from './terrain.js';
 import { allyBlocked } from './units.js';
 
@@ -100,6 +100,17 @@ export const CTF = {
    * loses sight of it as it leaves. Measured headless: docs/ctf.md.
    */
   mortar: { volleys: [0, 15] as readonly number[], back: 15, side: 12, out: 35, threat: 400 },
+  /**
+   * Smoke on the farm (docs/ctf.md, "Breaking a defence"): once a team's
+   * takers go in together and the first is within `at` m of the flag (so
+   * the clouds still hang when they all get there), they fire `rounds` of
+   * 75 mm smoke: onto the other team's base guns still in action (dug in
+   * where everyone knows, if `guns`), the enemy tanks they know of within
+   * `near` m of the flag, and the rest onto the fighting positions nearest
+   * it (where defenders sit), so the farm's defenders can't see them come.
+   * The AI's teams only: the players' tank fires its own smoke.
+   */
+  screen: { on: true, rounds: 6, at: 250, near: 350, guns: true },
   /** A page briefs a match only this soon after its start, s (a guest joining later isn't briefed). */
   briefWithin: 10,
 } as const;
@@ -173,7 +184,7 @@ export interface CtfSettings {
 }
 
 export function defaultCtfSettings(): CtfSettings {
-  return { size: CTF.size, length: CTF.length, guns: true, reinforce: true, remains: true };
+  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true };
 }
 
 function freshFlag(x: number, z: number): CtfFlag {
@@ -324,6 +335,10 @@ export interface CtfStart {
   tuning?: Readonly<FightTuning>;
   /** A practice shortcut's layout. */
   practice?: CtfPractice;
+  /** Each team's tanks' personalities by slot (all steady if left out). */
+  personas?: readonly (readonly Persona[])[];
+  /** Each team's size, if not the setting's (the headless outnumbered-defence test). */
+  sizes?: readonly [number, number];
 }
 
 /** A match: its fight, its flags, its clock and score. The host steps it. */
@@ -357,6 +372,9 @@ export class CaptureTheFlag {
   /** Each tank carrying since, s, and the mortar's volleys it has fired since. */
   private readonly carryingFor = new Float32Array(MAX_FIGHT);
   private readonly volleys = new Uint8Array(MAX_FIGHT);
+  /** Each team has smoked the other's farm this push (CTF.screen). */
+  private readonly screened = [false, false];
+  private positions: readonly MapPosition[] = [];
   /** The step's context for the fight: the caller's, its sight check also stopped by the carriers' smoke. */
   private outer: Readonly<FightContext> | null = null;
   private readonly inner: FightContext = {
@@ -382,20 +400,23 @@ export class CaptureTheFlag {
     const n = this.settings.size;
     this.homes = flagHomes(map);
     this.spawns = ctfSpawns(map);
-    const places = ctfStartPlaces(this.spawns, n, this.crew);
+    const sizes: [number, number] = opts.sizes ? [Math.min(MAX_SIDE, opts.sizes[0]), Math.min(MAX_SIDE, opts.sizes[1])] : [n, n];
+    const placesFor = ctfStartPlaces(this.spawns, Math.max(sizes[0], sizes[1]), this.crew);
+    const places = sizes.map((m, t) => placesFor[t].slice(0, m));
     const guns = this.settings.guns && map.teams ? [map.teams[0].guns, opts.practice === 'their-flag' ? [] : map.teams[1].guns] : undefined;
     const practice = opts.practice;
     if (practice) this.practicePlaces(places, practice);
     this.fight.start({
-      sizes: [n, n],
+      sizes,
       crew: this.crew,
       places,
-      positions: map.positions ?? [],
+      positions: (this.positions = map.positions ?? []),
       homes: this.homes,
       graph: map.roadGraph,
       seed: opts.seed ?? CTF.seed,
       tuning: opts.tuning,
       guns,
+      personas: opts.personas,
     });
     this.fight.stance[0] = 'ctf';
     this.fight.stance[1] = 'ctf';
@@ -408,6 +429,7 @@ export class CaptureTheFlag {
     this.wrecks.length = 0;
     this.smoke.length = 0;
     this.volleys.fill(0);
+    this.screened[0] = this.screened[1] = false;
     this.stats = freshStats();
     this.down.fill(-1);
     if (practice === 'carrying' && this.crew) this.carry(1, 0);
@@ -472,6 +494,7 @@ export class CaptureTheFlag {
     this.losses(dt);
     this.rules(dt, ctx);
     this.mortars(dt);
+    this.screens();
     this.syncBrains();
     const win = this.lengthOf.captures;
     let result: CtfPhase | null = null;
@@ -681,6 +704,58 @@ export class CaptureTheFlag {
     }
   }
 
+  /** Smoke on the farm as a team's takers go in (CTF.screen). */
+  private screens(): void {
+    const S = CTF.screen as { on: boolean; rounds: number; at: number; near: number; guns: boolean };
+    if (!S.on) return;
+    const units = this.fight.units;
+    for (let t = 0; t < 2; t++) {
+      const brain = this.fight.brains[t];
+      if (!brain.pushing) {
+        this.screened[t] = false;
+        continue;
+      }
+      if (this.screened[t]) continue;
+      const other = 1 - t;
+      const fx = this.homes[other][0];
+      const fz = this.homes[other][1];
+      let near = false;
+      for (const u of units) if (u.present && u.alive && u.team === t && !u.gun && u.job.kind === 'take' && Math.hypot(u.x - fx, u.z - fz) < S.at) near = true;
+      if (!near) continue;
+      this.screened[t] = true;
+      let rounds = S.rounds;
+      // Their guns first (dug in where everyone knows), then the tanks we know of near the flag.
+      for (let k = 0; k < 2 * units.length; k++) {
+        const e = units[k % units.length];
+        if (rounds <= 0) break;
+        if (e.gun !== k < units.length) continue;
+        if (!e.present || !e.alive || e.team !== other || !(e.gun ? S.guns : e.known) || Math.hypot(e.x - fx, e.z - fz) > (e.gun ? Infinity : S.near)) continue;
+        this.smoke.push({ x: e.x, y: groundHeight(e.x, e.z), z: e.z, laidAt: this.time });
+        rounds--;
+      }
+      // The rest onto the fighting positions nearest the flag, nearest first.
+      let last = -1;
+      for (; rounds > 0; rounds--) {
+        let best = -1;
+        let bestD: number = S.near;
+        for (let p = 0; p < this.positions.length; p++) {
+          const pos = this.positions[p];
+          const d = Math.hypot(pos.x - fx, pos.z - fz);
+          if (d < bestD && d > (last >= 0 ? Math.hypot(this.positions[last].x - fx, this.positions[last].z - fz) : -1)) {
+            best = p;
+            bestD = d;
+          }
+        }
+        if (best < 0) break;
+        last = best;
+        const pos = this.positions[best];
+        this.smoke.push({ x: pos.x, y: groundHeight(pos.x, pos.z), z: pos.z, laidAt: this.time });
+      }
+      while (this.smoke.length > SMOKE.max) this.smoke.shift();
+      this.version++;
+    }
+  }
+
   /** The flags' rules this step. */
   private rules(dt: number, ctx: Readonly<FightContext>): void {
     const units = this.fight.units;
@@ -835,7 +910,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     phase: e.phase as CtfPhase,
     size: num(e.size, CTF.size),
     length,
-    guns: e.guns !== false,
+    guns: e.guns === true,
     reinforce: e.reinforce !== false,
     remains: e.remains !== false,
     time: num(e.time, 0),

@@ -36,7 +36,7 @@ import {
 import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, firingShots, movingAim, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
 import { SMOKE, SMOKE_LIFE } from '../src/sim/ammo.js';
 import { groundHeight } from '../src/sim/terrain.js';
-import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain } from '../src/sim/team-ai.js';
+import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain, TOGETHER } from '../src/sim/team-ai.js';
 import { homesOf } from '../src/sim/skirmish.js';
 import { allyBlocked } from '../src/sim/units.js';
 import { LINES } from '../src/sim/commander-voice.js';
@@ -87,7 +87,7 @@ function emptyField(c: CaptureTheFlag): void {
 
 describe('capture the flag (F5.22): the flags', () => {
   it('starts both flags at home on their masts, the crew at its start among its team, the guns dug in at both farms', () => {
-    const c = matchOf(4);
+    const c = matchOf(4, { guns: true });
     expect(c.on).toBe(true);
     expect(c.flags[0]).toMatchObject({ at: 'home', carrier: -1, x: OUR_FLAG[0], z: OUR_FLAG[1] });
     expect(c.flags[1]).toMatchObject({ at: 'home', carrier: -1, x: THEIR_FLAG[0], z: THEIR_FLAG[1] });
@@ -477,6 +477,37 @@ describe('capture the flag (F5.22): the team brain\'s flag jobs', () => {
     for (const t of tanks.filter((t) => t.job.kind === 'take')) expect([t.job.x, t.job.z]).toEqual(THEIR_FLAG);
   });
 
+  it('has a taker well ahead of the others halt till they come up level, then all go in (docs/ctf.md, "Breaking a defence")', () => {
+    const b = new TeamBrain(0, TWO_FARMS_POSITIONS, homesOf(TWO_FARMS), MAX_SIDE);
+    // Two takers on their way in together: Baker 300 m from their flag, Charlie 700 m.
+    const tanks = [tank(0, THEIR_FLAG[0], THEIR_FLAG[1] + 300, 0), tank(0, THEIR_FLAG[0] + 100, THEIR_FLAG[1] + 693, 1)];
+    for (const t of tanks) {
+      t.job.kind = 'take';
+      t.job.x = THEIR_FLAG[0];
+      t.job.z = THEIR_FLAG[1];
+    }
+    b.pushing = true;
+    b.think(tanks, 'ctf', -1, flags());
+    expect(b.pushing).toBe(true);
+    expect(tanks[0].job.kind).toBe('regroup');
+    expect(Math.hypot(tanks[0].job.x - tanks[0].x, tanks[0].job.z - tanks[0].z)).toBeLessThan(1);
+    expect(tanks[1].job.kind).toBe('take');
+    // Charlie comes up level: both go in.
+    tanks[1].z = THEIR_FLAG[1] + 330;
+    tanks[1].x = THEIR_FLAG[0] + 40;
+    b.think(tanks, 'ctf', -1, flags());
+    for (const t of tanks) expect([t.job.kind, t.job.x, t.job.z]).toEqual(['take', ...THEIR_FLAG]);
+    // Already in (within TOGETHER.near of the flag), or a runner: never held back.
+    tanks[0].z = THEIR_FLAG[1] + TOGETHER.near - 10;
+    tanks[1].z = THEIR_FLAG[1] + 700;
+    b.think(tanks, 'ctf', -1, flags());
+    expect(tanks[0].job.kind).toBe('take');
+    tanks[0].z = THEIR_FLAG[1] + 300;
+    tanks[0].persona = 'runner';
+    b.think(tanks, 'ctf', -1, flags());
+    expect(tanks[0].job.kind).toBe('take');
+  });
+
   it('carries home, chases the enemy carrying ours, recovers a dropped flag, and escorts our carrier', () => {
     const b = new TeamBrain(0, TWO_FARMS_POSITIONS, homesOf(TWO_FARMS), MAX_SIDE);
     const tanks: BrainTank[] = [tank(0, 0, 0, 0, false), tank(0, 0, -400, 0), tank(0, 100, 300, 1), tank(0, -300, 100, 2), tank(0, 0, 650, 3)];
@@ -521,7 +552,7 @@ describe('capture the flag (F5.22): the team brain\'s flag jobs', () => {
 
 describe('capture the flag (F5.22): the guns, the carrier and the AI tanks at a flag', () => {
   it('has each gun lay only within its arc, fire, and go out of action to one hit', () => {
-    const c = matchOf(3, { reinforce: false });
+    const c = matchOf(3, { reinforce: false, guns: true });
     emptyField(c);
     const gun = c.fight.units[GUN_FIRST + MAX_GUNS];
     // Their gun 1, at (205, −565), laid towards the south-east of their farm; the crew 120 m in front of it.
@@ -685,7 +716,9 @@ describe('capture the flag: getting away (docs/ctf.md, "Getting away")', () => {
     const ally = c.fight.units[1];
     const crew = crewAt(THEIR_FLAG[0], THEIR_FLAG[1] + 4, Math.PI);
     let seen = false;
-    // Its team has it in sight as the flag comes aboard.
+    // Its team has it in sight as the flag comes aboard (Baker, near their flag, doesn't smoke the farm: only the carrier's here).
+    const screen = CTF.screen as { on: boolean };
+    screen.on = false;
     run(c, crew, CTF.takeFor + 0.2, true, 0.1, () => {
       ally.x = crew.x - 15;
       ally.z = crew.z + 10;
@@ -696,6 +729,7 @@ describe('capture the flag: getting away (docs/ctf.md, "Getting away")', () => {
       seen ||= c.fight.nearestKnown(c.fight.units[0], CTF.mortar.threat) === 5;
     });
     expect(c.flags[1].at).toBe('carried');
+    screen.on = true;
     expect(seen).toBe(true);
     expect(c.smoke).toHaveLength(2);
     const mx = (c.smoke[0].x + c.smoke[1].x) / 2 - crew.x;
@@ -751,9 +785,77 @@ describe('capture the flag: getting away (docs/ctf.md, "Getting away")', () => {
   });
 });
 
+describe('capture the flag: breaking a defence (docs/ctf.md, "Breaking a defence")', () => {
+  it('starts with the base guns off (John, 2026-12-12), on when the row says', () => {
+    expect(defaultCtfSettings().guns).toBe(false);
+    expect(matchOf(3).fight.units.filter((g) => g.gun && g.present)).toHaveLength(0);
+    expect(matchOf(3, { guns: true }).fight.units.filter((g) => g.gun && g.present)).toHaveLength(2 * MAX_GUNS);
+    expect(parseCtf({ ...noCtf(), guns: undefined })?.guns).toBe(false);
+  });
+
+  it('has a taker halt to fight near their farm, and drive on past further out', () => {
+    const c = matchOf(3);
+    const u = c.fight.units[1];
+    u.job.kind = 'take';
+    u.job.x = THEIR_FLAG[0];
+    u.job.z = THEIR_FLAG[1];
+    c.fight.place(1, THEIR_FLAG[0], THEIR_FLAG[1] + TANK_AI.takerFights - 50, Math.PI);
+    expect(c.fight.fightsHere(u)).toBe(true);
+    c.fight.place(1, THEIR_FLAG[0], THEIR_FLAG[1] + TANK_AI.takerFights + 200, Math.PI);
+    expect(c.fight.fightsHere(u)).toBe(false);
+    // A runner never halts for it; nor does a chaser (as before).
+    c.fight.place(1, THEIR_FLAG[0], THEIR_FLAG[1] + 200, Math.PI);
+    u.persona = 'runner';
+    expect(c.fight.fightsHere(u)).toBe(false);
+    u.persona = 'steady';
+    u.job.kind = 'chase';
+    expect(c.fight.fightsHere(u)).toBe(false);
+  });
+
+  it('smokes their guns, the defenders it knows of and the places nearest their flag once, as its takers go in', () => {
+    const c = matchOf(3, { guns: true, reinforce: false });
+    emptyField(c);
+    // Baker alone, pushing for their flag from 300 m out; their Tank A by its flag, known to us.
+    const kept = [1, 5];
+    for (const i of kept) c.fight.revive(i, 0, 0, 0);
+    const b = c.fight.units[1];
+    const a = c.fight.units[5];
+    c.fight.place(1, THEIR_FLAG[0], THEIR_FLAG[1] + 300, Math.PI);
+    c.fight.place(5, THEIR_FLAG[0] + 30, THEIR_FLAG[1] - 20, 0);
+    const brain = c.fight.brains[0];
+    const crew = crewAt(OUR_FLAG[0], OUR_FLAG[1]);
+    let laid = -1;
+    const aAt = [0, 0];
+    // Half a minute: Baker gets within CTF.screen.at, and the clouds still hang (SMOKE_LIFE).
+    run(c, crew, 30, true, 0.1, () => {
+      // Keep Baker going in and Tank A where it is, known to us.
+      brain.pushing = true;
+      b.job.kind = 'take';
+      b.job.x = THEIR_FLAG[0];
+      b.job.z = THEIR_FLAG[1];
+      c.fight.spotNow(1, 5);
+      if (laid < 0 && c.smoke.length > 0) {
+        laid = c.time;
+        aAt[0] = a.x;
+        aAt[1] = a.z;
+      }
+    });
+    expect(laid).toBeGreaterThan(0);
+    // Laid once Baker was within CTF.screen.at of the flag, and only once for the push.
+    const at = c.smoke.filter((k) => k.laidAt === laid);
+    expect(at).toHaveLength(Math.min(CTF.screen.rounds, SMOKE.max));
+    expect(c.smoke.filter((k) => k.laidAt !== laid)).toHaveLength(0);
+    // Their two guns first, then on Tank A, then the places nearest the flag.
+    const guns = c.fight.units.filter((g) => g.gun && g.team === 1);
+    for (const g of guns) expect(at.some((k) => Math.hypot(k.x - g.x, k.z - g.z) < 1)).toBe(true);
+    expect(at.some((k) => Math.hypot(k.x - aAt[0], k.z - aAt[1]) < 1)).toBe(true);
+    for (const k of at) expect(guns.some((g) => Math.hypot(k.x - g.x, k.z - g.z) < 1) || Math.hypot(k.x - THEIR_FLAG[0], k.z - THEIR_FLAG[1]) < CTF.screen.near).toBe(true);
+  });
+});
+
 describe('capture the flag (F5.22): practice layouts, sharing and the board', () => {
   it("lays out each shortcut: by their flag (their guns off), carrying home with two behind, and two raiders on our flag", () => {
-    const a = matchOf(4, {}, 'their-flag');
+    const a = matchOf(4, { guns: true }, 'their-flag');
     const u = a.fight.units[0];
     expect(Math.hypot(u.x - THEIR_FLAG[0], u.z - THEIR_FLAG[1])).toBeLessThan(CTF.practice.flag + 10);
     expect(a.fight.units.filter((g) => g.gun && g.present && g.team === 1)).toHaveLength(0);
