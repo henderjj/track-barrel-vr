@@ -1215,6 +1215,14 @@ async function ctfChecks(host, guest, label) {
 
   // The host's tank into their ring, halted.
   await host.page.evaluate(([x, z]) => { const t = window.__drive.state(); window.__drive.place(x, z + 6, t.heading); }, [on?.h.flags[1].x ?? 0, on?.h.flags[1].z ?? -552]);
+  // The take's countdown on the guest's page too (docs/ctf-zone.md): the host's take run on there, its board counting, the flag coming down.
+  const counting = await waitFor("the take counted down on the guest's page", async () => {
+    const g = await ctf(guest);
+    const first = await guest.page.evaluate(() => window.__crewBoard.text().tasks[0]?.text ?? '');
+    return g.flags[1].at === 'home' && g.flags[1].by === 0 && g.drawn.flagDown[1] > 0 && /^Taking their flag: [1-5] s, stay halted$/.test(first) ? { g, first } : null;
+  }, 10000).catch(() => null);
+  check(`While the host's tank halts in their ring, the guest's board counts the take down and their flag comes down its mast (${label})`, counting !== null,
+    counting ? `"${counting.first}"` : JSON.stringify((await ctf(guest)).flags[1]));
   const aboard = await waitFor("their flag aboard on the guest's page", async () => {
     const g = await ctf(guest);
     // The board's log is capped, so the newest few calls, not a slice from an old length.

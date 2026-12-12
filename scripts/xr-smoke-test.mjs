@@ -4252,7 +4252,8 @@ async function partFour() {
  *      side lights its button; Flag practice → At their flag starts a match
  *      on Two Farms with the tank parked by their flag, both masts and their
  *      flag drawn, our two guns dug in and theirs left out; placed in the
- *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
+ *      ring and halted, the board counts the take down as the flag comes
+ *      down its mast and the ring fills (docs/ctf-zone.md), the flag comes aboard in 5 s, leaves its mast and the board
  *      says so, and the commander calls the brief and the flag; the carrier's
  *      smoke mortar lays two clouds by the tank, drawn on the page; the
  *      Missions page still fits the menu with its Wrecks row, Leave remains
@@ -4288,6 +4289,15 @@ async function theCaptureTheFlag() {
 
   // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
   evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
+  // On the way, the zone and the countdown (docs/ctf-zone.md): the board counts the take down, the flag comes down its mast and the ring fills.
+  const taking = await waitFor('the take counted down', () => {
+    const s = ctf();
+    const first = evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""');
+    return s.flags[1].by === 0 && s.drawn.flagDown[1] > 0.2 && s.drawn.ringFill[1] > 0 && /^Taking their flag: [1-5] s, stay halted$/.test(first) ? { s, first } : null;
+  }, 15000, 100).catch(() => ({ s: ctf(), first: evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""') }));
+  check('Halted in their ring, the board counts the take down, the flag comes down its mast and the ring fills with our colour',
+    taking.s.flags[1].by === 0 && taking.s.drawn.flagDown[1] > 0.2 && taking.s.drawn.ringFill[1] > 0 && /^Taking their flag/.test(taking.first),
+    `by ${taking.s.flags[1].by}, progress ${taking.s.flags[1].progress.toFixed(2)}, flag down ${taking.s.drawn.flagDown[1].toFixed(2)} m, fill ${taking.s.drawn.ringFill[1]}, board "${taking.first}"`);
   const aboard = await waitFor('their flag aboard', () => {
     const s = ctf();
     return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
