@@ -15,7 +15,7 @@ import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js'
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
 import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
 import { ctfSettings, ctfShown, ctfStatus, setCtfSetting, setSkirmishSize, skirmishShown, skirmishStatus, startCtf, startSkirmish, stopCtf, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
-import { CTF, type CtfLength, type CtfPractice } from '../sim/ctf.js';
+import { CTF, CTF_STYLES, type CtfLength, type CtfPractice } from '../sim/ctf.js';
 import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
@@ -724,6 +724,12 @@ export class GameMenuSystem extends createSystem({}) {
         this.render();
       });
     }
+    for (const style of CTF_STYLES) {
+      ui.on(`menu-ctf-style-${style}`, () => {
+        setCtfSetting({ style });
+        this.render();
+      });
+    }
     // The Missions tab (F5.8): Start and Ambush close the menu, to fight; the status line sits below the buttons.
     ui.on('menu-escort-start', () => {
       this.setOpen(false);
@@ -1053,6 +1059,7 @@ export class GameMenuSystem extends createSystem({}) {
     this.select('menu-ctf-reinforce-off', !cs.reinforce);
     this.select('menu-ctf-remains-on', cs.remains);
     this.select('menu-ctf-remains-off', !cs.remains);
+    for (const style of CTF_STYLES) this.select(`menu-ctf-style-${style}`, style === cs.style);
     ui.setText('menu-tune-status', tuningStatus());
     ui.setText('menu-escort-status', escortStatus());
     ui.setText('menu-escort-start', shownEscort().phase === 'on' ? 'Restart' : 'Start');

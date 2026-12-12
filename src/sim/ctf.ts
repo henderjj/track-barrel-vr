@@ -42,11 +42,43 @@ import { clock } from './combat.js';
 import type { MapDef, MapPosition } from './maps/map-def.js';
 import { lineAbreast, teamStarts } from './skirmish.js';
 import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
-import { along, type BrainFlags, headingTo, type Persona } from './team-ai.js';
+import { along, type BrainFlags, headingTo, parseMix, type Persona } from './team-ai.js';
 import { groundHeight } from './terrain.js';
 import { allyBlocked } from './units.js';
 
 export type CtfLength = 'short' | 'standard' | 'long';
+
+/**
+ * A match's style (John, 12 December 2026, docs/ctf.md "Match styles"):
+ * both teams' AI tanks play the same mix of personalities
+ * (src/sim/team-ai.ts, Persona), so the match stays fair but plays
+ * differently. Standard: every tank steady, as before.
+ */
+export type CtfStyle = 'standard' | 'race' | 'brawl' | 'hunt';
+export const CTF_STYLES: readonly CtfStyle[] = ['standard', 'race', 'brawl', 'hunt'];
+
+/**
+ * Each style's mix by team size (3, 4 and 5 a side), one letter a tank in
+ * its team's AI order (S steady, R runner, H hunter; parseMix). A team with
+ * the crew in it has one AI tank fewer: it takes the first letters, the
+ * crew standing in for the last. Measured headless, 100 matches each
+ * (captures a match, knock-outs a match, at 3/4/5 a side): Standard
+ * 1.79/1.46/1.17 and 14/22/29; Flag race 2.00/2.00/1.90 and 11/16/19, the
+ * quickest; Brawl 1.62/1.94/1.70 and 14/20/29, most fights in the middle;
+ * Tank hunt 0.89/0.51/0.44 and 21/31/40, a slogging match, often drawn.
+ */
+export const CTF_STYLE_MIX: Readonly<Record<CtfStyle, readonly [string, string, string]>> = {
+  standard: ['SSS', 'SSSS', 'SSSSS'],
+  race: ['RSR', 'RSRS', 'RSRSR'],
+  brawl: ['HRR', 'HRHR', 'HRHRH'],
+  hunt: ['HRH', 'HRHH', 'HRHHR'],
+};
+
+/** Style `style`'s personalities for a team of `size` tanks (the crew's counted), in AI order. */
+export function styleMix(style: CtfStyle, size: number): Persona[] {
+  const mixes = CTF_STYLE_MIX[style] ?? CTF_STYLE_MIX.standard;
+  return parseMix(mixes[Math.max(0, Math.min(2, Math.floor(size) - 3))]);
+}
 export type CtfPhase = 'off' | 'on' | 'won' | 'lost' | 'draw';
 /** The menu's shortcuts for a headset check (docs/ctf-plan.md, "What players experience"). */
 export type CtfPractice = 'their-flag' | 'carrying' | 'defend';
@@ -156,6 +188,7 @@ export interface CtfShared {
   guns: boolean;
   reinforce: boolean;
   remains: boolean;
+  style: CtfStyle;
   /** Since it started, s (the guest's runs on between messages), and its limit, s. */
   time: number;
   limit: number;
@@ -181,10 +214,12 @@ export interface CtfSettings {
   reinforce: boolean;
   /** A replaced tank leaves smaller remains where it was knocked out (true), or nothing (false). */
   remains: boolean;
+  /** Both AI teams' mix of personalities (CTF_STYLE_MIX). */
+  style: CtfStyle;
 }
 
 export function defaultCtfSettings(): CtfSettings {
-  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true };
+  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true, style: 'standard' };
 }
 
 function freshFlag(x: number, z: number): CtfFlag {
@@ -335,7 +370,7 @@ export interface CtfStart {
   tuning?: Readonly<FightTuning>;
   /** A practice shortcut's layout. */
   practice?: CtfPractice;
-  /** Each team's tanks' personalities by slot (all steady if left out). */
+  /** Each team's AI tanks' personalities in AI order, if not the style's (the headless probes). */
   personas?: readonly (readonly Persona[])[];
   /** Each team's size, if not the setting's (the headless outnumbered-defence test). */
   sizes?: readonly [number, number];
@@ -416,7 +451,7 @@ export class CaptureTheFlag {
       seed: opts.seed ?? CTF.seed,
       tuning: opts.tuning,
       guns,
-      personas: opts.personas,
+      personas: opts.personas ?? [styleMix(this.settings.style, sizes[0]), styleMix(this.settings.style, sizes[1])],
     });
     this.fight.stance[0] = 'ctf';
     this.fight.stance[1] = 'ctf';
@@ -913,6 +948,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     guns: e.guns === true,
     reinforce: e.reinforce !== false,
     remains: e.remains !== false,
+    style: CTF_STYLES.includes(e.style as CtfStyle) ? (e.style as CtfStyle) : 'standard',
     time: num(e.time, 0),
     limit: num(e.limit, CTF.lengths[length].limit),
     captures: num(e.captures, CTF.lengths[length].captures),

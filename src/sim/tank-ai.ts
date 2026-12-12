@@ -369,7 +369,7 @@ export interface FightSetup {
   tuning?: Readonly<FightTuning>;
   /** Each team's guns dug in (F5.22): x, z and the yaw its model is laid at (as MapTeam.guns); none if left out. */
   guns?: readonly (readonly { x: number; z: number; yaw: number }[])[];
-  /** Each team's tanks' personalities, by slot in the team (steady if left out). */
+  /** Each team's AI tanks' personalities, by slot (its place among its team's AI tanks; steady if left out). */
   personas?: readonly (readonly Persona[])[];
 }
 
@@ -635,7 +635,8 @@ export class AiFight {
       u.ai = !(team === 0 && k === 0 && setup.crew);
       // Its slot among its team's AI tanks: past the crew in the crew's team only.
       u.slot = Math.max(0, k - (setup.crew && team === 0 ? 1 : 0));
-      u.persona = setup.personas?.[team]?.[k] ?? 'steady';
+      // Personalities by its place among its team's AI tanks (the crew's team has one fewer).
+      u.persona = setup.personas?.[team]?.[u.slot] ?? 'steady';
       const place = setup.places[team]?.[k];
       if (place) {
         u.x = place[0];

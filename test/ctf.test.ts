@@ -32,6 +32,8 @@ import {
   flagHomes,
   noCtf,
   parseCtf,
+  CTF_STYLES,
+  styleMix,
 } from '../src/sim/ctf.js';
 import { AiFight, AI_GUN, type FightContext, type FightCrew, type FightShot, GUN_FIRST, isGun, MAX_FIGHT, MAX_GUNS, MAX_SIDE, firingShots, movingAim, TANK_AI, teamOf } from '../src/sim/tank-ai.js';
 import { SMOKE, SMOKE_LIFE } from '../src/sim/ammo.js';
@@ -850,6 +852,30 @@ describe('capture the flag: breaking a defence (docs/ctf.md, "Breaking a defence
     for (const g of guns) expect(at.some((k) => Math.hypot(k.x - g.x, k.z - g.z) < 1)).toBe(true);
     expect(at.some((k) => Math.hypot(k.x - aAt[0], k.z - aAt[1]) < 1)).toBe(true);
     for (const k of at) expect(guns.some((g) => Math.hypot(k.x - g.x, k.z - g.z) < 1) || Math.hypot(k.x - THEIR_FLAG[0], k.z - THEIR_FLAG[1]) < CTF.screen.near).toBe(true);
+  });
+});
+
+describe('capture the flag: match styles (docs/ctf.md, "Match styles")', () => {
+  it('gives both teams the style\'s mix by team size, the crew standing in for the last letter of ours', () => {
+    expect(defaultCtfSettings().style).toBe('standard');
+    for (const style of CTF_STYLES) for (const size of CTF.sizes) expect(styleMix(style, size)).toHaveLength(size);
+    expect(styleMix('race', 4)).toEqual(['runner', 'steady', 'runner', 'steady']);
+    for (const size of CTF.sizes) {
+      const c = matchOf(size, { style: 'hunt' });
+      const mix = styleMix('hunt', size);
+      const ours = c.fight.units.filter((u) => u.present && u.ai && !u.gun && u.team === 0).map((u) => u.persona);
+      const theirs = c.fight.units.filter((u) => u.present && u.ai && !u.gun && u.team === 1).map((u) => u.persona);
+      expect(ours).toEqual(mix.slice(0, size - 1));
+      expect(theirs).toEqual(mix);
+    }
+    // Standard: every tank steady, as before.
+    expect(matchOf(4).fight.units.every((u) => u.persona === 'steady')).toBe(true);
+  });
+
+  it('shares the style with the guest, a stranger read as standard', () => {
+    const c = matchOf(3, { style: 'brawl' });
+    expect(parseCtf(JSON.parse(JSON.stringify(c.shared())))?.style).toBe('brawl');
+    expect(parseCtf({ ...noCtf(), style: 'chess' })?.style).toBe('standard');
   });
 });
 

@@ -16,7 +16,7 @@ import { AMMO, smokeBlocks } from '../sim/ammo.js';
 import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
 import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
-import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
+import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, type CtfStyle, CTF_STYLES, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
 import {
   type FightContext,
   type FightCrew,
@@ -731,6 +731,7 @@ export class UnitsSystem extends createSystem({}) {
     if (typeof change.guns === 'boolean') s.guns = change.guns;
     if (typeof change.reinforce === 'boolean') s.reinforce = change.reinforce;
     if (typeof change.remains === 'boolean') s.remains = change.remains;
+    if (CTF_STYLES.includes(change.style as CtfStyle)) s.style = change.style as CtfStyle;
   }
 
   /** The match as the host has it: its news on the board. */
