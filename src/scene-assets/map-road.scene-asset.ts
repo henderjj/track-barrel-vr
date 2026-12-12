@@ -1,18 +1,22 @@
 import { BufferAttribute, BufferGeometry } from '@iwsdk/core';
-import { MAP_ROADS, roadLine } from '../sim/map-roads.js';
+import { MAP_ROADS } from '../sim/map-roads.js';
 import type { MapRoad } from '../sim/maps/map-def.js';
+import { roadLayout, type RoadFan, type RoadRibbon } from '../sim/road-layout.js';
 import { CELL, groundHeight } from '../sim/terrain.js';
 import type { Part } from './lowpoly.js';
 
 /**
  * A map's own dirt roads (F5.15, docs/ambush-map.md; src/sim/map-roads.ts):
- * each straight stretch a ribbon laid on the ground a few centimetres
- * proud of it (the 8 mm rule, docs/testing.md#z-fighting), cut into pieces
- * so each sits in one chunk of ground and is culled with it. The ground's
- * model (terrain.scene-asset.ts) merges them into its chunks.
+ * laid on the ground a few centimetres proud of it (the 8 mm rule,
+ * docs/testing.md#z-fighting), cut into pieces so each sits in one chunk of
+ * ground and is culled with it. The ground's model (terrain.scene-asset.ts)
+ * merges them into its chunks.
  *
- * Every stretch is drawn the same colour and height, so where two overlap
- * at a corner or a junction their faces are one colour in one plane and
+ * Their shapes come from src/sim/road-layout.ts: a ribbon per run of
+ * stretches, mitred round its bends, and a rounded fill in each corner of
+ * a junction. Everything is drawn the same colour and height, so where two
+ * overlap (a track's end under the road it meets, a corner's fill just
+ * inside each road's edge) their faces are one colour in one plane and
  * can't flicker against each other.
  */
 
@@ -24,83 +28,134 @@ const PIECE = 50;
 /** The middle line is sampled at least this often, m, and wherever it crosses a grid line of the height field. */
 const STEP = 4;
 
-/** Where along a stretch from (x0, z0) by (dx, dz) over `length` it crosses a grid line, 0 to 1. */
-function gridCuts(x0: number, z0: number, dx: number, dz: number, from: number, to: number, out: number[]): void {
-  for (const [u, d] of [[x0, dx], [z0, dz]] as const) {
+type P = readonly [number, number];
+
+/** A row across a ribbon: its left edge, middle and right edge. */
+type Row = [P, P, P];
+
+function lerp(a: P, b: P, t: number): P {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+/** Where along the line a-b (0 to 1) it crosses a grid line of the height field, into `out`. */
+function gridCuts(a: P, b: P, out: number[]): void {
+  for (let axis = 0; axis < 2; axis++) {
+    const u0 = a[axis];
+    const d = b[axis] - u0;
     if (Math.abs(d) < 1e-9) continue;
-    const a = u + d * from;
-    const b = u + d * to;
-    const lo = Math.min(a, b);
-    const hi = Math.max(a, b);
-    for (let g = Math.floor(lo / CELL) + 1; g * CELL < hi; g++) out.push((g * CELL - u) / d);
+    const lo = Math.min(u0, u0 + d);
+    const hi = Math.max(u0, u0 + d);
+    for (let g = Math.floor(lo / CELL) + 1; g * CELL < hi; g++) out.push((g * CELL - u0) / d);
   }
 }
 
-/** A ribbon `half` m either side of the line from `from` to `to` (0 to 1 along `line`), draped on the ground at its lift, facing up. */
-function ribbon(r: MapRoad, from: number, to: number): BufferGeometry {
-  const line = roadLine(r);
-  const fx = Math.sin(line.bearing);
-  const fz = -Math.cos(line.bearing);
-  const dx = fx * line.length;
-  const dz = fz * line.length;
-  const ts: number[] = [];
-  const pieces = Math.max(1, Math.ceil(((to - from) * line.length) / STEP));
-  for (let k = 0; k <= pieces; k++) ts.push(from + ((to - from) * k) / pieces);
-  gridCuts(line.x, line.z, dx, dz, from, to, ts);
-  ts.sort((a, b) => a - b);
-  // Left is a quarter turn anticlockwise from the way along, seen from above: (fz, -fx).
-  const lx = fz;
-  const lz = -fx;
-  const across = [1, 0, -1];
-  const rows: number[][] = [];
-  let last = -Infinity;
-  for (const t of ts) {
-    if (t - last < 1e-5) continue;
-    last = t;
-    const cx = line.x + dx * t;
-    const cz = line.z + dz * t;
-    const row: number[] = [];
-    for (const s of across) {
-      const x = cx + lx * r.half * s;
-      const z = cz + lz * r.half * s;
-      row.push(x, groundHeight(x, z) + MAP_ROAD_LIFT, z);
-    }
-    rows.push(row);
+/** A point laid on the ground at the road's lift, into `out`. */
+function lay(p: P, out: number[]): void {
+  out.push(p[0], groundHeight(p[0], p[1]) + MAP_ROAD_LIFT, p[1]);
+}
+
+/** Triangle a, b, c laid on the ground, wound to face up (+Y). */
+function triangle(a: P, b: P, c: P, out: number[]): void {
+  // Seen from above with +x east and +z south, facing up is clockwise in (x, z).
+  const turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  if (Math.abs(turn) < 1e-9) return;
+  lay(a, out);
+  if (turn < 0) {
+    lay(b, out);
+    lay(c, out);
+  } else {
+    lay(c, out);
+    lay(b, out);
   }
-  const positions: number[] = [];
-  for (let i = 1; i < rows.length; i++) {
-    const a = rows[i - 1];
-    const b = rows[i];
-    for (let j = 0; j < across.length - 1; j++) {
-      const aL = a.slice(3 * j, 3 * j + 3);
-      const aR = a.slice(3 * j + 3, 3 * j + 6);
-      const bL = b.slice(3 * j, 3 * j + 3);
-      const bR = b.slice(3 * j + 3, 3 * j + 6);
-      // Wound to face up (+Y): left edge, right edge, then on along the road.
-      positions.push(...aL, ...aR, ...bR, ...aL, ...bR, ...bL);
-    }
-  }
+}
+
+function geometryOf(positions: number[]): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   return geometry;
 }
 
+/** A ribbon's rows, filled in every STEP m and wherever its middle crosses a grid line, cut into pieces about PIECE m long. */
+function ribbonPieces(r: RoadRibbon): { rows: Row[]; at: P }[] {
+  const rows: Row[] = [];
+  for (let k = 0; k < r.mid.length; k++) {
+    const row: Row = [r.left[k], r.mid[k], r.right[k]];
+    if (k > 0) {
+      const prev = rows[rows.length - 1];
+      const ts: number[] = [];
+      const steps = Math.ceil(Math.hypot(row[1][0] - prev[1][0], row[1][1] - prev[1][1]) / STEP);
+      for (let s = 1; s < steps; s++) ts.push(s / steps);
+      gridCuts(prev[1], row[1], ts);
+      ts.sort((a, b) => a - b);
+      let last = 0;
+      for (const t of ts) {
+        if (t - last < 1e-4 || t > 1 - 1e-4) continue;
+        last = t;
+        rows.push([lerp(prev[0], row[0], t), lerp(prev[1], row[1], t), lerp(prev[2], row[2], t)]);
+      }
+    }
+    rows.push(row);
+  }
+  const out: { rows: Row[]; at: P }[] = [];
+  let piece: Row[] = [rows[0]];
+  let length = 0;
+  for (let k = 1; k < rows.length; k++) {
+    length += Math.hypot(rows[k][1][0] - rows[k - 1][1][0], rows[k][1][1] - rows[k - 1][1][1]);
+    piece.push(rows[k]);
+    if (length >= PIECE || k === rows.length - 1) {
+      out.push({ rows: piece, at: piece[piece.length >> 1][1] });
+      piece = [rows[k]];
+      length = 0;
+    }
+  }
+  return out;
+}
+
+function ribbonGeometry(rows: readonly Row[]): BufferGeometry {
+  const positions: number[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1];
+    const b = rows[i];
+    for (let j = 0; j < 2; j++) {
+      triangle(a[j], a[j + 1], b[j + 1], positions);
+      triangle(a[j], b[j + 1], b[j], positions);
+    }
+  }
+  return geometryOf(positions);
+}
+
+/** A junction's corner fill: its fan, each triangle cut into smaller ones no more than about STEP m across, so it follows the ground. */
+function fanGeometry(f: RoadFan): BufferGeometry {
+  const positions: number[] = [];
+  const c = f.centre;
+  for (let k = 1; k < f.rim.length; k++) {
+    const a = f.rim[k - 1];
+    const b = f.rim[k];
+    const far = Math.max(Math.hypot(a[0] - c[0], a[1] - c[1]), Math.hypot(b[0] - c[0], b[1] - c[1]));
+    const m = Math.max(1, Math.ceil(far / STEP));
+    // Bands out from the centre: band l runs from l/m to (l+1)/m of the way to the rim.
+    for (let l = 0; l < m; l++) {
+      const a0 = lerp(c, a, l / m);
+      const b0 = lerp(c, b, l / m);
+      const a1 = lerp(c, a, (l + 1) / m);
+      const b1 = lerp(c, b, (l + 1) / m);
+      if (l === 0) triangle(c, a1, b1, positions);
+      else {
+        triangle(a0, a1, b1, positions);
+        triangle(a0, b1, b0, positions);
+      }
+    }
+  }
+  return geometryOf(positions);
+}
+
 /** The active map's own roads in pieces, each with the (x, z) to file it under. */
 export function mapRoadParts(roads: readonly MapRoad[] = MAP_ROADS): { part: Part; x: number; z: number }[] {
   const out: { part: Part; x: number; z: number }[] = [];
-  for (const r of roads) {
-    const line = roadLine(r);
-    const pieces = Math.max(1, Math.round(line.length / PIECE));
-    for (let k = 0; k < pieces; k++) {
-      const a = k / pieces;
-      const b = (k + 1) / pieces;
-      const mid = (a + b) / 2;
-      out.push({
-        part: { geometry: ribbon(r, a, b), color: ROAD_DIRT },
-        x: line.x + Math.sin(line.bearing) * line.length * mid,
-        z: line.z - Math.cos(line.bearing) * line.length * mid,
-      });
-    }
+  const { ribbons, fans } = roadLayout(roads);
+  for (const r of ribbons) {
+    for (const { rows, at } of ribbonPieces(r)) out.push({ part: { geometry: ribbonGeometry(rows), color: ROAD_DIRT }, x: at[0], z: at[1] });
   }
+  for (const f of fans) out.push({ part: { geometry: fanGeometry(f), color: ROAD_DIRT }, x: f.centre[0], z: f.centre[1] });
   return out;
 }
