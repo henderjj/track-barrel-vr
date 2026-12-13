@@ -90,7 +90,9 @@ export const LINES: Readonly<Record<string, string>> = (() => {
     'ctf-our-flag-taken': "They've got our flag! Get after them!",
     'ctf-our-flag-dropped': "Our flag's dropped! Get to it and send it home!",
     'ctf-our-flag-back': "Our flag's back home!",
-    'ctf-knocked-out': "We're knocked out! A new tank in fifteen seconds!",
+    // The crew's tank disabled or knocked out (docs/ctf.md "Disabled", 12 December 2026): 30 s to a new tank, so the knocked-out line says no number.
+    'ctf-disabled': "We can't move! Keep firing, lads! A new tank in thirty seconds!",
+    'ctf-knocked-out': "We're knocked out! A new tank's on its way!",
     'ctf-back-in': 'New tank! Back into the fight, lads!',
     'ctf-reinforcements': 'Reinforcements coming up!',
     'ctf-enemy-reinforcements': 'More enemy tanks coming!',

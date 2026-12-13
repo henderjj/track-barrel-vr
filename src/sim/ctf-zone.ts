@@ -23,7 +23,7 @@
  * runs it on between messages (`runOnProgress`).
  */
 
-import { CTF, type CtfShared, ctfDebrief } from './ctf.js';
+import { CTF, crewBackIn, type CtfShared, ctfDebrief } from './ctf.js';
 import { fightName, teamOf } from './tank-ai.js';
 
 /** The ring's marks round a farm's mast, m. */
@@ -112,7 +112,8 @@ export type CrewCue =
  * flag, at it, or carrying their flag into our ring while ours is away.
  */
 export function crewCue(s: Readonly<CtfShared>, homes: readonly (readonly [number, number])[], tank: Readonly<CrewAt>): CrewCue {
-  if (s.phase !== 'on' || s.crewDown >= 0) return { kind: 'none' };
+  // Knocked out, nothing; only disabled (docs/ctf.md "Disabled"), still halted where it stands, so it can still take or hold.
+  if (s.phase !== 'on' || (s.crewDown >= 0 && s.crewOut)) return { kind: 'none' };
   const theirs = s.flags[1];
   if (theirs.at === 'carried' && theirs.carrier === 0) return theirs.waiting ? { kind: 'hold' } : { kind: 'none' };
   for (const t of [1, 0]) {
@@ -181,7 +182,7 @@ export function ctfBoard(s: Readonly<CtfShared>, homes: readonly (readonly [numb
   let first = cueLine(crewCue(s, homes, tank));
   if (first === '') {
     const ours = s.flags[1].at === 'carried' && s.flags[1].carrier === 0;
-    if (s.crewDown >= 0) first = `Knocked out: a new tank in ${Math.ceil(Math.max(0, CTF.crewBack - s.crewDown))} s`;
+    if (s.crewDown >= 0) first = `${s.crewOut ? 'Knocked out' : 'Disabled, keep firing'}: a new tank in ${crewBackIn(s.crewDown)} s`;
     else if (ours) first = `Into our ring to score, ${Math.round(Math.hypot(homes[0][0] - tank.x, homes[0][1] - tank.z) / 10) * 10} m`;
     else first = `Halt ${CTF.takeFor} s in their ring to take it`;
   }

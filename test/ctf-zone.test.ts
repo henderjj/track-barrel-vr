@@ -204,6 +204,20 @@ describe("capture the flag: the orders board's lines (docs/ctf-zone.md)", () => 
     expect(cueLine(crewCue(s, homes, { x: 0, z: 110, speed: 0 }))).toBe('Sending our flag home: 3 s, stay halted');
   });
 
+  it('counts down to a new tank on the board, disabled (still able to take a flag where it stands) or knocked out (docs/ctf.md "Disabled")', () => {
+    const s = parseCtf(JSON.parse(JSON.stringify(emptyMatch().shared())))!;
+    const away = { x: 0, z: 0, speed: 0 };
+    s.crewDown = 4.2;
+    s.crewOut = false;
+    expect(ctfBoard(s, homes, away)!.tasks[0]).toBe('Disabled, keep firing: a new tank in 26 s');
+    // Disabled halted in their ring: it can still take their flag.
+    expect(cueLine(crewCue(s, homes, { x: THEIR_FLAG[0], z: THEIR_FLAG[1] + 5, speed: 0 }))).toBe('In their ring: halt to take their flag');
+    s.crewOut = true;
+    s.crewDown = 12.5;
+    expect(ctfBoard(s, homes, away)!.tasks[0]).toBe('Knocked out: a new tank in 18 s');
+    expect(cueLine(crewCue(s, homes, { x: THEIR_FLAG[0], z: THEIR_FLAG[1] + 5, speed: 0 }))).toBe('');
+  });
+
   it("names an ally already at the flag, shows the match's time left on the clock, and the debrief when it is over", () => {
     const s = parseCtf(JSON.parse(JSON.stringify(emptyMatch().shared())))!;
     s.flags[1].by = 1;

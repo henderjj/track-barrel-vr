@@ -27,6 +27,7 @@ import {
   type CtfSpawn,
   type CtfFlag,
   type CtfSettings,
+  crewBackIn,
   crewFade,
   defaultCtfSettings,
   flagHomes,
@@ -227,7 +228,7 @@ describe('capture the flag (F5.22): the flags', () => {
 });
 
 describe('capture the flag (F5.22): replacements and the result', () => {
-  it("gives the crew a new tank at its start 15 s after it is knocked out, its wreck left where it was", () => {
+  it("gives the crew a new tank at its start 30 s after it is knocked out, its wreck left where it was", () => {
     const c = matchOf(3);
     const crew = crewAt(0, 300);
     run(c, crew, 0.2);
@@ -253,6 +254,84 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(crewFade(CTF.crewBack, 0)).toBe(1);
     expect(crewFade(-1, 0)).toBe(1);
     expect(crewFade(-1, CTF.fadeFor)).toBe(0);
+    expect(c.stats.crewLost).toBe(1);
+  });
+
+  it('gives a disabled crew 30 s to fight on, then a new tank; knocked out meanwhile, still 30 s from the disablement (John, 12 December 2026)', () => {
+    expect(CTF.crewBack).toBe(30);
+    const c = matchOf(3);
+    const crew = crewAt(0, 300);
+    run(c, crew, 0.2);
+    // A track broken: still in the fight (it can be fired on and fire), the clock running.
+    crew.disabled = true;
+    run(c, crew, 10);
+    expect(c.fight.units[0].alive).toBe(true);
+    expect(c.crewDown).toBeGreaterThan(9.5);
+    expect(c.crewOut).toBe(false);
+    expect(c.stats.crewLost).toBe(0);
+    let s = c.shared();
+    expect(s.crewOut).toBe(false);
+    expect(ctfLine(s)).toMatch(/Disabled: a new tank in 2\d s$/);
+    // Knocked out 10 s in: the clock runs on from the disablement, not again from 30.
+    crew.alive = false;
+    run(c, crew, 1);
+    expect(c.crewOut).toBe(true);
+    expect(c.crewDown).toBeGreaterThan(10.5);
+    expect(c.stats.crewLost).toBe(1);
+    s = c.shared();
+    expect(ctfLine(s)).toMatch(/Knocked out: a new tank in (1\d|20) s$/);
+    expect(crewBackIn(s.crewDown)).toBeLessThanOrEqual(20);
+    run(c, crew, CTF.crewBack - 11 - 0.6);
+    expect(c.crewBack).toBeNull();
+    run(c, crew, 0.8, true, 0.1, () => {
+      if (c.crewBack) {
+        crew.alive = true;
+        crew.disabled = false;
+      }
+    });
+    expect(c.crewBack).not.toBeNull();
+    expect(c.crewDown).toBe(-1);
+    expect(c.crewOut).toBe(false);
+    expect(c.stats.crewLost).toBe(1);
+    expect(c.wrecks.slice(0, 2)).toEqual([0, 300]);
+  });
+
+  it('bails the crew out of a tank only disabled after 30 s: lost, its flag dropped where it stands, remains left; mended first, the clock stops', () => {
+    const c = matchOf(3, {}, 'carrying');
+    expect(c.flags[1]).toMatchObject({ at: 'carried', carrier: 0 });
+    const u = c.fight.units[0];
+    const crew = crewAt(u.x, u.z, u.heading);
+    emptyField(c);
+    run(c, crew, 0.2);
+    const lostBefore = c.stats.lost[0];
+    crew.disabled = true;
+    run(c, crew, CTF.crewBack - 0.5);
+    expect(c.crewBack).toBeNull();
+    expect(c.flags[1].at).toBe('carried');
+    expect(crewFade(c.crewDown, 0)).toBeGreaterThan(0.5);
+    run(c, crew, 0.8, true, 0.1, () => {
+      if (c.crewBack) crew.disabled = false;
+    });
+    expect(c.crewBack).not.toBeNull();
+    expect(c.stats.crewLost).toBe(1);
+    expect(c.stats.lost[0]).toBe(lostBefore + 1);
+    expect(c.flags[1].at).toBe('dropped');
+    expect(Math.hypot(c.flags[1].x - crew.x, c.flags[1].z - crew.z)).toBeLessThan(1);
+    expect(Math.hypot(c.wrecks[0] - crew.x, c.wrecks[1] - crew.z)).toBeLessThan(1);
+    expect(c.fight.units[0].alive).toBe(true);
+
+    // Mended (Combat → Damage → Repair) before the 30 s are up: no new tank, the clock gone.
+    const d = matchOf(3);
+    const crew2 = crewAt(0, 300);
+    crew2.disabled = true;
+    run(d, crew2, 12);
+    expect(d.crewDown).toBeGreaterThan(11);
+    crew2.disabled = false;
+    run(d, crew2, 0.2);
+    expect(d.crewDown).toBe(-1);
+    run(d, crew2, CTF.crewBack);
+    expect(d.crewBack).toBeNull();
+    expect(d.stats.crewLost).toBe(0);
   });
 
   it('sends an AI tank out again after the reinforcement time with its wreck left, never with reinforcements off', () => {
@@ -930,8 +1009,13 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
     expect(ctfNews(was, taken)[0].text).toBe("They've got our flag! Tank B has it");
     const scored = { ...now, score: [1, 0] as [number, number], flags: [{ ...was.flags[0] }, { ...was.flags[1] }] as typeof was.flags };
     expect(ctfNews(now, scored)[0]).toEqual({ text: "Flag home! That's 1 to us", tone: 'good', say: ['ctf-score-us-1'] });
-    const down = { ...was, crewDown: 0.1 };
-    expect(ctfNews(was, down)[0].text).toMatch(/new tank/);
+    const down = { ...was, crewDown: 0.1, crewOut: true };
+    expect(ctfNews(was, down)[0].text).toBe('Knocked out! A new tank behind our farm in 30 s');
+    const disabled = { ...was, crewDown: 0.1 };
+    expect(ctfNews(was, disabled)[0].text).toBe('Disabled! Keep firing: a new tank in 30 s');
+    // Knocked out 12 s after it was disabled: the new tank still comes 30 s from the disablement.
+    expect(ctfNews({ ...was, crewDown: 12 }, { ...was, crewDown: 12.1, crewOut: true })[0].text).toBe('Knocked out! A new tank behind our farm in 18 s');
+    expect(ctfNews({ ...was, crewDown: 12 }, { ...was, crewDown: 12.1 })).toEqual([]);
     const won = { ...scored, phase: 'won' as const };
     expect(ctfNews(scored, won)[0].text).toBe(ctfDebrief(won));
     expect(ctfLine(was)).toMatch(/^Us 0, them 0, 20:00 left. Our flag: home. Theirs: home$/);
@@ -965,8 +1049,11 @@ describe('capture the flag (F5.22): practice layouts, sharing and the board', ()
       expect(say({ ...was, score: [0, n] }, { ...was, score: [0, n - 1] })).toEqual([[`ctf-score-them-${n}`]]);
     }
     // The crew knocked out and back; reinforcements either side.
-    expect(say({ ...was, crewDown: 0.1 })).toEqual([['ctf-knocked-out']]);
-    expect(say(was, { ...was, crewDown: 14.9 })).toEqual([['ctf-back-in']]);
+    expect(say({ ...was, crewDown: 0.1, crewOut: true })).toEqual([['ctf-knocked-out']]);
+    expect(say({ ...was, crewDown: 0.1 })).toEqual([['ctf-disabled']]);
+    expect(say({ ...was, crewDown: 8, crewOut: true }, { ...was, crewDown: 7.9 })).toEqual([['ctf-knocked-out']]);
+    expect(say(was, { ...was, crewDown: 29.9, crewOut: true })).toEqual([['ctf-back-in']]);
+    expect(say(was, { ...was, crewDown: 29.9 })).toEqual([['ctf-back-in']]);
     const st = was.stats;
     expect(say({ ...was, stats: { ...st, reinforced: [1, 0] } })).toEqual([['ctf-reinforcements']]);
     expect(say({ ...was, stats: { ...st, reinforced: [0, 2] } })).toEqual([['ctf-enemy-reinforcements']]);
