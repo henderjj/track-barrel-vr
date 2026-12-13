@@ -493,12 +493,22 @@ async function startScreenAndMenu() {
     const s = evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })');
     return s.visible && s.at[2] < -0.5 ? s : null;
   }, 10000).catch(() => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })'));
+  // HQ is picked standing outside the tank, off its front corner, on the ground (docs/game-menu.md "HQ outside the tank").
+  const outsideNow = () => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), mine: window.__seats.mine })');
+  const outside = await waitFor('the player outside the tank at HQ', () => {
+    const o = outsideNow();
+    return o.outside.shown && Math.hypot(o.head[0], o.head[2]) > 6 ? o : null;
+  }, 10000).catch(() => outsideNow());
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-start-screen.png'], {});
+  check('At HQ the player stands outside the tank, off its front corner, with standing eyes over the ground',
+    outside.outside.shown && Math.hypot(outside.head[0], outside.head[2]) > 6 && outside.head[2] < -4 &&
+      outside.head[1] - outside.outside.floor > 1.4 && outside.head[1] - outside.outside.floor < 1.9,
+    `head ${fmt(outside.head)}, ground ${outside.outside.floor.toFixed(2)}`);
   // Seat choice (F1.2): Gunner, then back to Driver.
   const seatPick = () => evalInApp('({ mine: window.__seats.mine, saved: localStorage.getItem("track-barrel.settings") ?? "", driverLit: window.__startScreen.selected("start-seat-driver"), gunnerLit: window.__startScreen.selected("start-seat-gunner") })');
-  await rayClick(elementPosition('start-panel', 'start-seat-gunner'));
+  await rayClick(elementPosition('start-panel', 'start-seat-gunner'), panelYaw('start-panel'));
   const gunnerPick = seatPick();
-  await rayClick(elementPosition('start-panel', 'start-seat-driver'));
+  await rayClick(elementPosition('start-panel', 'start-seat-driver'), panelYaw('start-panel'));
   const driverPick = seatPick();
   check('The start screen picks the seat, lights it and keeps it for next time',
     gunnerPick.mine === 'gunner' && gunnerPick.gunnerLit && !gunnerPick.driverLit && gunnerPick.saved.includes('seat=gunner') &&
@@ -506,21 +516,28 @@ async function startScreenAndMenu() {
     `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`);
   // HQ (docs/game-menu.md): Missions opens its list, Back comes home, Free drive opens its briefing and MOUNT UP starts it.
   const hqState = () => evalInApp('({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })');
-  await rayClick(elementPosition('start-panel', 'hq-missions'));
+  await rayClick(elementPosition('start-panel', 'hq-missions'), panelYaw('start-panel'));
   const list = hqState();
-  await rayClick(elementPosition('start-panel', 'hq-back'));
+  await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
   const home = hqState();
-  await rayClick(elementPosition('start-panel', 'hq-free'));
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
   const brief = hqState();
   check('HQ opens a list of missions, goes back, and opens Free drive\'s briefing on the map the tank is on',
     list.page === 'list' && list.first === 'Capture the flag' && home.page === 'home' && brief.page === 'brief' && brief.game === 'free' && brief.mapLit,
     `${JSON.stringify(list)} then ${JSON.stringify(home)} then ${JSON.stringify(brief)}`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hq-briefing.png'], {});
-  await rayClick(elementPosition('start-panel', 'hq-go'));
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
   const after = evalInApp('({ page: window.__startScreen.page, mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
   check('HQ stands in front of the player in VR, and a ray click on MOUNT UP starts free drive',
     start.page === 'home' && start.visible && after.page === null && after.mode === 'solo' && !after.visible,
     `shown ${start.page} at ${fmt(start.at)}, then ${after.page ?? 'closed'} (${after.mode})`);
+  const inSeat = await waitFor('the player back in the seat after MOUNT UP', () => {
+    const o = evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })');
+    return !o.outside.shown && o.fade === 0 && Math.hypot(o.head[0] - o.eye[0], o.head[2] - o.eye[2]) < 0.1 ? o : null;
+  }, 10000).catch(() => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })'));
+  check('MOUNT UP fades the view and puts the player in their seat',
+    !inSeat.outside.shown && inSeat.fade === 0 && Math.hypot(inSeat.head[0] - inSeat.eye[0], inSeat.head[2] - inSeat.eye[2]) < 0.1,
+    `head ${fmt(inSeat.head)}, seat's eye ${fmt(inSeat.eye)}, fade ${inSeat.fade}`);
 
   const menuButton = async () => {
     iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 4, value: 1 }] });
@@ -702,14 +719,16 @@ async function playSolo() {
     const s = evalInApp('({ visible: window.__startScreen.visible, at: window.__startScreen.position() })');
     return s.visible && s.at[2] < -0.5;
   }, 10000).catch(() => null);
-  await rayClick(elementPosition('start-panel', 'hq-free'));
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
   await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
-  await rayClick(elementPosition('start-panel', 'hq-go'));
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
   const solo = await waitFor('solo play', () => {
     const s = evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
     return s.mode === 'solo' && !s.visible && s;
   }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
   check('Free drive on HQ starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
+  // MOUNT UP fades the view and moves the player from outside the tank into their seat.
+  await waitFor('the player in the seat', () => !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 8000).catch(() => null);
   iwsdk(['xr', 'set-device-state'], {});
   await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);

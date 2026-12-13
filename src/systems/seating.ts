@@ -49,6 +49,15 @@ export const seating = {
    */
   away: false,
   /**
+   * HQ is up (docs/game-menu.md "HQ outside the tank"): the player stands
+   * outside the tank, off its front corner, while they pick a game.
+   * StartScreenSystem sets it; SeatSystem moves the play space there and
+   * back through a short fade, in VR only, and sets `outsideShown`.
+   */
+  outside: false,
+  /** The play space stands outside the tank now (SeatSystem): NetSystem sends the crewmate this player sitting still in their seat. */
+  outsideShown: false,
+  /**
    * The convoy position (docs/convoy-seat.md): this player, as driver, wants
    * the seat raised to drive with their head out. ConvoySeatSystem sets it;
    * SeatSystem moves the seat to match through a fade and sets `convoyShown`.
