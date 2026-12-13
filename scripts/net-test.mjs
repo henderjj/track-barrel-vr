@@ -1727,6 +1727,8 @@ async function mapChecks(host, guest, label) {
     }, 10);
   });
   const there = await bothOn(host, guest, 'biathlon').catch(() => null);
+  // The map can say 'shown' a frame before the seat's fade (SeatSystem runs before MapSystem) has cleared: wait for it.
+  await waitFor('the guest\'s view to clear', () => guest.page.evaluate(() => window.__seats.fade === 0), 3000).catch(() => null);
   const watched = await guest.page.evaluate(() => (clearInterval(window.__mapWatch.timer), { ...window.__mapWatch, fade: window.__seats.fade }));
   check(`The guest's whole view fades to black with "Loading the biathlon ground" in it, no board, and clears again (${label})`,
     watched.darkest >= 0.5 && /^Loading the biathlon ground$/.test(watched.words) && !watched.board && watched.fade === 0,
