@@ -782,6 +782,14 @@ export class NetSystem extends createSystem({}) {
     readWorldPose(immersive ? player.head : this.camera, this.local.head, this.tmpPos, this.tmpQuat, this.tmpScale);
     const xr = this.input.xr;
     let flags = 0;
+    if (immersive && seating.outsideShown) {
+      // Standing outside the tank at HQ (docs/game-menu.md): the crewmate sees this player sitting still in their seat, hands down.
+      this.sitStill(this.local.head);
+      this.local.flags = 0;
+      copyCurls(handCurls.left, this.local.leftFingers);
+      copyCurls(handCurls.right, this.local.rightFingers);
+      return this.local;
+    }
     if (immersive && xr.getPrimaryInputSource('left')) {
       readWorldPose(player.gripSpaces.left, this.local.left, this.tmpPos, this.tmpQuat, this.tmpScale);
       flags |= FLAG_LEFT_TRACKED;
@@ -795,6 +803,23 @@ export class NetSystem extends createSystem({}) {
     copyCurls(handCurls.right, this.local.rightFingers);
     return this.local;
   }
+
+  /** `head` at this player's seat's eye point, facing the seat's way. */
+  private sitStill(head: PoseSample): void {
+    const seat = seatAs(seating.mine, seating.convoyShown);
+    const eye = seatToHull(seat, seating.turretYaw, seat.eye, this.stillEye);
+    head.px = eye[0];
+    head.py = eye[1] + seat.sitUp;
+    head.pz = eye[2];
+    this.stillEuler.set(0, seat.frame === 'turret' ? seating.turretYaw : 0, 0);
+    this.tmpQuat.setFromEuler(this.stillEuler);
+    head.qx = this.tmpQuat.x;
+    head.qy = this.tmpQuat.y;
+    head.qz = this.tmpQuat.z;
+    head.qw = this.tmpQuat.w;
+  }
+  private readonly stillEye: [number, number, number] = [0, 0, 0];
+  private readonly stillEuler = new Euler(0, 0, 0, 'YXZ');
 
   private applyRemote(dt: number): void {
     const r = this.remote;

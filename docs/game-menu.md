@@ -25,6 +25,19 @@ HQ stands 1.4 m in front of the player as VR starts, 0.2 m below the eyes. It is
 
 **Back** in the header goes up one page: a briefing to its list (Free drive's to the front page), the keypad to Crew, the rest to the front page. A picked choice is filled dark olive with buff words; nothing uses hover, which sticks under an XR ray. Every choice is at least 48 px tall (about 9 cm at 1.4 m).
 
+## HQ outside the tank
+
+John (2026-12-13): the big HQ panel inside the cabin looked odd against the walls and controls at different depths. In VR, HQ is now picked standing outside the tank, and MOUNT UP takes you in.
+
+- **Where you stand**: on the ground off the tank's front corner, about 8 m from its middle (`OUTSIDE` and `outsideSpot` in `src/sim/cabin.ts`): the driver off the left corner, the gunner off the right, so a crew never stand in one spot. Your eyes are 1.62 m over the ground there, seated or standing (the body-height offset is kept on top). The ground's height comes from the map under that spot, as the tank stands.
+- **Which way you face**: 40° away from the tank, so HQ stands in front of you and the tank beside it (on the right for the driver, on the left for the gunner), not hidden behind the panel. Turn your head to look at it.
+- **Going in and out**: MOUNT UP, Last time, a lesson's start or the Dev menu button fade the view to black over 0.25 s, put you in your seat and fade back in (with a map to load, the map's own fade covers it). Leave to HQ and the Dev menu's Back to HQ take you out the same way. The first time, as VR starts, you're simply there.
+- **The field menu stays in the tank**: Y's field menu, its calls and Settings opened from it are in the cabin as before.
+- **Your crewmate sees you in your seat**, sitting still with your hands down, while you stand outside, so you don't see each other out there: nothing new goes over the network, the pose you send is just your seat's eye point. Drawing the crewmate standing beside you would be a follow-up.
+- **On a flat page** nothing changes: HQ shows in the cabin, as before.
+
+`seating.outside` (StartScreenSystem: HQ up, not the field menu) asks for it; SeatSystem moves the play space and sets `seating.outsideShown`; `window.__seats.outside` gives `{ wanted, shown, floor }`.
+
 ## What stays in the Dev menu
 
 John's rule (2026-12-12): player menus hold only what a player needs. The old tabbed menu (`public/ui/menu.uikitml`) is now the **Dev menu**, unchanged apart from **Back to HQ**, so every option and every element id the browser tests press still works. It opens from HQ's and the field menu's Dev menu buttons, or with Y when the Dev menu's Test rigs → **Y opens** is set to Dev menu. These stay in it only:
@@ -96,6 +109,7 @@ The line at the top says who you're playing with: the crewmate's name, the AI cr
 ## Tests
 
 - XR part 1: HQ in front of the player, the seat cards, Missions' list, Back, Free drive's briefing with the tank's map filled in, and MOUNT UP closing it in solo mode. Parts 2 to 6 start with Free drive → MOUNT UP.
+- XR part 1, HQ outside: at HQ the head stands more than 6 m from the hull's middle, in front of it, eyes 1.4 to 1.9 m over the ground; after MOUNT UP the view fades back in with the head on the seat's eye point.
 - XR part 1, the field menu: Y opens it ("Playing alone."), its Settings button opens Comfort, a Vignette press reaches the setting, B goes back to the field menu and Y closes it.
 - Net: joining by the keypad and a link's crew page stepping aside, then the shared HQ: the host's Leave to HQ brings both to the front page, the guest's Missions and the host's capture the flag show on both, Back twice, and the guest's Free drive → MOUNT UP closes HQ on both.
 - Unit: the Settings rows exist in the panel, fit, are plain ASCII and hold none of the dev-only settings; the field and calls ids; Back from each new page; reading the `hq` and `hq-ask` events.
@@ -128,3 +142,11 @@ Step 2: Settings, the shared HQ and the field menu.
 19. With a friend: on the front page, the friend presses Missions: your HQ shows the list too. You press Capture the flag: both see the briefing. Your friend opens Settings and you press Back: their Settings stays put, and their Back takes them to the front page with you. Your friend presses MOUNT UP: both of you go to the farms.
 20. With a friend, in the match: your friend presses Y → Leave to HQ: the match stops and both of you see the front page.
 21. Dev menu → Test rigs → Y opens → Dev menu: Y now opens the Dev menu. Set it back to Field menu.
+
+HQ outside the tank.
+
+22. Enter VR: you stand on the ground off the tank's front-left corner, HQ in front of you and the tank to your right. Turn to look at it: does it look right from outside (tracks, hull, turret, nothing floating or missing)? Is the ground under your feet, not above or below? Is HQ easier to read than it was inside?
+23. Press the Gunner card: you move to the front-right corner, the tank to your left. Back to Driver.
+24. Free drive → MOUNT UP: a quick fade to black and you're in the driver's seat, facing forward. Was the fade comfortable, or too quick or too slow?
+25. Y → Leave to HQ: the same fade, and you're outside again with HQ in front of you.
+26. With a friend, both at HQ: you each stand at your own corner (you won't see each other out there: each crewman stays drawn in their seat). MOUNT UP: both of you go in, and your friend's crewman moves again once they're seated.

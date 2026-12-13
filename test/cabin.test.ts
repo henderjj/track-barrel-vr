@@ -9,7 +9,10 @@ import {
   HULL,
   hullToSeat,
   otherSeat,
+  OUTSIDE,
+  outsideSpot,
   parseSeat,
+  placeHead,
   placeInSeat,
   type RigPlace,
   OUT_OF_SEAT,
@@ -181,6 +184,63 @@ describe('placing a player in a seat', () => {
           expect(facing.z).toBeCloseTo(-Math.cos(want), 9);
         }
       }
+    }
+  });
+});
+
+describe('standing outside the tank at HQ', () => {
+  const place: RigPlace = { x: 0, z: 0, yaw: 0 };
+  /** Which way the eyes face, and how far the hull's middle is to their right (rad, negative to the left). */
+  const view = (spot: RigPlace) => {
+    const fx = -Math.sin(spot.yaw);
+    const fz = -Math.cos(spot.yaw);
+    const tx = -spot.x;
+    const tz = TURRET.z - spot.z;
+    // The tank's direction across the facing: positive when it is to the right ((-fz, fx) is the right-hand side).
+    const right = Math.atan2(fx * tz - fz * tx, fx * tx + fz * tz);
+    return { fx, fz, right };
+  };
+
+  it('stands each seat\'s player off the tank\'s front corner, clear of the hull and of each other', () => {
+    const driver = outsideSpot('driver', { ...place });
+    const gunner = outsideSpot('gunner', { ...place });
+    expect(driver.x).toBeLessThan(0);
+    expect(gunner.x).toBeGreaterThan(0);
+    for (const spot of [driver, gunner]) {
+      expect(spot.z).toBeLessThan(HULL.front - 3);
+      expect(Math.hypot(spot.x, spot.z)).toBeGreaterThan(6);
+    }
+    expect(Math.hypot(driver.x - gunner.x, driver.z - gunner.z)).toBeGreaterThan(5);
+  });
+
+  it('faces the driver with the tank to the right of HQ and the gunner with it to the left, about OUTSIDE.aside off', () => {
+    // Positive: the tank is to the player's right (Three.js yaw turns left, so right is clockwise from above).
+    const d = view(outsideSpot('driver', { ...place }));
+    const g = view(outsideSpot('gunner', { ...place }));
+    expect(Math.abs(Math.abs(d.right) - OUTSIDE.aside)).toBeLessThan(0.05);
+    expect(Math.abs(Math.abs(g.right) - OUTSIDE.aside)).toBeLessThan(0.05);
+    expect(d.right).toBeGreaterThan(0);
+    expect(g.right).toBeLessThan(0);
+  });
+
+  it('puts the tracked head on the spot, facing its way, wherever they stand in their room', () => {
+    const spot = outsideSpot('driver', { ...place });
+    for (const [hx, hz, headYaw] of [[0, 0, 0], [0.6, -0.8, 1.2], [-1.1, 0.4, -2.5]]) {
+      placeHead(spot.x, spot.z, spot.yaw, hx, hz, headYaw, place);
+      const rig = new Object3D();
+      rig.position.set(place.x, 0, place.z);
+      rig.rotation.y = place.yaw;
+      const head = new Object3D();
+      head.position.set(hx, 1.6, hz);
+      head.rotation.set(0, headYaw, 0, 'YXZ');
+      rig.add(head);
+      rig.updateMatrixWorld(true);
+      const at = head.getWorldPosition(new Vector3());
+      expect(at.x).toBeCloseTo(spot.x, 9);
+      expect(at.z).toBeCloseTo(spot.z, 9);
+      const facing = new Vector3(0, 0, -1).applyQuaternion(head.getWorldQuaternion(new Object3D().quaternion));
+      expect(facing.x).toBeCloseTo(-Math.sin(spot.yaw), 9);
+      expect(facing.z).toBeCloseTo(-Math.cos(spot.yaw), 9);
     }
   });
 });

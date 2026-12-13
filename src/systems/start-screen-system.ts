@@ -409,6 +409,8 @@ export class StartScreenSystem extends createSystem({}) {
       // A crewmate aboard sees what the host's HQ shows.
       if (netLink.connected && netLink.isHost) this.broadcast();
     }
+    // HQ is picked standing outside the tank (John, 2026-12-13); the field menu, and Settings opened from it, stay in the cabin.
+    seating.outside = this.page !== null && this.page !== 'field' && this.page !== 'calls' && !(this.page === 'settings' && this.settingsFrom === 'field');
     if (this.page === null) {
       return;
     }
