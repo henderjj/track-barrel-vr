@@ -1173,7 +1173,7 @@
   <Divider></Divider>
 
   <div class="footer">
-    <Button id="menu-start" class="wide" variant="secondary">Back to start screen</Button>
+    <Button id="menu-start" class="wide" variant="secondary">Back to HQ</Button>
     <Button id="menu-exit" class="wide" variant="negative">Exit VR</Button>
   </div>
   <div id="menu-hint" class="hint">Y or B: close. X: perf HUD.</div>

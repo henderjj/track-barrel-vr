@@ -6,17 +6,11 @@ How players get into a game and change settings without leaving VR. The rules he
 
 The browser page keeps only what has to happen in the browser: **Enter VR** with a line under it saying how a start is going (the PC VR hints from [spikes/s8-pcvr.md](spikes/s8-pcvr.md)), **Allow microphone** (a permission prompt inside VR is easy to miss), a line saying how the crew is doing, a **Game menu** button and the **Start-up settings** that reload the page. Keep the page's own Enter VR button: Quest Browser's own offer goes away once a crew connects.
 
-When VR starts, the start screen (`public/ui/start.uikitml`, `src/systems/start-screen-system.ts`) stands a metre in front of the player, a little below eye level, and is picked with either controller's ray and trigger. It is drawn over the world, so nothing in the scene cuts through it, and if the player turns well away from it, it moves back in front of them. On a browser without a headset it shows on the page and takes the mouse, so a desktop crewmate or the practice crewmate's PC page uses the same screen.
+When VR starts, HQ, the game's front menu (`public/ui/start.uikitml`, `src/systems/start-screen-system.ts`), stands in front of the player and is picked with either controller's ray and trigger. It replaced the start screen on 2026-12-13: what it offers, how picking a game and a crew fit together, and its headset check are in [game-menu.md](game-menu.md). It is drawn over the world, so nothing in the scene cuts through it, and if the player turns well away from it, it moves back in front of them. On a browser without a headset it shows on the page and takes the mouse, so a desktop crewmate or the practice crewmate's PC page uses the same screen. A page opened from a link with a crew code goes straight to its crew page, and the practice crewmate's page never shows it.
 
-- **Play solo** closes it and the game is on.
-- **Solo with the practice crewmate** starts a crew and shows its code with a link (`?room=CODE&bot=1`) to open on a PC, which then plays the second player.
-- **Start a crew** makes a four-letter code to give a friend.
-- **Your seat: Driver, Gunner** (F1.2, [seat-choice.md](seat-choice.md)) picks the seat and keeps it for next time. The crew page has the same row and says where both of you sit.
-- **Join a crew** shows a keypad of the 23 letters codes use; on a PC the keyboard types too. On a page without a headset, **Join as practice crewmate** reloads the page as the bot in that crew.
+## The game menu (now the Dev menu)
 
-In a crew the crew page says what is happening (joining, waiting, connecting, full, or the lobby's error). Once the crewmate is aboard it says so for a moment and closes by itself; **Play while waiting** closes it without waiting, and **Leave crew** goes back. A page opened from a link with a crew code goes straight to the crew page, and the practice crewmate's page never shows the screen.
-
-## The game menu
+Since HQ this menu is the **Dev menu**: every option, for testing. HQ's Dev menu button opens it, as Y does, and its **Back to HQ** returns to HQ with the crew kept.
 
 **Y** on the left controller opens and closes the game menu (`public/ui/menu.uikitml`, `src/systems/game-menu-system.ts`) in front of the player. The menu button (≡) does too where the browser passes it on, but SteamVR and others often keep that button, so Y is the one to rely on. **B** on the right controller also closes it. On a PC page, **M** or the **Game menu** button opens it and **Escape** closes it. Nothing pauses while it is open.
 
@@ -61,7 +55,7 @@ Some of the rows:
 | Practice | Sit in | Driver, Gunner: in a crew the crewmate's seat asks them to swap, and both move once they agree ([seat-choice.md](seat-choice.md)) |
 | Practice | Loading (S4): Sit at the breech | Your head over the loader's seat facing the gun, every shell in the rack, the breech open and the drill's stats cleared (yours only: the drill isn't shared) |
 
-Below them, **Back to start screen** leaves any crew and shows the start screen, and **Exit VR** ends the session.
+Below them, **Back to HQ** shows HQ again with the crew kept (Leave crew is on HQ's Crew page), and **Exit VR** ends the session.
 
 Add a Practice button for each feature (in the Practice tab, or Sights or Test rigs if it belongs there; a new tab is one `MENU_TABS` entry in `src/game-flow.ts` plus its `tab-<id>` button and `page-<id>` page in the panel, and the pages area's height may need to grow to the tallest page) that jumps straight to the situation its headset check needs. In a crew, a guest's Practice button asks the host, who sets it up for both.
 
@@ -69,12 +63,12 @@ In code, the crew, Playing and live-setting rows are `CHOICE_ROWS` in the menu s
 
 ## Checks
 
-Unit tests cover the words on the crew page and the menu, typing a code, the eye-height steps, saving the settings, and the menu's tabs (a button and a page for each, every row on a page, Crew falling back to You out of a crew). The emulated-headset test (`npm run test:xr`) checks the start screen stands in front of the player when VR starts, a ray click on **Play solo** closes it, Y opens the menu in front of the player on its You tab, the ray picks the Sound and view tab (only its page showing) and turns the HUD off and on, picks You again, picks standing and seated play, steps the eye height and picks a coat, and Y and B close it. The two-player test (`npm run test:net`) checks a crew link's start screen closes once the crewmate is aboard, joining a crew from the keypad, muting yourself and the crewmate, the coat colour reaching the crewmate, the HUD and eye-height settings saving at once, and the start-up settings keeping the menu's choices when they reload the page.
+Unit tests cover the words on the crew page and the menu, typing a code, the eye-height steps, saving the settings, and the menu's tabs (a button and a page for each, every row on a page, Crew falling back to You out of a crew). The emulated-headset test (`npm run test:xr`) checks HQ stands in front of the player when VR starts, Missions opens its list and Back returns, Free drive's briefing and **MOUNT UP** close it ([game-menu.md](game-menu.md)), Y opens the menu in front of the player on its You tab, the ray picks the Sound and view tab (only its page showing) and turns the HUD off and on, picks You again, picks standing and seated play, steps the eye height and picks a coat, and Y and B close it. The two-player test (`npm run test:net`) checks a crew link's start screen closes once the crewmate is aboard, joining a crew from the keypad, muting yourself and the crewmate, the coat colour reaching the crewmate, the HUD and eye-height settings saving at once, and the start-up settings keeping the menu's choices when they reload the page.
 
 ## Headset check
 
 1. Open the game in Quest Browser and press **Enter VR** on the page. The start screen should stand in front of you.
-2. Point at **Play solo** and pull the trigger: nothing should be left in front of you.
+2. Point at **Free drive** on HQ, then **MOUNT UP**, and pull the trigger each time: nothing should be left in front of you. (HQ's own check is in [game-menu.md](game-menu.md#headset-check).)
 3. Press **Y**. The menu should open on the **You** tab, with the tabs down its left side. Press each tab in turn: only that tab's page shows, the tab you pressed is filled in, and the panel stays the same size and in the same place. Close the menu and open it again: it opens on the last tab you picked. Report whether the tab names make it easy to find things, and whether any row sits on a tab you wouldn't look for it on.
 4. On **You**, try a coat swatch (your cuffs change), **Seated** and **Standing**, and **+** and **−** on the eye height; then on **Sound and view**, the frame rate (the wrist HUD shows the new Hz). Say whether anything is hard to hit with the ray or hard to read. Press Y again to close it.
 5. With a second player or the practice crewmate, a **Crew** tab appears at the top of the tabs: try **My microphone: Muted** and **Crewmate's voice: Muted**.

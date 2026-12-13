@@ -15,9 +15,6 @@ import type { SeatId } from './sim/cabin.js';
  */
 export type PlayMode = 'solo' | 'practice' | 'host' | 'join' | 'link';
 
-/** The start screen's pages. */
-export type StartPage = 'home' | 'join' | 'crew';
-
 /** What the start screen's crew page says. */
 export interface CrewScreen {
   title: string;
@@ -38,7 +35,8 @@ export function crewScreen(mode: PlayMode, state: SessionState, room: string, de
   const hostHelp = `Tell your crewmate the code ${room}. They choose Join a crew and type it in.`;
   switch (state) {
     case 'connected':
-      return { title, status: `${crewmate || 'Your crewmate'} is aboard.`, help: 'Starting...', ready: true };
+      // HQ (docs/game-menu.md): a crew made here goes back to pick a game; a guest's host picks them.
+      return { title, status: `${crewmate || 'Your crewmate'} is aboard.`, help: mode === 'host' || mode === 'practice' ? 'Back to HQ to pick a game...' : 'Your crewmate picks the games. Mounting up...', ready: true };
     case 'full':
       return { title, status: `Crew ${room} already has two players.`, help: 'Check the code, or start a crew of your own.', ready: false };
     case 'error':
@@ -62,7 +60,7 @@ export function crewScreen(mode: PlayMode, state: SessionState, room: string, de
 
 /** The code typed so far on the join page, with blanks for the letters still to come. */
 export function codeShown(typed: string): string {
-  return [0, 1, 2, 3].map((i) => typed[i] ?? '_').join(' ');
+  return [0, 1, 2, 3].map((i) => typed[i] ?? '-').join(' ');
 }
 
 /** `typed` with key `key` pressed: a letter is added (up to four), 'del' removes the last. */

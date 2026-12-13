@@ -287,7 +287,9 @@ interface GameMenuDebug {
  *   taken from You (the cut shortcuts live on as `window.__practice`);
  * - Sights: the gunsight's and the periscope's shortcuts and render choices;
  * - Test rigs: ride the tank (spike S2), the lever test, the mechanism kit and the tank's sounds;
- * - Back to start screen (leaves any crew) and Exit VR.
+ * - Back to HQ (the front menu, src/systems/start-screen-system.ts; the crew stays) and Exit VR.
+ *
+ * Since HQ (docs/game-menu.md) this is the Dev menu: every option, for testing.
  */
 export class GameMenuSystem extends createSystem({}) {
   private ui: PanelUi | null = null;
@@ -363,6 +365,12 @@ export class GameMenuSystem extends createSystem({}) {
       this.setOpen(false);
       startScreen.show();
     });
+    // HQ's Settings (on Comfort, until Settings has a page of its own) and Dev menu open this menu.
+    startScreen.openMenu = (tab) => {
+      if (tab !== undefined) this.wantedTab = tab;
+      this.setOpen(true);
+      this.render();
+    };
     ui.on('menu-reseat', () => {
       this.setOpen(false);
       stopRide();

@@ -9,7 +9,7 @@ describe('start screen', () => {
       typed = typeCode(typed, key);
     }
     expect(typed).toBe('ACDE');
-    expect(codeShown('AC')).toBe('A C _ _');
+    expect(codeShown('AC')).toBe('A C - -');
     expect(typeCode('', 'del')).toBe('');
     expect(typeCode('A', '1')).toBe('A');
   });
@@ -26,6 +26,8 @@ describe('start screen', () => {
     const aboard = crewScreen('host', 'connected', 'QRST', '', 'Ann', 'x');
     expect(aboard.status).toBe('Ann is aboard.');
     expect(aboard.ready).toBe(true);
+    expect(aboard.help).toContain('pick a game');
+    expect(crewScreen('join', 'connected', 'QRST', '', 'Bo', 'x').help).toContain('Your crewmate picks');
   });
 
   it('explains a full crew or a failed join', () => {
