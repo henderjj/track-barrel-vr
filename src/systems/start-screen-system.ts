@@ -1,75 +1,136 @@
 import { createSystem, type UIKitMLAsset, VisibilityState } from '@iwsdk/core';
-import { codeShown, crewScreen, type PlayMode, seatsLine, type StartPage, typeCode } from '../game-flow.js';
+import { codeShown, crewScreen, type MenuTab, type PlayMode, seatsLine, typeCode } from '../game-flow.js';
 import { crewControls, onCrewChange } from '../net/crew-controls.js';
 import { makeRoomCode, normaliseRoomCode } from '../net/lobby-protocol.js';
 import { settings } from '../settings.js';
-import { SEAT_IDS } from '../sim/cabin.js';
+import { SEAT_IDS, type SeatId } from '../sim/cabin.js';
+import type { CtfLength, CtfStyle } from '../sim/ctf.js';
+import type { ObstacleName } from '../sim/course.js';
+import {
+  gameById,
+  gamesIn,
+  HQ_LAST_KEY,
+  type HqGame,
+  type HqGroup,
+  type HqPage,
+  hqBack,
+  hqTitle,
+  lessonLabel,
+  MAX_HQ_CHOICES,
+  MAX_HQ_ITEMS,
+  MAX_HQ_ROWS,
+  otherSeatWho,
+  seatRole,
+  trainingLine,
+} from '../sim/hq-menu.js';
+import { LESSONS, nextLesson } from '../sim/training.js';
+import type { AllySkill } from '../sim/units.js';
+import { setAllySkill, startScenario, TROOP_SIZE } from './combat-system.js';
+import { goToCourse, goToObstacle } from './course-system.js';
+import { startEscort } from './escort-system.js';
+import { startHill } from './hill-system.js';
+import { goToMap, mapShown } from './map-system.js';
+import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
-import { seating } from './seating.js';
 import { PanelUi } from './panel-ui.js';
+import { startRace, startRun } from './range-run-system.js';
+import { stopRide } from './ride-system.js';
+import { seating } from './seating.js';
+import { lessonsDone, startLesson, startNextLesson } from './training-system.js';
+import { ctfSettings, setCtfSetting, setSkirmishSize, startCtf, startSkirmish, troopShown, unitsSkirmishSize } from './units-system.js';
 
-/** Where the start screen stands in VR: ahead of the head and a little below the eyes, m. */
-const DISTANCE = 1.0;
+/** Where HQ stands in VR: ahead of the head and a little below the eyes, m. It is 720 px (about 1.37 m) wide, so further than the old start screen's 1.0 m. */
+const DISTANCE = 1.4;
 const DROP = 0.2;
 /** Turned further than this from the screen, the player gets it put back in front of them, rad. */
 const REPLACE_ANGLE = 1.2;
-/** How long "your crewmate is aboard" shows before the game starts, ms. */
+/** How long "your crewmate is aboard" shows before the crew page moves on, ms. */
 const READY_MS = 1500;
+/** How often the briefing's choices and the seat cards are read again (the host decides some), s. */
+const REFRESH_S = 0.25;
 const KEYS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
-const PAGE_IDS: Record<StartPage, string> = { home: 'start-home', join: 'start-join-page', crew: 'start-crew-page' };
+const PAGE_IDS: Record<HqPage, string> = {
+  home: 'start-home',
+  list: 'hq-list',
+  brief: 'hq-brief',
+  training: 'hq-training-page',
+  crew: 'start-crew-page',
+  join: 'start-join-page',
+};
+const GROUP_BUTTONS: readonly (readonly [id: string, group: HqGroup])[] = [
+  ['hq-missions', 'missions'],
+  ['hq-battle', 'battle'],
+  ['hq-range', 'range'],
+];
+
+/** A picked choice: dark olive with buff words; the rest buff paper. */
+const PICKED = { backgroundColor: '#3f4a26', borderColor: '#3f4a26', color: '#f3ead2' };
+const UNPICKED = { backgroundColor: '#f3ead2', borderColor: '#8c7a52', color: '#2b2618' };
 
 interface StartScreenDebug {
-  readonly page: StartPage | null;
+  readonly page: HqPage | null;
   readonly mode: PlayMode | null;
   readonly visible: boolean;
   readonly typed: string;
+  /** The game whose briefing or list item was opened last. */
+  readonly game: string;
   click(id: string): boolean;
   text(id: string): string | undefined;
   shown(id: string): boolean;
-  /** Whether button `id` shows as the one in effect (the seat buttons). */
+  /** Whether button `id` shows as the one in effect (the seat cards, the briefing's choices). */
   selected(id: string): boolean;
   /** Where the screen stands in VR, hull space. */
   position(): number[];
 }
 
-/** Lets the game menu bring the start screen back, and other systems wait while it shows. */
+/** Lets the game menu bring HQ back, and other systems wait while it shows. */
 export const startScreen = {
+  /** HQ's front page (the dev menu's Back to HQ). The crew stays. */
   show: (): void => undefined,
   /** The start screen is showing. */
   open: true,
+  /** Set by the game menu: open it, on tab `tab` if given (HQ's Settings and Dev menu). */
+  openMenu: (_tab?: MenuTab): void => undefined,
 };
 
+/** What `Last time` remembers: the game and, for those HQ keeps itself, the pick. */
+interface LastGame {
+  id: string;
+  pick?: string;
+}
+
 /**
- * The start screen: how to play, chosen in VR with a controller ray (or on
- * the flat page with the mouse) instead of on the browser page before VR.
+ * HQ, the game's front menu (docs/game-menu.md), chosen in VR with a
+ * controller ray or on the flat page with the mouse. John's flow B: pick
+ * the game first (Missions, Battle, Range and biathlon, Training, Free
+ * drive), read its briefing and set its few choices, then MOUNT UP; the
+ * crew (who takes the other seat) is a strip on the front page and on each
+ * briefing, its own page one press away.
  *
- * - Play solo.
- * - Solo with the practice crewmate: starts a crew and says how to bring the
- *   practice crewmate (a bot page on a PC, src/systems/crew-bot-system.ts)
- *   into it.
- * - Start a crew: makes a four-letter code to give a friend.
- * - Your seat, Driver or Gunner (F1.2), kept for next time: alone it is
- *   taken at once; in a crew the host keeps theirs and the guest takes the
- *   other, and once the crewmate is aboard picking theirs asks to swap.
- * - Join a crew: a keypad for the friend's code (letters on a keyboard type
- *   it on the flat page). On the flat page, the code can also be joined as
- *   the practice crewmate, which reloads the page as the bot.
+ * Every game starts through the same calls as the dev menu's buttons, so a
+ * guest's start asks the host and each game switches to its map. The old
+ * tabbed menu lives on as the Dev menu (HQ's Dev menu button, or Y), and
+ * HQ's Settings opens it on Comfort until Settings gets its own page.
  *
- * In a crew it waits on the crew page until the crewmate is aboard, then
- * gets out of the way by itself; "Start playing" doesn't wait. Once a game
- * has started nothing is shown in front of the player; the game menu (the
- * left controller's menu button) can bring this screen back. A page opened
- * from a link with a crew code goes straight to the crew page, and the
- * practice crewmate's own page never shows it.
+ * In a crew made here, once the crewmate is aboard the crew page goes back
+ * to the front page to pick a game; a guest (joined by code or by link)
+ * steps aside once aboard, as the host picks the games. The practice
+ * crewmate's own page never shows HQ.
  */
 export class StartScreenSystem extends createSystem({}) {
   private ui: PanelUi | null = null;
-  private page: StartPage | null = 'home';
+  private page: HqPage | null = 'home';
   private mode: PlayMode | null = null;
   private typed = '';
   private needsPlace = true;
   private readySince = 0;
-  /** What the seat buttons last showed, so they redraw when the host moves this player or a swap is asked. */
+  private group: HqGroup | null = null;
+  private game: HqGame | null = null;
+  /** Free drive's map and the drill picked, which HQ keeps itself. */
+  private freeMap = '';
+  private drill: ObstacleName = 'slalom';
+  private refreshAt = 0;
+  /** What the seat cards last showed, so they redraw when the host moves this player, a swap is asked or the crew changes. */
   private shownSeats = '';
   private selected = new Map<string, boolean>();
 
@@ -83,7 +144,49 @@ export class StartScreenSystem extends createSystem({}) {
     const ui = new PanelUi(asset, entity, 'start-root', this.cleanupFuncs);
     this.ui = ui;
 
-    ui.on('start-solo', () => this.playAs('solo'));
+    ui.on('hq-back', () => this.go(hqBack(this.page ?? 'home', this.game)));
+    for (const [id, group] of GROUP_BUTTONS) {
+      ui.on(id, () => this.openList(group));
+    }
+    ui.on('hq-free', () => this.openBrief(gameById('free')));
+    ui.on('hq-training', () => this.go('training'));
+    ui.on('hq-last', () => this.playLast());
+    ui.on('hq-settings', () => this.toMenu('comfort'));
+    ui.on('hq-dev', () => this.toMenu());
+    ui.on('hq-exit', () => this.world.exitXR());
+    ui.on('hq-crew', () => this.go('crew'));
+    for (let i = 0; i < MAX_HQ_ITEMS; i++) {
+      ui.on(`hq-item-${i}`, () => {
+        if (this.group !== null) this.openBrief(gamesIn(this.group)[i] ?? null);
+      });
+    }
+    for (let r = 0; r < MAX_HQ_ROWS; r++) {
+      for (let c = 0; c < MAX_HQ_CHOICES; c++) {
+        ui.on(`hq-row-${r}-${c}`, () => this.choose(r, c));
+      }
+    }
+    ui.on('hq-go', () => {
+      if (this.game !== null) this.launch(this.game, this.pickOf(this.game));
+    });
+    for (const lesson of LESSONS) {
+      ui.on(`hq-lesson-${lesson.id}`, () => {
+        this.close();
+        stopRide();
+        startLesson(lesson.id);
+      });
+    }
+    ui.on('hq-lesson-next', () => {
+      this.close();
+      stopRide();
+      startNextLesson();
+    });
+
+    // The crew page: who takes the other seat.
+    ui.on('hq-nobody', () => {
+      if (crewControls.room) crewControls.leave();
+      this.mode = null;
+      this.go('home');
+    });
     ui.on('start-practice', () => this.startCrew('practice'));
     ui.on('start-host', () => this.startCrew('host'));
     ui.on('start-join', () => {
@@ -95,19 +198,19 @@ export class StartScreenSystem extends createSystem({}) {
       ui.on(`key-${key}`, () => this.type(key));
     }
     ui.on('key-del', () => this.type('del'));
-    ui.on('start-join-back', () => this.go('home'));
+    ui.on('start-join-back', () => this.go('crew'));
     ui.on('start-join-go', () => this.joinTyped(false));
     ui.on('start-join-bot', () => this.joinTyped(true));
     ui.on('start-crew-back', () => {
       crewControls.leave();
       this.mode = null;
-      this.go('home');
+      this.go('crew');
     });
-    ui.on('start-crew-play', () => this.close());
+    ui.on('start-crew-play', () => this.go('home'));
     // Seat choice (F1.2): alone or before the crewmate is aboard it is taken at once; once aboard it asks to swap.
     for (const seat of SEAT_IDS) {
-      for (const page of ['start', 'crew']) {
-        ui.on(`${page}-seat-${seat}`, () => {
+      for (const at of ['start', 'hq-brief']) {
+        ui.on(`${at}-seat-${seat}`, () => {
           seating.ask(seat);
           this.showSeats();
         });
@@ -115,10 +218,6 @@ export class StartScreenSystem extends createSystem({}) {
     }
 
     startScreen.show = () => {
-      if (crewControls.room) {
-        crewControls.leave();
-      }
-      this.mode = null;
       this.go('home');
     };
 
@@ -134,7 +233,7 @@ export class StartScreenSystem extends createSystem({}) {
       } else if (key === 'ENTER') {
         this.joinTyped(false);
       } else if (key === 'ESCAPE') {
-        this.go('home');
+        this.go('crew');
       } else if (/^[A-Z]$/.test(key)) {
         this.type(key);
       } else {
@@ -147,11 +246,16 @@ export class StartScreenSystem extends createSystem({}) {
 
     this.cleanupFuncs.push(
       () => window.removeEventListener('keydown', onKey, { capture: true }),
-      onCrewChange(() => this.showCrew()),
+      onCrewChange(() => {
+        this.showCrew();
+        this.shownSeats = '';
+      }),
       this.world.visibilityState.subscribe((visibility) => {
         // Put the screen in front of the player each time VR starts.
         this.needsPlace = true;
-        ui.show('start-join-bot', visibility === VisibilityState.NonImmersive);
+        const flat = visibility === VisibilityState.NonImmersive;
+        ui.show('start-join-bot', flat);
+        ui.show('hq-exit', !flat);
       }),
     );
 
@@ -171,6 +275,7 @@ export class StartScreenSystem extends createSystem({}) {
       get mode() { return self.mode; },
       get visible() { return ui.visible; },
       get typed() { return self.typed; },
+      get game() { return self.game?.id ?? ''; },
       click: (id) => ui.click(id),
       text: (id) => ui.text(id),
       shown: (id) => ui.isShown(id),
@@ -179,15 +284,23 @@ export class StartScreenSystem extends createSystem({}) {
     };
   }
 
-  update(): void {
+  update(_delta: number, time: number): void {
     const ui = this.ui;
     if (ui == null || this.page === null) {
       return;
     }
     this.showSeats();
     if (this.readySince > 0 && performance.now() - this.readySince > READY_MS) {
-      this.close();
+      this.readySince = 0;
+      // A guest's host picks the games; a crew made here goes on to pick one.
+      if (this.mode === 'join' || this.mode === 'link') this.close();
+      else this.go('home');
       return;
+    }
+    if (this.page === 'brief' && time > this.refreshAt) {
+      // The host decides capture the flag's and the battles' choices: a guest's press shows once the host's word is back.
+      this.refreshAt = time + REFRESH_S;
+      this.showChoices();
     }
     if (this.world.visibilityState.peek() !== VisibilityState.Visible) {
       return;
@@ -199,10 +312,106 @@ export class StartScreenSystem extends createSystem({}) {
     }
   }
 
-  private playAs(mode: PlayMode): void {
-    this.mode = mode;
-    console.info(`[Start] playing ${mode}`);
+  private openList(group: HqGroup): void {
+    this.group = group;
+    this.go('list');
+  }
+
+  private openBrief(game: HqGame | null): void {
+    if (game === null) return;
+    this.game = game;
+    if (game.id === 'free') this.freeMap = mapShown();
+    this.go('brief');
+  }
+
+  /** The value in effect in row `key` of the briefing. */
+  private current(game: HqGame, key: string): string {
+    if (game.id === 'ctf') {
+      const s = ctfSettings();
+      return key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
+    }
+    if (game.id === 'troop') return troopShown().skill;
+    if (game.id === 'skirmish') return String(unitsSkirmishSize());
+    if (game.id === 'drills') return this.drill;
+    if (game.id === 'free') return this.freeMap;
+    return '';
+  }
+
+  private choose(r: number, c: number): void {
+    const game = this.game;
+    const row = game?.rows[r];
+    const value = row?.options[c]?.[0];
+    if (game == null || row == null || value === undefined) return;
+    if (game.id === 'ctf') {
+      if (row.key === 'style') setCtfSetting({ style: value as CtfStyle });
+      else if (row.key === 'size') setCtfSetting({ size: Number(value) });
+      else setCtfSetting({ length: value as CtfLength });
+    } else if (game.id === 'troop') {
+      setAllySkill(value as AllySkill);
+    } else if (game.id === 'skirmish') {
+      setSkirmishSize(Number(value));
+    } else if (game.id === 'drills') {
+      this.drill = value as ObstacleName;
+    } else if (game.id === 'free') {
+      this.freeMap = value;
+    }
+    this.showChoices();
+  }
+
+  /** The pick HQ keeps itself for `game` (the drill, free drive's map), for Last time. */
+  private pickOf(game: HqGame): string | undefined {
+    return game.id === 'drills' ? this.drill : game.id === 'free' ? this.freeMap : undefined;
+  }
+
+  /** Start `game` as the dev menu's buttons do, and get out of the way. */
+  private launch(game: HqGame, pick?: string): void {
+    if (!crewControls.room) this.mode = 'solo';
     this.close();
+    stopRide();
+    console.info(`[Start] ${game.id}${pick ? ` (${pick})` : ''}`);
+    switch (game.id) {
+      case 'ctf': startCtf(); break;
+      case 'escort': startEscort(); break;
+      case 'ambush': startMissionRun('ambush'); break;
+      case 'hill': startHill(); break;
+      case 'contact': startScenario(); break;
+      case 'troop': startScenario(TROOP_SIZE); break;
+      case 'skirmish': startSkirmish(); break;
+      case 'run': startRun(); break;
+      case 'race': startRace(); break;
+      case 'course': goToCourse(); break;
+      case 'drills': goToObstacle((pick ?? 'slalom') as ObstacleName); break;
+      case 'free': goToMap(pick || mapShown()); break;
+    }
+    const last: LastGame = pick === undefined ? { id: game.id } : { id: game.id, pick };
+    try {
+      localStorage.setItem(HQ_LAST_KEY, JSON.stringify(last));
+    } catch {
+      // Private browsing: no Last time.
+    }
+  }
+
+  private readLast(): { game: HqGame; pick?: string } | null {
+    try {
+      const raw = JSON.parse(localStorage.getItem(HQ_LAST_KEY) ?? 'null') as LastGame | null;
+      const game = raw && typeof raw.id === 'string' ? gameById(raw.id) : null;
+      if (game === null || raw === null) return null;
+      const options = game.rows[0]?.options ?? [];
+      const pick = typeof raw.pick === 'string' && options.some(([v]) => v === raw.pick) ? raw.pick : undefined;
+      return { game, pick };
+    } catch {
+      return null;
+    }
+  }
+
+  private playLast(): void {
+    const last = this.readLast();
+    if (last !== null) this.launch(last.game, last.pick);
+  }
+
+  private toMenu(tab?: MenuTab): void {
+    this.close();
+    startScreen.openMenu(tab);
   }
 
   private startCrew(mode: 'practice' | 'host'): void {
@@ -247,7 +456,7 @@ export class StartScreenSystem extends createSystem({}) {
     this.render();
   }
 
-  private go(page: StartPage): void {
+  private go(page: HqPage): void {
     this.page = page;
     this.readySince = 0;
     this.render();
@@ -267,51 +476,149 @@ export class StartScreenSystem extends createSystem({}) {
       this.needsPlace = true;
     }
     ui.setVisible(true);
-    for (const page of Object.keys(PAGE_IDS) as StartPage[]) {
-      ui.show(PAGE_IDS[page], page === this.page);
+    const page = this.page;
+    for (const p of Object.keys(PAGE_IDS) as HqPage[]) {
+      ui.show(PAGE_IDS[p], p === page);
     }
-    if (this.page === 'join') {
-      ui.setText('start-code', codeShown(this.typed));
-    }
+    ui.show('hq-back', page !== 'home');
+    ui.setText('hq-title', hqTitle(page, this.group, this.game));
+    ui.show('hq-stamp', page === 'home');
+    ui.setText('hq-note', crewControls.room ? `Crew ${crewControls.room}` : '');
+    ui.show('hq-note', page !== 'home' && crewControls.room !== '');
+    if (page === 'home') this.showHome();
+    if (page === 'list') this.showList();
+    if (page === 'brief') this.showBrief();
+    if (page === 'training') this.showTraining();
+    if (page === 'join') ui.setText('start-code', codeShown(this.typed));
     this.showCrew();
     this.shownSeats = '';
     this.showSeats();
   }
 
-  /** Light the seat this player sits in, and say on the crew page where both sit. */
+  private showHome(): void {
+    const ui = this.ui!;
+    const done = lessonsDone();
+    ui.setText('hq-training-line', trainingLine(LESSONS.filter((l) => done.has(l.id)).length, LESSONS.length));
+    const last = this.readLast();
+    ui.show('hq-last', last !== null);
+    ui.show('hq-last-none', last === null);
+    if (last !== null) {
+      const label = last.pick === undefined ? '' : last.game.rows[0]?.options.find(([v]) => v === last.pick)?.[1] ?? '';
+      ui.setText('hq-last-title', label ? `${last.game.title}: ${label}` : last.game.title);
+    }
+  }
+
+  private showList(): void {
+    const ui = this.ui!;
+    const games = this.group === null ? [] : gamesIn(this.group);
+    for (let i = 0; i < MAX_HQ_ITEMS; i++) {
+      const game = games[i];
+      ui.show(`hq-item-${i}`, game !== undefined);
+      if (game === undefined) continue;
+      ui.setText(`hq-item-${i}-title`, game.title);
+      ui.setText(`hq-item-${i}-line`, game.line);
+      ui.setText(`hq-item-${i}-foot`, game.foot);
+    }
+  }
+
+  private showBrief(): void {
+    const ui = this.ui!;
+    const game = this.game;
+    if (game === null) return;
+    ui.setText('hq-brief-line', game.brief);
+    ui.setText('hq-brief-foot', game.foot);
+    ui.show('hq-brief-none', game.rows.length === 0);
+    for (let r = 0; r < MAX_HQ_ROWS; r++) {
+      const row = game.rows[r];
+      ui.show(`hq-row-${r}`, row !== undefined);
+      if (row === undefined) continue;
+      ui.setText(`hq-row-${r}-label`, row.label);
+      for (let c = 0; c < MAX_HQ_CHOICES; c++) {
+        const option = row.options[c];
+        ui.show(`hq-row-${r}-${c}`, option !== undefined);
+        if (option !== undefined) ui.setText(`hq-row-${r}-${c}`, option[1]);
+      }
+    }
+    this.showChoices();
+  }
+
+  /** Fill the briefing's choice in effect in each row. */
+  private showChoices(): void {
+    const game = this.game;
+    if (game === null) return;
+    game.rows.forEach((row, r) => {
+      const now = this.current(game, row.key);
+      row.options.forEach(([value], c) => this.select(`hq-row-${r}-${c}`, value === now));
+    });
+  }
+
+  private showTraining(): void {
+    const ui = this.ui!;
+    const done = lessonsDone();
+    const next = nextLesson(done);
+    for (const lesson of LESSONS) {
+      const id = `hq-lesson-${lesson.id}`;
+      ui.setText(id, lessonLabel(lesson.title, done.has(lesson.id), lesson === next));
+      this.select(id, lesson === next);
+    }
+  }
+
+  /** Show element `id` filled as the choice in effect, or not; only when that changed. */
+  private select(id: string, on: boolean): void {
+    if (this.selected.get(id) === on) return;
+    this.selected.set(id, on);
+    this.ui?.asset.getElementById(id)?.setProperties((on ? PICKED : UNPICKED) as never);
+  }
+
+  /** The seat cards (front page and briefing): which is this player's, who sits in the other, and the crew page's line. */
   private showSeats(): void {
     const ui = this.ui;
     if (ui == null || this.page === null) {
       return;
     }
-    const key = `${seating.mine}:${seating.crew}:${netLink.connected}:${seating.swap}`;
+    const c = crewControls;
+    const aboard = netLink.connected;
+    const key = `${seating.mine}:${seating.crew}:${aboard}:${seating.swap}:${c.room}:${c.crewmate}:${this.mode}`;
     if (key === this.shownSeats) {
       return;
     }
     this.shownSeats = key;
-    for (const seat of SEAT_IDS) {
-      for (const page of ['start', 'crew']) {
-        const id = `${page}-seat-${seat}`;
-        this.selected.set(id, seat === seating.mine);
-        ui.asset.getElementById(id)?.setProperties({ variant: seat === seating.mine ? 'primary' : 'secondary' } as never);
+    const other = otherSeatWho({ room: c.room, mode: this.mode, aboard, crewmate: c.crewmate });
+    for (const seat of SEAT_IDS as readonly SeatId[]) {
+      const mine = seat === seating.mine;
+      for (const at of ['start', 'hq-brief']) {
+        const id = `${at}-seat-${seat}`;
+        this.select(id, mine);
+        ui.setText(`${id}-role`, seatRole(seat, mine, aboard));
+        ui.setText(`${id}-who`, mine ? 'You' : other);
       }
     }
-    ui.setText('start-crew-seats', seatsLine(seating.mine, seating.crew, netLink.connected, seating.swap));
+    ui.setText('start-crew-seats', seatsLine(seating.mine, seating.crew, aboard, seating.swap));
   }
 
-  /** Fill in the crew page, and start the game once the crewmate is aboard. */
+  /** Fill in the crew page, and move on once the crewmate is aboard. */
   private showCrew(): void {
     const ui = this.ui;
     if (ui == null || this.page !== 'crew') {
       return;
     }
     const c = crewControls;
-    const screen = crewScreen(this.mode ?? 'link', c.state, c.room, c.detail, c.crewmate, `${location.host}${location.pathname.replace(/\/$/, '')}`);
+    const inCrew = c.room !== '';
+    ui.show('hq-seconds', !inCrew);
+    ui.show('hq-join-box', !inCrew);
+    ui.show('hq-crew-box', inCrew);
+    if (!inCrew) {
+      this.readySince = 0;
+      return;
+    }
+    const mode = this.mode ?? 'link';
+    const screen = crewScreen(mode, c.state, c.room, c.detail, c.crewmate, `${location.host}${location.pathname.replace(/\/$/, '')}`);
     ui.setText('start-crew-title', screen.title);
     ui.setText('start-crew-status', screen.status);
     ui.setText('start-crew-help', screen.help);
     ui.show('start-crew-help', screen.help !== '');
-    ui.setText('start-crew-play', screen.ready ? 'Start playing' : 'Play while waiting');
+    ui.setText('start-crew-play', 'Pick a game');
+    ui.show('start-crew-play', mode === 'host' || mode === 'practice');
     if (screen.ready && this.readySince === 0) {
       this.readySince = performance.now();
     } else if (!screen.ready) {

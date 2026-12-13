@@ -5,7 +5,7 @@
  * Drives the IWSDK managed browser (an emulated Meta Quest 3, through IWER,
  * IWSDK's browser-based XR emulator) with the @iwsdk/cli surface:
  *
- *  0. enters an immersive session, picks a seat and then Play solo on the
+ *  0. enters an immersive session, picks a seat and then Free drive on HQ, the
  *     start screen with a controller ray, and works the game menu (Y) with
  *     the ray, its tabs included (later steps show a control's tab through
  *     the menu's hook before ray-clicking the control);
@@ -330,7 +330,7 @@ let startedAt = Date.now();
 /**
  * The test comes in six parts of about the same length, which CI runs on
  * six runners at once (XR_PART=1 to 6); with no XR_PART all six run one
- * after another. Parts 2 to 6 start the game with Play solo (playSolo) and
+ * after another. Parts 2 to 6 start the game with Free drive on HQ (playSolo) and
  * every part ends with lastChecks. A new feature's steps go in the part
  * that is shortest on CI.
  */
@@ -481,8 +481,9 @@ async function menuTouch(id, fraction) {
 }
 
 /**
- * 0. The start screen stands in front of the player as VR starts, and a
- *    controller ray picks Play solo on it, after which nothing is left in
+ * 0. HQ, the start screen, stands in front of the player as VR starts, and a
+ *    controller ray opens Missions, comes back, and mounts up for Free drive
+ *    (the solo game), after which nothing is left in
  *    front of them. Y on the left controller opens the game menu in front
  *    of them, the ray turns the perf HUD off and on again, picks seated
  *    play, steps the height and picks a coat, and another press closes it.
@@ -503,9 +504,21 @@ async function startScreenAndMenu() {
     gunnerPick.mine === 'gunner' && gunnerPick.gunnerLit && !gunnerPick.driverLit && gunnerPick.saved.includes('seat=gunner') &&
       driverPick.mine === 'driver' && driverPick.driverLit && !driverPick.saved.includes('seat='),
     `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`);
-  await rayClick(elementPosition('start-panel', 'start-solo'));
+  // HQ (docs/game-menu.md): Missions opens its list, Back comes home, Free drive opens its briefing and MOUNT UP starts it.
+  const hqState = () => evalInApp('({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })');
+  await rayClick(elementPosition('start-panel', 'hq-missions'));
+  const list = hqState();
+  await rayClick(elementPosition('start-panel', 'hq-back'));
+  const home = hqState();
+  await rayClick(elementPosition('start-panel', 'hq-free'));
+  const brief = hqState();
+  check('HQ opens a list of missions, goes back, and opens Free drive\'s briefing on the map the tank is on',
+    list.page === 'list' && list.first === 'Capture the flag' && home.page === 'home' && brief.page === 'brief' && brief.game === 'free' && brief.mapLit,
+    `${JSON.stringify(list)} then ${JSON.stringify(home)} then ${JSON.stringify(brief)}`);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hq-briefing.png'], {});
+  await rayClick(elementPosition('start-panel', 'hq-go'));
   const after = evalInApp('({ page: window.__startScreen.page, mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
-  check('The start screen stands in front of the player in VR, and a ray click on Play solo starts the game',
+  check('HQ stands in front of the player in VR, and a ray click on MOUNT UP starts free drive',
     start.page === 'home' && start.visible && after.page === null && after.mode === 'solo' && !after.visible,
     `shown ${start.page} at ${fmt(start.at)}, then ${after.page ?? 'closed'} (${after.mode})`);
 
@@ -681,7 +694,7 @@ async function calibrationStep() {
 
 /**
  * Parts 2 and 3 start the game the quick way (part 1 checks each of these):
- * Play solo on the start screen, then the eyes taken at the headset's height,
+ * Free drive → MOUNT UP on HQ, then the eyes taken at the headset's height,
  * as part 1 leaves them.
  */
 async function playSolo() {
@@ -689,12 +702,14 @@ async function playSolo() {
     const s = evalInApp('({ visible: window.__startScreen.visible, at: window.__startScreen.position() })');
     return s.visible && s.at[2] < -0.5;
   }, 10000).catch(() => null);
-  await rayClick(elementPosition('start-panel', 'start-solo'));
+  await rayClick(elementPosition('start-panel', 'hq-free'));
+  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await rayClick(elementPosition('start-panel', 'hq-go'));
   const solo = await waitFor('solo play', () => {
     const s = evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
     return s.mode === 'solo' && !s.visible && s;
   }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
-  check('Play solo starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
+  check('Free drive on HQ starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
   iwsdk(['xr', 'set-device-state'], {});
   await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);

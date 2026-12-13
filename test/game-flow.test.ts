@@ -26,6 +26,8 @@ describe('start screen', () => {
     const aboard = crewScreen('host', 'connected', 'QRST', '', 'Ann', 'x');
     expect(aboard.status).toBe('Ann is aboard.');
     expect(aboard.ready).toBe(true);
+    expect(aboard.help).toContain('pick a game');
+    expect(crewScreen('join', 'connected', 'QRST', '', 'Bo', 'x').help).toContain('Your crewmate picks');
   });
 
   it('explains a full crew or a failed join', () => {
