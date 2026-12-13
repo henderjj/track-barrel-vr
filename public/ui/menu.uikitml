@@ -1136,6 +1136,15 @@
       </div>
       <div id="page-rigs" class="page" style="display: none">
         <div class="section">
+          <div id="row-devmenu" class="setting">
+            <div id="row-devmenu-label" class="label">Setting</div>
+            <div id="row-devmenu-choices" class="choices">
+              <Button id="row-devmenu-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
           <div class="setting">
             <div class="label">Ride the tank</div>
             <div class="choices">

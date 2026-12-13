@@ -365,7 +365,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.setOpen(false);
       startScreen.show();
     });
-    // HQ's Settings (on Comfort, until Settings has a page of its own) and Dev menu open this menu.
+    // HQ's and the field menu's Dev menu buttons open this menu.
     startScreen.openMenu = (tab) => {
       if (tab !== undefined) this.wantedTab = tab;
       this.setOpen(true);
@@ -963,10 +963,13 @@ export class GameMenuSystem extends createSystem({}) {
     }
     const left = this.input.xr.gamepads.left;
     if (left && (left.getButtonDown(InputComponent.Y_Button) || left.getButtonDown(InputComponent.Menu))) {
-      this.setOpen(!this.open);
-    } else if (this.open && this.input.xr.gamepads.right?.getButtonDown(InputComponent.B_Button)) {
-      // B backs out of the menu, as it does elsewhere on the headset.
-      this.setOpen(false);
+      // Y shuts this menu; with it shut, Y is HQ's field menu (docs/game-menu.md), or this menu with the `devmenu` setting.
+      if (this.open || settings.devmenu) this.setOpen(!this.open);
+      else startScreen.onY();
+    } else if (this.input.xr.gamepads.right?.getButtonDown(InputComponent.B_Button)) {
+      // B backs out of the menu, as it does elsewhere on the headset; with it shut, a page back on HQ.
+      if (this.open) this.setOpen(false);
+      else startScreen.onB();
     }
   }
 

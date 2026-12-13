@@ -2,7 +2,7 @@
 
 John asked on 2026-12-12 for a real game menu in place of the placeholder start screen and the tabbed Y menu. It should start the game modes, the tutorials and free roam, have a settings page for what a player needs, keep the dev menu with every existing option, and think through how picking a game and playing alone or with a friend fit together. The design canvas (https://claude.ai/artifact/WBy8gSZkQAH5Kv2Zbz5p6t) showed two flows and three WWII looks; John picked **flow B** (the game first, the crew on its briefing) and **look 1, orders on the map table**, on 2026-12-13.
 
-This is the first of four steps. It builds the look, HQ, the mode lists, the briefings and the training page, and keeps today's tabbed menu as the **Dev menu**. The Settings page, the crew's shared HQ (one event, Ready, Leave to HQ) and the in-tank field menu on Y come next.
+Step 1 (PR #206) built the look, HQ, the mode lists, the briefings and the training page, and kept today's tabbed menu as the **Dev menu**. Step 2 (this note's second half) adds the **Settings** page, the crew's **shared HQ** and the in-tank **field menu** on Y.
 
 ## What the player sees
 
@@ -27,7 +27,7 @@ HQ stands 1.4 m in front of the player as VR starts, 0.2 m below the eyes. It is
 
 ## What stays in the Dev menu
 
-John's rule (2026-12-12): player menus hold only what a player needs. The old tabbed menu (`public/ui/menu.uikitml`) is now the **Dev menu**, unchanged apart from **Back to HQ**, so every option and every element id the browser tests press still works. It opens from HQ's Dev menu button or with Y. These stay in it only:
+John's rule (2026-12-12): player menus hold only what a player needs. The old tabbed menu (`public/ui/menu.uikitml`) is now the **Dev menu**, unchanged apart from **Back to HQ**, so every option and every element id the browser tests press still works. It opens from HQ's and the field menu's Dev menu buttons, or with Y when the Dev menu's Test rigs → **Y opens** is set to Dev menu. These stay in it only:
 
 - capture the flag's base guns, reinforcements and wrecks;
 - Pop-ups;
@@ -35,7 +35,7 @@ John's rule (2026-12-12): player menus hold only what a player needs. The old ta
 - Cabin light and Dome lamps;
 - the enemy's tuning rows, the practice shortcuts, the sights' shortcuts and the test rigs.
 
-Until Settings has a page of its own (step 2), HQ's **Settings** opens the Dev menu on its Comfort tab. Don't call the dev menu "Workshop": John says that word means mods on Steam.
+Don't call the dev menu "Workshop": John says that word means mods on Steam.
 
 ## How it starts a game
 
@@ -47,19 +47,58 @@ The briefing's choices for capture the flag, the troop and the skirmish are the 
 
 - **Alone**: with the AI crewmate it takes the other seat; with Nobody the seat is empty and you swap seats as you need, as before. The seat cards say which. Free drive → MOUNT UP is the old Play solo. The AI crewmate stays off until picked (its setting's default); making it the default second seat is a choice for John.
 - **Making a crew** (A friend, or Practice crewmate on a PC): the crew page waits with the code. Once the crewmate is aboard it says so and goes back to the front page to pick a game. **Pick a game** goes there without waiting.
-- **Joining** (by code, or a link with `?room=`): the crew page waits, then steps aside once the crewmate is aboard, as before. The host picks the games and both pages go to the map. Until step 3, the guest doesn't see the host's HQ.
+- **Joining** (by code, or a link with `?room=`): the crew page waits, then steps aside once the crewmate is aboard. A guest who joined by code goes to the host's HQ; a link's page steps aside, as before. See *The crew's shared HQ* below.
+
+## Settings
+
+HQ's **Settings** and the field menu's **Settings** open the same page; **Back** returns to where it was opened from. Tabs along the top, a row of buttons for each setting, and a line at the foot saying changes apply at once and are kept. Every row is the same setting as the Dev menu's row (`LIVE_ITEMS`), so the two always agree.
+
+- **Comfort**: Vignette, Bumps.
+- **Sound**: Master, Engine, Effects and Commander, each with − and + in steps of 10 percent.
+- **You**: Seated or Standing, Coat colour (eight swatches, the one worn has a dark ring), Eye height (−, the value, +, and Seat's eye point), and Calibrate again (closes the menu and runs the eye calibration).
+- **Tank**: Gearbox, Engine start, Map orders, Callout card, Hull in sights.
+- **Picture**: Frame rate, Foveation.
+- **Crew** (only in a crew): your microphone and the crewmate's voice.
+
+Left in the Dev menu, by John's rule: Pop-ups, I feel queasy, the cabin light and dome lamps, the HUD, shadows and every tuning row. The unit test checks that none of these is offered on the Settings page.
+
+## The crew's shared HQ
+
+In a crew both players see one HQ. The host decides which shared page shows (front page, a list, a briefing or Training), which game, the drill and Free drive's map, and sends it as one reliable event, `hq` `{page, group, game, drill, map}` (`null` page = HQ closed). The guest's presses ask the host with `hq-ask` (`go` to a page, a `pick` on the briefing, `launch`, `again` or `leave`), and the host's answer comes back as the next `hq`. Settings, Crew, the keypad and the field menu are each player's own: the host moving between pages never pulls the guest out of Settings, and the guest comes back to the shared page on Back.
+
+**MOUNT UP from either player starts the game for both.** The design had a Ready button for each player; I left it out because one player always presses for the crew in practice, and a Ready that waits on someone who has taken the headset off would stall the start. Say if you want it.
+
+## The field menu (Y in the tank)
+
+**Y** opens the field menu in front of you, **Y** or **B** closes it (M and Escape on a PC page, as before). It doesn't pause the game.
+
+- **Back to the tank**: closes it.
+- **Start again: <game>**: starts the game you're playing again.
+- **Swap seats**: as the Dev menu's Swap seats (asks the crewmate when there is one).
+- **Back in my seat**: puts your head back at your seat's eye point (as after leaning out of the seat).
+- **Calls to your crewmate** (with a crewmate or the AI crewmate): the calls page. The gunner gets the drive calls (Advance, Halt, Reverse, Left, Right, Route, Course); the driver gets the gun calls (Fire at will, Hold fire, AP, HE, Smoke). They are the same calls as the hand signals and the voice.
+- **My microphone: On / Muted** (with the microphone allowed).
+- **Settings**, **Leave to HQ** (stops the game for both and opens the front page; a guest's press asks the host), **Dev menu** and **Exit VR** (in VR only).
+
+The line at the top says who you're playing with: the crewmate's name, the AI crewmate, or alone.
+
+**Y opens** (Dev menu → Test rigs) sets Y back to opening the Dev menu, for testing (`devmenu` in the URL and saved settings; off by default; the browser tests set it on).
 
 ## Code
 
 - `src/sim/hq-menu.ts`: the catalogue of games, their lines, briefings and rows, and the words that depend on state (who is in the other seat, lesson labels, Back). Engine-free, tested in `test/hq-menu.test.ts`, which also checks that every id the system sets is in the panel.
 - `src/systems/start-screen-system.ts`: draws HQ and starts the games. `window.__startScreen` gives `page`, `mode`, `game`, `click`, `text`, `shown`, `selected` and `position`.
 - `public/ui/start.uikitml`: the panel. The ids the browser tests press keep their old names: `start-seat-*`, `start-join`, `start-host`, `start-practice`, `key-*`, `start-join-go`, `start-crew-*`.
-- `startScreen.openMenu(tab)`: set by the Dev menu so HQ's Settings and Dev menu can open it.
+- `startScreen.openMenu(tab)`: set by the Dev menu so HQ's Dev menu button can open it. `startScreen.onY()` and `onB()`: the Dev menu passes Y and B on when it is shut.
+- `window.__startScreen` also gives `shared` (the shared page), `tab` (the Settings tab), `y()` and `b()`.
+- `stopModesNow()` in `src/systems/map-system.ts`: Leave to HQ stops every mode on the host.
 
 ## Tests
 
 - XR part 1: HQ in front of the player, the seat cards, Missions' list, Back, Free drive's briefing with the tank's map filled in, and MOUNT UP closing it in solo mode. Parts 2 to 6 start with Free drive → MOUNT UP.
-- Net: joining by the keypad and a link's crew page stepping aside, unchanged.
+- XR part 1, the field menu: Y opens it ("Playing alone."), its Settings button opens Comfort, a Vignette press reaches the setting, B goes back to the field menu and Y closes it.
+- Net: joining by the keypad and a link's crew page stepping aside, then the shared HQ: the host's Leave to HQ brings both to the front page, the guest's Missions and the host's capture the flag show on both, Back twice, and the guest's Free drive → MOUNT UP closes HQ on both.
+- Unit: the Settings rows exist in the panel, fit, are plain ASCII and hold none of the dev-only settings; the field and calls ids; Back from each new page; reading the `hq` and `hq-ask` events.
 
 ## Headset check
 
@@ -73,7 +112,19 @@ After the deploy, clear the cache (Ctrl+Shift+R) and enter VR.
 6. Back to HQ → Range & biathlon → Driving drills → Mud → MOUNT UP: the tank waits short of the mud on the biathlon ground.
 7. Back to HQ → Free drive → Two Farms → MOUNT UP: the farms load, no enemies.
 8. Back to HQ → Training. Done lessons say "done", the next one is filled. START NEXT LESSON starts it.
-9. Back to HQ → Settings opens the Dev menu on Comfort. Dev menu opens it on the tab you used last.
+9. Back to HQ → Dev menu opens the Dev menu on the tab you used last.
 10. With a friend: Crew → A friend. Your friend joins by the code. On your page the crew page says they're aboard and goes back to the front page, and your seat cards show their name. Pick a game and MOUNT UP: both of you go to its map. On theirs HQ stepped aside once aboard.
 11. Crew → AI crewmate: the front page's other seat card says AI crewmate, filled on the Crew page. MOUNT UP on any game: the crewman sits in the other seat and works it. Crew → Nobody: the seat is empty again.
 12. The perf HUD (X) with HQ open: the frame time, against the old start screen.
+
+Step 2: Settings, the shared HQ and the field menu.
+
+13. HQ → Settings. Press each tab: only its rows show and the panel stays the same size. Comfort → Vignette Strong: the vignette tightens when you drive. Sound → Engine − three times: the engine is quieter, the value says 70%. You → a coat swatch: your cuffs change. Tank → Gearbox Stick shift. Back returns to the front page.
+14. MOUNT UP on Free drive. Press Y: the field menu opens in front of you and says "Playing alone." Is everything readable and easy to hit? B closes it.
+15. Y → Settings → Picture → 72 Hz: the wrist HUD shows 72. Back returns to the field menu, not HQ. Y closes it.
+16. Y → Swap seats: you move to the other seat and the menu shuts. Lean far out of the seat, then Y → Back in my seat: your view is back at the seat's eye point.
+17. Y → Start again: Free drive starts afresh. Y → Leave to HQ: the front page opens.
+18. Crew → AI crewmate → Free drive → MOUNT UP, in the gunner's seat. Y → Calls to your crewmate → Advance: the AI crewmate drives off. Halt: it stops.
+19. With a friend: on the front page, the friend presses Missions: your HQ shows the list too. You press Capture the flag: both see the briefing. Your friend opens Settings and you press Back: their Settings stays put, and their Back takes them to the front page with you. Your friend presses MOUNT UP: both of you go to the farms.
+20. With a friend, in the match: your friend presses Y → Leave to HQ: the match stops and both of you see the front page.
+21. Dev menu → Test rigs → Y opens → Dev menu: Y now opens the Dev menu. Set it back to Field menu.

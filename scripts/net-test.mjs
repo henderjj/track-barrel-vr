@@ -351,6 +351,33 @@ function deepestDuck(page, ms) {
  * before its first frames, so on a slow runner it can be seconds before it
  * sends poses or picks anything up.
  */
+/**
+ * A crew shares HQ (docs/game-menu.md): the field menu's Leave to HQ takes
+ * both players to HQ's front page, the guest's press opens Missions on
+ * both, the host's opens Capture the flag's briefing on both, and Free drive
+ * → MOUNT UP from the guest closes HQ on both.
+ */
+async function sharedHq(a, b) {
+  const [host, guest] = (await a.page.evaluate(() => window.__net.session.isHost)) ? [a, b] : [b, a];
+  const hq = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ page: window.__startScreen.page, shared: window.__startScreen.shared, game: window.__startScreen.game }))));
+  const both = (label, test) => waitFor(label, async () => { const s = await hq(); return test(s) ? s : null; }, 10000).catch(() => null);
+  await host.page.evaluate(() => window.__startScreen.click('field-hq'));
+  const home = await both('both at HQ', (s) => s.every((x) => x.page === 'home'));
+  await guest.page.evaluate(() => window.__startScreen.click('hq-missions'));
+  const list = await both('Missions on both', (s) => s.every((x) => x.page === 'list'));
+  await host.page.evaluate(() => window.__startScreen.click('hq-item-0'));
+  const brief = await both('the briefing on both', (s) => s.every((x) => x.page === 'brief' && x.game === 'ctf'));
+  await host.page.evaluate(() => { window.__startScreen.click('hq-back'); window.__startScreen.click('hq-back'); });
+  await both('home again', (s) => s.every((x) => x.page === 'home'));
+  await guest.page.evaluate(() => window.__startScreen.click('hq-free'));
+  await both('free drive\'s briefing', (s) => s.every((x) => x.page === 'brief' && x.game === 'free'));
+  await guest.page.evaluate(() => window.__startScreen.click('hq-go'));
+  const gone = await both('HQ shut on both', (s) => s.every((x) => x.page === null && x.shared === null));
+  check('A crew shares HQ: Leave to HQ takes both there, either player\'s press shows on both, and MOUNT UP shuts it on both',
+    home !== null && list !== null && brief !== null && gone !== null,
+    JSON.stringify({ home, list, brief, gone: gone ?? await hq() }));
+}
+
 async function waitForPoses(pages, count = 30) {
   const received = () => Promise.all(pages.map((p) => p.page.evaluate(() => window.__net.received)));
   const start = await received();
@@ -2556,6 +2583,7 @@ async function main() {
       }, 10000).catch(() => null);
       check('A crew link\'s start screen steps aside once the crewmate is aboard', stepped !== null && stepped.every((x) => x.mode === 'link'),
         JSON.stringify(stepped ?? await startScreens()));
+      await sharedHq(a, b);
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
         await lifecycleChecks(a, b);

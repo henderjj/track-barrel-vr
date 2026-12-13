@@ -16,8 +16,21 @@ import { ALLY_SKILLS } from './units.js';
  * tuning dials) stay in the dev menu only.
  */
 
-/** HQ's pages. `crew` and `join` keep the start screen's old names, which the browser tests read. */
-export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join';
+/**
+ * HQ's pages. `crew` and `join` keep the start screen's old names, which the
+ * browser tests read. `settings` opens from HQ or from the field menu;
+ * `field` (Y in the tank) and `calls` are the field menu's.
+ */
+export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join' | 'settings' | 'field' | 'calls';
+
+/** The pages a crew shares: the host's choice shows on both, and either player's press on them goes through the host. */
+export type SharedPage = 'home' | 'list' | 'brief' | 'training';
+const SHARED_PAGES: readonly HqPage[] = ['home', 'list', 'brief', 'training'];
+
+/** Whether `page` is one the crew shares (the rest are each player's own). */
+export function isShared(page: HqPage | null): page is SharedPage {
+  return page !== null && SHARED_PAGES.includes(page);
+}
 
 /** The groups of games on HQ's front page that open a list. Free drive opens its briefing straight away. */
 export type HqGroup = 'missions' | 'battle' | 'range' | 'free';
@@ -188,12 +201,27 @@ export function gameById(id: string): HqGame | null {
   return HQ_GAMES.find((g) => g.id === id) ?? null;
 }
 
-/** Where HQ's header Back goes from `page`: a briefing to its group's list (Free drive's to the front page), the keypad to the crew page, the rest to the front page. */
-export function hqBack(page: HqPage, game: HqGame | null): HqPage {
-  if (page === 'brief') {
-    return game !== null && game.group !== 'free' ? 'list' : 'home';
+/**
+ * Where HQ's header Back (or B) goes from `page`: a briefing to its group's
+ * list (Free drive's to the front page), the keypad to the crew page, the
+ * calls to the field menu, Settings to where it was opened from, the rest
+ * to the front page. Null closes the panel (the field menu's Back to the tank).
+ */
+export function hqBack(page: HqPage, game: HqGame | null, settingsFrom: HqPage = 'home'): HqPage | null {
+  switch (page) {
+    case 'brief':
+      return game !== null && game.group !== 'free' ? 'list' : 'home';
+    case 'join':
+      return 'crew';
+    case 'calls':
+      return 'field';
+    case 'settings':
+      return settingsFrom;
+    case 'field':
+      return null;
+    default:
+      return 'home';
   }
-  return page === 'join' ? 'crew' : 'home';
 }
 
 /** The header's title on `page`. */
@@ -211,6 +239,12 @@ export function hqTitle(page: HqPage, group: HqGroup | null, game: HqGame | null
       return 'YOUR CREW';
     case 'join':
       return 'JOIN A CREW';
+    case 'settings':
+      return 'SETTINGS';
+    case 'field':
+      return 'FIELD MENU';
+    case 'calls':
+      return 'CALLS';
   }
 }
 
@@ -269,3 +303,94 @@ export function trainingLine(done: number, total: number): string {
 
 /** localStorage key for the game started last, for HQ's Last time card. */
 export const HQ_LAST_KEY = 'track-barrel.hq-last';
+
+/** The Settings page's tabs, in order. */
+export const SETTINGS_TABS = ['comfort', 'sound', 'you', 'tank', 'picture', 'crew'] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+export const SETTINGS_TAB_TITLES: Readonly<Record<SettingsTab, string>> = {
+  comfort: 'Comfort',
+  sound: 'Sound',
+  you: 'You',
+  tank: 'Tank',
+  picture: 'Picture',
+  crew: 'Crew',
+};
+
+/**
+ * Each tab's rows of choices, by the live setting's key (LIVE_ITEMS in
+ * src/live-settings.ts), or `seated`, `mic` and `crewvoice`, which the
+ * system makes itself. Sound's sliders, You's coat, eye height and
+ * Calibrate are drawn apart. John's rule (2026-12-12): only what a player
+ * needs; Pop-ups, the cabin's lights, the perf HUD, fog and the rest stay
+ * in the Dev menu.
+ */
+export const SETTINGS_ROWS: Readonly<Record<SettingsTab, readonly string[]>> = {
+  comfort: ['vignette', 'bumps'],
+  sound: [],
+  you: ['seated'],
+  tank: ['gearbox', 'engine', 'mapnav', 'card', 'hullmark'],
+  picture: ['hz', 'foveation'],
+  crew: ['mic', 'crewvoice'],
+};
+
+/** Most rows a Settings tab shows (set-row-0 to -4), and choices in a row (set-row-<r>-0 to -3). */
+export const MAX_SETTINGS_ROWS = 5;
+export const MAX_SETTINGS_CHOICES = 4;
+
+/** The eye height as the Settings page shows it, in plain ASCII (UIKit draws a minus sign as a square). */
+export function eyeShown(raise: number): string {
+  const cm = Math.round(raise * 100);
+  return cm === 0 ? '0 cm' : `${cm > 0 ? '+' : '-'}${Math.abs(cm)} cm`;
+}
+
+/**
+ * What the host's HQ shows, sent to the guest as the `hq` event whenever it
+ * changes: the shared page (null when the host is in the tank), the list's
+ * group, the briefing's game, and the picks HQ keeps itself.
+ */
+export interface HqShared {
+  page: SharedPage | null;
+  group: HqGroup | null;
+  game: string;
+  drill: string;
+  map: string;
+}
+
+const GROUPS: readonly HqGroup[] = ['missions', 'battle', 'range', 'free'];
+
+/** `raw` (an `hq` event) as HqShared, or null if it isn't one. */
+export function parseHqShared(raw: Record<string, unknown>): HqShared | null {
+  const page = raw.page === null ? null : typeof raw.page === 'string' && SHARED_PAGES.includes(raw.page as HqPage) ? (raw.page as SharedPage) : undefined;
+  if (page === undefined) return null;
+  const group = typeof raw.group === 'string' && GROUPS.includes(raw.group as HqGroup) ? (raw.group as HqGroup) : null;
+  const game = typeof raw.game === 'string' && gameById(raw.game) !== null ? raw.game : '';
+  const drill = typeof raw.drill === 'string' ? raw.drill : '';
+  const map = typeof raw.map === 'string' ? raw.map : '';
+  return { page, group, game, drill, map };
+}
+
+/** What a guest's press on a shared page asks the host to do (the `hq-ask` event). */
+export type HqAsk =
+  | { go: SharedPage; group: HqGroup | null; game: string }
+  | { pick: 'drill' | 'map'; value: string }
+  | { launch: string; pick: string }
+  | { again: true }
+  | { leave: true };
+
+/** `raw` (an `hq-ask` event) as HqAsk, or null if it isn't one. */
+export function parseHqAsk(raw: Record<string, unknown>): HqAsk | null {
+  if (typeof raw.go === 'string' && SHARED_PAGES.includes(raw.go as HqPage)) {
+    const group = typeof raw.group === 'string' && GROUPS.includes(raw.group as HqGroup) ? (raw.group as HqGroup) : null;
+    const game = typeof raw.game === 'string' && gameById(raw.game) !== null ? raw.game : '';
+    return { go: raw.go as SharedPage, group, game };
+  }
+  if ((raw.pick === 'drill' || raw.pick === 'map') && typeof raw.value === 'string') {
+    return { pick: raw.pick, value: raw.value };
+  }
+  if (typeof raw.launch === 'string' && gameById(raw.launch) !== null) {
+    return { launch: raw.launch, pick: typeof raw.pick === 'string' ? raw.pick : '' };
+  }
+  if (raw.again === true) return { again: true };
+  if (raw.leave === true) return { leave: true };
+  return null;
+}

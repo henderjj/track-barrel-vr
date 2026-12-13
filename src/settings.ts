@@ -59,6 +59,12 @@ export interface Settings {
    * its place.
    */
   aicrew: boolean;
+  /**
+   * Y opens the Dev menu (the old tabbed menu) instead of the field menu
+   * (docs/game-menu.md): `devmenu=1`, or the Dev menu's Test rigs tab. Off
+   * for players; the browser tests turn it on.
+   */
+  devmenu: boolean;
   /** How far to raise (+) or drop (-) the player's eyes from their seat's eye point, m (src/sim/body-height.ts). */
   raise: number;
   /** Playing seated (the default) or standing: either way the eyes land on the seat's eye point; it changes what calibration asks. */
@@ -202,6 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
   label: '',
   bot: false,
   aicrew: false,
+  devmenu: false,
   raise: 0,
   seated: true,
   seat: 'driver',
@@ -271,6 +278,7 @@ export function parseSettings(search: string): Settings {
     label: (params.get('label') ?? d.label).slice(0, 40),
     bot: bool(params, 'bot', d.bot),
     aicrew: bool(params, 'aicrew', d.aicrew),
+    devmenu: bool(params, 'devmenu', d.devmenu),
     raise: clampEyeRaise(num(params, 'raise', d.raise, -1, 1)),
     seated: bool(params, 'seated', d.seated),
     seat: parseSeat(params.get('seat'), d.seat),

@@ -72,6 +72,11 @@ export function mapShown(): string {
 }
 
 /** Whether a switch is under way (the view black or fading): modes wait for it. */
+/** Host: whatever mode is on stops, as a map switch stops it (HQ's Leave to HQ, docs/game-menu.md). */
+export function stopModesNow(): void {
+  if (netLink.isHost) active?.stopModesNow();
+}
+
 export function mapSwitching(): boolean {
   return active?.sw.busy ?? false;
 }
@@ -374,6 +379,10 @@ export class MapSystem extends createSystem({}) {
       this.runPending();
       this.sw.show();
     }
+  }
+
+  stopModesNow(): void {
+    this.stopModes();
   }
 
   /** Host: whatever mode is on stops, as Stop would (its word goes to the guest). */

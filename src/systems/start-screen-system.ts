@@ -1,44 +1,73 @@
 import { createSystem, type UIKitMLAsset, VisibilityState } from '@iwsdk/core';
-import { codeShown, crewScreen, type MenuTab, type PlayMode, seatsLine, typeCode } from '../game-flow.js';
+import { codeShown, crewScreen, menuCrewLine, type MenuTab, type PlayMode, seatsLine, stepRaise, typeCode } from '../game-flow.js';
+import { changeSetting, LIVE_ITEMS, onSettingChange, VOLUME_ITEMS } from '../live-settings.js';
 import { crewControls, onCrewChange } from '../net/crew-controls.js';
 import { makeRoomCode, normaliseRoomCode } from '../net/lobby-protocol.js';
-import { changeSetting, LIVE_ITEMS } from '../live-settings.js';
+import { CREW_COLORS } from '../scene-assets/avatar.scene-asset.js';
 import { settings } from '../settings.js';
-import { SEAT_IDS, type SeatId } from '../sim/cabin.js';
+import { EYE_RAISE_STEP, MAX_EYE_DROP, MAX_EYE_RAISE } from '../sim/body-height.js';
+import { otherSeat, SEAT_IDS, type SeatId } from '../sim/cabin.js';
 import type { CtfLength, CtfStyle } from '../sim/ctf.js';
 import type { ObstacleName } from '../sim/course.js';
+import type { CrewCall } from '../sim/crew-bot.js';
 import {
+  eyeShown,
   gameById,
   gamesIn,
   HQ_LAST_KEY,
+  type HqAsk,
   type HqGame,
   type HqGroup,
   type HqPage,
   hqBack,
   hqTitle,
+  isShared,
   lessonLabel,
   MAX_HQ_CHOICES,
   MAX_HQ_ITEMS,
   MAX_HQ_ROWS,
+  MAX_SETTINGS_CHOICES,
+  MAX_SETTINGS_ROWS,
   otherSeatWho,
+  parseHqAsk,
+  parseHqShared,
   seatRole,
+  SETTINGS_ROWS,
+  SETTINGS_TABS,
+  type SettingsTab,
+  type SharedPage,
   trainingLine,
 } from '../sim/hq-menu.js';
 import { LESSONS, nextLesson } from '../sim/training.js';
 import type { AllySkill } from '../sim/units.js';
+import { stepVolume, volumeText } from '../sim/volume.js';
+import { body, chooseBody } from './body-height-system.js';
 import { setAllySkill, startScenario, TROOP_SIZE } from './combat-system.js';
 import { goToCourse, goToObstacle } from './course-system.js';
+import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import { startEscort } from './escort-system.js';
 import { startHill } from './hill-system.js';
-import { goToMap, mapShown } from './map-system.js';
+import { goToMap, mapShown, stopModesNow } from './map-system.js';
 import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
 import { PanelUi } from './panel-ui.js';
 import { startRace, startRun } from './range-run-system.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
-import { lessonsDone, startLesson, startNextLesson } from './training-system.js';
-import { ctfSettings, setCtfSetting, setSkirmishSize, startCtf, startSkirmish, troopShown, unitsSkirmishSize } from './units-system.js';
+import { lessonsDone, shownLesson, startLesson, startNextLesson, stopLesson } from './training-system.js';
+import {
+  ctfSettings,
+  ctfShown,
+  setCtfSetting,
+  setSkirmishSize,
+  skirmishShown,
+  startCtf,
+  startSkirmish,
+  stopCtf,
+  stopSkirmish,
+  troopShown,
+  unitsSkirmishSize,
+} from './units-system.js';
 
 /** Where HQ stands in VR: ahead of the head and a little below the eyes, m. It is 720 px (about 1.37 m) wide, so further than the old start screen's 1.0 m. */
 const DISTANCE = 1.4;
@@ -47,7 +76,7 @@ const DROP = 0.2;
 const REPLACE_ANGLE = 1.2;
 /** How long "your crewmate is aboard" shows before the crew page moves on, ms. */
 const READY_MS = 1500;
-/** How often the briefing's choices and the seat cards are read again (the host decides some), s. */
+/** How often the briefing's choices, the calls' line and the field menu's crew line are read again, s. */
 const REFRESH_S = 0.25;
 const KEYS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const PAGE_IDS: Record<HqPage, string> = {
@@ -57,16 +86,25 @@ const PAGE_IDS: Record<HqPage, string> = {
   training: 'hq-training-page',
   crew: 'start-crew-page',
   join: 'start-join-page',
+  settings: 'hq-settings-page',
+  field: 'hq-field-page',
+  calls: 'hq-calls-page',
 };
 const GROUP_BUTTONS: readonly (readonly [id: string, group: HqGroup])[] = [
   ['hq-missions', 'missions'],
   ['hq-battle', 'battle'],
   ['hq-range', 'range'],
 ];
+/** The calls page's buttons (`hq-call-<call>`), as the Dev menu's Crew tab has them. */
+export const HQ_CALLS: readonly CrewCall[] = ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'ap', 'he', 'smoke'];
+const NO_CALL_YET = "Calls show on your crewmate's sign.";
 
 /** A picked choice: dark olive with buff words; the rest buff paper. */
 const PICKED = { backgroundColor: '#3f4a26', borderColor: '#3f4a26', color: '#f3ead2' };
 const UNPICKED = { backgroundColor: '#f3ead2', borderColor: '#8c7a52', color: '#2b2618' };
+/** The ring round the coat colour worn, and round the rest. */
+const RING_ON = { borderColor: '#2b2618' };
+const RING_OFF = { borderColor: '#e8dcbc' };
 
 interface StartScreenDebug {
   readonly page: HqPage | null;
@@ -75,23 +113,34 @@ interface StartScreenDebug {
   readonly typed: string;
   /** The game whose briefing or list item was opened last. */
   readonly game: string;
+  /** The page the crew shares (the host's), null in the tank. */
+  readonly shared: SharedPage | null;
+  /** The Settings page's tab. */
+  readonly tab: SettingsTab;
   click(id: string): boolean;
   text(id: string): string | undefined;
   shown(id: string): boolean;
-  /** Whether button `id` shows as the one in effect (the seat cards, the briefing's choices). */
+  /** Whether button `id` shows as the one in effect (the seat cards, the briefing's and Settings' choices, the coat). */
   selected(id: string): boolean;
   /** Where the screen stands in VR, hull space. */
   position(): number[];
+  /** Y and B on the controllers, as the game menu passes them on. */
+  y(): void;
+  b(): void;
 }
 
-/** Lets the game menu bring HQ back, and other systems wait while it shows. */
+/** Lets the game menu bring HQ back and pass on Y and B, and other systems wait while it shows. */
 export const startScreen = {
-  /** HQ's front page (the dev menu's Back to HQ). The crew stays. */
+  /** HQ's page the crew is on (the Dev menu's Back to HQ). The crew stays. */
   show: (): void => undefined,
   /** The start screen is showing. */
   open: true,
-  /** Set by the game menu: open it, on tab `tab` if given (HQ's Settings and Dev menu). */
+  /** Set by the game menu: open it, on tab `tab` if given (the Dev menu buttons). */
   openMenu: (_tab?: MenuTab): void => undefined,
+  /** Y on the left controller with the Dev menu shut: the field menu in the tank, or shut it. */
+  onY: (): void => undefined,
+  /** B on the right controller with the Dev menu shut: back a page. */
+  onB: (): void => undefined,
 };
 
 /** What `Last time` remembers: the game and, for those HQ keeps itself, the pick. */
@@ -100,41 +149,65 @@ interface LastGame {
   pick?: string;
 }
 
+/** A row of choices on the Settings page. */
+interface SettingsRow {
+  label: string;
+  options: readonly (readonly [value: string, label: string])[];
+  current: () => string;
+  choose: (value: string) => void;
+}
+
+const yesNo = (b: boolean) => (b ? '1' : '0');
+
 /**
- * HQ, the game's front menu (docs/game-menu.md), chosen in VR with a
- * controller ray or on the flat page with the mouse. John's flow B: pick
- * the game first (Missions, Battle, Range and biathlon, Training, Free
- * drive), read its briefing and set its few choices, then MOUNT UP; the
- * crew (who takes the other seat: the AI crewmate, nobody, a friend or the
- * practice crewmate on a PC) is a strip on the front page and on each
- * briefing, its own page one press away.
+ * HQ, the game's front menu, its Settings and the field menu (docs/game-menu.md),
+ * chosen in VR with a controller ray or on the flat page with the mouse.
+ * John's flow B: pick the game first (Missions, Battle, Range and biathlon,
+ * Training, Free drive), read its briefing and set its few choices, then
+ * MOUNT UP; the crew (who takes the other seat: the AI crewmate, nobody, a
+ * friend or the practice crewmate on a PC) is a strip on the front page and
+ * on each briefing, its own page one press away.
  *
- * Every game starts through the same calls as the dev menu's buttons, so a
+ * A crew shares HQ: the host's front page, list, briefing or Training page
+ * shows on both, and a guest's press there asks the host (the `hq` and
+ * `hq-ask` events), so either player can pick and MOUNT UP for both. Crew,
+ * the keypad, Settings and the field menu are each player's own.
+ *
+ * In the tank, Y opens the field menu: back to the tank, start again, swap
+ * seats, back in my seat, calls to the crewmate, the microphone, Settings,
+ * Leave to HQ (for both), the Dev menu and Exit VR. With the `devmenu`
+ * setting (the Dev menu's Test rigs tab, and the tests) Y opens the Dev
+ * menu straight away, as before.
+ *
+ * Every game starts through the same calls as the Dev menu's buttons, so a
  * guest's start asks the host and each game switches to its map. The old
- * tabbed menu lives on as the Dev menu (HQ's Dev menu button, or Y), and
- * HQ's Settings opens it on Comfort until Settings gets its own page.
- *
- * In a crew made here, once the crewmate is aboard the crew page goes back
- * to the front page to pick a game; a guest (joined by code or by link)
- * steps aside once aboard, as the host picks the games. The practice
- * crewmate's own page never shows HQ.
+ * tabbed menu lives on as the Dev menu. The practice crewmate's own page
+ * never shows HQ.
  */
 export class StartScreenSystem extends createSystem({}) {
   private ui: PanelUi | null = null;
   private page: HqPage | null = 'home';
+  /** The page the crew shares (the host decides it); null in the tank. */
+  private sharedPage: SharedPage | null = 'home';
   private mode: PlayMode | null = null;
   private typed = '';
   private needsPlace = true;
   private readySince = 0;
   private group: HqGroup | null = null;
   private game: HqGame | null = null;
-  /** Free drive's map and the drill picked, which HQ keeps itself. */
+  /** Free drive's map and the drill picked, which HQ keeps itself (the host's, in a crew). */
   private freeMap = '';
   private drill: ObstacleName = 'slalom';
+  private settingsFrom: HqPage = 'home';
+  private tab: SettingsTab = 'comfort';
   private refreshAt = 0;
+  private wasConnected = false;
   /** What the seat cards last showed, so they redraw when the host moves this player, a swap is asked or the crew changes. */
   private shownSeats = '';
+  /** The seat system's placements the panel last stood in front of. */
+  private shownPlacements = seating.placements;
   private selected = new Map<string, boolean>();
+  private rows = new Map<string, SettingsRow>();
 
   init(): void {
     const asset = this.world.getSceneObject<UIKitMLAsset>('start-panel');
@@ -146,20 +219,24 @@ export class StartScreenSystem extends createSystem({}) {
     const ui = new PanelUi(asset, entity, 'start-root', this.cleanupFuncs);
     this.ui = ui;
 
-    ui.on('hq-back', () => this.go(hqBack(this.page ?? 'home', this.game)));
+    ui.on('hq-back', () => this.back());
     for (const [id, group] of GROUP_BUTTONS) {
-      ui.on(id, () => this.openList(group));
+      ui.on(id, () => this.navTo('list', group, ''));
     }
-    ui.on('hq-free', () => this.openBrief(gameById('free')));
-    ui.on('hq-training', () => this.go('training'));
-    ui.on('hq-last', () => this.playLast());
-    ui.on('hq-settings', () => this.toMenu('comfort'));
+    ui.on('hq-free', () => this.navTo('brief', 'free', 'free'));
+    ui.on('hq-training', () => this.navTo('training', null, ''));
+    ui.on('hq-last', () => {
+      const last = this.readLast();
+      if (last !== null) this.launchIntent(last.game, last.pick);
+    });
+    ui.on('hq-settings', () => this.openSettings());
     ui.on('hq-dev', () => this.toMenu());
     ui.on('hq-exit', () => this.world.exitXR());
     ui.on('hq-crew', () => this.go('crew'));
     for (let i = 0; i < MAX_HQ_ITEMS; i++) {
       ui.on(`hq-item-${i}`, () => {
-        if (this.group !== null) this.openBrief(gamesIn(this.group)[i] ?? null);
+        const game = this.group === null ? undefined : gamesIn(this.group)[i];
+        if (game !== undefined) this.navTo('brief', game.group, game.id);
       });
     }
     for (let r = 0; r < MAX_HQ_ROWS; r++) {
@@ -168,7 +245,7 @@ export class StartScreenSystem extends createSystem({}) {
       }
     }
     ui.on('hq-go', () => {
-      if (this.game !== null) this.launch(this.game, this.pickOf(this.game));
+      if (this.game !== null) this.launchIntent(this.game, this.pickOf(this.game));
     });
     for (const lesson of LESSONS) {
       ui.on(`hq-lesson-${lesson.id}`, () => {
@@ -185,7 +262,7 @@ export class StartScreenSystem extends createSystem({}) {
 
     // The crew page: who takes the other seat.
     ui.on('hq-nobody', () => this.alone(false));
-    // The AI crewmate (F4.8, docs/ai-crewmate.md) is the game menu's live setting; a crewmate who joins takes its place.
+    // The AI crewmate (F4.8, docs/ai-crewmate.md) is a live setting; a crewmate who joins takes its place.
     ui.on('hq-ai', () => this.alone(true));
     ui.on('start-practice', () => this.startCrew('practice'));
     ui.on('start-host', () => this.startCrew('host'));
@@ -206,7 +283,7 @@ export class StartScreenSystem extends createSystem({}) {
       this.mode = null;
       this.go('crew');
     });
-    ui.on('start-crew-play', () => this.go('home'));
+    ui.on('start-crew-play', () => this.backToShared());
     // Seat choice (F1.2): alone or before the crewmate is aboard it is taken at once; once aboard it asks to swap.
     for (const seat of SEAT_IDS) {
       for (const at of ['start', 'hq-brief']) {
@@ -217,9 +294,32 @@ export class StartScreenSystem extends createSystem({}) {
       }
     }
 
+    this.initSettings(ui);
+    this.initField(ui);
+
     startScreen.show = () => {
-      this.go('home');
+      if (this.sharedPage === null && !this.isGuest()) this.setShared('home');
+      this.go(this.sharedPage ?? 'home');
     };
+    startScreen.onY = () => this.onY();
+    startScreen.onB = () => this.back();
+
+    // A crew shares HQ: the host says what it shows, a guest's presses ask the host.
+    netLink.events.set('hq', (event) => {
+      if (netLink.isHost) return;
+      const shared = parseHqShared(event);
+      if (shared === null) return;
+      this.group = shared.group;
+      this.game = gameById(shared.game);
+      if (shared.drill) this.drill = shared.drill as ObstacleName;
+      if (shared.map) this.freeMap = shared.map;
+      this.applyShared(shared.page);
+    });
+    netLink.events.set('hq-ask', (event) => {
+      if (!netLink.isHost) return;
+      const ask = parseHqAsk(event);
+      if (ask !== null) this.answer(ask);
+    });
 
     // Typing a crew code on the flat page. Captured ahead of the game's own
     // keys (P, B, V and the rest), which would otherwise act on the letters.
@@ -246,8 +346,16 @@ export class StartScreenSystem extends createSystem({}) {
 
     this.cleanupFuncs.push(
       () => window.removeEventListener('keydown', onKey, { capture: true }),
+      () => netLink.events.delete('hq'),
+      () => netLink.events.delete('hq-ask'),
       onCrewChange(() => {
         this.showCrew();
+        this.shownSeats = '';
+        if (this.page === 'settings') this.showSettings();
+        if (this.page === 'field') this.showField();
+      }),
+      onSettingChange(() => {
+        if (this.page === 'settings') this.showSettings();
         this.shownSeats = '';
       }),
       this.world.visibilityState.subscribe((visibility) => {
@@ -256,16 +364,19 @@ export class StartScreenSystem extends createSystem({}) {
         const flat = visibility === VisibilityState.NonImmersive;
         ui.show('start-join-bot', flat);
         ui.show('hq-exit', !flat);
+        ui.show('field-exit', !flat);
       }),
     );
 
     if (settings.bot) {
       // The practice crewmate's page plays from the PC; there's no one to choose.
       this.page = null;
+      this.sharedPage = null;
     } else if (crewControls.room) {
       // Opened from a link with a crew code: NetSystem has joined it already.
       this.mode = 'link';
       this.page = 'crew';
+      this.sharedPage = null;
     }
     this.render();
 
@@ -276,31 +387,48 @@ export class StartScreenSystem extends createSystem({}) {
       get visible() { return ui.visible; },
       get typed() { return self.typed; },
       get game() { return self.game?.id ?? ''; },
+      get shared() { return self.sharedPage; },
+      get tab() { return self.tab; },
       click: (id) => ui.click(id),
       text: (id) => ui.text(id),
       shown: (id) => ui.isShown(id),
       selected: (id) => self.selected.get(id) ?? false,
       position: () => ui.object.position.toArray(),
+      y: () => this.onY(),
+      b: () => this.back(),
     };
   }
 
   update(_delta: number, time: number): void {
     const ui = this.ui;
-    if (ui == null || this.page === null) {
+    if (ui == null) {
+      return;
+    }
+    if (netLink.connected !== this.wasConnected) {
+      this.wasConnected = netLink.connected;
+      // A crewmate aboard sees what the host's HQ shows.
+      if (netLink.connected && netLink.isHost) this.broadcast();
+    }
+    if (this.page === null) {
       return;
     }
     this.showSeats();
     if (this.readySince > 0 && performance.now() - this.readySince > READY_MS) {
       this.readySince = 0;
-      // A guest's host picks the games; a crew made here goes on to pick one.
-      if (this.mode === 'join' || this.mode === 'link') this.close();
-      else this.go('home');
+      this.crewAboard();
       return;
     }
-    if (this.page === 'brief' && time > this.refreshAt) {
-      // The host decides capture the flag's and the battles' choices: a guest's press shows once the host's word is back.
+    if (time > this.refreshAt) {
       this.refreshAt = time + REFRESH_S;
-      this.showChoices();
+      // The host decides capture the flag's and the battles' choices: a guest's press shows once the host's word is back.
+      if (this.page === 'brief') this.showChoices();
+      if (this.page === 'calls') ui.setText('calls-status', crewCallStatus() || NO_CALL_YET);
+      if (this.page === 'field') this.showField();
+    }
+    if (seating.placements !== this.shownPlacements) {
+      // Sat down afresh (a swap, the headset's recentre) with the panel up: it comes too, in front of the eyes.
+      this.shownPlacements = seating.placements;
+      this.needsPlace = true;
     }
     if (this.world.visibilityState.peek() !== VisibilityState.Visible) {
       return;
@@ -312,29 +440,101 @@ export class StartScreenSystem extends createSystem({}) {
     }
   }
 
-  private openList(group: HqGroup): void {
-    this.group = group;
-    this.go('list');
+  // ---- Shared pages: the host decides, a guest asks -------------------------------------------
+
+  private isGuest(): boolean {
+    return netLink.connected && !netLink.isHost;
   }
 
-  private openBrief(game: HqGame | null): void {
-    if (game === null) return;
-    this.game = game;
-    if (game.id === 'free') this.freeMap = mapShown();
-    this.go('brief');
-  }
-
-  /** The value in effect in row `key` of the briefing. */
-  private current(game: HqGame, key: string): string {
-    if (game.id === 'ctf') {
-      const s = ctfSettings();
-      return key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
+  /** Go to shared page `page` (with the list's group and the briefing's game): a guest asks the host. */
+  private navTo(page: SharedPage, group: HqGroup | null, game: string): void {
+    if (this.isGuest()) {
+      this.ask({ go: page, group, game });
+      return;
     }
-    if (game.id === 'troop') return troopShown().skill;
-    if (game.id === 'skirmish') return String(unitsSkirmishSize());
-    if (game.id === 'drills') return this.drill;
-    if (game.id === 'free') return this.freeMap;
-    return '';
+    if (page === 'list') this.group = group;
+    if (page === 'brief') {
+      this.game = gameById(game);
+      this.group = this.game?.group ?? null;
+      if (this.game?.id === 'free') this.freeMap = mapShown();
+    }
+    this.setShared(page);
+  }
+
+  /** Host or alone: the crew's page is now `page` (null in the tank); this page follows unless it is on one of its own. */
+  private setShared(page: SharedPage | null): void {
+    this.sharedPage = page;
+    this.broadcast();
+    this.applyShared(page);
+  }
+
+  /** The crew's page changed: follow it from a shared page or the tank; a page of this player's own stays. */
+  private applyShared(page: SharedPage | null): void {
+    this.sharedPage = page;
+    if (this.page === null || isShared(this.page)) {
+      if (page === null) {
+        if (this.page !== null) this.close();
+      } else {
+        this.go(page);
+      }
+    }
+  }
+
+  /** Host: tell the guest what HQ shows. */
+  private broadcast(): void {
+    if (!netLink.connected || !netLink.isHost) return;
+    const event = { t: 'hq', page: this.sharedPage, group: this.group, game: this.game?.id ?? '', drill: this.drill, map: this.freeMap };
+    netLink.sendEvent(event);
+  }
+
+  /** Guest: ask the host to do what a press on a shared page does. */
+  private ask(fields: Record<string, unknown>): void {
+    const event = { t: 'hq-ask', ...fields };
+    netLink.sendEvent(event);
+  }
+
+  /** Host: a guest's press on a shared page. */
+  private answer(ask: HqAsk): void {
+    if ('go' in ask) {
+      this.navTo(ask.go, ask.group, ask.game);
+    } else if ('launch' in ask) {
+      const game = gameById(ask.launch);
+      if (game !== null) this.launch(game, ask.pick || undefined);
+    } else if ('value' in ask) {
+      if (ask.pick === 'drill') this.drill = ask.value as ObstacleName;
+      else this.freeMap = ask.value;
+      this.broadcast();
+      if (this.page === 'brief') this.showChoices();
+    } else if ('again' in ask) {
+      this.again();
+    } else if ('leave' in ask) {
+      this.leaveToHq();
+    }
+  }
+
+  /** Back to the crew's page from one of this player's own (the front page if there is none; a guest with none goes to the tank). */
+  private backToShared(): void {
+    if (this.sharedPage === null && !this.isGuest()) {
+      this.setShared('home');
+    }
+    if (this.sharedPage !== null) this.go(this.sharedPage);
+    else this.close();
+  }
+
+  /** Header Back, or B: a page up. */
+  private back(): void {
+    const page = this.page;
+    if (page === null || page === 'home') return;
+    const target = hqBack(page, this.game, this.settingsFrom);
+    if (target === null) {
+      this.close();
+    } else if (isShared(page)) {
+      this.navTo(target as SharedPage, this.group, this.game?.id ?? '');
+    } else if (isShared(target)) {
+      this.backToShared();
+    } else {
+      this.go(target);
+    }
   }
 
   private choose(r: number, c: number): void {
@@ -350,12 +550,29 @@ export class StartScreenSystem extends createSystem({}) {
       setAllySkill(value as AllySkill);
     } else if (game.id === 'skirmish') {
       setSkirmishSize(Number(value));
-    } else if (game.id === 'drills') {
-      this.drill = value as ObstacleName;
-    } else if (game.id === 'free') {
-      this.freeMap = value;
+    } else if (game.id === 'drills' || game.id === 'free') {
+      if (this.isGuest()) {
+        this.ask({ pick: game.id === 'drills' ? 'drill' : 'map', value });
+        return;
+      }
+      if (game.id === 'drills') this.drill = value as ObstacleName;
+      else this.freeMap = value;
+      this.broadcast();
     }
     this.showChoices();
+  }
+
+  /** The value in effect in row `key` of the briefing. */
+  private current(game: HqGame, key: string): string {
+    if (game.id === 'ctf') {
+      const s = ctfSettings();
+      return key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
+    }
+    if (game.id === 'troop') return troopShown().skill;
+    if (game.id === 'skirmish') return String(unitsSkirmishSize());
+    if (game.id === 'drills') return this.drill;
+    if (game.id === 'free') return this.freeMap;
+    return '';
   }
 
   /** The pick HQ keeps itself for `game` (the drill, free drive's map), for Last time. */
@@ -363,9 +580,19 @@ export class StartScreenSystem extends createSystem({}) {
     return game.id === 'drills' ? this.drill : game.id === 'free' ? this.freeMap : undefined;
   }
 
-  /** Start `game` as the dev menu's buttons do, and get out of the way. */
+  /** MOUNT UP (or Last time): a guest asks the host, who starts it for both. */
+  private launchIntent(game: HqGame, pick?: string): void {
+    if (this.isGuest()) {
+      this.ask({ launch: game.id, pick: pick ?? '' });
+      return;
+    }
+    this.launch(game, pick);
+  }
+
+  /** Start `game` as the Dev menu's buttons do, and get both players out of HQ. */
   private launch(game: HqGame, pick?: string): void {
     if (!crewControls.room) this.mode = 'solo';
+    this.setShared(null);
     this.close();
     stopRide();
     console.info(`[Start] ${game.id}${pick ? ` (${pick})` : ''}`);
@@ -404,15 +631,30 @@ export class StartScreenSystem extends createSystem({}) {
     }
   }
 
-  private playLast(): void {
+  /** The field menu's Start again: the host's last game, for both. */
+  private again(): void {
     const last = this.readLast();
     if (last !== null) this.launch(last.game, last.pick);
   }
 
-  private toMenu(tab?: MenuTab): void {
-    this.close();
-    startScreen.openMenu(tab);
+  /** Leave to HQ: every game stops and both players go to HQ's front page (a guest asks the host). */
+  private leaveToHq(): void {
+    if (this.isGuest()) {
+      this.ask({ leave: true });
+      // Out of the field menu, so the host's word opens HQ here.
+      this.close();
+      return;
+    }
+    stopRide();
+    stopModesNow();
+    if (ctfShown().phase !== 'off') stopCtf();
+    if (skirmishShown().phase !== 'off') stopSkirmish();
+    if (shownLesson() !== '') stopLesson();
+    this.page = null;
+    this.setShared('home');
   }
+
+  // ---- This player's own pages -----------------------------------------------------------------
 
   /** Play without a second player: the AI crewmate in the other seat, or nobody. */
   private alone(ai: boolean): void {
@@ -420,7 +662,37 @@ export class StartScreenSystem extends createSystem({}) {
     const item = LIVE_ITEMS.find((i) => i.key === 'aicrew');
     if (item) changeSetting(item, ai ? '1' : '0');
     this.mode = null;
-    this.go('home');
+    this.backToShared();
+  }
+
+  /** The crewmate is aboard: a crew made here goes on to pick a game; a guest follows the host's HQ (or the tank). */
+  private crewAboard(): void {
+    if (this.mode === 'join' || this.mode === 'link') {
+      if (this.sharedPage !== null) this.go(this.sharedPage);
+      else this.close();
+    } else {
+      this.backToShared();
+    }
+  }
+
+  private toMenu(tab?: MenuTab): void {
+    this.close();
+    startScreen.openMenu(tab);
+  }
+
+  private openSettings(): void {
+    if (this.page !== 'settings') this.settingsFrom = this.page ?? 'field';
+    this.go('settings');
+  }
+
+  private onY(): void {
+    if (settings.bot) return;
+    const page = this.page;
+    if (page === null) {
+      this.go('field');
+    } else if (page === 'field' || page === 'calls' || (page === 'settings' && this.settingsFrom === 'field')) {
+      this.close();
+    }
   }
 
   private startCrew(mode: 'practice' | 'host'): void {
@@ -471,6 +743,205 @@ export class StartScreenSystem extends createSystem({}) {
     this.render();
   }
 
+  // ---- Settings ---------------------------------------------------------------------------------
+
+  private initSettings(ui: PanelUi): void {
+    const live = (key: string): SettingsRow | null => {
+      const item = LIVE_ITEMS.find((i) => i.key === key);
+      if (item === undefined) return null;
+      return { label: item.label, options: item.options, current: () => item.current(settings), choose: (v) => changeSetting(item, v) };
+    };
+    const custom: Record<string, SettingsRow> = {
+      seated: {
+        label: 'Playing',
+        options: [['1', 'Seated'], ['0', 'Standing']],
+        current: () => yesNo(body.choice.seated),
+        choose: (v) => chooseBody({ raise: body.choice.raise, seated: v === '1' }),
+      },
+      mic: {
+        label: 'My microphone',
+        options: [['0', 'On'], ['1', 'Muted']],
+        current: () => yesNo(crewControls.micMuted),
+        choose: (v) => {
+          if ((v === '1') !== crewControls.micMuted) crewControls.toggleMute();
+        },
+      },
+      crewvoice: {
+        label: "Crewmate's voice",
+        options: [['0', 'On'], ['1', 'Muted']],
+        current: () => yesNo(crewControls.crewMuted),
+        choose: (v) => crewControls.setCrewMuted(v === '1'),
+      },
+    };
+    for (const tab of SETTINGS_TABS) {
+      for (const key of SETTINGS_ROWS[tab]) {
+        const row = custom[key] ?? live(key);
+        if (row !== null) this.rows.set(key, row);
+        else console.warn(`[Start] no setting ${key}`);
+      }
+      ui.on(`set-tab-${tab}`, () => {
+        this.tab = tab;
+        this.showSettings();
+      });
+    }
+    for (let r = 0; r < MAX_SETTINGS_ROWS; r++) {
+      for (let c = 0; c < MAX_SETTINGS_CHOICES; c++) {
+        ui.on(`set-row-${r}-${c}`, () => {
+          const row = this.rows.get(SETTINGS_ROWS[this.tab][r] ?? '');
+          const value = row?.options[c]?.[0];
+          if (row === undefined || value === undefined) return;
+          if (row.current() !== value) row.choose(value);
+          this.showSettings();
+        });
+      }
+    }
+    for (const item of VOLUME_ITEMS) {
+      const step = (direction: 1 | -1) => {
+        const now = Number(item.current(settings));
+        const level = stepVolume(now, direction);
+        if (now !== level) changeSetting(item, String(level));
+        this.showSettings();
+      };
+      ui.on(`set-vol-${item.key}-down`, () => step(-1));
+      ui.on(`set-vol-${item.key}-up`, () => step(1));
+    }
+    CREW_COLORS.forEach((color, i) => {
+      ui.asset.getElementById(`set-coat-${i}-dot`)?.setProperties({ backgroundColor: `#${color.toString(16).padStart(6, '0')}` } as never);
+      ui.on(`set-coat-${i}`, () => {
+        crewControls.setColor(i);
+        this.showSettings();
+      });
+    });
+    const eye = (direction: 1 | -1) => {
+      chooseBody({ raise: stepRaise(body.choice.raise, direction, EYE_RAISE_STEP, MAX_EYE_RAISE, MAX_EYE_DROP), seated: body.choice.seated });
+      this.showSettings();
+    };
+    ui.on('set-eye-down', () => eye(-1));
+    ui.on('set-eye-up', () => eye(1));
+    ui.on('set-eye-own', () => {
+      chooseBody({ raise: 0, seated: body.choice.seated });
+      this.showSettings();
+    });
+    ui.on('set-calibrate', () => {
+      this.close();
+      stopRide();
+      seating.reseat();
+      body.calibrate();
+    });
+  }
+
+  private showSettings(): void {
+    const ui = this.ui;
+    if (ui == null || this.page !== 'settings') return;
+    const inCrew = crewControls.room !== '';
+    if (this.tab === 'crew' && !inCrew) this.tab = 'comfort';
+    for (const tab of SETTINGS_TABS) {
+      ui.show(`set-tab-${tab}`, tab !== 'crew' || inCrew);
+      this.select(`set-tab-${tab}`, tab === this.tab);
+    }
+    const keys = SETTINGS_ROWS[this.tab];
+    for (let r = 0; r < MAX_SETTINGS_ROWS; r++) {
+      const row = this.rows.get(keys[r] ?? '');
+      ui.show(`set-row-${r}`, row !== undefined);
+      if (row === undefined) continue;
+      ui.setText(`set-row-${r}-label`, row.label);
+      const now = row.current();
+      for (let c = 0; c < MAX_SETTINGS_CHOICES; c++) {
+        const option = row.options[c];
+        ui.show(`set-row-${r}-${c}`, option !== undefined);
+        if (option === undefined) continue;
+        ui.setText(`set-row-${r}-${c}`, option[1]);
+        this.select(`set-row-${r}-${c}`, option[0] === now);
+      }
+    }
+    ui.show('set-sound', this.tab === 'sound');
+    for (const item of VOLUME_ITEMS) ui.setText(`set-vol-${item.key}-value`, volumeText(Number(item.current(settings))));
+    ui.show('set-you', this.tab === 'you');
+    ui.setText('set-eye-value', eyeShown(body.choice.raise));
+    CREW_COLORS.forEach((_, i) => this.ring(`set-coat-${i}`, i === crewControls.color));
+  }
+
+  /** Ring coat swatch `id` as the colour worn, or not. */
+  private ring(id: string, on: boolean): void {
+    if (this.selected.get(id) === on) return;
+    this.selected.set(id, on);
+    this.ui?.asset.getElementById(id)?.setProperties((on ? RING_ON : RING_OFF) as never);
+  }
+
+  // ---- The field menu and calls -------------------------------------------------------------------
+
+  private initField(ui: PanelUi): void {
+    ui.on('field-back', () => this.close());
+    ui.on('field-again', () => {
+      if (this.isGuest()) {
+        this.ask({ again: true });
+        this.close();
+      } else {
+        this.again();
+      }
+    });
+    ui.on('field-swap', () => {
+      // Alone, straight into the other seat; in a crew, an ask (or the answer to theirs).
+      stopRide();
+      const seat = seating.mine;
+      seating.ask(otherSeat(seating.mine));
+      // Swapped at once: close, as Back in my seat does, or the driver's accelerator ignores the trigger while it's open.
+      if (seating.mine !== seat) this.close();
+      else this.showField();
+    });
+    ui.on('field-reseat', () => {
+      this.close();
+      stopRide();
+      seating.reseat();
+    });
+    ui.on('field-calls', () => this.go('calls'));
+    ui.on('field-mic', () => {
+      crewControls.toggleMute();
+      this.showField();
+    });
+    ui.on('field-settings', () => this.openSettings());
+    ui.on('field-hq', () => this.leaveToHq());
+    ui.on('field-dev', () => this.toMenu());
+    ui.on('field-exit', () => {
+      this.close();
+      this.world.exitXR();
+    });
+    for (const call of HQ_CALLS) {
+      ui.on(`hq-call-${call}`, () => {
+        sendCrewCall(call);
+        ui.setText('calls-status', crewCallStatus() || NO_CALL_YET);
+      });
+    }
+  }
+
+  private showField(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const c = crewControls;
+    const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
+    const line = crewLine || (seating.ai ? 'Playing with the AI crewmate.' : 'Playing alone.');
+    ui.setText('field-crew', line);
+    const last = this.readLast();
+    ui.show('field-again', this.isGuest() || last !== null);
+    ui.setText('field-again', !this.isGuest() && last !== null ? `Start again: ${last.game.title}` : 'Start again');
+    ui.setText('field-swap', seating.swap === 'offered' ? 'Swap seats (they asked)' : seating.swap === 'asked' ? 'Swap seats (asked)' : 'Swap seats');
+    // Calls go somewhere with a crewmate aboard or the AI crewmate.
+    ui.show('field-calls', (netLink.connected && !settings.bot) || seating.ai);
+    ui.show('field-mic', c.micOn && !c.micError);
+    ui.setText('field-mic', c.micMuted ? 'My microphone: Muted' : 'My microphone: On');
+  }
+
+  private showCalls(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    // The gunner calls the driver, the driver the gunner.
+    ui.show('calls-drive', seating.mine === 'gunner');
+    ui.show('calls-gun', seating.mine === 'driver');
+    ui.setText('calls-status', crewCallStatus() || NO_CALL_YET);
+  }
+
+  // ---- Drawing ------------------------------------------------------------------------------------
+
   private render(): void {
     const ui = this.ui;
     if (ui == null) {
@@ -499,6 +970,9 @@ export class StartScreenSystem extends createSystem({}) {
     if (page === 'brief') this.showBrief();
     if (page === 'training') this.showTraining();
     if (page === 'join') ui.setText('start-code', codeShown(this.typed));
+    if (page === 'settings') this.showSettings();
+    if (page === 'field') this.showField();
+    if (page === 'calls') this.showCalls();
     this.showCrew();
     this.shownSeats = '';
     this.showSeats();
