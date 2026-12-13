@@ -128,7 +128,7 @@ The indicators the crew read most, and a game mode that needs no enemies, so the
 | F4.5d | Training path: crew drills | Planned | F4.5b, F4.5c | | [training.md](training.md): a range run together, then under fire (Enemy skill chosen); a host-run `training` event for both seats |
 | F4.6 | AI commander callouts for targets and directions | Cut | F1.12 | | Dropped (John, 2026-11-07) |
 | F4.7 | Callout vocabulary taught in training | Cut | F4.5, F2.6 | | Taken into F4.5c, the Commander course's last lesson |
-| F4.8 | AI crewmate in the headset: playing alone, the crewmate takes the other seat on the headset's own page | Building | F1.13 | | [ai-crewmate.md](ai-crewmate.md): John's ask (2026-12-13); the practice crewmate's brain run on the player's page, its hands setting the controls a second player's page would; the PC crewmate kept for testing multiplayer; the new menu's briefing will make it the default second seat |
+| F4.8 | AI crewmate in the headset: playing alone, the crewmate takes the other seat on the headset's own page | Headset check | F1.13 | #207 | [ai-crewmate.md](ai-crewmate.md): John's ask (2026-12-13); the practice crewmate's brain run on the player's page, its hands setting the controls a second player's page would; the PC crewmate kept for testing multiplayer; the new menu's briefing will make it the default second seat |
 
 ## Phase 5: Content and replay
 
