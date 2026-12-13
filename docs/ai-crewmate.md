@@ -9,6 +9,8 @@ John (2026-12-13): "Look at supporting an AI crewmate in the headset. The AI cre
 - **Calls.** The menu's **Crew** tab shows the Calls while the AI crewmate is aboard, with its line saying what it is doing ("AI crewmate: laying on the 100 m target"). Its own calls go on the sign in front of you and the crew board, as a second player's do.
 - **Swap seats** (You tab) moves you, and the AI crewmate takes the seat you left.
 - **A crew comes first.** A crewmate who joins takes the AI crewmate's place; when they leave it comes back if the setting is on.
+- **It waits at HQ.** While HQ's pages are up (the front page, a list, a briefing, the crew page or Settings opened from HQ), the other seat stays empty; the crewman sits down at **MOUNT UP**, and steps out again on **Leave to HQ**. The field menu (Y in the tank) and the Dev menu leave it working. (John heard it load and lay behind HQ on the Quest 3, 2026-12-13.)
+- **No power traverse with the engine off.** As gunner with the engine stopped it loads, takes the power grip and waits until the engine runs. (Before the fix, the laying divided by the traverse's speed of 0; the NaN reached the turret and its sound, which threw every frame and froze the game, 2026-12-13.)
 - **Lessons are for one.** While a training lesson runs, the AI crewmate steps out of its seat, so the lesson's tank is yours alone.
 
 ## How it works
@@ -38,7 +40,7 @@ There is no second copy of the game: the crewmate's brain and its body's posing 
 
 ## Tests
 
-`npm run build && ONLY_AI=1 npm run test:net` (and in `NET_PART=2` on CI): one page with `aicrew=1&engine=full`. The AI crewmate sits as gunner drawn in its seat; loads, lays and hits the 100 m target with its hands seen on the elevation wheel, a shell, the breech lever and the power grip; lights the driver's firing lamp; calls on the sign. After Swap seats it is the driver: it starts the engine by the Full procedure, lets off the parking brake by its lever, advances with both tillers and halts on the calls, drives to a spot touched on the map, and as commander gives CP1's heading. Off in the menu, the seat is empty. `ONLY_BOT=1` still checks the practice crewmate on its PC page, unchanged.
+`npm run build && ONLY_AI=1 npm run test:net` (and in `NET_PART=2` on CI): one page with `aicrew=1&engine=full`. At HQ the seat is empty; after Free drive's MOUNT UP the AI crewmate sits as gunner drawn in its seat; with the engine still off it loads and waits on the power grip, the turret still and no page errors; then it loads, lays and hits the 100 m target with its hands seen on the elevation wheel, a shell, the breech lever and the power grip; lights the driver's firing lamp; calls on the sign. After Swap seats it is the driver: it starts the engine by the Full procedure, lets off the parking brake by its lever, advances with both tillers and halts on the calls, drives to a spot touched on the map, and as commander gives CP1's heading. Off in the menu, the seat is empty. `ONLY_BOT=1` still checks the practice crewmate on its PC page, unchanged.
 
 `window.__bot` on the headset's page gives the AI crewmate: `ai`, `started`, `seat`, `status`, `driving`, `gunning`, `holding()`, `everHeld` and `call(name)`.
 
@@ -46,8 +48,8 @@ There is no second copy of the game: the crewmate's brain and its body's posing 
 
 On the Quest 3 after the deploy, with the cache cleared, seated, alone (no crew).
 
-1. Game menu (Y) → **You** → **AI crewmate: On**. Look over your right shoulder from the driver's seat: the crewman sits in the gunner's seat and within a few seconds its right hand takes a shell from the rack, loads and closes the breech, and its left hand goes to the elevation wheel.
-2. Start the engine (the power traverse needs it) and stay parked. The turret turns to the 100 m target and the gun fires; the sign says "Gunner: On the way!", then "Gunner: Target!". It goes on to the 250 m and 500 m targets. Say how its hands look on the controls and whether any shot missed.
+1. At HQ, take the driver's seat card and pick **AI crewmate** for the other seat. Stay on HQ's pages for half a minute: nothing in the tank moves or sounds (no shell loaded, no turret ticking). Pick **Free drive** → **MOUNT UP**. Look over your right shoulder: the crewman sits in the gunner's seat and within a few seconds its right hand takes a shell from the rack, loads and closes the breech, and its left hand goes to the elevation wheel.
+2. With the engine still off, wait 20 seconds: the crewman holds the power grip, the turret stays still and the game keeps running (this froze on 2026-12-13). Start the engine and stay parked. The turret turns to the 100 m target and the gun fires; the sign says "Gunner: On the way!", then "Gunner: Target!". It goes on to the 250 m and 500 m targets. Say how its hands look on the controls and whether any shot missed.
 3. Drive off: after a couple of seconds the sign says "Gunner: Driver, halt". Halt: it fires. Menu → **Crew** tab → Calls → **Hold fire**, then **Fire at will**.
 4. Menu → **You → Swap seats**. You are the gunner and the crewman moves to the driver's seat, its hands to the tillers.
 5. Calls → **Advance**, **Left**, **Halt**, **Right**, **Reverse**, **Halt**: the tank moves as it does with the PC crewmate. Then **Route**, and fire from its halts.

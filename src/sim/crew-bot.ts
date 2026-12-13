@@ -840,6 +840,8 @@ export const FIRE_SPEED = 0.3;
  * `accel`, nor than `gain` times the error, out of `fullRate` at full twist.
  */
 export function traverseDemand(error: number, rate: number, fullRate: number, accel: number): number {
+  // No power traverse (the engine off): the grip does nothing, and dividing by a rate of 0 would give NaN.
+  if (!(fullRate > 0)) return 0;
   if (Math.abs(error) < LAY.yawDone && Math.abs(rate) < LAY.still) return 0;
   const stopping = Math.sqrt(2 * accel * Math.abs(error)) * 0.8;
   const wanted = Math.sign(error) * Math.min(fullRate, stopping, Math.abs(error) * LAY.gain);

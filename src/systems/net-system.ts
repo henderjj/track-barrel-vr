@@ -646,7 +646,7 @@ export class NetSystem extends createSystem({}) {
     netLink.haveRemote = false;
     netLink.clockSynced = netLink.connected && session.clock.stats.samples > 0;
     // The AI crewmate sits in the other seat while this player is alone with it on (docs/ai-crewmate.md).
-    seating.ai = !netLink.connected && settings.aicrew && !settings.bot && !seating.aiOff && netLink.aiPose !== null;
+    seating.ai = !netLink.connected && settings.aicrew && !settings.bot && !seating.aiOff && !seating.atHq && netLink.aiPose !== null;
     seating.crewHere = netLink.connected || seating.ai;
     this.updatePresence(session.state, performance.now());
     if (session.state !== 'connected') {
