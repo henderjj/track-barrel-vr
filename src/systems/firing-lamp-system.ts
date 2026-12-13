@@ -186,7 +186,8 @@ export class FiringLampSystem extends createSystem({}) {
 
   /** Whether a gunner's hand is on a control with a trigger: this page's own on the gunner's page (or alone), else the crewmate's hold kinds. */
   private gunnerHandOnTrigger(): boolean {
-    if (ownsTurret()) return TRIGGER_KINDS.has(holdKindOf(handUse.left)) || TRIGGER_KINDS.has(holdKindOf(handUse.right));
+    // The AI crewmate gunning on this page (docs/ai-crewmate.md) shows its hands as a crewmate's do.
+    if (ownsTurret() && !(seating.ai && seating.crew === 'gunner')) return TRIGGER_KINDS.has(holdKindOf(handUse.left)) || TRIGGER_KINDS.has(holdKindOf(handUse.right));
     if (!netLink.haveRemote || seating.crew !== 'gunner') return false;
     const holds = netLink.remote.holds;
     return TRIGGER_KINDS.has(holds & 15) || TRIGGER_KINDS.has(holds >> 4);

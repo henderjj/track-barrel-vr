@@ -41,6 +41,7 @@ The first task, from where the crew's tank is:
 | An ally already at it | Baker is taking their flag |
 | Carrying, in our ring with our flag away | In our ring: hold here till our flag's back |
 | Carrying | Into our ring to score, 640 m |
+| Disabled (a track, the transmission or the engine out; [ctf.md](ctf.md#disabled)) | Disabled, keep firing: a new tank in 26 s |
 | Knocked out | Knocked out: a new tank in 12 s |
 | Otherwise | Halt 5 s in their ring to take it |
 

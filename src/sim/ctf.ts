@@ -21,8 +21,12 @@
  * - **Spawns** (docs/ctf-spawns.md): each team's spawns behind its farm
  *   (MapTeam.spawns: back, left, right). A match starts with the crew at
  *   the back spawn and each AI tank at its lane's spawn.
- * - **Replacements**: the crew's tank after CTF.crewBack s, mended (John's
- *   choice, docs/ctf-plan.md decision 1); an AI tank after CTF.reinforce s,
+ * - **Replacements**: the crew's tank CTF.crewBack s after it is knocked
+ *   out, mended (John's choice, docs/ctf-plan.md decision 1), or after it
+ *   is disabled (a track or the transmission broken, or the engine knocked
+ *   out): it fights on where it stands, then the crew bails out to a new
+ *   tank, and knocked out meanwhile still waits only from the disablement
+ *   (John, 12 December 2026, docs/ctf.md "Disabled"); an AI tank after CTF.reinforce s,
  *   if reinforcements are on. Each at a spawn no enemy tank is within
  *   CTF.spawn.clear of (its own lane's if that is clear, else the
  *   farthest from them), so a watched spawn isn't used. The knocked-out tank stays
@@ -106,8 +110,12 @@ export const CTF = {
   pickFor: 3,
   /** Left alone this long, s, a dropped flag goes home by itself. */
   dropReturn: 60,
-  /** The crew's replacement tank after this, s; the view fades for the last `fadeFor` s and back in after. */
-  crewBack: 15,
+  /**
+   * The crew's replacement tank this long after its tank is knocked out or
+   * disabled, whichever came first, s (John, 12 December 2026: was 15 s
+   * after knocked out); the view fades for the last `fadeFor` s and back in after.
+   */
+  crewBack: 30,
   fadeFor: 1.5,
   /** An AI tank's replacement drives out after this, s (reinforcements on). */
   reinforce: 90,
@@ -196,8 +204,10 @@ export interface CtfShared {
   captures: number;
   score: [number, number];
   flags: [CtfFlag, CtfFlag];
-  /** Since the crew's tank was knocked out, s; -1 in action. */
+  /** Since the crew's tank was disabled or knocked out, whichever came first, s; -1 in action. */
   crewDown: number;
+  /** The crew's tank is knocked out (else, with crewDown >= 0, disabled and still fighting). */
+  crewOut: boolean;
   /** The remains left by replaced tanks: x, z, heading and team, four numbers each. */
   wrecks: number[];
   /** The carriers' smoke clouds still hanging: x, z and when each was laid (the match's time, s), three numbers each. */
@@ -240,6 +250,7 @@ export function noCtf(): CtfShared {
     score: [0, 0],
     flags: [freshFlag(0, 0), freshFlag(0, 0)],
     crewDown: -1,
+    crewOut: false,
     wrecks: [],
     smoke: [],
     stats: freshStats(),
@@ -384,6 +395,7 @@ export class CaptureTheFlag {
   readonly score: [number, number] = [0, 0];
   readonly flags: [CtfFlag, CtfFlag] = [freshFlag(0, 0), freshFlag(0, 0)];
   crewDown = -1;
+  crewOut = false;
   /** Remains: x, z, heading, team for each, oldest first. */
   readonly wrecks: number[] = [];
   stats: CtfStats = freshStats();
@@ -460,6 +472,7 @@ export class CaptureTheFlag {
     this.score[0] = this.score[1] = 0;
     for (let t = 0; t < 2; t++) this.flags[t] = freshFlag(this.homes[t][0], this.homes[t][1]);
     this.crewDown = -1;
+    this.crewOut = false;
     this.crewBack = null;
     this.wrecks.length = 0;
     this.smoke.length = 0;
@@ -550,6 +563,10 @@ export class CaptureTheFlag {
     for (let i = 0; i < MAX_FIGHT; i++) {
       const u = f.units[i];
       if (!u.present) continue;
+      if (!u.ai) {
+        this.crewLoss(i, u, dt);
+        continue;
+      }
       if (u.alive) {
         this.down[i] = -1;
         continue;
@@ -557,26 +574,12 @@ export class CaptureTheFlag {
       if (this.down[i] < 0) {
         // Just knocked out.
         this.down[i] = 0;
-        this.stats.lost[u.team]++;
-        if (!u.ai) this.stats.crewLost++;
-        if (u.carrying) this.drop(1 - u.team, u.x, u.z);
+        this.lose(u);
         this.version++;
         continue;
       }
       this.down[i] += dt;
-      if (!u.ai) {
-        this.crewDown = this.down[i];
-        if (this.down[i] >= CTF.crewBack && this.crewBack === null) {
-          const s = this.spawnFor(i, 0, 0);
-          const p = this.slotAt(s, i);
-          this.wreck(u.x, u.z, u.heading, 0);
-          f.revive(i, p[0], p[1], s.heading);
-          this.crewBack = { x: p[0], z: p[1], heading: s.heading, spawn: s.name };
-          this.crewDown = -1;
-          this.down[i] = -1;
-          this.version++;
-        }
-      } else if (this.settings.reinforce && this.down[i] >= CTF.reinforce) {
+      if (this.settings.reinforce && this.down[i] >= CTF.reinforce) {
         const s = this.spawnFor(i, u.team, u.slot);
         if (!s) continue;
         const p = this.slotAt(s, i);
@@ -587,9 +590,57 @@ export class CaptureTheFlag {
         this.version++;
       }
     }
-    if (this.crew && f.units[0].alive) this.crewDown = -1;
     this.stats.crewKills = this.crew ? f.units[0].kills : 0;
     this.stats.allyKills = f.kills(0, true);
+  }
+
+  /** Tank `u` lost: counted, and its flag dropped where it stands. */
+  private lose(u: Readonly<AiTank>): void {
+    this.stats.lost[u.team]++;
+    if (!u.ai) this.stats.crewLost++;
+    if (u.carrying) this.drop(1 - u.team, u.x, u.z);
+  }
+
+  /**
+   * The crew's tank (fight id `i`): its clock runs from when it was
+   * disabled (still fighting where it stands) or knocked out, whichever came
+   * first, and at CTF.crewBack s the crew has a new tank. Knocked out, it
+   * is lost then (its flag dropped); only disabled, as the crew bails out.
+   * Mended meanwhile (Combat → Damage → Repair), the clock stops.
+   */
+  private crewLoss(i: number, u: Readonly<AiTank>, dt: number): void {
+    const disabled = u.alive && this.inner.crew.disabled === true;
+    if (u.alive && !disabled) {
+      if (this.down[i] >= 0) this.version++;
+      this.down[i] = -1;
+      this.crewDown = -1;
+      this.crewOut = false;
+      return;
+    }
+    if (!u.alive && !this.crewOut) {
+      // Just knocked out.
+      this.crewOut = true;
+      this.lose(u);
+      this.version++;
+    }
+    if (this.down[i] < 0) {
+      // Just disabled or knocked out: the clock starts.
+      this.down[i] = 0;
+      this.version++;
+    } else this.down[i] += dt;
+    this.crewDown = this.down[i];
+    if (this.down[i] < CTF.crewBack || this.crewBack !== null) return;
+    // Bailing out of a disabled tank: it is lost too.
+    if (!this.crewOut) this.lose(u);
+    const s = this.spawnFor(i, 0, 0);
+    const p = this.slotAt(s, i);
+    this.wreck(u.x, u.z, u.heading, 0);
+    this.fight.revive(i, p[0], p[1], s.heading);
+    this.crewBack = { x: p[0], z: p[1], heading: s.heading, spawn: s.name };
+    this.crewDown = -1;
+    this.crewOut = false;
+    this.down[i] = -1;
+    this.version++;
   }
 
   /**
@@ -904,6 +955,7 @@ export class CaptureTheFlag {
       score: [this.score[0], this.score[1]],
       flags: [{ ...this.flags[0] }, { ...this.flags[1] }],
       crewDown: this.crewDown,
+      crewOut: this.crewOut,
       wrecks: [...this.wrecks],
       smoke: this.smoke.flatMap((c) => [Math.round(c.x * 10) / 10, Math.round(c.z * 10) / 10, Math.round(c.laidAt * 100) / 100]),
       stats: { ...this.stats, returns: [...this.stats.returns], lost: [...this.stats.lost], reinforced: [...this.stats.reinforced] },
@@ -955,6 +1007,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     score: pair(e.score),
     flags: [flag(flags[0]), flag(flags[1])],
     crewDown: num(e.crewDown, -1),
+    crewOut: e.crewOut === true,
     wrecks,
     smoke,
     stats: {
@@ -998,7 +1051,7 @@ export function ctfLine(s: Readonly<CtfShared>): string {
     case 'on': {
       const ours = flagWhere(s, 0);
       const theirs = flagWhere(s, 1);
-      const down = s.crewDown >= 0 ? `. Knocked out: a new tank in ${Math.ceil(Math.max(0, CTF.crewBack - s.crewDown))} s` : '';
+      const down = s.crewDown >= 0 ? `. ${s.crewOut ? 'Knocked out' : 'Disabled'}: a new tank in ${crewBackIn(s.crewDown)} s` : '';
       return `${score}, ${clock(Math.max(0, s.limit - s.time))} left. Our flag: ${ours}. Theirs: ${theirs}${down}`;
     }
     default:
@@ -1100,7 +1153,11 @@ export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): Ctf
     }
     if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad', say: ['ctf-hold-here'] });
   }
-  if (was.crewDown < 0 && now.crewDown >= 0) out.push({ text: `Knocked out! A new tank behind our farm in ${CTF.crewBack} s`, tone: 'bad', say: ['ctf-knocked-out'] });
+  if (now.crewDown >= 0 && now.crewOut && !(was.crewDown >= 0 && was.crewOut)) {
+    out.push({ text: `Knocked out! A new tank behind our farm in ${crewBackIn(now.crewDown)} s`, tone: 'bad', say: ['ctf-knocked-out'] });
+  } else if (was.crewDown < 0 && now.crewDown >= 0) {
+    out.push({ text: `Disabled! Keep firing: a new tank in ${crewBackIn(now.crewDown)} s`, tone: 'bad', say: ['ctf-disabled'] });
+  }
   if (was.crewDown >= 0 && now.crewDown < 0) out.push({ text: 'New tank: back in the fight', tone: 'good', say: ['ctf-back-in'] });
   if (now.stats.reinforced[0] > was.stats.reinforced[0]) out.push({ text: 'Reinforcements: a new tank of ours coming up', tone: 'good', say: ['ctf-reinforcements'] });
   if (now.stats.reinforced[1] > was.stats.reinforced[1]) out.push({ text: 'Enemy reinforcements: another of theirs coming', tone: 'bad', say: ['ctf-enemy-reinforcements'] });
@@ -1124,6 +1181,11 @@ export function ctfClockNote(was: number, now: number, limit: number): CtfNote |
     if (at > 0 && was < at && now >= at) return note;
   }
   return null;
+}
+
+/** Whole seconds until the crew's new tank, from its time down (CtfShared.crewDown). */
+export function crewBackIn(crewDown: number): number {
+  return Math.ceil(Math.max(0, CTF.crewBack - crewDown));
 }
 
 /** How far through the replacement's fade the view is, 0 (clear) to 1 (black), from the crew's time down. */
