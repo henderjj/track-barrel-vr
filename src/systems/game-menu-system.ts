@@ -36,7 +36,7 @@ import { watchTheLamp } from './firing-lamp-system.js';
 import { startGunning, turretForward } from './turret-system.js';
 import { ride, rideStatus, setRideOption, startRide, stopRide } from './ride-system.js';
 import { headOut } from './convoy-seat-system.js';
-import { seating } from './seating.js';
+import { crewIn, seating } from './seating.js';
 import { PERISCOPE_BUTTONS, periscopeStatus } from './periscope-system.js';
 import { SIGHT_BUTTONS, sightStatus } from './sight-system.js';
 import { firingStatus } from './firing-system.js';
@@ -988,16 +988,18 @@ export class GameMenuSystem extends createSystem({}) {
     const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
     // The Calls lesson (F4.5c) shows the Crew tab's Calls even alone, to practise them on.
     const callsLesson = trainingWantsCalls();
+    // The AI crewmate aboard (docs/ai-crewmate.md) hears the Calls too.
+    const callsTab = callsLesson || seating.ai;
     ui.show('menu-crew', crewLine !== '');
-    ui.show('tab-crew', crewLine !== '' || callsLesson);
-    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsLesson);
+    ui.show('tab-crew', crewLine !== '' || callsTab);
+    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsTab);
     for (const tab of MENU_TABS) {
       ui.show(`page-${tab}`, tab === this.tab);
       this.select(`tab-${tab}`, tab === this.tab);
     }
     ui.setText('menu-crew-status', crewLine);
     // Calls go to the crewmate in the other seat: the gunner calls the driver, the driver the gunner.
-    const calls = (c.state === 'connected' && !settings.bot) || callsLesson;
+    const calls = (c.state === 'connected' && !settings.bot) || callsTab;
     ui.show('menu-calls', calls);
     ui.show('row-calls-drive', seating.mine === 'gunner');
     ui.show('row-calls-turn', seating.mine === 'gunner');
@@ -1163,7 +1165,7 @@ export class GameMenuSystem extends createSystem({}) {
     const run = shownRun();
     const shown = practiceStatusShown({
       switchingMap: mapSwitching(),
-      gunnerTaken: seating.mine === 'gunner' || (netLink.connected && seating.crew === 'gunner'),
+      gunnerTaken: seating.mine === 'gunner' || crewIn('gunner'),
       run,
       map: mapShown(),
     });

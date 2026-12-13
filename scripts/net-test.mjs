@@ -2342,6 +2342,145 @@ async function botChecks(browser) {
   return errors;
 }
 
+/**
+ * The AI crewmate (docs/ai-crewmate.md): one page alone with `aicrew=1`, the
+ * crewmate in the other seat run on the same page. As gunner it loads, lays
+ * and hits the 100 m target, its hands drawn on the controls and its calls on
+ * the player's sign; as driver it starts the engine (Full procedure), lets
+ * off the parking brake and drives on the player's calls; turned off in the
+ * menu it leaves the seat empty.
+ */
+async function aiCrewChecks(browser) {
+  const me = await openPlayer(browser, 'aicrew=1&engine=full&name=Ann');
+  const near = (a, b, within) => a && Math.hypot(...a.map((v, i) => v - b[i])) < within;
+  const aiSeat = async () => me.page.evaluate(() => ({
+    ai: window.__bot.ai,
+    started: window.__bot.started,
+    seat: window.__bot.seat,
+    mine: window.__seats.mine,
+    eye: window.__seats.eye(window.__seats.crew),
+    head: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.position.toArray(),
+    shown: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.visible ?? false,
+    legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
+  }));
+  const sat = (playerSeat, seat) => waitFor(`the AI crewmate in the ${seat}'s seat`, async () => {
+    const b = await aiSeat();
+    return b.ai && b.started && b.shown && b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
+  }, 15000).catch(() => null);
+  // Before it starts: the engine stopped and the parking brake on, for its turn as driver below.
+  await me.page.evaluate(() => { window.__drive.engine('stop'); window.__drive.parkingBrake(true); return true; });
+  const gunning = await sat('driver', 'gunner');
+  check('AI crewmate: alone with it on, it sits in the gunner\'s seat while the player drives, drawn on this page', gunning !== null, JSON.stringify(gunning ?? await aiSeat()));
+
+  // As gunner it loads, lays on the nearest target and fires; the player sees its hands on the shell, the breech lever,
+  // the power grip and the elevation wheel, hears its calls, and the driver's firing lamp lights from them. The power
+  // traverse needs the engine: the player starts it.
+  await me.page.evaluate(() => { window.__drive.engine('start'); return true; });
+  const holdsSeen = new Set();
+  const crewHolds = async () => {
+    const holds = await me.page.evaluate(() => window.__net.remotePose()?.holds ?? 0);
+    holdsSeen.add(holds & 15);
+    holdsSeen.add(holds >> 4);
+  };
+  const lampSeen = { litByHand: false };
+  const fired = await waitFor('the AI crewmate to hit a target', async () => {
+    await crewHolds();
+    const lamp = await me.page.evaluate(() => window.__firingLamp.state());
+    if (lamp.look === 'lit' && lamp.loaded && lamp.handOnTrigger && !lamp.practice) lampSeen.litByHand = true;
+    const records = await me.page.evaluate(() => window.__firing.records());
+    return records.find((r) => r.kind === 'target') ?? null;
+  }, 120000).catch(() => null);
+  const gun = await me.page.evaluate(() => ({ ...window.__bot.gunning, status: window.__bot.status, holding: window.__bot.holding() }));
+  check('AI crewmate: as gunner it loads, lays on the nearest target and hits it',
+    fired !== null && fired.target === 0 && gun.loads >= 1,
+    fired ? `"${fired.line}", ${JSON.stringify(gun)}` : JSON.stringify({ gun, records: await me.page.evaluate(() => window.__firing.records()) }));
+  check('AI crewmate: the player sees its hands on the elevation wheel, a shell, the breech lever and the power grip',
+    [7, 9, 10, 12].every((k) => holdsSeen.has(k)), `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}`);
+  check("Firing lamp: the driver's lamp lights while the AI gunner's gun is loaded with its hand on a trigger", lampSeen.litByHand, JSON.stringify(await me.page.evaluate(() => window.__firingLamp.state())));
+  const heard = await waitFor("the AI crewmate's call on the sign", async () => {
+    const c = await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }));
+    return (c.heard === 'on-the-way' || c.heard === 'target') && c.crewmate !== '' ? c : null;
+  }, 8000).catch(() => null);
+  check('AI crewmate: calls "On the way!" and "Target!", and tells the menu what it is doing', heard !== null,
+    JSON.stringify(heard ?? await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))));
+  // The player's own hands are back for the loading once it leaves the gunner's seat (checked by its driving below not
+  // carrying a shell): the swap.
+  await me.page.evaluate(() => { window.__drive.engine('stop'); window.__drive.parkingBrake(true); return true; });
+  // The brake set by this player's hand reaches the controls the tank runs on a frame later: then the AI crewmate takes over.
+  await waitFor('the parking brake on', async () => (await me.page.evaluate(() => window.__drive.shownControls().parkingBrake)), 10000).catch(() => null);
+  await me.page.evaluate(() => window.__practice.sitIn('gunner'));
+  const driving = await sat('gunner', 'driver');
+  check('AI crewmate: moves to the driver\'s seat when the player takes the gunner\'s', driving !== null, JSON.stringify(driving ?? await aiSeat()));
+
+  // As driver: the Full procedure, the parking brake, then the player's calls.
+  const tank = () => me.page.evaluate(() => window.__drive.state());
+  const started = await waitFor('the AI crewmate to start the engine', async () => {
+    await crewHolds();
+    const t = await tank();
+    return t.running ? t : null;
+  }, 40000).catch(() => null);
+  const box = await me.page.evaluate(() => ({ controls: window.__drive.controls?.() ?? null, status: window.__bot.status }));
+  check('AI crewmate: with the engine stopped, it works the instrument box (Full procedure) and starts it', started !== null,
+    `${started ? `running at ${started.rpm.toFixed(0)} rpm` : 'not started'}, ${JSON.stringify(box)}`);
+  const brakeOff = await waitFor('the AI crewmate to let off the parking brake', async () => {
+    await crewHolds();
+    const st = await me.page.evaluate(() => ({ ...window.__driverStation.state(), held: window.__bot.everHeld }));
+    return !st.parkingBrake && st.held.includes('parking-brake') ? st : null;
+  }, 20000).catch(() => null);
+  check('AI crewmate: lets off the parking brake by its lever', brakeOff !== null,
+    `held ${JSON.stringify(await me.page.evaluate(() => window.__bot.everHeld))}, brake ${brakeOff ? 'off' : 'still on'}`);
+  holdsSeen.clear();
+  await me.page.evaluate(() => window.__gameMenu.click('call-advance'));
+  const advancing = await waitFor('the AI crewmate to drive the tank forwards', async () => {
+    await crewHolds();
+    const [t, st] = await Promise.all([tank(), me.page.evaluate(() => window.__driverStation.state())]);
+    return t.speed > 1.5 && t.z < -2 && st.angles.tillerLeft > 3 && st.angles.tillerRight > 3 ? { t, st } : null;
+  }, 40000).catch(() => null);
+  check('AI crewmate: "Driver, advance" — it takes both tillers and drives the tank forwards',
+    advancing !== null && holdsSeen.has(2) && holdsSeen.has(3),
+    advancing ? `${advancing.t.speed.toFixed(1)} m/s at z ${advancing.t.z.toFixed(1)}, tillers drawn at ${advancing.st.angles.tillerLeft.toFixed(0)}° and ${advancing.st.angles.tillerRight.toFixed(0)}°, holds ${[...holdsSeen].join(', ')}`
+      : JSON.stringify({ tank: await tank(), driving: await me.page.evaluate(() => ({ ...window.__bot.driving, holding: window.__bot.holding() })) }));
+  await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
+  const halted = await waitFor('the AI crewmate to halt', async () => ((await tank()).speed === 0 ? tank() : null), 20000).catch(() => null);
+  check('AI crewmate: "Driver, halt" — it centres the tillers and the tank stops', halted !== null, JSON.stringify(halted ?? await tank()));
+
+  // F2.13 alone: a spot touched on the player's map is an order the AI driver hears on this page and drives to.
+  const startAt = await tank();
+  await me.page.evaluate(([x, z]) => window.__mapCase.touch(x, z), [startAt.x, startAt.z - 120]);
+  const going = await waitFor('the AI crewmate to drive to the spot on the map', async () => {
+    const [t, driving, nav] = await Promise.all([tank(), me.page.evaluate(() => window.__bot.driving), me.page.evaluate(() => window.__navigator.state())]);
+    return driving.mode === 'goto' && t.z < startAt.z - 5 && nav.lastSign.startsWith('To the driver') ? { driving, z: t.z, sign: nav.lastSign } : null;
+  }, 40000).catch(() => null);
+  check('AI crewmate: a spot touched on the gunner\'s map sends the AI driver there', going !== null,
+    JSON.stringify(going ?? { tank: await tank(), driving: await me.page.evaluate(() => window.__bot.driving), nav: await me.page.evaluate(() => window.__navigator.state()) }));
+  await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
+  await waitFor('the AI crewmate to halt', async () => ((await tank()).speed === 0 ? true : null), 20000).catch(() => null);
+
+  // F2.13 alone: the player driving the map course, the AI commander gives CP1's heading on the player's sign.
+  await me.page.evaluate(() => window.__practice.sitIn('driver'));
+  await sat('driver', 'gunner');
+  await me.page.evaluate(() => window.__nav.start(5));
+  const headed = await waitFor("the AI crewmate's heading for CP1", async () => {
+    const n = await me.page.evaluate(() => window.__navigator.state());
+    return n.headings >= 1 && n.lastSign.startsWith('Commander: CP1: steer') ? n : null;
+  }, 15000, 500).catch(() => null);
+  check("AI crewmate: on the map course the AI commander gives the driver CP1's heading", headed !== null, JSON.stringify(headed ?? await me.page.evaluate(() => window.__navigator.state())));
+  await me.page.evaluate(() => window.__nav.stop());
+
+  // Off in the menu: the seat is empty again, nobody drives.
+  await me.page.evaluate(() => window.__gameMenu.click('row-aicrew-1'));
+  const gone = await waitFor('the AI crewmate to leave', async () => {
+    const b = await aiSeat();
+    const status = await me.page.evaluate(() => window.__drive.status?.() ?? '');
+    return !b.ai && !b.shown ? { ...b, status } : null;
+  }, 10000).catch(() => null);
+  check('AI crewmate: turned off in the menu, it leaves the other seat empty', gone !== null, JSON.stringify(gone ?? await aiSeat()));
+
+  const errors = me.errors.filter((m) => !m.includes('net::ERR_') && !m.includes('Failed to load resource'));
+  await me.context.close();
+  return errors;
+}
+
 async function netStats(page) {
   return page.evaluate(() => {
     const n = window.__net;
@@ -2385,6 +2524,12 @@ async function main() {
   });
   const report = {};
   try {
+    if (process.env.ONLY_AI) {
+      // Quick loop for the AI crewmate on one page.
+      const aiErrors = await aiCrewChecks(browser);
+      check('No console errors', aiErrors.length === 0, aiErrors.slice(0, 3).join(' | '));
+      return;
+    }
     if (process.env.ONLY_BOT) {
       // Quick loop for the practice crewmate.
       const botErrors = await botChecks(browser);
@@ -2687,7 +2832,7 @@ async function main() {
 
       await d.context.close();
       await e.context.close();
-      pages.push(d, e, { errors: await botChecks(browser) });
+      pages.push(d, e, { errors: await botChecks(browser) }, { errors: await aiCrewChecks(browser) });
     }
 
     const errors = pages.flatMap((p) => p.errors).filter(

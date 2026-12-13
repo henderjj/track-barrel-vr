@@ -65,3 +65,13 @@ describe('in-game settings', () => {
     }
   });
 });
+
+describe('the AI crewmate setting (F4.8, docs/ai-crewmate.md)', () => {
+  it('is off unless asked for, from the URL or the menu', () => {
+    expect(parseSettings('').aicrew).toBe(false);
+    expect(parseSettings('?aicrew=1').aicrew).toBe(true);
+    expect(parseSettings('?aicrew=0').aicrew).toBe(false);
+    const item = LIVE_ITEMS.find((i) => i.key === 'aicrew');
+    expect(item?.options.map(([v]) => v)).toEqual(['1', '0']);
+  });
+});

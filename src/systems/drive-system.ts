@@ -75,7 +75,7 @@ import { startScreen } from './start-screen-system.js';
 import { handUse } from './grip-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
-import { seating } from './seating.js';
+import { crewIn, seating } from './seating.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
@@ -293,6 +293,18 @@ export function shownDriverControls(): DriverControls | null {
   return active?.shownControls ?? null;
 }
 
+/**
+ * The AI crewmate driving on this page (docs/ai-crewmate.md): the controls
+ * the tank runs on while the crewmate drives, as a crewmate's packets would
+ * fill them, kept fresh for this frame. Null with no drive.
+ */
+export function aiDriverControls(): DriverControls | null {
+  const a = active;
+  if (a == null) return null;
+  a.aiDrove();
+  return a.remoteControls;
+}
+
 /** The tank as this page draws it (the host's simulation, or the guest's copy of it), for the driver's gauges. */
 export function shownDriverState(): TankDrive | null {
   return active?.shown ?? null;
@@ -322,7 +334,7 @@ export function tankState(): Readonly<TankDrive> {
 export function driveStatus(): string {
   const s = active?.shown;
   if (s == null) return '';
-  const who = seating.mine === 'driver' ? 'You drive' : netLink.connected && seating.crew === 'driver' ? 'Your crewmate drives' : 'Nobody drives';
+  const who = seating.mine === 'driver' ? 'You drive' : crewIn('driver') ? (seating.ai ? 'The AI crewmate drives' : 'Your crewmate drives') : 'Nobody drives';
   const gear = s.grinding ? 'grinding' : s.gear === NEUTRAL ? 'neutral' : `${GEARS[s.gear].name.toLowerCase()} gear`;
   const engine = s.running ? `${Math.round(s.rpm / 10) * 10} rpm` : s.cranking ? 'cranking' : 'engine off';
   return `${who}: ${kmh(s)} km/h${s.speed < -0.05 ? ' backwards' : ''}, ${gear}, ${engine}`;
@@ -402,8 +414,15 @@ export class DriveSystem extends createSystem({}) {
   private controls = createControls();
   /** The controls the tank is driven by, as this page sees them (see shownDriverControls). */
   readonly shownControls = { ...createControls(), parkingBrake: settings.brake };
-  private remoteControls = createControls();
+  remoteControls = createControls();
   private remoteAt = Number.NEGATIVE_INFINITY;
+  /** Who drove last frame (the host). */
+  private lastDriver: 'me' | 'crew' | 'nobody' = 'nobody';
+  /** The AI crewmate wrote the crewmate's controls just now: they aren't stale. */
+  aiDrove(): void {
+    this.remoteAt = performance.now();
+    this.remoteGap = 0;
+  }
   /** The usual gap between the guest driver's packets, ms (a running average). */
   private remoteGap = 0;
   private remoteSeq = -1;
@@ -597,7 +616,7 @@ export class DriveSystem extends createSystem({}) {
   /** Who sits in the driver's seat, as this page sees it. */
   private driver(): 'me' | 'crew' | 'nobody' {
     if (seating.mine === 'driver') return 'me';
-    return netLink.connected && seating.crew === 'driver' ? 'crew' : 'nobody';
+    return crewIn('driver') ? 'crew' : 'nobody';
   }
 
   /** Host only: the tank at rest at (x, z) facing `heading`, settled on the ground, its engine as it was. */
@@ -836,6 +855,9 @@ export class DriveSystem extends createSystem({}) {
   private runHost(dt: number): void {
     let source = this.controls;
     const driver = this.driver();
+    // The AI crewmate takes the driver's seat (docs/ai-crewmate.md): its controls start as the tank's were, switches and brake as left.
+    if (driver === 'crew' && this.lastDriver !== 'crew' && seating.ai) copyControls(this.shownControls, this.remoteControls);
+    this.lastDriver = driver;
     if (driver === 'crew') {
       source = this.remoteControls;
       const stale = Math.min(CONTROLS_STALE_MAX_MS, Math.max(CONTROLS_STALE_MS, CONTROLS_STALE_GAPS * this.remoteGap));

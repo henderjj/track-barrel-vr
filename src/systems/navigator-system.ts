@@ -14,6 +14,7 @@ import { onMapTouch, showMapFix, showMapGoal } from './map-case-system.js';
 import { zeroTripCounter } from './driver-station-system.js';
 import { shownNav } from './nav-course-system.js';
 import { netLink } from './net-system.js';
+import { seating } from './seating.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 const SIGN_SECONDS = 6;
@@ -149,19 +150,28 @@ export class NavigatorSystem extends createSystem({}) {
       const event: GotoEvent = from ? { t: 'nav-goto', x, z, fx: from.x, fz: from.z } : { t: 'nav-goto', x, z };
       netLink.sendEvent(event);
       this.say('To the driver', words);
+    } else if (seating.ai && seating.crew === 'driver') {
+      // The AI crewmate drives (docs/ai-crewmate.md): it hears the order here.
+      this.say('To the driver', words);
+      this.driveThere(x, z, from);
     } else this.say('No driver aboard', words);
     console.info(`[Navigator] order: ${words}`);
   }
 
   /** The commander's order heard: the spot on this map, the order on the sign and the board, and the practice crewmate driving there. */
   private heard(x: number, z: number, from: { x: number; z: number } | null): void {
-    const t = tankState();
-    const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
     const words = this.words(x, z, from);
     this.setGoal(x, z, from, words);
     crewLog.post(`Commander: ${words}`);
     this.say('Commander', words);
+    this.driveThere(x, z, from);
+  }
+
+  /** The practice crewmate (or the AI crewmate) in the driver's seat drives to the spot ordered. */
+  private driveThere(x: number, z: number, from: { x: number; z: number } | null): void {
     if (!botDriving()) return;
+    const t = tankState();
+    const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
     // Realistic: the leg steered from where the tank really is, which is the goal only if the fix was right.
     const [ex, ez] = from ? legEnd(mx, mz, from.x, from.z, x, z, FIELD_MAP, this.legAt) : [x, z];
     // The spot as the map shows it, from where the map has the tank, back on the tank's own copy of the ground.
@@ -214,8 +224,13 @@ export class NavigatorSystem extends createSystem({}) {
     this.lastHeading = text;
     this.headings++;
     const event = { t: 'nav-heading', text };
-    netLink.sendEvent(event);
-    crewLog.post(`You: ${text}`);
+    if (netLink.connected) {
+      netLink.sendEvent(event);
+      crewLog.post(`You: ${text}`);
+    } else {
+      // The AI crewmate commands (docs/ai-crewmate.md): this player, the driver, hears it here.
+      netLink.events.get('nav-heading')?.(event);
+    }
     console.info(`[Navigator] heading: ${text}`);
   }
 

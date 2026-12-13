@@ -1,5 +1,7 @@
 # The practice crewmate in both seats (F1.13)
 
+Playing alone in the headset, the same crewmate can now sit in the other seat of the headset's own page: see [ai-crewmate.md](ai-crewmate.md) (F4.8). The PC page described here stays for testing multiplayer.
+
 One person can test either seat: a second page set to play as the **practice crewmate** (Settings → This page plays as → Practice crewmate, or `?bot=1`) joins the crew and takes the other seat. Until now it only sat and looked about; now it drives from the driver's seat and loads, lays and fires from the gunner's, through the same controls a player uses, and the two of you talk with **calls**. The sums are in [`src/sim/crew-bot.ts`](../src/sim/crew-bot.ts) and the system is [`src/systems/crew-bot-system.ts`](../src/systems/crew-bot-system.ts).
 
 ## What players experience

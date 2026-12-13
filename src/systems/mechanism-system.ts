@@ -101,7 +101,9 @@ export const scriptedHands: Record<Side, ScriptedHand | null> = { left: null, ri
 
 /** A control by its name (the practice crewmate works them), or null. */
 export function findControl(name: string): Control | null {
-  return entries.find((e) => e.control.name === name)?.control ?? null;
+  // Looked up several times a frame by the crewmates: a plain loop, so nothing is allocated.
+  for (let i = 0; i < entries.length; i++) if (entries[i].control.name === name) return entries[i].control;
+  return null;
 }
 
 /**
