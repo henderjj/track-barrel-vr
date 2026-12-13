@@ -21,7 +21,7 @@ HQ stands 1.4 m in front of the player as VR starts, 0.2 m below the eyes. It is
   - Free drive: the map, any of the six.
   - The other games have nothing to choose.
 - **Training**: the Driver, Gunner and Commander courses' lessons side by side. Done lessons say so, the next one is filled in, and **START NEXT LESSON** starts it. Any lesson can be picked.
-- **Crew**: who takes the other seat. **Nobody** (you swap seats as you need), **A friend** (makes a code to send them), **Practice crewmate on a PC**, or **Join a crew** (the keypad). In a crew it shows the code and state, **Leave crew** and **Pick a game**.
+- **Crew**: who takes the other seat. **AI crewmate** (the crewman in the other seat does its job, [ai-crewmate.md](ai-crewmate.md); it turns on the same setting as the Dev menu's You → AI crewmate), **Nobody** (you swap seats as you need), **A friend** (makes a code to send them), **Practice crewmate on a PC**, or **Join a crew** (the keypad). In a crew it shows the code and state, **Leave crew** and **Pick a game**.
 
 **Back** in the header goes up one page: a briefing to its list (Free drive's to the front page), the keypad to Crew, the rest to the front page. A picked choice is filled dark olive with buff words; nothing uses hover, which sticks under an XR ray. Every choice is at least 48 px tall (about 9 cm at 1.4 m).
 
@@ -45,7 +45,7 @@ The briefing's choices for capture the flag, the troop and the skirmish are the 
 
 ## Playing alone or in a crew
 
-- **Alone**: the other seat is empty. You swap seats as you need, as before. Free drive → MOUNT UP is the old Play solo.
+- **Alone**: with the AI crewmate it takes the other seat; with Nobody the seat is empty and you swap seats as you need, as before. The seat cards say which. Free drive → MOUNT UP is the old Play solo. The AI crewmate stays off until picked (its setting's default); making it the default second seat is a choice for John.
 - **Making a crew** (A friend, or Practice crewmate on a PC): the crew page waits with the code. Once the crewmate is aboard it says so and goes back to the front page to pick a game. **Pick a game** goes there without waiting.
 - **Joining** (by code, or a link with `?room=`): the crew page waits, then steps aside once the crewmate is aboard, as before. The host picks the games and both pages go to the map. Until step 3, the guest doesn't see the host's HQ.
 
@@ -75,4 +75,5 @@ After the deploy, clear the cache (Ctrl+Shift+R) and enter VR.
 8. Back to HQ → Training. Done lessons say "done", the next one is filled. START NEXT LESSON starts it.
 9. Back to HQ → Settings opens the Dev menu on Comfort. Dev menu opens it on the tab you used last.
 10. With a friend: Crew → A friend. Your friend joins by the code. On your page the crew page says they're aboard and goes back to the front page, and your seat cards show their name. Pick a game and MOUNT UP: both of you go to its map. On theirs HQ stepped aside once aboard.
-11. The perf HUD (X) with HQ open: the frame time, against the old start screen.
+11. Crew → AI crewmate: the front page's other seat card says AI crewmate, filled on the Crew page. MOUNT UP on any game: the crewman sits in the other seat and works it. Crew → Nobody: the seat is empty again.
+12. The perf HUD (X) with HQ open: the frame time, against the old start screen.

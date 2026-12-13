@@ -224,12 +224,14 @@ export interface CrewNow {
   aboard: boolean;
   /** The crewmate's name, '' if not known. */
   crewmate: string;
+  /** The AI crewmate (docs/ai-crewmate.md) sits in the other seat. */
+  ai: boolean;
 }
 
 /** Who sits in the seat that isn't this player's, as the seat cards say it. */
 export function otherSeatWho(c: CrewNow): string {
   if (c.room === '') {
-    return 'Nobody';
+    return c.ai ? 'AI crewmate' : 'Nobody';
   }
   if (c.aboard) {
     return c.crewmate || (c.mode === 'practice' ? 'Practice crewmate' : 'Your crewmate');

@@ -38,7 +38,7 @@ describe('HQ menu', () => {
   });
 
   it('has an element in the panel for every id the system sets', () => {
-    const wanted = ['hq-back', 'hq-title', 'hq-note', 'hq-stamp', 'hq-missions', 'hq-battle', 'hq-range', 'hq-training', 'hq-training-line', 'hq-free', 'hq-last', 'hq-last-title', 'hq-last-none', 'hq-settings', 'hq-dev', 'hq-exit', 'hq-crew', 'hq-go', 'hq-brief-line', 'hq-brief-foot', 'hq-brief-none', 'hq-lesson-next', 'hq-nobody', 'hq-seconds', 'hq-crew-box', 'hq-join-box'];
+    const wanted = ['hq-back', 'hq-title', 'hq-note', 'hq-stamp', 'hq-missions', 'hq-battle', 'hq-range', 'hq-training', 'hq-training-line', 'hq-free', 'hq-last', 'hq-last-title', 'hq-last-none', 'hq-settings', 'hq-dev', 'hq-exit', 'hq-crew', 'hq-go', 'hq-brief-line', 'hq-brief-foot', 'hq-brief-none', 'hq-lesson-next', 'hq-nobody', 'hq-ai', 'hq-seconds', 'hq-crew-box', 'hq-join-box'];
     for (let i = 0; i < MAX_HQ_ITEMS; i++) wanted.push(`hq-item-${i}`, `hq-item-${i}-title`, `hq-item-${i}-line`, `hq-item-${i}-foot`);
     for (let r = 0; r < MAX_HQ_ROWS; r++) {
       wanted.push(`hq-row-${r}`, `hq-row-${r}-label`);
@@ -67,7 +67,7 @@ describe('HQ menu', () => {
       seatRole('driver', false, false),
       lessonLabel('Gears', true, false),
       trainingLine(3, 14),
-      otherSeatWho({ room: 'QRST', mode: 'host', aboard: false, crewmate: '' }),
+      otherSeatWho({ room: 'QRST', mode: 'host', aboard: false, crewmate: '', ai: false }),
       ...LESSONS.map((l) => l.title),
     ];
     expect(words.filter((w) => !/^[\x20-\x7e]*$/.test(w))).toEqual([]);
@@ -90,10 +90,11 @@ describe('HQ menu', () => {
   });
 
   it('says who takes the other seat', () => {
-    expect(otherSeatWho({ room: '', mode: 'solo', aboard: false, crewmate: '' })).toBe('Nobody');
-    expect(otherSeatWho({ room: 'QRST', mode: 'host', aboard: false, crewmate: '' })).toBe('Friend (code QRST)');
-    expect(otherSeatWho({ room: 'QRST', mode: 'host', aboard: true, crewmate: 'Ann' })).toBe('Ann');
-    expect(otherSeatWho({ room: 'QRST', mode: 'practice', aboard: false, crewmate: '' })).toContain('Practice crewmate');
+    expect(otherSeatWho({ room: '', mode: 'solo', aboard: false, crewmate: '', ai: false })).toBe('Nobody');
+    expect(otherSeatWho({ room: '', mode: 'solo', aboard: false, crewmate: '', ai: true })).toBe('AI crewmate');
+    expect(otherSeatWho({ room: 'QRST', mode: 'host', aboard: false, crewmate: '', ai: false })).toBe('Friend (code QRST)');
+    expect(otherSeatWho({ room: 'QRST', mode: 'host', aboard: true, crewmate: 'Ann', ai: false })).toBe('Ann');
+    expect(otherSeatWho({ room: 'QRST', mode: 'practice', aboard: false, crewmate: '', ai: false })).toContain('Practice crewmate');
     expect(seatRole('driver', true, false)).toBe('DRIVER');
     expect(seatRole('gunner', false, false)).toContain('SIT HERE');
     expect(seatRole('gunner', false, true)).toContain('SWAP');

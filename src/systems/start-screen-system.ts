@@ -2,6 +2,7 @@ import { createSystem, type UIKitMLAsset, VisibilityState } from '@iwsdk/core';
 import { codeShown, crewScreen, type MenuTab, type PlayMode, seatsLine, typeCode } from '../game-flow.js';
 import { crewControls, onCrewChange } from '../net/crew-controls.js';
 import { makeRoomCode, normaliseRoomCode } from '../net/lobby-protocol.js';
+import { changeSetting, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
 import { SEAT_IDS, type SeatId } from '../sim/cabin.js';
 import type { CtfLength, CtfStyle } from '../sim/ctf.js';
@@ -104,7 +105,8 @@ interface LastGame {
  * controller ray or on the flat page with the mouse. John's flow B: pick
  * the game first (Missions, Battle, Range and biathlon, Training, Free
  * drive), read its briefing and set its few choices, then MOUNT UP; the
- * crew (who takes the other seat) is a strip on the front page and on each
+ * crew (who takes the other seat: the AI crewmate, nobody, a friend or the
+ * practice crewmate on a PC) is a strip on the front page and on each
  * briefing, its own page one press away.
  *
  * Every game starts through the same calls as the dev menu's buttons, so a
@@ -182,11 +184,9 @@ export class StartScreenSystem extends createSystem({}) {
     });
 
     // The crew page: who takes the other seat.
-    ui.on('hq-nobody', () => {
-      if (crewControls.room) crewControls.leave();
-      this.mode = null;
-      this.go('home');
-    });
+    ui.on('hq-nobody', () => this.alone(false));
+    // The AI crewmate (F4.8, docs/ai-crewmate.md) is the game menu's live setting; a crewmate who joins takes its place.
+    ui.on('hq-ai', () => this.alone(true));
     ui.on('start-practice', () => this.startCrew('practice'));
     ui.on('start-host', () => this.startCrew('host'));
     ui.on('start-join', () => {
@@ -414,6 +414,15 @@ export class StartScreenSystem extends createSystem({}) {
     startScreen.openMenu(tab);
   }
 
+  /** Play without a second player: the AI crewmate in the other seat, or nobody. */
+  private alone(ai: boolean): void {
+    if (crewControls.room) crewControls.leave();
+    const item = LIVE_ITEMS.find((i) => i.key === 'aicrew');
+    if (item) changeSetting(item, ai ? '1' : '0');
+    this.mode = null;
+    this.go('home');
+  }
+
   private startCrew(mode: 'practice' | 'host'): void {
     this.mode = mode;
     console.info(`[Start] ${mode === 'practice' ? 'practice crewmate' : 'new crew'}`);
@@ -578,12 +587,15 @@ export class StartScreenSystem extends createSystem({}) {
     }
     const c = crewControls;
     const aboard = netLink.connected;
-    const key = `${seating.mine}:${seating.crew}:${aboard}:${seating.swap}:${c.room}:${c.crewmate}:${this.mode}`;
+    const ai = settings.aicrew && !settings.bot;
+    const key = `${seating.mine}:${seating.crew}:${aboard}:${seating.swap}:${c.room}:${c.crewmate}:${this.mode}:${ai}`;
     if (key === this.shownSeats) {
       return;
     }
     this.shownSeats = key;
-    const other = otherSeatWho({ room: c.room, mode: this.mode, aboard, crewmate: c.crewmate });
+    const other = otherSeatWho({ room: c.room, mode: this.mode, aboard, crewmate: c.crewmate, ai });
+    this.select('hq-ai', ai && c.room === '');
+    this.select('hq-nobody', !ai && c.room === '');
     for (const seat of SEAT_IDS as readonly SeatId[]) {
       const mine = seat === seating.mine;
       for (const at of ['start', 'hq-brief']) {

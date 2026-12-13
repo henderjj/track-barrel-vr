@@ -14,8 +14,8 @@
   - brief: a game's briefing: what it is, up to three rows of choices
     (hq-row-<r>-<c>, six choices at most), both seats and MOUNT UP.
   - training: the three courses' lessons by seat, and Start next lesson.
-  - crew: who takes the other seat (nobody, a friend, the practice crewmate
-    on a PC, or join a friend's crew), and a crew's code and state.
+  - crew: who takes the other seat (the AI crewmate, nobody, a friend, the
+    practice crewmate on a PC, or join a friend's crew), and a crew's code and state.
   - join: a keypad for a friend's code.
 
   Every choice is a whole card or button, at least 50 px tall; nothing uses
@@ -565,6 +565,10 @@
     <div class="row" style="gap: 18px">
       <div id="hq-seconds" class="choices" style="gap: 8px">
         <div class="choice-label">Who takes the other seat?</div>
+        <div id="hq-ai" class="second">
+          <div class="second-title">AI crewmate</div>
+          <div class="second-line">The crewman takes the other seat's job</div>
+        </div>
         <div id="hq-nobody" class="second">
           <div class="second-title">Nobody</div>
           <div class="second-line">You swap seats as you need</div>
