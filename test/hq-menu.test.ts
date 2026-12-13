@@ -60,6 +60,21 @@ describe('HQ menu', () => {
     expect(ctf.rows[2].options.map(([v]) => v)).toEqual(Object.keys(CTF.lengths));
   });
 
+  it('writes only plain ASCII, the only glyphs that draw on HQ', () => {
+    const words = [
+      ...HQ_GAMES.flatMap((g) => [g.title, g.line, g.foot, g.brief, ...g.rows.flatMap((r) => [r.label, ...r.options.map(([, l]) => l)])]),
+      seatRole('gunner', false, true),
+      seatRole('driver', false, false),
+      lessonLabel('Gears', true, false),
+      trainingLine(3, 14),
+      otherSeatWho({ room: 'QRST', mode: 'host', aboard: false, crewmate: '' }),
+      ...LESSONS.map((l) => l.title),
+    ];
+    expect(words.filter((w) => !/^[\x20-\x7e]*$/.test(w))).toEqual([]);
+    // The panel's own words too, outside its comment.
+    expect(markup.replace(/<!--[\s\S]*?-->/, '').match(/[^\x00-\x7e]/g)).toBeNull();
+  });
+
   it('offers every map to free drive', () => {
     expect(gameById('free')!.rows[0].options.map(([v]) => v)).toEqual(MAPS.map((m) => m.id));
   });
@@ -85,7 +100,7 @@ describe('HQ menu', () => {
   });
 
   it('marks lessons done and the next one', () => {
-    expect(lessonLabel('Gears', true, false)).toBe('Gears · done');
+    expect(lessonLabel('Gears', true, false)).toBe('Gears (done)');
     expect(lessonLabel('Gears', false, true)).toBe('Next: Gears');
     expect(trainingLine(0, 14)).toBe('Driver, gunner and commander courses');
     expect(trainingLine(3, 14)).toContain('3 of 14');

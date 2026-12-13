@@ -61,7 +61,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     group: 'missions',
     title: 'Capture the flag',
     line: "Take the enemy's flag from their farm and bring it home. AI tanks fight on both sides.",
-    foot: 'Two Farms · 3 to 5 a side',
+    foot: 'Two Farms, 3 to 5 a side',
     brief: 'Their flag is at the north farm. Cross by the bridge or the fords, take it and bring it home to ours.',
     rows: [
       { key: 'style', label: 'Style', options: CTF_STYLES.map((s) => [s, CTF_STYLE_LABELS[s]] as const) },
@@ -110,7 +110,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     group: 'battle',
     title: 'Advance with a troop',
     line: 'The same advance, with two allied tanks beside you.',
-    foot: 'Training area · two allies',
+    foot: 'Training area, two allies',
     brief: 'Advance up the range road with two more tanks of your troop. They spot and fire as well as their skill allows.',
     rows: [{ key: 'skill', label: "Allies' skill", options: ALLY_SKILLS.map((s) => [s, SKILL_LABELS[s] ?? s] as const) }],
   },
@@ -119,7 +119,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     group: 'battle',
     title: 'Skirmish',
     line: 'AI tanks on both sides fight across the farms. Yours is one of them.',
-    foot: 'Two Farms · 2 to 5 a side',
+    foot: 'Two Farms, 2 to 5 a side',
     brief: 'Two troops meet across Two Farms. Knock out the enemy tanks before they knock out yours.',
     rows: [{ key: 'size', label: 'Tanks a side', options: SKIRMISH.sizes.map((n) => [String(n), String(n)] as const) }],
   },
@@ -240,13 +240,13 @@ export function otherSeatWho(c: CrewNow): string {
   return c.mode === 'host' ? `Friend (code ${c.room})` : 'Joining...';
 }
 
-/** A seat card's small capitals: the seat, and what pressing it does when the player sits in the other one. */
+/** A seat card's small capitals: the seat, and what pressing it does when the player sits in the other one. (Only plain ASCII draws on HQ: UIKit draws a middle dot, an en dash or even an underscore as a square.) */
 export function seatRole(seat: 'driver' | 'gunner', mine: boolean, aboard: boolean): string {
   const name = seat === 'driver' ? 'DRIVER' : 'GUNNER';
   if (mine) {
     return name;
   }
-  return `${name} · PRESS TO ${aboard ? 'ASK TO SWAP' : 'SIT HERE'}`;
+  return `${name} - ${aboard ? 'ASK TO SWAP' : 'SIT HERE'}`;
 }
 
 /** A lesson button's words: done lessons say so, the next one is marked. */
@@ -254,7 +254,7 @@ export function lessonLabel(title: string, done: boolean, next: boolean): string
   if (next) {
     return `Next: ${title}`;
   }
-  return done ? `${title} · done` : title;
+  return done ? `${title} (done)` : title;
 }
 
 /** The Training card's line on the front page. */
@@ -262,7 +262,7 @@ export function trainingLine(done: number, total: number): string {
   if (done === 0) {
     return 'Driver, gunner and commander courses';
   }
-  return done >= total ? `All ${total} lessons done` : `Driver, gunner, commander · ${done} of ${total} done`;
+  return done >= total ? `All ${total} lessons done` : `${done} of ${total} lessons done`;
 }
 
 /** localStorage key for the game started last, for HQ's Last time card. */

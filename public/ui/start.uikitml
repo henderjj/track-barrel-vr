@@ -81,6 +81,7 @@
     font-family: typewriter;
     font-size: 19px;
     cursor: pointer;
+    text-align: center;
   }
 
   .title {
@@ -214,6 +215,7 @@
     font-family: typewriter;
     font-size: 19px;
     cursor: pointer;
+    text-align: center;
   }
 
   .quiet {
@@ -239,6 +241,7 @@
     font-size: 26px;
     letter-spacing: 2px;
     cursor: pointer;
+    text-align: center;
   }
 
   .hint {
@@ -375,6 +378,7 @@
     font-family: typewriter;
     font-size: 21px;
     cursor: pointer;
+    text-align: center;
   }
 </style>
 <div id="start-root" class="root">
@@ -396,7 +400,7 @@
         <div id="start-seat-gunner-role" class="seat-role">GUNNER</div>
         <div id="start-seat-gunner-who" class="seat-who">Nobody</div>
       </div>
-      <div id="hq-crew" class="seat" style="flex-grow: 0; width: 132px; align-items: center">
+      <div id="hq-crew" class="seat" style="flex-grow: 0; flex-shrink: 0; flex-basis: 120px; align-items: center">
         <div class="seat-role">CREW</div>
         <div class="seat-who">Change</div>
       </div>

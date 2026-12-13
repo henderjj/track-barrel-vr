@@ -60,7 +60,7 @@ export function crewScreen(mode: PlayMode, state: SessionState, room: string, de
 
 /** The code typed so far on the join page, with blanks for the letters still to come. */
 export function codeShown(typed: string): string {
-  return [0, 1, 2, 3].map((i) => typed[i] ?? '_').join(' ');
+  return [0, 1, 2, 3].map((i) => typed[i] ?? '-').join(' ');
 }
 
 /** `typed` with key `key` pressed: a letter is added (up to four), 'del' removes the last. */

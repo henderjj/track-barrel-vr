@@ -9,7 +9,7 @@ describe('start screen', () => {
       typed = typeCode(typed, key);
     }
     expect(typed).toBe('ACDE');
-    expect(codeShown('AC')).toBe('A C _ _');
+    expect(codeShown('AC')).toBe('A C - -');
     expect(typeCode('', 'del')).toBe('');
     expect(typeCode('A', '1')).toBe('A');
   });
