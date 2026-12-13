@@ -44,6 +44,8 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => s.bumps,
   },
+  // The AI crewmate in the other seat when playing alone (docs/ai-crewmate.md): in the You tab, under Seat.
+  { key: 'aicrew', label: 'AI crewmate', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.aicrew) },
   // The drive (F1.16, F1.17): shown in the menu's Driving section.
   {
     key: 'gearbox',

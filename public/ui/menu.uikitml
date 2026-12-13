@@ -413,6 +413,16 @@
               <Button id="menu-swap" class="choice" size="sm" variant="secondary">Swap seats</Button>
             </div>
           </div>
+          <div id="row-aicrew" class="setting">
+            <div id="row-aicrew-label" class="label">Setting</div>
+            <div id="row-aicrew-choices" class="choices">
+              <Button id="row-aicrew-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
+          <div id="menu-aicrew-hint" class="hint">Playing alone, the AI crewmate takes the other seat. A crewmate who joins takes its place.</div>
           <div class="setting">
             <div class="label">Calibration</div>
             <div class="choices">

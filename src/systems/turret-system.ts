@@ -98,6 +98,15 @@ export function takeTriggerPulls(): number {
   return n;
 }
 
+/**
+ * The AI crewmate's hands on the gunner's controls (docs/ai-crewmate.md):
+ * the power grip's twist and the elevation handwheel's angle, rad, while its
+ * hand holds them, or null. The turret takes them as a hand's (unless this
+ * player's hand holds the control), so they turn the turret and the gun and
+ * are drawn turned. CrewBotSystem sets them each frame.
+ */
+export const aiGunner = { twist: null as number | null, wheel: null as number | null };
+
 /** Pull the gun's trigger as a hand on the power grip would: Practice → Ready to fire → Driver's lamp's pretend gunner (F2.5). Only the gunner's page's pulls fire. */
 export function pullTrigger(): void {
   if (active?.isOwner()) active.triggerPulls++;
@@ -407,6 +416,11 @@ export class TurretSystem extends createSystem({}) {
     const o = this.override;
     if (o?.elevation !== undefined && !this.elevationWheel.anyHeld) {
       this.elevationWheel.angle = wheelForElevation(o.elevation * DEG);
+    }
+    // The AI crewmate's hands (docs/ai-crewmate.md), as the kit moves a control with a hand on it.
+    if (seating.ai && seating.crew === 'gunner') {
+      if (aiGunner.twist !== null && !this.grip.anyHeld) this.grip.angle = aiGunner.twist;
+      if (aiGunner.wheel !== null && !this.elevationWheel.anyHeld) this.elevationWheel.angle = aiGunner.wheel;
     }
     const input = this.hands;
     input.traverse = o?.traverse ?? this.grip.demand();

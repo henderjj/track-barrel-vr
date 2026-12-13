@@ -11,6 +11,16 @@ export const seating = {
   mine: settings.seat,
   /** The crewmate's seat, while there is a crewmate. */
   crew: otherSeat(settings.seat),
+  /**
+   * The AI crewmate sits in `crew` on this page (docs/ai-crewmate.md):
+   * playing alone with the AI crewmate setting on. NetSystem sets it at the
+   * start of each frame; joining a crew takes the AI out.
+   */
+  ai: false,
+  /** Something on this page wants the other seat empty for now, the AI crewmate out of it: a training lesson (TrainingSystem). */
+  aiOff: false,
+  /** Someone sits in `crew`: a crewmate joined, or the AI crewmate (NetSystem sets it with `ai`). */
+  crewHere: false,
   /** The turret's angle from facing forward, rad, positive to the left, as drawn on this page (TurretSystem sets it, F1.8). */
   turretYaw: 0,
   /** How fast the turret is traversing, rad/s (TurretSystem; the comfort vignette adds it for the gunner). */
@@ -68,3 +78,8 @@ export const seating = {
    */
   atSight: false,
 };
+
+/** Whether the crewmate (a second player or the AI crewmate) sits in `seat`. */
+export function crewIn(seat: SeatId): boolean {
+  return seating.crewHere && seating.crew === seat;
+}

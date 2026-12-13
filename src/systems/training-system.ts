@@ -379,6 +379,8 @@ export class TrainingSystem extends createSystem({}) {
     const now = this.time;
     this.fillProbe();
     const run = this.run;
+    // A lesson is for one player: the AI crewmate steps out while one is on (docs/ai-crewmate.md).
+    seating.aiOff = run.phase === 'setup' || run.phase === 'on';
     if (run.phase === 'setup') this.setUp(now);
     if (run.phase === 'on') {
       if (run.pendingEnter >= 0) this.enter(now);

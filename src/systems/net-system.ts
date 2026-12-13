@@ -144,6 +144,13 @@ export const netLink = {
   scriptedSqueeze: { left: false, right: false },
   /** A head pose to send instead of the camera's (the practice crewmate), or null. */
   headOverride: null as ((nowMs: number) => PoseSample) | null,
+  /**
+   * The AI crewmate's pose on this page (docs/ai-crewmate.md), or null: it
+   * fills `out`'s head, hand positions, flags, holds and feet and says which
+   * hands squeeze, and NetSystem draws it as it draws a crewmate who joined.
+   * Set by CrewBotSystem; false while it has nothing to show.
+   */
+  aiPose: null as ((out: AvatarPose, squeeze: { left: boolean; right: boolean }) => boolean) | null,
   /** Where this player's feet are, m above the hull floor (their seat's floor: SeatSystem sets it). */
   feet: 0,
   /** Feet to send instead (the practice crewmate), or null. */
@@ -638,8 +645,12 @@ export class NetSystem extends createSystem({}) {
     netLink.isHost = session.isHost || !netLink.connected;
     netLink.haveRemote = false;
     netLink.clockSynced = netLink.connected && session.clock.stats.samples > 0;
+    // The AI crewmate sits in the other seat while this player is alone with it on (docs/ai-crewmate.md).
+    seating.ai = !netLink.connected && settings.aicrew && !settings.bot && !seating.aiOff && netLink.aiPose !== null;
+    seating.crewHere = netLink.connected || seating.ai;
     this.updatePresence(session.state, performance.now());
     if (session.state !== 'connected') {
+      if (seating.ai && this.drawAi(delta)) return;
       if (this.crewman.head.visible) {
         this.setRemoteVisible(false, 0);
       }
@@ -704,6 +715,30 @@ export class NetSystem extends createSystem({}) {
       this.placeVoice();
     }
   }
+
+  /** The AI crewmate: its pose as it is now (no network, no delay), drawn as a crewmate's. False if it has none to show. */
+  private drawAi(dt: number): boolean {
+    const r = this.remote;
+    const squeeze = this.aiSqueeze;
+    if (!netLink.aiPose?.(r, squeeze)) return false;
+    // A scarf of another colour from this player's.
+    const color = (crewControls.color + Math.floor(CREW_COLORS.length / 2)) % CREW_COLORS.length;
+    if (this.remoteColor !== color) this.recolorRemote(color);
+    // Its hands are scripted: held as a player would, facing the way the head does.
+    this.tmpQuat.set(r.head.qx, r.head.qy, r.head.qz, r.head.qw);
+    this.tmpEuler.setFromQuaternion(this.tmpQuat, 'YXZ');
+    this.scriptedGrip.setFromAxisAngle(this.yAxis, this.tmpEuler.y).multiply(this.gripPitch);
+    this.holdScripted(r.left);
+    this.holdScripted(r.right);
+    copyCurls(squeeze.left ? SCRIPTED_HOLDING : SCRIPTED_RELAXED, r.leftFingers);
+    copyCurls(squeeze.right ? SCRIPTED_HOLDING : SCRIPTED_RELAXED, r.rightFingers);
+    this.haveRemote = true;
+    netLink.haveRemote = true;
+    netLink.remoteAtMs = performance.now();
+    this.applyRemote(dt);
+    return true;
+  }
+  private readonly aiSqueeze = { left: false, right: false };
 
   /** Whether the crewmate is here, from the session's state and how long ago anything arrived from them. */
   private updatePresence(state: SessionState, now: number): void {
