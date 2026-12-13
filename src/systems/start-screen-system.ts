@@ -948,6 +948,8 @@ export class StartScreenSystem extends createSystem({}) {
       return;
     }
     startScreen.open = this.page !== null;
+    // At HQ (not the field menu, nor the Dev menu over it): the AI crewmate keeps out of the tank until MOUNT UP.
+    seating.atHq = this.page !== null && this.sharedPage !== null;
     if (this.page === null) {
       ui.setVisible(false);
       return;

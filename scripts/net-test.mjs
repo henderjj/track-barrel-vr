@@ -2394,21 +2394,45 @@ async function aiCrewChecks(browser) {
     const b = await aiSeat();
     return b.ai && b.started && b.shown && b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
   }, 15000).catch(() => null);
+  // At HQ it keeps out of the tank (John heard it load and lay behind HQ's front page on the Quest): the seat waits
+  // for MOUNT UP. Free drive's briefing is the quickest way in.
+  await me.page.waitForTimeout(2000);
+  const atHq = await me.page.evaluate(() => ({ page: window.__startScreen.page, ai: window.__bot.ai, started: window.__bot.started, holding: window.__bot.holding() }));
+  check('AI crewmate: at HQ it waits out of the tank (not loading or laying) until MOUNT UP',
+    atHq.page === 'home' && !atHq.ai && !atHq.started, JSON.stringify(atHq));
+  await me.page.evaluate(() => { window.__startScreen.click('hq-free'); window.__startScreen.click('hq-go'); return true; });
   // Before it starts: the engine stopped and the parking brake on, for its turn as driver below.
   await me.page.evaluate(() => { window.__drive.engine('stop'); window.__drive.parkingBrake(true); return true; });
   const gunning = await sat('driver', 'gunner');
   check('AI crewmate: alone with it on, it sits in the gunner\'s seat while the player drives, drawn on this page', gunning !== null, JSON.stringify(gunning ?? await aiSeat()));
 
-  // As gunner it loads, lays on the nearest target and fires; the player sees its hands on the shell, the breech lever,
-  // the power grip and the elevation wheel, hears its calls, and the driver's firing lamp lights from them. The power
-  // traverse needs the engine: the player starts it.
-  await me.page.evaluate(() => { window.__drive.engine('start'); return true; });
+  // The hold kinds its hands are drawn with, from here (the loading comes first).
   const holdsSeen = new Set();
   const crewHolds = async () => {
     const holds = await me.page.evaluate(() => window.__net.remotePose()?.holds ?? 0);
     holdsSeen.add(holds & 15);
     holdsSeen.add(holds >> 4);
   };
+  // With the engine off the power traverse has no speed: it loads and waits on the grip, the turret still and the game
+  // running (a NaN twist here once froze the Quest).
+  const loadedOff = await waitFor('the AI crewmate to load with the engine off', async () => {
+    await crewHolds();
+    const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
+    return g.loads >= 1 ? g : null;
+  }, 30000).catch(() => null);
+  await me.page.waitForTimeout(1000);
+  const engineOff = await me.page.evaluate(() => new Promise((done) => {
+    const t = window.__turret.state();
+    requestAnimationFrame(() => requestAnimationFrame(() => done({ yaw: t.yaw, twist: t.twist, rate: t.rate, after: window.__turret.state().yaw })));
+  }));
+  check('AI crewmate: with the engine off it loads and waits on the power grip, the turret still (no NaN, no freeze)',
+    loadedOff !== null && engineOff.yaw === 0 && engineOff.after === 0 && engineOff.twist === 0 && engineOff.rate === 0 && me.errors.length === 0,
+    JSON.stringify({ loadedOff, engineOff, errors: me.errors.slice(0, 2) }));
+
+  // As gunner it loads, lays on the nearest target and fires; the player sees its hands on the shell, the breech lever,
+  // the power grip and the elevation wheel, hears its calls, and the driver's firing lamp lights from them. The power
+  // traverse needs the engine: the player starts it.
+  await me.page.evaluate(() => { window.__drive.engine('start'); return true; });
   const lampSeen = { litByHand: false };
   const fired = await waitFor('the AI crewmate to hit a target', async () => {
     await crewHolds();

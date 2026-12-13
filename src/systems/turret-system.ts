@@ -419,8 +419,11 @@ export class TurretSystem extends createSystem({}) {
     }
     // The AI crewmate's hands (docs/ai-crewmate.md), as the kit moves a control with a hand on it.
     if (seating.ai && seating.crew === 'gunner') {
-      if (aiGunner.twist !== null && !this.grip.anyHeld) this.grip.angle = aiGunner.twist;
-      if (aiGunner.wheel !== null && !this.elevationWheel.anyHeld) this.elevationWheel.angle = aiGunner.wheel;
+      // Never a non-finite value: a NaN here once froze the game (the turret sound threw every frame).
+      const twist = aiGunner.twist;
+      const wheel = aiGunner.wheel;
+      if (twist !== null && Number.isFinite(twist) && !this.grip.anyHeld) this.grip.angle = twist;
+      if (wheel !== null && Number.isFinite(wheel) && !this.elevationWheel.anyHeld) this.elevationWheel.angle = wheel;
     }
     const input = this.hands;
     input.traverse = o?.traverse ?? this.grip.demand();
