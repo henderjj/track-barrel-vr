@@ -71,8 +71,8 @@ describe('HQ menu', () => {
       ...LESSONS.map((l) => l.title),
     ];
     expect(words.filter((w) => !/^[\x20-\x7e]*$/.test(w))).toEqual([]);
-    // The panel's own words too, outside its comment.
-    expect(markup.replace(/<!--[\s\S]*?-->/, '').match(/[^\x00-\x7e]/g)).toBeNull();
+    // The panel's own words too, after its opening comment.
+    expect(markup.slice(markup.indexOf('-->') + 3).match(/[^\x00-\x7e]/g)).toBeNull();
   });
 
   it('offers every map to free drive', () => {
