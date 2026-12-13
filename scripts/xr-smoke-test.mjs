@@ -2866,7 +2866,7 @@ async function main() {
   // brake starts on in the game (F1.18): the test starts with it off
   // (`brake=0`), as its driving steps drive at once, and its own check of
   // the brake sets it.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0"), true)');
+  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0&devmenu=1"), true)');
 
   try {
     iwsdk(['browser', 'reload'], {});
@@ -2937,8 +2937,48 @@ async function main() {
  * biathlon race and the ammunition types (and, nightly, the lever test,
  * the mechanism kit and riding the tank).
  */
+/**
+ * 0c. The field menu (docs/game-menu.md): with the `devmenu` setting off, Y
+ *     opens HQ's field menu in front of the player instead of the Dev menu;
+ *     its Settings page changes the vignette at a ray click; B goes back to
+ *     the field menu and Y shuts it. (The other steps keep `devmenu` on, so
+ *     Y opens the Dev menu as before.)
+ */
+async function theFieldMenu() {
+  const press = async (device) => {
+    const holdMs = Math.max(300, 2.5 * slowestFrameMs());
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 4, value: 1 }] });
+    await sleep(holdMs);
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 4, value: 0 }] });
+    await sleep(300);
+  };
+  const hq = () => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, tab: window.__startScreen.tab, dev: window.__gameMenu.open, crew: window.__startScreen.text("field-crew") })');
+  evalInApp('(window.__settings.devmenu = false, true)');
+  await press('controller-left');
+  const field = await waitFor('the field menu', () => { const s = hq(); return s.page === 'field' && s.visible ? s : null; }, 5000).catch(() => hq());
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-field-menu.png'], {});
+  await rayClick(elementPosition('start-panel', 'field-settings'), panelYaw('start-panel'));
+  const settingsPage = hq();
+  const vignette = () => evalInApp('({ v: window.__settings.vignette, lit: window.__startScreen.selected("set-row-0-1") })');
+  const before = evalInApp('window.__settings.vignette');
+  await rayClick(elementPosition('start-panel', 'set-row-0-1'), panelYaw('start-panel'));
+  const light = vignette();
+  await press('controller-right');
+  const backed = hq();
+  await press('controller-left');
+  const shut = hq();
+  // Put the vignette back as it was, and Y back on the Dev menu for the steps after.
+  evalInApp(`(() => { const s = window.__startScreen; s.y(); s.click('field-settings'); const i = [0, 0.3, 0.5, 0.8].indexOf(${before}); if (i >= 0) s.click('set-row-0-' + i); s.y(); window.__settings.devmenu = true; return true; })()`);
+  check('Y opens the field menu in front of the player, its Settings set the vignette, B goes back and Y shuts it',
+    field.page === 'field' && field.visible && !field.dev && field.crew === 'Playing alone.' &&
+      settingsPage.page === 'settings' && settingsPage.tab === 'comfort' && light.v === 0.3 && light.lit &&
+      backed.page === 'field' && shut.page === null && !shut.visible,
+    `${JSON.stringify(field)}, then ${JSON.stringify(settingsPage)}, vignette ${JSON.stringify(light)}, after B ${backed.page}, after Y ${shut.page}`);
+}
+
 async function partOne() {
   await startScreenAndMenu();
+  await theFieldMenu();
   await calibrationStep();
   const ownHands = evalInApp('({ shown: window.__ownHands.shown(), right: window.__ownHands.position("right") })');
   check('This player sees their own hands', ownHands.shown.length === 2, `shown: ${ownHands.shown.join(', ') || 'none'}, right at ${fmt(ownHands.right)}`);

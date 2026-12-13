@@ -10,9 +10,9 @@ When VR starts, HQ, the game's front menu (`public/ui/start.uikitml`, `src/syste
 
 ## The game menu (now the Dev menu)
 
-Since HQ this menu is the **Dev menu**: every option, for testing. HQ's Dev menu button opens it, as Y does, and its **Back to HQ** returns to HQ with the crew kept.
+Since HQ this menu is the **Dev menu**: every option, for testing. HQ's and the field menu's Dev menu buttons open it, and its **Back to HQ** returns to HQ with the crew kept. Y opens the in-tank field menu instead ([game-menu.md](game-menu.md#the-field-menu-y-in-the-tank)), unless Test rigs → **Y opens** is set to Dev menu.
 
-**Y** on the left controller opens and closes the game menu (`public/ui/menu.uikitml`, `src/systems/game-menu-system.ts`) in front of the player. The menu button (≡) does too where the browser passes it on, but SteamVR and others often keep that button, so Y is the one to rely on. **B** on the right controller also closes it. On a PC page, **M** or the **Game menu** button opens it and **Escape** closes it. Nothing pauses while it is open.
+With Test rigs → **Y opens** set to Dev menu (the browser tests do), **Y** on the left controller opens and closes the game menu (`public/ui/menu.uikitml`, `src/systems/game-menu-system.ts`) in front of the player. The menu button (≡) does too where the browser passes it on, but SteamVR and others often keep that button, so Y is the one to rely on. **B** on the right controller also closes it. On a PC page, **M** or the **Game menu** button opens it and **Escape** closes it. Nothing pauses while it is open.
 
 How it should look and work (each rule fixed something a headset playtest found hard):
 
