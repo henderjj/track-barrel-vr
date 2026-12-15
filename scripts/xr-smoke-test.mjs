@@ -538,6 +538,7 @@ async function startScreenAndMenu() {
   check('MOUNT UP fades the view and puts the player in their seat',
     !inSeat.outside.shown && inSeat.fade === 0 && Math.hypot(inSeat.head[0] - inSeat.eye[0], inSeat.head[2] - inSeat.eye[2]) < 0.1,
     `head ${fmt(inSeat.head)}, seat's eye ${fmt(inSeat.eye)}, fade ${inSeat.fade}`);
+  await parkOnLeaving();
 
   const menuButton = async () => {
     iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 4, value: 1 }] });
@@ -612,6 +613,37 @@ async function startScreenAndMenu() {
     reopened.open && reopened.swap && !backedOut,
     `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`);
   iwsdk(['xr', 'set-device-state'], {});
+}
+
+/**
+ * 0a. Leaving a game for HQ parks the tank (docs/tank-park.md): played a
+ *     little (the engine running, the tank moved and hot, a shell in the
+ *     breech, the turret turned, the brake the other way), the field menu's
+ *     Leave to HQ puts it back at the map's start with the engine off and
+ *     cold, in neutral, the brake as the game starts, the turret forward and
+ *     the breech empty; Free drive → MOUNT UP takes the player back in.
+ */
+async function parkOnLeaving() {
+  const start = evalInApp('(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, brake: window.__drive.controls().parkingBrake, parks: window.__startScreen.parks }; })()');
+  evalInApp(`(window.__drive.engine('start'), window.__drive.coolant(100), window.__drive.place(${start.x + 30}, ${start.z + 20}, 1.2), window.__drive.parkingBrake(${!start.brake}), window.__turret.aim(60, 6), window.__loading.loadNow(), true)`);
+  const played = await waitFor('the tank played with', () => {
+    const p = evalInApp('({ running: window.__drive.state().running, yaw: window.__turret.state().yawDeg, breech: window.__loading.state().breechShell })');
+    return p.running && Math.abs(p.yaw - 60) < 1 && p.breech >= 0 ? p : null;
+  }, 8000).catch(() => null);
+  evalInApp("(window.__startScreen.click('field-hq'), true)");
+  const parkedNow = () => evalInApp('(() => { const s = window.__drive.state(); const c = window.__drive.controls(); return { page: window.__startScreen.page, parks: window.__startScreen.parks, x: s.x, z: s.z, running: s.running, gear: s.gear, coolant: Math.round(s.coolant), brake: c.parkingBrake, yaw: Math.round(window.__turret.state().yawDeg * 10) / 10, breech: window.__loading.state().breechShell }; })()');
+  const parked = await waitFor('the tank parked at HQ', () => {
+    const p = parkedNow();
+    return p.page === 'home' && p.parks > start.parks && !p.running && p.gear === 0 && p.coolant < 40 && p.brake === start.brake &&
+      Math.hypot(p.x - start.x, p.z - start.z) < 0.5 && Math.abs(p.yaw) < 0.5 && p.breech < 0 ? p : null;
+  }, 8000).catch(() => null);
+  check('Leave to HQ parks the tank: at the start, engine off and cold, neutral, brake as at the start, turret forward, breech empty',
+    played !== null && parked !== null, JSON.stringify({ played, parked: parked ?? parkedNow(), start }));
+  // Back in, as the steps after expect.
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
+  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
+  await waitFor('the player back in the seat', () => evalInApp('window.__startScreen.page') === null && !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 10000).catch(() => null);
 }
 
 /** The pages' fixed height in public/ui/menu.uikitml (`.pages` min-height): no page may be taller, or the panel grows and moves its buttons. */

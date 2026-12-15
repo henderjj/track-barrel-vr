@@ -48,6 +48,8 @@ import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import { startEscort } from './escort-system.js';
 import { startHill } from './hill-system.js';
 import { goToMap, mapShown, stopModesNow } from './map-system.js';
+import { listenForTankPark, parkTank, tankParks } from './tank-park.js';
+import { engineAsSetUp } from './drive-system.js';
 import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
 import { PanelUi } from './panel-ui.js';
@@ -117,6 +119,8 @@ interface StartScreenDebug {
   readonly shared: SharedPage | null;
   /** The Settings page's tab. */
   readonly tab: SettingsTab;
+  /** How many times this page has parked its share of the tank on leaving a game for HQ (docs/tank-park.md). */
+  readonly parks: number;
   click(id: string): boolean;
   text(id: string): string | undefined;
   shown(id: string): boolean;
@@ -298,7 +302,11 @@ export class StartScreenSystem extends createSystem({}) {
     this.initField(ui);
 
     startScreen.show = () => {
-      if (this.sharedPage === null && !this.isGuest()) this.setShared('home');
+      // The Dev menu's Back to HQ leaves the game as Leave to HQ does.
+      if (this.sharedPage === null && !this.isGuest()) {
+        this.stopGames();
+        this.setShared('home');
+      }
       this.go(this.sharedPage ?? 'home');
     };
     startScreen.onY = () => this.onY();
@@ -348,6 +356,7 @@ export class StartScreenSystem extends createSystem({}) {
       () => window.removeEventListener('keydown', onKey, { capture: true }),
       () => netLink.events.delete('hq'),
       () => netLink.events.delete('hq-ask'),
+      listenForTankPark(),
       onCrewChange(() => {
         this.showCrew();
         this.shownSeats = '';
@@ -389,6 +398,7 @@ export class StartScreenSystem extends createSystem({}) {
       get game() { return self.game?.id ?? ''; },
       get shared() { return self.sharedPage; },
       get tab() { return self.tab; },
+      get parks() { return tankParks(); },
       click: (id) => ui.click(id),
       text: (id) => ui.text(id),
       shown: (id) => ui.isShown(id),
@@ -612,6 +622,8 @@ export class StartScreenSystem extends createSystem({}) {
       case 'drills': goToObstacle((pick ?? 'slalom') as ObstacleName); break;
       case 'free': goToMap(pick || mapShown()); break;
     }
+    // Parked at HQ with the engine off: a driver whose Engine start is Running gets in to it running.
+    engineAsSetUp();
     const last: LastGame = pick === undefined ? { id: game.id } : { id: game.id, pick };
     try {
       localStorage.setItem(HQ_LAST_KEY, JSON.stringify(last));
@@ -647,13 +659,19 @@ export class StartScreenSystem extends createSystem({}) {
       this.close();
       return;
     }
+    this.stopGames();
+    this.page = null;
+    this.setShared('home');
+  }
+
+  /** Host (or alone): every game stops and the tank goes back to how it is found, so nothing runs on behind HQ (docs/tank-park.md). */
+  private stopGames(): void {
     stopRide();
     stopModesNow();
     if (ctfShown().phase !== 'off') stopCtf();
     if (skirmishShown().phase !== 'off') stopSkirmish();
     if (shownLesson() !== '') stopLesson();
-    this.page = null;
-    this.setShared('home');
+    parkTank();
   }
 
   // ---- This player's own pages -----------------------------------------------------------------

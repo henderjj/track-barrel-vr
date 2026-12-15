@@ -44,6 +44,7 @@ import { shownRun, stopRun } from './range-run-system.js';
 import { shownReport, stopMarch } from './report-points-system.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
+import { parkTank } from './tank-park.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 /** How often the loading line's dots move on, s: something in the black keeps moving, so a long build never reads as a hang. */
@@ -368,7 +369,9 @@ export class MapSystem extends createSystem({}) {
     if (netLink.isHost && !this.opening) {
       // As a mode's Start does (docs/maps-plan.md): the tank at the map's start, mended, warm; the rack full.
       repairTank();
-      resetTank('warm');
+      // Left for HQ while the map was building: parked, as HQ keeps it (docs/tank-park.md).
+      if (seating.atHq) parkTank();
+      else resetTank('warm');
     }
     if (!this.opening) resetLoading();
     this.opening = false;
@@ -383,6 +386,8 @@ export class MapSystem extends createSystem({}) {
 
   stopModesNow(): void {
     this.stopModes();
+    // A game picked just before (waiting for its map) doesn't start behind HQ.
+    this.pending = null;
   }
 
   /** Host: whatever mode is on stops, as Stop would (its word goes to the guest). */

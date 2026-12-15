@@ -138,7 +138,7 @@ describe('switching maps (F5.13)', () => {
     // A new event must be put in MAP_EVENTS (dropped from an older map) or here (never dropped).
     const CREW_EVENTS = new Set([
       'bot-status', 'claim', 'comfort', 'convoy', 'crew-call', 'engine-heat', 'engine-start', 'hatch-ask', 'hatches', 'hq', 'hq-ask', 'look', 'map', 'map-ask', 'map-ready', 'own',
-      'platform', 'presence', 'rack', 'run-stats', 'seat-ask', 'seat-offer', 'seats', 'seats-please', 'sight-lay', 'turret-forward',
+      'platform', 'presence', 'rack', 'run-stats', 'seat-ask', 'seat-offer', 'seats', 'seats-please', 'sight-lay', 'tank-park', 'turret-forward',
     ]);
     const names = new Set<string>();
     const walk = (dir: string) => {

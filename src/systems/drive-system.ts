@@ -186,6 +186,24 @@ export function resetTank(engine: EngineReset = 'off'): void {
 }
 
 /**
+ * Host only: the tank as it is found, at the active map's start (leaving a
+ * game for HQ, docs/tank-park.md): at rest, in neutral, its engine stopped
+ * and cold whatever the Engine start setting, mended. TankPark calls it.
+ */
+export function parkDriveAtStart(): void {
+  if (netLink.isHost) active?.parkAtStart();
+}
+
+/**
+ * Host only: MOUNT UP after a park (docs/tank-park.md). A driver whose
+ * Engine start is Running finds the engine running, as they would on
+ * loading the game; any other finds it as it was parked.
+ */
+export function engineAsSetUp(): void {
+  if (netLink.isHost) active?.engineAsSetUp();
+}
+
+/**
  * Start the engine, warm, for a Practice shortcut that needs it running
  * (Lay the gun, Ready to fire: the power traverse runs off it). The host
  * does it; a guest asks.
@@ -652,6 +670,28 @@ export class DriveSystem extends createSystem({}) {
     }
     copyTankDrive(this.sim, this.shown);
     console.info(`[Drive] back at the start, engine ${engine === 'keep' ? 'as it was' : this.sim.running ? 'running' : 'off'}`);
+  }
+
+  /** Host only: see parkDriveAtStart. The stall and cough counts carry on (the stats count their changes). */
+  parkAtStart(): void {
+    if (!netLink.isHost) return;
+    const was = copyTankDrive(this.sim, this.spare);
+    Object.assign(this.sim, startOfMap());
+    this.stopCold(this.sim);
+    this.sim.stalls = was.stalls;
+    this.sim.coughs = was.coughs;
+    // The Engine start setting as it was, so Running doesn't start the engine again at once as a change to it would.
+    this.sim.lastStart = was.lastStart;
+    copyTankDrive(this.sim, this.shown);
+    console.info('[Drive] parked at the start: neutral, engine off and cold');
+  }
+
+  /** Host only: see engineAsSetUp. */
+  engineAsSetUp(): void {
+    if (!netLink.isHost || this.shownControls.start !== 'running' || this.sim.running) return;
+    startSim(this.sim);
+    this.sim.rpm = IDLE_RPM;
+    copyTankDrive(this.sim, this.shown);
   }
 
   /** The tank as this page draws it. */

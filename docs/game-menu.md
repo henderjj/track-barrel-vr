@@ -105,6 +105,7 @@ The line at the top says who you're playing with: the crewmate's name, the AI cr
 - `startScreen.openMenu(tab)`: set by the Dev menu so HQ's Dev menu button can open it. `startScreen.onY()` and `onB()`: the Dev menu passes Y and B on when it is shut.
 - `window.__startScreen` also gives `shared` (the shared page), `tab` (the Settings tab), `y()` and `b()`.
 - `stopModesNow()` in `src/systems/map-system.ts`: Leave to HQ stops every mode on the host.
+- `parkTank()` in `src/systems/tank-park.ts`: then the tank goes back to how it is found, for both players ([tank-park.md](tank-park.md)).
 
 ## Tests
 
