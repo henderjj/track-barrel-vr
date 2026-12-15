@@ -361,8 +361,42 @@ async function sharedHq(a, b) {
   const [host, guest] = (await a.page.evaluate(() => window.__net.session.isHost)) ? [a, b] : [b, a];
   const hq = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ page: window.__startScreen.page, shared: window.__startScreen.shared, game: window.__startScreen.game }))));
   const both = (label, test) => waitFor(label, async () => { const s = await hq(); return test(s) ? s : null; }, 10000).catch(() => null);
+  // A game played a little first (docs/tank-park.md): the engine running, the tank moved, a gear in, the brake
+  // the other way and the turret turned, on whichever page owns each.
+  const pages = [host, guest];
+  const seatsOf = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__seats.mine)));
+  const driverPage = pages[seatsOf.indexOf('driver')] ?? host;
+  const gunnerPage = pages[seatsOf.indexOf('gunner')] ?? guest;
+  const before = await host.page.evaluate(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, parks: window.__startScreen.parks }; });
+  const guestParks = await guest.page.evaluate(() => window.__startScreen.parks);
+  const brakeAtStart = await driverPage.page.evaluate(() => window.__drive.controls().parkingBrake);
+  await host.page.evaluate(([x, z]) => { window.__drive.engine('start'); window.__drive.place(x + 25, z + 15, 1); }, [before.x, before.z]);
+  await driverPage.page.evaluate((brake) => { window.__drive.set({ gear: 2 }); window.__drive.set(null); window.__drive.parkingBrake(brake); }, !brakeAtStart);
+  await gunnerPage.page.evaluate(() => window.__turret.aim(40, 5));
+  const played = await waitFor('the turret turned on both and the engine running', async () => {
+    const yaws = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__turret.state().yawDeg)));
+    const s = await host.page.evaluate(() => window.__drive.state());
+    return yaws.every((y) => Math.abs(y - 40) < 1) && s.running ? { yaws, running: s.running } : null;
+  }, 10000).catch(() => null);
   await host.page.evaluate(() => window.__startScreen.click('field-hq'));
   const home = await both('both at HQ', (s) => s.every((x) => x.page === 'home'));
+  // Leaving the game parks the tank for both (the host decides, the guest does its share on `tank-park`).
+  const parkedNow = async () => {
+    const s = await host.page.evaluate(() => { const d = window.__drive.state(); return { x: d.x, z: d.z, speed: d.speed, running: d.running, gear: d.gear, coolant: d.coolant, damage: d.damage }; });
+    const yaws = await Promise.all(pages.map((p) => p.page.evaluate(() => Math.round(window.__turret.state().yawDeg * 10) / 10)));
+    const controls = await driverPage.page.evaluate(() => { const c = window.__drive.controls(); return { gear: c.gear, brake: c.parkingBrake, battery: c.battery, ignition: c.ignition, throttle: c.throttle }; });
+    const parks = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__startScreen.parks)));
+    return { s, yaws, controls, parks };
+  };
+  const parked = await waitFor('the tank parked on both', async () => {
+    const p = await parkedNow();
+    const ok = !p.s.running && p.s.gear === 0 && Math.hypot(p.s.x - before.x, p.s.z - before.z) < 0.5 && Math.abs(p.s.speed) < 0.05 &&
+      p.yaws.every((y) => Math.abs(y) < 0.5) && p.controls.gear === 0 && p.controls.brake === brakeAtStart && !p.controls.ignition &&
+      p.parks[0] > before.parks && p.parks[1] > guestParks;
+    return ok ? p : null;
+  }, 10000).catch(() => null);
+  check('Leaving a game for HQ parks the tank on both pages: at the start, engine off, neutral, brake as at the start, turret forward',
+    played !== null && parked !== null, JSON.stringify({ played, parked: parked ?? await parkedNow(), brakeAtStart }));
   await guest.page.evaluate(() => window.__startScreen.click('hq-missions'));
   const list = await both('Missions on both', (s) => s.every((x) => x.page === 'list'));
   await host.page.evaluate(() => window.__startScreen.click('hq-item-0'));
@@ -373,6 +407,10 @@ async function sharedHq(a, b) {
   await both('free drive\'s briefing', (s) => s.every((x) => x.page === 'brief' && x.game === 'free'));
   await guest.page.evaluate(() => window.__startScreen.click('hq-go'));
   const gone = await both('HQ shut on both', (s) => s.every((x) => x.page === null && x.shared === null));
+  // These pages' Engine start is Running (`engine=running`): MOUNT UP finds the engine running again.
+  const runningAgain = await waitFor('the engine running after MOUNT UP', () => host.page.evaluate(() => window.__drive.state().running), 5000).catch(() => false);
+  check('MOUNT UP after HQ: a driver whose Engine start is Running finds the engine running', runningAgain === true,
+    JSON.stringify(await host.page.evaluate(() => { const s = window.__drive.state(); return { running: s.running, gear: s.gear }; })));
   check('A crew shares HQ: Leave to HQ takes both there, either player\'s press shows on both, and MOUNT UP shuts it on both',
     home !== null && list !== null && brief !== null && gone !== null,
     JSON.stringify({ home, list, brief, gone: gone ?? await hq() }));

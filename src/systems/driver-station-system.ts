@@ -63,7 +63,7 @@ import { chokeLevel, volts } from '../sim/engine.js';
 import { Button, Lever, MechEvent, PullKnob, Toggle } from '../sim/mechanism.js';
 import { type Gear, GEARS, gearFits, NEUTRAL, realControls } from '../sim/gearbox.js';
 import { type DriverControls, oilPressure, type TankDrive } from '../sim/tank-drive.js';
-import { drive, engineStart, gearboxMode, shownDriverState, shownDriverControls } from './drive-system.js';
+import { drive, engineStart, gearboxMode, setGear, shownDriverState, shownDriverControls } from './drive-system.js';
 import { handUse } from './grip-system.js';
 import { HoldKind } from './hand-lock.js';
 import { buzz } from './haptics.js';
@@ -71,6 +71,7 @@ import { addControl, type Control, letGo } from './mechanism-system.js';
 import { convoyUp } from './convoy-seat-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
+import { settings } from '../settings.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 type Side = 'left' | 'right';
@@ -124,6 +125,26 @@ let tripZeroAsked = false;
 /** Zero the driver's trip counter (each map order, docs/navigator.md). */
 export function zeroTripCounter(): void {
   tripZeroAsked = true;
+}
+
+/** Leaving a game for HQ: the hand throttle closed at the next frame, unless a hand holds it. */
+let throttleCloseAsked = false;
+
+/**
+ * The driver's controls as a parked tank's are found (leaving a game for
+ * HQ, docs/tank-park.md): the gear lever in neutral, the hand throttle
+ * closed, the parking brake as the game starts (on, unless `brake=0`), the
+ * battery and ignition off and the choke in. Each page does its own: on the
+ * driver's page these drive the tank, and another page's follow the tank's.
+ */
+export function parkDriverControls(): void {
+  setGear(NEUTRAL);
+  drive.parkingBrake = settings.brake;
+  drive.battery = false;
+  drive.ignition = false;
+  drive.choke = 0;
+  drive.throttle = 0;
+  throttleCloseAsked = true;
 }
 
 interface StationDebug {
@@ -407,6 +428,10 @@ export class DriverStationSystem extends createSystem({}) {
     // With a Sherman's controls the tillers are brakes: they rest against a forward stop and only pull back.
     const brakesOnly = realControls(seating.mine === 'driver' ? gearboxMode() : (shown?.mode ?? 'auto'));
     tillerLeft.forwardStop = tillerRight.forwardStop = brakesOnly ? DRIVER_TILLER.rest : null;
+    if (throttleCloseAsked) {
+      throttleCloseAsked = false;
+      if (!throttle.anyHeld) throttle.angle = throttleAngle(0);
+    }
     if (seating.mine === 'driver') {
       const auto = gearboxMode() === 'auto';
       if (auto) {
