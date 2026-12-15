@@ -164,6 +164,12 @@ export interface GearboxState {
   toGear: Gear;
   /** The lever is in a gear the box won't take: the gears grind (Clutch only). */
   grinding: boolean;
+  /**
+   * The Clutch's gear went in with the clutch down and it hasn't been let out
+   * since: as it starts to bite, a gear too low for the speed crunches and
+   * jumps out (John's note, 15 December 2026).
+   */
+  unbitten?: boolean;
   /** The clutch is fully out and the tracks turn the engine too slowly: it labours (Clutch only). */
   bogging: boolean;
   /** Time spent going into `toGear`, s. */
@@ -258,7 +264,39 @@ export function shaftsStill(s: GearboxState): boolean {
   return !s.running && !s.cranking && s.rpm < STILL_RPM && Math.abs(s.speed) <= STILL_SPEED;
 }
 
-/** Whether `gear` can go in at `speed` without over-revving the engine (1st also needs the tank all but stopped, reverse stopped). */
+/**
+ * Whether `gear` turns the engine past its top at `speed`: more than
+ * OVER_REV beyond the gear's top. Reverse on the move counts too.
+ */
+export function overRevs(gear: Gear, speed: number): boolean {
+  if (gear === NEUTRAL) return false;
+  if (gear === REVERSE) return Math.abs(speed) > REVERSE_GEAR_SPEED;
+  return Math.abs(speed) > GEARS[gear].top * OVER_REV;
+}
+
+/**
+ * Whether the Clutch's `gear` goes in with the clutch fully down at `speed`:
+ * every forward gear does, whatever the speed (the box turns free of the
+ * engine; John's note, 15 December 2026), but reverse only with the tank
+ * stopped. A forward gear too low for the speed crunches only as the
+ * clutch comes out (see stepGearbox).
+ */
+export function gearTakes(gear: Gear, speed: number): boolean {
+  return gear !== REVERSE || Math.abs(speed) <= REVERSE_GEAR_SPEED;
+}
+
+/**
+ * What the driver's "Gears grinding" sign says to do, from the lever's
+ * gear, the speed and the clutch pedal (0 up to 1 down).
+ */
+export function grindHint(mode: GearboxMode, lever: Gear, speed: number, pedal: number): string {
+  if (lever === REVERSE && Math.abs(speed) > REVERSE_GEAR_SPEED) return 'Stop the tank before reverse';
+  if (mode !== 'clutch') return 'Too fast for that gear: slow down first';
+  if (overRevs(lever, speed)) return 'Too fast for that gear: clutch in and slow down first';
+  return pedal < CLUTCH_FREE ? 'Hold the clutch (left trigger) to change gear' : 'Too fast for that gear: slow down first';
+}
+
+/** Whether `gear` can go in at `speed` without over-revving the engine (1st also needs the tank all but stopped, reverse stopped): Stick shift's rule. */
 export function gearFits(gear: Gear, speed: number): boolean {
   if (gear === NEUTRAL) return true;
   if (gear === REVERSE) return Math.abs(speed) <= REVERSE_GEAR_SPEED;
@@ -292,11 +330,15 @@ function finishShift(s: GearboxState, dt: number, seconds: number): boolean {
  *   one that would over-rev the engine (or reverse on the move) grinds and
  *   the box stays in the gear it is in (John's headset test: it used to
  *   wait out of gear for the tank to slow); the driver's lever goes back.
- * - Clutch: neutral goes in at any time; a gear goes in after SYNC_SECONDS
- *   with the clutch in, if it fits the speed. Without the clutch, or into
- *   1st on the move or reverse before stopping, or too low a gear for the
- *   speed, it grinds: out of gear until the clutch goes in and the tank
- *   has slowed enough (or the lever comes back). With the engine stopped
+ * - Clutch: neutral goes in at any time; with the clutch fully down any
+ *   forward gear goes in after SYNC_SECONDS, whatever the speed, and reverse
+ *   once the tank has stopped (John's note, 15 December 2026: up and down
+ *   the gears freely with the clutch in). Without the clutch, or into
+ *   reverse on the move, it grinds: out of gear until the clutch goes in
+ *   (and the tank stops, for reverse) or the lever comes back. A gear too
+ *   low for the speed crunches as the clutch starts to bite: it jumps out
+ *   and grinds, out of gear, until the clutch goes back in; held down while
+ *   the tank slows, the gear then bites cleanly. With the engine stopped
  *   and the tank still nothing turns, so a gear goes in without the clutch.
  */
 export function stepGearbox(s: GearboxState, c: GearboxControls, dt: number): void {
@@ -306,15 +348,25 @@ export function stepGearbox(s: GearboxState, c: GearboxControls, dt: number): vo
     return;
   }
   const asked = c.gear;
+  if (c.mode !== 'clutch') s.unbitten = false;
   if (asked === s.gear) {
     s.toGear = NEUTRAL;
     s.shiftTimer = 0;
+    if (s.unbitten && clutchEngagement(c.clutch) > 0) {
+      s.unbitten = false;
+      // Let out in a gear too low for the speed: the gears crunch and it jumps out.
+      if (!shaftsStill(s) && overRevs(s.gear, s.speed)) {
+        s.gear = NEUTRAL;
+        s.grinding = true;
+      }
+    }
     return;
   }
   if (asked === NEUTRAL) {
     s.gear = NEUTRAL;
     s.toGear = NEUTRAL;
     s.shiftTimer = 0;
+    s.unbitten = false;
     return;
   }
   if (c.mode === 'stick' && !gearFits(asked, s.speed)) {
@@ -330,12 +382,12 @@ export function stepGearbox(s: GearboxState, c: GearboxControls, dt: number): vo
     finishShift(s, dt, SHIFT_SECONDS);
     return;
   }
-  if (!shaftsStill(s) && (clutchEngagement(c.clutch) > 0 || !gearFits(asked, s.speed))) {
+  if (!shaftsStill(s) && (clutchEngagement(c.clutch) > 0 || !gearTakes(asked, s.speed))) {
     s.grinding = true;
     s.shiftTimer = 0;
     return;
   }
-  finishShift(s, dt, SYNC_SECONDS);
+  if (finishShift(s, dt, SYNC_SECONDS)) s.unbitten = clutchEngagement(c.clutch) === 0;
 }
 
 function stepAutomatic(s: GearboxState, c: GearboxControls, dt: number): void {

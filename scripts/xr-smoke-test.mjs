@@ -45,6 +45,8 @@
  *     fingertip, the battery toggle flicked, the accelerator only from a hand
  *     on a tiller, the gear indicator, the hand throttle cruising and Stick
  *     shift refusing a change down at speed (driverFeedback).
+ *  6e-clutch. On Clutch, 1st goes in at speed with the clutch held, and
+ *     crunches out of gear as the clutch comes out (theClutchDownshift);
  *  6e. works the driver's station (F1.5): both tillers drive the tank and
  *     the gauges read it, letting go stops it, the gear lever by hand grinds
  *     without the clutch and then shifts, and the hand throttle raises the idle;
@@ -1651,6 +1653,45 @@ async function driverFeedback() {
   squeeze('controller-left', 0);
   evalInApp('(window.__gameMenu.click("row-gearbox-0"), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   iwsdk(['xr', 'set-device-state'], {});
+  await sleep(300);
+}
+
+/**
+ * 6e-clutch. Changing down with the clutch (John's note, 15 December 2026,
+ *     docs/gearbox.md): on Clutch, rolling at over 7 km/h in 2nd, with the
+ *     clutch held 1st goes in without a grind; let out, the gears crunch,
+ *     the box jumps out of gear and the sign says to put the clutch in and
+ *     slow down; clutch back in, 1st goes in again.
+ */
+async function theClutchDownshift() {
+  const tank = () => evalInApp('window.__drive.state()');
+  const grinds = () => evalInApp('window.__driverStation.state().grinds');
+  const set = (gear, clutch, accel) => evalInApp(`(window.__drive.set({ mode: 'clutch', gear: ${gear}, clutch: ${clutch}, accel: ${accel} }), true)`);
+  evalInApp("(window.__drive.place(0, 0, 0), window.__drive.engine('start'), true)");
+  set(2, 1, 0);
+  await waitFor('2nd to go in with the clutch', () => tank().gear === 2, 5000).catch(() => null);
+  set(2, 0, 1);
+  await waitFor('2nd to pull up to speed', () => { const t = tank(); return t.speed > 2 && t; }, 15000).catch(() => null);
+  const before = grinds();
+  set(1, 1, 0);
+  const first = await waitFor('1st to go in with the clutch held', () => { const t = tank(); return t.gear === 1 && t; }, 5000).catch(() => tank());
+  const ground = grinds() - before;
+  // Let out at once, while it still rolls too fast for 1st.
+  set(1, 0, 0);
+  check('With the Clutch held, 1st goes in at speed without a grind',
+    first.gear === 1 && ground === 0 && first.speed > 1, `gear ${first.gear} at ${first.speed.toFixed(2)} m/s, ${ground} grind(s)`);
+  const crunched = await waitFor('the crunch as the clutch comes out', () => {
+    const t = { ...tank(), sign: evalInApp('window.__drive.sign') };
+    return t.grinding && t;
+  }, 5000).catch(() => ({ ...tank(), sign: evalInApp('window.__drive.sign') }));
+  check('Let out too fast for 1st, the gears crunch and it jumps out of gear, the sign saying clutch in and slow down',
+    crunched.grinding && crunched.gear === 0 && crunched.sign.includes('clutch in and slow down'),
+    `grinding ${crunched.grinding}, gear ${crunched.gear} at ${crunched.speed.toFixed(2)} m/s, sign "${crunched.sign}"`);
+  set(1, 1, 0);
+  const again = await waitFor('1st back in with the clutch', () => { const t = tank(); return t.gear === 1 && !t.grinding && t; }, 5000).catch(() => tank());
+  check('Clutch back in, 1st goes in again', again.gear === 1 && !again.grinding, `gear ${again.gear}, grinding ${again.grinding}`);
+  set(0, 1, 0);
+  evalInApp('(window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   await sleep(300);
 }
 
@@ -4309,6 +4350,8 @@ async function partThree() {
   await driverStation();
   // 6e'. John's headset notes on the driver's controls (31 October 2026).
   await driverFeedback();
+  // 6e-clutch. Clutch down, any forward gear goes in; too low a gear crunches as the clutch comes out (15 December 2026).
+  await theClutchDownshift();
   // 6e''. The driver's convoy position: head out of the hatch (docs/convoy-seat.md).
   await theConvoySeat();
   // 6e‴. The hatch latches (docs/hatches.md).

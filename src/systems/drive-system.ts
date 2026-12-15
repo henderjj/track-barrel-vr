@@ -39,7 +39,7 @@ import {
   type StallCause,
   stopEngine,
 } from '../sim/engine.js';
-import { GEARBOX_NAMES, type GearboxMode, nextGear, realControls } from '../sim/gearbox.js';
+import { GEARBOX_NAMES, type GearboxMode, grindHint, nextGear, realControls } from '../sim/gearbox.js';
 import { StickFlick, stickY } from '../sim/stick.js';
 import { DROWN_SECONDS, REFIT_SECONDS, THROW_WARN } from '../sim/going.js';
 import { fallDark, FALL_SECONDS } from '../sim/course.js';
@@ -975,7 +975,7 @@ export class DriveSystem extends createSystem({}) {
   private signs(delta: number): void {
     const { grinding, bogging } = this.shown;
     if (grinding && !this.wasGrinding && seating.mine === 'driver') {
-      this.say('Gears grinding', this.mode === 'clutch' && this.controls.clutch < 0.8 ? 'Hold the clutch (left trigger) to change gear' : 'Too fast for that gear: slow down first');
+      this.say('Gears grinding', grindHint(this.mode, this.controls.gear, this.shown.speed, this.controls.clutch));
     }
     if (bogging && !this.wasBogging && seating.mine === 'driver') {
       // Against the parking brake it says nothing: no "Parking brake on" pop-up (John, 4 December 2026).
