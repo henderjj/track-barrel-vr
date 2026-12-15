@@ -1,4 +1,12 @@
 import { type Entity, type Object3D, Quaternion, type UIKitMLAsset, Vector3 } from '@iwsdk/core';
+import { ButtonPress } from '../sim/button-press.js';
+
+/** What a ray's (or the mouse's) pointer event on a panel element carries (@pmndrs/pointer-events). */
+interface PanelPointerEvent {
+  readonly pointerId: number;
+  /** 0 for the trigger or the mouse's left button. */
+  readonly button: number;
+}
 
 /** The panels' render order: drawn after the world. The pointer's beam and reticle go after them (MenuPointerSystem). */
 export const PANEL_RENDER_ORDER = 20;
@@ -65,18 +73,40 @@ export class PanelUi {
     return this.isVisible;
   }
 
-  /** Call `handler` when element `id` is clicked. */
+  /**
+   * Call `handler` when element `id` is pressed: pressed on it and let go
+   * anywhere on it (src/sim/button-press.ts). Not the pointer library's
+   * `click`, which needs the press and release on the same piece of the
+   * button (a word, or the card behind it) within 0.8 s, and lost presses
+   * whose dot slid off a word as the trigger was squeezed.
+   */
   on(id: string, handler: () => void): void {
     const element = this.asset.getElementById(id);
     if (element == null) {
       console.warn(`[UI] no element ${id}`);
       return;
     }
-    const listener = () => handler();
-    element.addEventListener('click', listener);
+    const press = new ButtonPress();
+    const down = (e: PanelPointerEvent) => press.press(e.pointerId, e.button);
+    const up = (e: PanelPointerEvent) => {
+      if (press.release(e.pointerId, e.button)) handler();
+    };
+    const drop = (e: PanelPointerEvent) => press.drop(e.pointerId);
+    const on = element.addEventListener.bind(element) as unknown as (type: string, listener: (e: PanelPointerEvent) => void) => void;
+    const off = element.removeEventListener.bind(element) as unknown as (type: string, listener: (e: PanelPointerEvent) => void) => void;
+    on('pointerdown', down);
+    on('pointerup', up);
+    // Leave fires only on moving off the whole button, not between its pieces.
+    on('pointerleave', drop);
+    on('pointercancel', drop);
     pressables.set(element, id);
     this.handlers.set(id, handler);
-    this.cleanups.push(() => element.removeEventListener('click', listener));
+    this.cleanups.push(
+      () => off('pointerdown', down),
+      () => off('pointerup', up),
+      () => off('pointerleave', drop),
+      () => off('pointercancel', drop),
+    );
   }
 
   /** Press element `id` as a click would (tests). */
