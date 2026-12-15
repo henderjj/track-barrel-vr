@@ -520,8 +520,8 @@
         <div id="start-seat-gunner-who" class="seat-who">Nobody</div>
       </div>
       <div id="hq-crew" class="seat" style="flex-grow: 0; flex-shrink: 0; flex-basis: 120px; align-items: center">
-        <div class="seat-role">CREW</div>
-        <div class="seat-who">Change</div>
+        <div id="hq-crew-role" class="seat-role">CREW</div>
+        <div id="hq-crew-who" class="seat-who">Change</div>
       </div>
     </div>
     <div class="row">
