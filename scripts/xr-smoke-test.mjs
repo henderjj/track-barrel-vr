@@ -364,9 +364,9 @@ async function rayClick(target, yaw = 0) {
   // frame or two a second with the menu open, and a press shorter than a
   // frame is never seen, so the trigger is held for two and a half of the
   // slowest recent frames (at least half a second; a frame can run longer
-  // than the last second's slowest), the waits stretched to match. The ray
-  // then needs a longer click window than IWSDK's 0.8 s: relaxRayClicks()
-  // opens it to 5 s.
+  // than the last second's slowest), the waits stretched to match. The
+  // panels count a press however long it is held (src/sim/button-press.ts),
+  // so the pointer library's 0.8 s click window doesn't drop these.
   const frameMs = slowestFrameMs();
   const holdMs = Math.min(4000, Math.max(500, 2.5 * frameMs));
   const settleMs = Math.max(1000, 3 * frameMs);
@@ -379,33 +379,58 @@ async function rayClick(target, yaw = 0) {
   await sleep(holdMs + settleMs);
 }
 
+/** The id of the panel element the right controller's ray is on (its innermost element with an id), or null. */
+function rayOn() {
+  return evalInApp(`(() => { const i = window.__debug.world.input.xr.multiPointers.right.ray.pointer.getIntersection();
+    if (!i || i.object.isVoidObject) return null;
+    for (let o = i.object; o; o = o.parent) { const id = o.properties?.peek?.().id; if (id) return id; }
+    return null; })()`);
+}
+
+/** The point `right` m along scene panel `panel`'s own right from world point `p` (to its left for a negative distance). */
+function panelPoint(panel, p, right) {
+  const yaw = panelYaw(panel);
+  return [p[0] + right * Math.cos(yaw), p[1], p[2] - right * Math.sin(yaw)];
+}
+
+/**
+ * Press the right trigger with its ray on `from`, turn the controller until
+ * the ray is on `to`, and let go there, as a hand tipping on the squeeze
+ * does. Returns the elements the ray pressed and let go on.
+ */
+async function raySlide(from, to, yaw = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const at = [from[0] + 0.2 * c + 0.55 * s, from[1] - 0.45, from[2] - 0.2 * s + 0.55 * c];
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin(at) });
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(from) });
+  const frameMs = slowestFrameMs();
+  const holdMs = Math.min(4000, Math.max(500, 2.5 * frameMs));
+  const settleMs = Math.max(1000, 3 * frameMs);
+  await sleep(settleMs);
+  const pressedOn = rayOn();
+  iwsdk(['xr', 'set-select-value'], { device: 'controller-right', value: 1 });
+  await sleep(holdMs);
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(to) });
+  await sleep(settleMs);
+  const letGoOn = rayOn();
+  iwsdk(['xr', 'set-select-value'], { device: 'controller-right', value: 0 });
+  await sleep(holdMs + settleMs);
+  return { from: pressedOn, to: letGoOn };
+}
+
 /**
  * The emulator's own clock moves on by a frame's time, but by no more than
  * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.2.0). A hold
  * of `wallMs` on a page drawing a frame every `frameMs` is then this many of
  * the emulator's seconds: at 600 ms a frame a 1.5 s hold is 250 ms of its time.
- * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the ray's 5 s click
- * window, and every ray click was lost.
+ * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the 5 s click
+ * window the test then gave the ray, and every ray click was lost (the
+ * panels have counted a press however long it is held since 2026-12-15).
  */
 function emulatorSeconds(wallMs, frameMs) {
   const EMULATOR_FRAME_CAP_MS = 100;
   return (wallMs * Math.min(1, EMULATOR_FRAME_CAP_MS / Math.max(frameMs, 1))) / 1000;
-}
-
-/**
- * Let a ray press count as a click for up to 5 s, on both controllers.
- * IWSDK's ray pointer takes a press as a click only when its release lands
- * within 0.8 s (by frame time). Software rendering on a CI runner can take
- * 0.7 s a frame, so a press seen on one frame and its release on the next
- * but one was dropped. A headset draws 72 frames a second, so this only
- * matters for the emulator. Call again after any reload.
- */
-function relaxRayClicks() {
-  evalInApp(`(() => {
-    const pointers = window.__debug.world.input.xr.multiPointers;
-    for (const side of ['left', 'right']) pointers[side].ray.pointer.options.clickThresholdMs = 5000;
-    return true;
-  })()`);
 }
 
 /** The slowest frame the page drew in its last full second, in ms (0 if not known yet). */
@@ -514,6 +539,19 @@ async function startScreenAndMenu() {
     gunnerPick.mine === 'gunner' && gunnerPick.gunnerLit && !gunnerPick.driverLit && gunnerPick.saved.includes('seat=gunner') &&
       driverPick.mine === 'driver' && driverPick.driverLit && !driverPick.saved.includes('seat='),
     `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`);
+  // A press that slides off a button's word onto the card behind it still counts; one that slides onto another button doesn't
+  // (docs/game-menu.md "Pressing a button"; John 2026-12-15: the crewmate button sometimes needed two trigger pulls).
+  const crewPage = () => evalInApp('window.__startScreen.page');
+  const word = elementPosition('start-panel', 'hq-crew-who');
+  const offCard = await raySlide(word, panelPoint('start-panel', word, -0.2), panelYaw('start-panel'));
+  const offPage = crewPage();
+  const onCard = await raySlide(word, panelPoint('start-panel', word, 0.085), panelYaw('start-panel'));
+  const onPage = crewPage();
+  check('A trigger press that slides off a word onto its own card counts; one that slides onto another button is cancelled',
+    offCard.from === 'hq-crew-who' && offCard.to === 'start-seat-gunner-who' && offPage === 'home' && evalInApp('window.__seats.mine') === 'driver' &&
+      onCard.from === 'hq-crew-who' && onCard.to === 'hq-crew' && onPage === 'crew',
+    `slid ${offCard.from} -> ${offCard.to}: ${offPage}; ${onCard.from} -> ${onCard.to}: ${onPage}`);
+  await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
   // HQ (docs/game-menu.md): Missions opens its list, Back comes home, Free drive opens its briefing and MOUNT UP starts it.
   const hqState = () => evalInApp('({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })');
   await rayClick(elementPosition('start-panel', 'hq-missions'), panelYaw('start-panel'));
@@ -2968,7 +3006,6 @@ async function main() {
   // from any earlier session.
   iwsdk(['xr', 'set-device-state'], {});
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 0 }] });
-  relaxRayClicks();
   appRunning = true;
   check('XR session active', iwsdk(['xr', 'status'], {}).result.sessionActive);
   await sleep(500);

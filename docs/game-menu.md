@@ -97,6 +97,12 @@ The line at the top says who you're playing with: the crewmate's name, the AI cr
 
 **Y opens** (Dev menu → Test rigs) sets Y back to opening the Dev menu, for testing (`devmenu` in the URL and saved settings; off by default; the browser tests set it on).
 
+## Pressing a button
+
+A trigger press counts when it starts on a button and is let go anywhere on the same button, however long it is held (`src/sim/button-press.ts`, used by `PanelUi.on` for HQ and the Dev menu). Moving off the button, onto the panel or another button, before letting go cancels it, as on a PC.
+
+Until 2026-12-15 the panels used the pointer library's `click`, which counts only when the press and the release land on the very same piece of the button (its card, or one of its words) within 0.8 s. Squeezing the trigger tips the controller: at HQ's 1.4 m a degree moves the dot about 2.5 cm, and the "Change" word fills most of the 20 cm-wide Crew card, so a press that began on the word and ended on the card around it was lost (reproduced in the emulator before the fix). John found the Crew card sometimes needed two pulls. Nothing else at HQ can take a press: the two menu panels are the only things the ray can hit, and a hidden one is skipped.
+
 ## Code
 
 - `src/sim/hq-menu.ts`: the catalogue of games, their lines, briefings and rows, and the words that depend on state (who is in the other seat, lesson labels, Back). Engine-free, tested in `test/hq-menu.test.ts`, which also checks that every id the system sets is in the panel.
@@ -109,6 +115,7 @@ The line at the top says who you're playing with: the crewmate's name, the AI cr
 
 ## Tests
 
+- XR part 1, pressing: a trigger press on the Crew card's "Change" word that slides onto the card before letting go opens the Crew page; one that slides onto the Gunner card does nothing.
 - XR part 1: HQ in front of the player, the seat cards, Missions' list, Back, Free drive's briefing with the tank's map filled in, and MOUNT UP closing it in solo mode. Parts 2 to 6 start with Free drive → MOUNT UP.
 - XR part 1, HQ outside: at HQ the head stands more than 6 m from the hull's middle, in front of it, eyes 1.4 to 1.9 m over the ground; after MOUNT UP the view fades back in with the head on the seat's eye point.
 - XR part 1, the field menu: Y opens it ("Playing alone."), its Settings button opens Comfort, a Vignette press reaches the setting, B goes back to the field menu and Y closes it.
@@ -151,3 +158,8 @@ HQ outside the tank.
 24. Free drive → MOUNT UP: a quick fade to black and you're in the driver's seat, facing forward. Was the fade comfortable, or too quick or too slow?
 25. Y → Leave to HQ: the same fade, and you're outside again with HQ in front of you.
 26. With a friend, both at HQ: you each stand at your own corner (you won't see each other out there: each crewman stays drawn in their seat). MOUNT UP: both of you go in, and your friend's crewman moves again once they're seated.
+
+Pressing a button (2026-12-15).
+
+27. At HQ, press the Crew card ten times in a row (Back between each), aiming at the word "Change" and squeezing the trigger naturally, slow and quick. Each single pull should open the Crew page. Does any press still need a second pull?
+28. Press and hold the trigger on a card, drag the dot off it onto the panel's paper, and let go: nothing happens. Press on the Gunner card and let go on Driver: neither is picked.
