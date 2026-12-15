@@ -229,6 +229,8 @@ export interface TankDrive extends EngineState {
   toGear: Gear;
   grinding: boolean;
   bogging: boolean;
+  /** The Clutch's gear went in with the clutch down and hasn't bitten yet (GearboxState). */
+  unbitten?: boolean;
   /** Touching an obstacle. */
   touching: boolean;
   /** How many bumps so far. */
@@ -276,7 +278,7 @@ export function createTankDrive(x = 0, z = 0, heading = 0): TankDrive {
   const s: TankDrive = {
     x, y: 0, z, heading, pitch: 0, roll: 0,
     speed: 0, accel: 0, yawRate: 0, pitchRate: 0, rollRate: 0,
-    leftTrack: 0, rightTrack: 0, rpm: IDLE_RPM, gear: NEUTRAL, toGear: NEUTRAL, grinding: false, bogging: false,
+    leftTrack: 0, rightTrack: 0, rpm: IDLE_RPM, gear: NEUTRAL, toGear: NEUTRAL, grinding: false, bogging: false, unbitten: false,
     touching: false, bumps: 0, odometer: 0, shiftTimer: 0,
     coolant: COOLANT_START, fuel: 1,
     running: true, cranking: false, power: true, rough: false, crankTime: 0, starterRest: 0, runTime: 0, coldStart: false,
