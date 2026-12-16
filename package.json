@@ -29,7 +29,7 @@
     "@iwsdk/cli": "1.2.0",
     "@iwsdk/reference": "1.2.0",
     "@iwsdk/vite-plugin-dev": "1.2.0",
-    "@meta-quest/metavr": "^1.11.0",
+    "@meta-quest/metavr": "^1.12.1",
     "@types/three": "^0.185.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
@@ -37,7 +37,7 @@
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
     "vitest": "^5.1.2",
-    "ws": "^8.23.2"
+    "ws": "^8.23.3"
   },
   "overrides": {
     "sharp": "0.35.6",
