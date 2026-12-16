@@ -45,10 +45,15 @@
  *
  * Writes measured RTT, packet rate and route to artifacts/net-report.json.
  *
- * CI runs it in two parts at once, on two runners: NET_PART=1 is the clean
- * link (everything up to the host leaving and rejoining, and the crew
- * lifecycle), NET_PART=2 the 150 ms RTT pair and the practice crewmate.
- * With no NET_PART both run. Per pull request the 150 ms pair checks the
+ * CI runs it in four parts at once, on four runners, each opening its own
+ * pages: NET_PART=1 the clean link's crew game (HQ, poses, voice, seats,
+ * drive, turret, loading and firing, the enemy, the map and the march),
+ * NET_PART=2 the clean link's fights, missions and runs and then the host
+ * leaving and rejoining and the crew lifecycle, NET_PART=3 a page on its own
+ * (the microphone, Enter VR, the keypad, the start-up settings) and then a
+ * third player refused, coat colours and the link's measurements, NET_PART=4
+ * the 150 ms RTT pair and the practice and AI crewmates. With no NET_PART
+ * all four run, on one pair for the first three. Per pull request the 150 ms pair checks the
  * seats, the drive and the turret; TEST_EXTRAS=1 (the nightly run) adds the
  * rest of its sections and judges the smoothness measurements ("Crewmate
  * moves smoothly"), which a runner drawing two or three frames a second
@@ -68,7 +73,7 @@ const BASE = `https://localhost:${PREVIEW_PORT}/`;
 // brake=0: the game starts with the parking brake on (F1.18); the tests drive at once, and set it on where they test it.
 const QUIET = 'hud=0&ground=0&scatter=0&boardranges=0&brake=0';
 const NET_PART = Number(process.env.NET_PART ?? 0);
-if (![0, 1, 2].includes(NET_PART)) throw new Error(`NET_PART is 1 or 2, not ${process.env.NET_PART}`);
+if (![0, 1, 2, 3, 4].includes(NET_PART)) throw new Error(`NET_PART is 1 to 4, not ${process.env.NET_PART}`);
 const EXTRAS = Boolean(process.env.TEST_EXTRAS);
 
 const results = [];
@@ -194,7 +199,7 @@ async function measureMotion(sender, receiver, seconds) {
         const start = performance.now();
         const frame = () => {
           const p = window.__net.remotePose();
-          if (p) out.push([p.head.px, p.head.pz, performance.now(), window.__net.remoteAtMs]);
+          if (p) out.push([p.head.px, p.head.pz, performance.now(), window.__net.remoteAtMs, window.__net.lateFrames]);
           const took = performance.now() - start;
           if (took < ms || (out.length < 25 && took < ms * 10)) requestAnimationFrame(frame);
           else resolve(out);
@@ -215,6 +220,8 @@ async function measureMotion(sender, receiver, seconds) {
   let maxGapMs = 0;
   const rates = [];
   let last = 0;
+  let lastFrom = 0;
+  let starved = 0;
   for (let i = 1; i < angles.length; i++) {
     let d = angles[i] - angles[last];
     if (d > Math.PI) d -= 2 * Math.PI;
@@ -228,8 +235,19 @@ async function measureMotion(sender, receiver, seconds) {
     const dt = samples[i][3] - samples[last][3];
     maxGapMs = Math.max(maxGapMs, samples[i][2] - samples[i - 1][2]);
     if (dt < 8) continue; // the same game frame read twice; measure over the next
-    rates.push((d * 1000) / dt);
-    maxRate = Math.max(maxRate, (d * 1000) / dt);
+    // A frame drawn with no packet to draw towards (late: the pose buffer ran dry and held the last pose) and
+    // the catch-up once one comes judge the sender's stall, not the drawing: on slow runners the sender's page has
+    // stopped for one to three seconds (packets 3.6 s apart under the simulated lag), longer than any buffer can
+    // hide, and the next frame jumps to where it should be (fastest 4 to 12 rad/s, nine nightly failures from
+    // 2026-11-24 to 12-13). Speed is judged over the frames the buffer could draw smoothly; backward steps and the
+    // circle over every frame.
+    if (samples[i][4] > samples[lastFrom][4]) {
+      starved++;
+    } else {
+      rates.push((d * 1000) / dt);
+      maxRate = Math.max(maxRate, (d * 1000) / dt);
+    }
+    lastFrom = last;
     last = i;
   }
   const radiusError = Math.max(...samples.map(([x, z]) => Math.abs(Math.hypot(x, z) - 0.5)));
@@ -254,12 +272,13 @@ async function measureMotion(sender, receiver, seconds) {
   }
   const chord = 0.5 * (1 - Math.cos(packetGapMs / 2000)); // 0.5 m circle at 1 rad/s
   const radiusAllowed = Math.max(0.02, chord + 0.01);
-  return { frames: samples.length, backwards, backSteps, maxRate, median, maxGapMs, radiusError, radiusAllowed, packetGapMs, lost };
+  return { frames: samples.length, backwards, backSteps, maxRate, median, maxGapMs, radiusError, radiusAllowed, packetGapMs, lost, starved };
 }
 
 /** What a motion check found, for its line in the log. */
 function motionDetail(m) {
-  return `${m.frames} frames, ${m.backwards} backward steps ${m.backSteps.join(' ')}, fastest ${m.maxRate.toFixed(2)} rad/s vs median ${m.median.toFixed(2)}, ` +
+  return `${m.frames} frames, ${m.backwards} backward steps ${m.backSteps.join(' ')}, fastest ${m.maxRate.toFixed(2)} rad/s vs median ${m.median.toFixed(2)} ` +
+    `(${m.starved} steps after a dry buffer not judged), ` +
     `longest frame ${m.maxGapMs.toFixed(0)} ms, off circle by ${(m.radiusError * 1000).toFixed(1)} mm ` +
     `(${(m.radiusAllowed * 1000).toFixed(0)} mm allowed: packets up to ${m.packetGapMs.toFixed(0)} ms apart, ${m.lost} lost)`;
 }
@@ -327,22 +346,22 @@ function measureDuckedOutput(page) {
 /**
  * The furthest the tank's sounds duck for the intercom over `ms`, dB (F1.12),
  * as the audio graph's own gain has it: what the player hears, not just
- * what the duck worked out.
+ * what the duck worked out. Done early once it reaches `enough` dB.
  */
-function deepestDuck(page, ms) {
+function deepestDuck(page, ms, enough = -Infinity) {
   return page.evaluate(
-    (duration) =>
+    ([duration, enough]) =>
       new Promise((resolve) => {
         let deepest = 0;
         const end = performance.now() + duration;
         const tick = () => {
           deepest = Math.min(deepest, 20 * Math.log10(Math.max(1e-6, window.__audio.state().duckGain)));
-          if (performance.now() < end) setTimeout(tick, 20);
+          if (performance.now() < end && deepest > enough) setTimeout(tick, 20);
           else resolve(deepest);
         };
         tick();
       }),
-    ms,
+    [ms, enough],
   );
 }
 
@@ -419,7 +438,7 @@ async function sharedHq(a, b) {
 async function waitForPoses(pages, count = 30) {
   const received = () => Promise.all(pages.map((p) => p.page.evaluate(() => window.__net.received)));
   const start = await received();
-  // A pair opened first on a cold runner (NET_PART=2 opens its lagged pair straight away) loads its pages and
+  // A pair opened first on a cold runner (NET_PART=4 opens its lagged pair straight away) loads its pages and
   // compiles their shaders before it sends much: 20 s wasn't always enough there. A longer limit costs nothing when quick.
   await waitFor('pose packets both ways', async () => (await received()).every((n, i) => n - start[i] >= count), 60000);
 }
@@ -839,6 +858,9 @@ async function firingChecks(host, guest, label) {
   // The hand closes on the lever and holds still for half a second before pulling, pulls a little past
   // closed and keeps hold a second: a slow frame as the hand closed took hold part-way along the pull,
   // so the lever stopped short by the angle missed (1.46 and 1.48 rad on PR #81's runs).
+  // The keys are in the loading's own time (`now`), which moves on by at most 0.1 s a frame: on a page drawing a
+  // frame every 0.4 s the script plays four times slower rather than skipping its keys. Before that, a slow frame
+  // could pass the grab by, and the lever closed an empty breech ("Breech closed: open it", Loads 0: 2026-12-12, -16).
   await guest.page.evaluate(() => {
     const L = window.__loading.layout();
     const shell = window.__loading.state().shells[0];
@@ -867,7 +889,8 @@ async function firingChecks(host, guest, label) {
   const loaded = await waitFor('the host to see the breech loaded', async () => {
     const [h, g] = await Promise.all([drill(host), drill(guest)]);
     return g.loaded && h.loaded && h.breechShell === 0 && Math.abs(h.lever - Math.PI / 2) < 0.01 ? { h, g } : null;
-  }, 20000).catch(() => null);
+    // 11 s of the loading's time: about 12 s at full speed, 45 s at a frame every 0.4 s.
+  }, 90000).catch(() => null);
   await guest.page.evaluate(() => window.__loading.setTestHand('right', null));
   const now = loaded ?? { h: await drill(host), g: await drill(guest) };
   check(`The gunner loads a shell and the driver sees the breech loaded and closed (${label})`, loaded !== null,
@@ -965,6 +988,16 @@ async function ammoChecks(host, guest, label) {
   await reportChecks(host, guest, label);
   await enemyTankChecks(host, guest, label);
   await damageChecks(host, guest, label);
+}
+
+/**
+ * The fights and missions a crew shares, each from the Battle or Missions
+ * menu with the host driving and the guest gunning (a new crew's seats):
+ * the scenario, the troop, the skirmish, capture the flag, the convoy, the
+ * ambush and the hill. Each starts and stops its own, so they need nothing
+ * of the checks before them (NET_PART=2 opens its own pair for them).
+ */
+async function missionSetChecks(host, guest, label) {
   await combatChecks(host, guest, label);
   await troopChecks(host, guest, label);
   await skirmishChecks(host, guest, label);
@@ -1278,6 +1311,14 @@ async function ctfChecks(host, guest, label) {
   check(`The guest's Flag practice → At their flag starts the match on both pages, both flags on their masts (${label})`, on !== null,
     on ? `"${on.g.line}"` : JSON.stringify((await Promise.all([host, guest].map(ctf))).map((s) => [s.phase, s.flags])));
 
+  // The guest's board calls from here on, kept as each poll sees them: its log holds only the last 12, and the
+  // AI tanks' calls can push "Flag aboard!" out of it between two polls on a slow page.
+  const callMark = await guest.page.evaluate(() => window.__crewBoard.calls().at(-1)?.id ?? 0);
+  const calledSince = new Set();
+  const newCalls = async () => {
+    for (const text of await guest.page.evaluate((mark) => window.__crewBoard.calls().filter((c) => c.id > mark).map((c) => c.text), callMark)) calledSince.add(text);
+    return calledSince;
+  };
   // The host's tank into their ring, halted.
   await host.page.evaluate(([x, z]) => { const t = window.__drive.state(); window.__drive.place(x, z + 6, t.heading); }, [on?.h.flags[1].x ?? 0, on?.h.flags[1].z ?? -552]);
   // The take's countdown on the guest's page too (docs/ctf-zone.md): the host's take run on there, its board counting, the flag coming down.
@@ -1290,12 +1331,11 @@ async function ctfChecks(host, guest, label) {
     counting ? `"${counting.first}"` : JSON.stringify((await ctf(guest)).flags[1]));
   const aboard = await waitFor("their flag aboard on the guest's page", async () => {
     const g = await ctf(guest);
-    // The board's log is capped, so the newest few calls, not a slice from an old length.
-    const said = await guest.page.evaluate(() => window.__crewBoard.calls().slice(-6).map((c) => c.text));
-    return g.flags[1].at === 'carried' && g.flags[1].carrier === 0 && !g.drawn.mastFlag[1] && said.includes('Flag aboard! Drive it home') ? g : null;
-  }, 20000).catch(() => null);
+    const said = await newCalls();
+    return g.flags[1].at === 'carried' && g.flags[1].carrier === 0 && !g.drawn.mastFlag[1] && said.has('Flag aboard! Drive it home') ? g : null;
+  }, 40000).catch(() => null);
   check(`Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`, aboard !== null,
-    aboard ? '' : JSON.stringify((await ctf(guest)).flags));
+    aboard ? '' : JSON.stringify({ flags: (await ctf(guest)).flags, mast: (await ctf(guest)).drawn.mastFlag, calls: [...await newCalls()] }));
   // The carrier's smoke mortar (docs/ctf.md, "Getting away"): the host's clouds laid on the guest's page too, where the host laid them.
   const smoked = await waitFor("the carrier's smoke on the guest's page", async () => {
     const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds() }))));
@@ -1976,7 +2016,7 @@ async function statsChecks(host, guest, label) {
     `host ${JSON.stringify(reduced?.h ?? await bumps(host))}, then ${full ? 'full' : 'still reduced'}`);
 }
 
-async function lobbyChecks(browser, host, guest) {
+async function coatChecks(host, guest) {
   // Coat colours: each player's pick, told on connecting and on changing.
   const colors = async () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ mine: window.__net.color, theirs: window.__net.remoteColor }))));
   const [h0, g0] = await colors();
@@ -1989,7 +2029,15 @@ async function lobbyChecks(browser, host, guest) {
   }, 3000).catch(() => null);
   check('Each player sees the coat colour the other picked', h0.theirs === g0.mine && g0.theirs === h0.mine && recolored !== null,
     `host sees ${h0.theirs} (guest wears ${g0.mine}), guest sees ${g0.theirs} (host wears ${h0.mine}), then ${recolored ? `host sees ${recolored.theirs}` : 'no change seen'}`);
+}
 
+/**
+ * One page on its own, no crew yet: the microphone asked for up front, the
+ * Enter VR button, joining a crew from the keypad, the game menu's frame
+ * rate and eye height, and the start-up settings' reload. Returns the
+ * page's console errors.
+ */
+async function soloPageChecks(browser) {
   // Microphone up front, on a page that hasn't joined a crew. This page also
   // pretends to have a VR headset, for the Enter VR button.
   const solo = await openPlayer(browser, 'name=Di', () => {
@@ -2106,6 +2154,8 @@ async function lobbyChecks(browser, host, guest) {
     saved.shadows === true && saved.shown === '1' && saved.hz === 72 && !saved.url.includes('shadows') && saved.url.includes('name=Di'),
     `shadows ${saved.shadows ? 'on' : 'off'} (menu shows ${saved.shown}), ${saved.hz} Hz, URL ${saved.url}, saved ${saved.stored}`);
   await solo.context.close();
+  // The refusal the fake headset above gives is logged as an error by design.
+  return solo.errors.filter((m) => !m.includes('No headset in this test'));
 }
 
 /** Spike S10: what one player sees of the crewmate. */
@@ -2214,7 +2264,10 @@ async function botChecks(browser) {
     // The bot looks about on its neck and, as gunner, leans in to the sight while it lays (F1.1b), so its
     // head is within a lean of the eye point.
     return b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
-  }, 10000).catch(() => null);
+    // Its head slides over from the other seat at 1.5 m/s of the bot's time, which moves on by at most 0.1 s a frame:
+    // at a frame every 0.44 s that is 1.7 m in 5 s, drawn on this page a buffer later. The four failures of 10 s
+    // (2026-12-01 to 12-15) all had the legs seated and the head on the line between the two seats' eyes.
+  }, 30000).catch(() => null);
   const gunning = await sat('driver', 'gunner');
   check('Practice crewmate: sits in the gunner\'s seat while the player drives', gunning !== null, JSON.stringify(gunning ?? await botSeat()));
 
@@ -2628,8 +2681,12 @@ async function main() {
       return;
     }
     const pages = [];
-    if (NET_PART !== 2) {
+    const part = (...parts) => NET_PART === 0 || parts.includes(NET_PART);
+    if (NET_PART !== 4) {
       const room = 'TEST';
+      // Part 3's page of its own first, while nothing else is drawing: opened beside two running games, its load
+      // and its reload took over three minutes of the clean link's sixteen on CI (2026-12-15).
+      if (NET_PART === 3) pages.push({ errors: await soloPageChecks(browser) });
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
       const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' || process.env.ONLY_SKIRMISH === 'lag' || process.env.ONLY_CTF === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
@@ -2647,7 +2704,7 @@ async function main() {
       }, 10000).catch(() => null);
       check('A crew link\'s start screen steps aside once the crewmate is aboard', stepped !== null && stepped.every((x) => x.mode === 'link'),
         JSON.stringify(stepped ?? await startScreens()));
-      await sharedHq(a, b);
+      if (part(1)) await sharedHq(a, b);
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
         await lifecycleChecks(a, b);
@@ -2724,167 +2781,196 @@ async function main() {
         return;
       }
 
-      const c = await openPlayer(browser, `room=${room}&name=Cy`);
-      const cState = await waitFor('the third player to be refused', async () => {
-        const s = await state(c.page);
-        return s === 'full' ? s : null;
-      });
-      check('A third player is turned away', cState === 'full');
-      await c.context.close();
-
-      // A still pose arrives intact.
-      const sent = {
-        head: { px: 0.3, py: 1.52, pz: -0.45, qx: 0, qy: Math.sin(Math.PI / 12), qz: 0, qw: Math.cos(Math.PI / 12) },
-        left: { px: 0.05, py: 1.1, pz: -0.7, qx: 0.2, qy: 0, qz: 0, qw: Math.sqrt(0.96) },
-        right: { px: 0.55, py: 1.05, pz: -0.7, qx: 0, qy: 0, qz: -0.3, qw: Math.sqrt(0.91) },
-        flags: 3,
-        // Posed hands: the left flat, the right pointing.
-        leftFingers: { index: 0.12, grip: 0.1, thumb: 0 },
-        rightFingers: { index: 0.12, grip: 1, thumb: 1 },
-      };
-      await a.page.evaluate((pose) => window.__net.setTestPose(pose), sent);
-      // How far what Bo's page draws is from what Ann's sent.
-      const poseError = (got) => {
-        let posErr = Infinity;
-        let rotDot = 0;
-        if (got) {
-          posErr = 0;
-          rotDot = 1;
-          for (const k of ['head', 'left', 'right']) {
-            posErr = Math.max(posErr, Math.hypot(got[k].px - sent[k].px, got[k].py - sent[k].py, got[k].pz - sent[k].pz));
-            const dot = Math.abs(got[k].qx * sent[k].qx + got[k].qy * sent[k].qy + got[k].qz * sent[k].qz + got[k].qw * sent[k].qw);
-            rotDot = Math.min(rotDot, dot);
-          }
-        }
-        return { posErr, rotDot, intact: posErr < 0.002 && rotDot > 0.9999 && got?.flags === 3 };
-      };
-      // Wait for it rather than a fixed time: Ann's page sends the pose with its next frame and Bo's draws it a
-      // buffer's delay later, on a frame of its own. With a frame every 400 ms (a slow runner) that is over a
-      // second, and Bo's page would be read while still drawing its way over from the last pose.
-      const remotePose = () => b.page.evaluate(() => window.__net.remotePose());
-      const got = await waitFor('the still pose to be drawn', async () => {
-        const pose = await remotePose();
-        return poseError(pose).intact ? pose : null;
-      }, 10000).catch(remotePose);
-      const { posErr, rotDot, intact } = poseError(got);
-      check('Head and hand poses arrive intact', intact,
-        `position error ${(posErr * 1000).toFixed(2)} mm, rotation error ${((Math.acos(Math.min(1, rotDot)) * 2 * 180) / Math.PI).toFixed(3)}°`);
-      const fingers = await b.page.evaluate(() => {
-        const pose = window.__net.remotePose();
-        const hand = window.__debug.world.scene.getObjectByName('Crew 2 Right Hand');
-        // Bone 1 is the index finger's first bone; bone 4 the middle finger's.
-        return { left: pose?.leftFingers, right: pose?.rightFingers, index: hand?.skeleton.bones[1].rotation.x, middle: hand?.skeleton.bones[4].rotation.x };
-      });
-      const near = (a, b) => a !== undefined && Math.abs(a - b) < 0.01;
-      check('Finger poses arrive and pose the crewmate\'s hands',
-        near(fingers.left?.index, 0.12) && near(fingers.left?.thumb, 0) && near(fingers.right?.grip, 1) && near(fingers.right?.index, 0.12) &&
-          fingers.index > -0.3 && fingers.middle < -1.3,
-        `left ${JSON.stringify(fingers.left)}, right ${JSON.stringify(fingers.right)}, drawn index bend ${fingers.index?.toFixed(2)}, middle ${fingers.middle?.toFixed(2)} rad`);
-      const visible = await b.page.evaluate(() =>
-        ['Crew 2 Head', 'Crew 2 Body', 'Crew 2 Left Hand', 'Crew 2 Right Hand'].every(
-          (name) => window.__debug.world.scene.getObjectByName(name)?.visible,
-        ),
-      );
-      check('Crewmate avatar is drawn', visible);
-      if (process.env.SHOT_DIR) {
-        // A picture of the crewmate facing this player, for checking the avatar by eye.
-        const facing = { qx: 0, qy: 1, qz: 0, qw: 0 };
-        await a.page.evaluate((pose) => window.__net.setTestPose(pose), {
-          head: { px: 0, py: 1.62, pz: -1.3, ...facing },
-          left: { px: -0.22, py: 1.05, pz: -1.0, ...facing },
-          right: { px: 0.22, py: 1.05, pz: -1.0, ...facing },
-          flags: 3,
+      if (part(3)) {
+        const c = await openPlayer(browser, `room=${room}&name=Cy`);
+        const cState = await waitFor('the third player to be refused', async () => {
+          const s = await state(c.page);
+          return s === 'full' ? s : null;
         });
-        const size = b.page.viewportSize();
-        await b.page.setViewportSize({ width: 960, height: 600 });
-        await b.page.evaluate(() => document.querySelectorAll('body > div:not(#scene-container)').forEach((e) => { e.style.display = 'none'; }));
-        await b.page.waitForTimeout(1500);
-        await b.page.screenshot({ path: `${process.env.SHOT_DIR}/crewmate.png` });
-        // Back to the small page: software rendering at full size slows the timing checks that follow.
-        await b.page.setViewportSize(size);
+        check('A third player is turned away', cState === 'full');
+        await c.context.close();
       }
 
-      // Voice: the fake microphone beeps about once a second.
-      const voicePeak = await peakVoiceLevel(b.page, 2500);
-      check('Crewmate voice arrives', voicePeak > 0.01, `peak level ${voicePeak.toFixed(3)}`);
-      // F1.12: the voice plays plain, like an intercom, and the tank's sounds duck about 12 dB while either player speaks.
-      const ducks = await Promise.all([a, b].map((p) => deepestDuck(p.page, 2500)));
-      const modes = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__net.voice.mode)));
-      check('The intercom plays plain by default, and the tank sounds duck while someone speaks', modes.every((m) => m === 'plain') && ducks.every((d) => d < -8),
-        `voice ${modes.join('/')}, deepest duck ${ducks.map((d) => `${d.toFixed(1)} dB`).join(' and ')}`);
-      // John's play test (2026-11-07): the menu said -6 dB but the engine sounded no quieter. Measure
-      // what the tank sounds actually put out, nobody speaking and then someone speaking.
-      const out = await measureDuckedOutput(a.page);
-      check('The tank sounds come out about 12 dB quieter while someone speaks', out.db < -11 && out.db > -13,
-        `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz)`);
-      // The game menu's mute buttons: Ann mutes her microphone, then Bo turns Ann's voice off.
-      await a.page.evaluate(() => window.__gameMenu.click('row-mic-1'));
-      await new Promise((r) => setTimeout(r, 500));
-      const mutedPeak = await peakVoiceLevel(b.page, 2500);
-      const mutedLit = await a.page.evaluate(() => window.__gameMenu.selected('row-mic-1'));
-      check('Mute silences the microphone', mutedPeak < 0.002 && mutedLit, `peak level ${mutedPeak.toFixed(4)}, Muted ${mutedLit ? '' : 'not '}highlighted`);
-      await a.page.evaluate(() => window.__gameMenu.click('row-mic-0'));
-      await b.page.evaluate(() => window.__gameMenu.click('row-crew-1'));
-      await new Promise((r) => setTimeout(r, 500));
-      const crewMutedPeak = await peakVoiceLevel(b.page, 2500);
-      await b.page.evaluate(() => window.__gameMenu.click('row-crew-0'));
-      await new Promise((r) => setTimeout(r, 500));
-      const crewBackPeak = await peakVoiceLevel(b.page, 2500);
-      check('Muting the crewmate silences their voice, and unmuting brings it back', crewMutedPeak < 0.002 && crewBackPeak > 0.01,
-        `peak level muted ${crewMutedPeak.toFixed(4)}, unmuted ${crewBackPeak.toFixed(3)}`);
+      if (part(1)) {
 
-      // Spike S8: each player sees the other's platform report, with the microphone named.
-      const crews = await waitFor('platform reports', async () => {
-        const r = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__platform?.crew)));
-        return r.every((c) => c && c.mic !== 'not open') ? r : null;
-      }, 10000).catch(() => null);
-      check('Players swap platform reports', crews !== null, crews ? `Ann sees "${crews[0].browser} on ${crews[0].os}, mic ${crews[0].mic}"` : '');
+        // A still pose arrives intact.
+        const sent = {
+          head: { px: 0.3, py: 1.52, pz: -0.45, qx: 0, qy: Math.sin(Math.PI / 12), qz: 0, qw: Math.cos(Math.PI / 12) },
+          left: { px: 0.05, py: 1.1, pz: -0.7, qx: 0.2, qy: 0, qz: 0, qw: Math.sqrt(0.96) },
+          right: { px: 0.55, py: 1.05, pz: -0.7, qx: 0, qy: 0, qz: -0.3, qw: Math.sqrt(0.91) },
+          flags: 3,
+          // Posed hands: the left flat, the right pointing.
+          leftFingers: { index: 0.12, grip: 0.1, thumb: 0 },
+          rightFingers: { index: 0.12, grip: 1, thumb: 1 },
+        };
+        await a.page.evaluate((pose) => window.__net.setTestPose(pose), sent);
+        // How far what Bo's page draws is from what Ann's sent.
+        const poseError = (got) => {
+          let posErr = Infinity;
+          let rotDot = 0;
+          if (got) {
+            posErr = 0;
+            rotDot = 1;
+            for (const k of ['head', 'left', 'right']) {
+              posErr = Math.max(posErr, Math.hypot(got[k].px - sent[k].px, got[k].py - sent[k].py, got[k].pz - sent[k].pz));
+              const dot = Math.abs(got[k].qx * sent[k].qx + got[k].qy * sent[k].qy + got[k].qz * sent[k].qz + got[k].qw * sent[k].qw);
+              rotDot = Math.min(rotDot, dot);
+            }
+          }
+          return { posErr, rotDot, intact: posErr < 0.002 && rotDot > 0.9999 && got?.flags === 3 };
+        };
+        // Wait for it rather than a fixed time: Ann's page sends the pose with its next frame and Bo's draws it a
+        // buffer's delay later, on a frame of its own. With a frame every 400 ms (a slow runner) that is over a
+        // second, and Bo's page would be read while still drawing its way over from the last pose.
+        const remotePose = () => b.page.evaluate(() => window.__net.remotePose());
+        const got = await waitFor('the still pose to be drawn', async () => {
+          const pose = await remotePose();
+          return poseError(pose).intact ? pose : null;
+        }, 10000).catch(remotePose);
+        const { posErr, rotDot, intact } = poseError(got);
+        check('Head and hand poses arrive intact', intact,
+          `position error ${(posErr * 1000).toFixed(2)} mm, rotation error ${((Math.acos(Math.min(1, rotDot)) * 2 * 180) / Math.PI).toFixed(3)}°`);
+        const fingers = await b.page.evaluate(() => {
+          const pose = window.__net.remotePose();
+          const hand = window.__debug.world.scene.getObjectByName('Crew 2 Right Hand');
+          // Bone 1 is the index finger's first bone; bone 4 the middle finger's.
+          return { left: pose?.leftFingers, right: pose?.rightFingers, index: hand?.skeleton.bones[1].rotation.x, middle: hand?.skeleton.bones[4].rotation.x };
+        });
+        const near = (a, b) => a !== undefined && Math.abs(a - b) < 0.01;
+        check('Finger poses arrive and pose the crewmate\'s hands',
+          near(fingers.left?.index, 0.12) && near(fingers.left?.thumb, 0) && near(fingers.right?.grip, 1) && near(fingers.right?.index, 0.12) &&
+            fingers.index > -0.3 && fingers.middle < -1.3,
+          `left ${JSON.stringify(fingers.left)}, right ${JSON.stringify(fingers.right)}, drawn index bend ${fingers.index?.toFixed(2)}, middle ${fingers.middle?.toFixed(2)} rad`);
+        const visible = await b.page.evaluate(() =>
+          ['Crew 2 Head', 'Crew 2 Body', 'Crew 2 Left Hand', 'Crew 2 Right Hand'].every(
+            (name) => window.__debug.world.scene.getObjectByName(name)?.visible,
+          ),
+        );
+        check('Crewmate avatar is drawn', visible);
+        if (process.env.SHOT_DIR) {
+          // A picture of the crewmate facing this player, for checking the avatar by eye.
+          const facing = { qx: 0, qy: 1, qz: 0, qw: 0 };
+          await a.page.evaluate((pose) => window.__net.setTestPose(pose), {
+            head: { px: 0, py: 1.62, pz: -1.3, ...facing },
+            left: { px: -0.22, py: 1.05, pz: -1.0, ...facing },
+            right: { px: 0.22, py: 1.05, pz: -1.0, ...facing },
+            flags: 3,
+          });
+          const size = b.page.viewportSize();
+          await b.page.setViewportSize({ width: 960, height: 600 });
+          await b.page.evaluate(() => document.querySelectorAll('body > div:not(#scene-container)').forEach((e) => { e.style.display = 'none'; }));
+          await b.page.waitForTimeout(1500);
+          await b.page.screenshot({ path: `${process.env.SHOT_DIR}/crewmate.png` });
+          // Back to the small page: software rendering at full size slows the timing checks that follow.
+          await b.page.setViewportSize(size);
+        }
 
-      await seatChecks(a, b, 'local network');
-      await driveChecks(a, b, 'local network');
-      await turretChecks(a, b, 'local network');
-      await firingChecks(a, b, 'local network');
-      await runChecks(a, b, 'local network');
-      await statsChecks(a, b, 'local network');
-      await mapChecks(a, b, 'local network');
-      await courseChecks(a, b, 'local network');
-      await raceChecks(a, b, 'local network');
-      await lobbyChecks(browser, a, b);
+        // Voice: the fake microphone beeps about once a second.
+        const voicePeak = await peakVoiceLevel(b.page, 2500);
+        check('Crewmate voice arrives', voicePeak > 0.01, `peak level ${voicePeak.toFixed(3)}`);
+        // F1.12: the voice plays plain, like an intercom, and the real voice ducks the tank's sounds on both pages: Ann's
+        // through her own microphone, Bo's through Ann's voice arriving. How deep the duck goes is the next check's (a
+        // held level, measured at the output). Chromium's fake microphone beeps for about 20 ms twice a second and a
+        // page reads the level once a frame, so at a frame every 0.4 s (a slow runner) most frames miss it, and the one
+        // that catches it ducks part of the way before the next lets it go (-5.3 dB on 2026-12-05, -12 and -15): wait for
+        // a beep a frame catches, for up to 15 s, and count a duck of half the 12 dB as the voice having ducked it.
+        const ducks = await Promise.all([a, b].map((p) => deepestDuck(p.page, 15000, -6)));
+        const modes = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__net.voice.mode)));
+        check('The intercom plays plain by default, and the tank sounds duck while someone speaks', modes.every((m) => m === 'plain') && ducks.every((d) => d <= -6),
+          `voice ${modes.join('/')}, deepest duck ${ducks.map((d) => `${d.toFixed(1)} dB`).join(' and ')}`);
+        // John's play test (2026-11-07): the menu said -6 dB but the engine sounded no quieter. Measure
+        // what the tank sounds actually put out, nobody speaking and then someone speaking.
+        const out = await measureDuckedOutput(a.page);
+        check('The tank sounds come out about 12 dB quieter while someone speaks', out.db < -11 && out.db > -13,
+          `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz)`);
+        // The game menu's mute buttons: Ann mutes her microphone, then Bo turns Ann's voice off.
+        await a.page.evaluate(() => window.__gameMenu.click('row-mic-1'));
+        await new Promise((r) => setTimeout(r, 500));
+        const mutedPeak = await peakVoiceLevel(b.page, 2500);
+        const mutedLit = await a.page.evaluate(() => window.__gameMenu.selected('row-mic-1'));
+        check('Mute silences the microphone', mutedPeak < 0.002 && mutedLit, `peak level ${mutedPeak.toFixed(4)}, Muted ${mutedLit ? '' : 'not '}highlighted`);
+        await a.page.evaluate(() => window.__gameMenu.click('row-mic-0'));
+        await b.page.evaluate(() => window.__gameMenu.click('row-crew-1'));
+        await new Promise((r) => setTimeout(r, 500));
+        const crewMutedPeak = await peakVoiceLevel(b.page, 2500);
+        await b.page.evaluate(() => window.__gameMenu.click('row-crew-0'));
+        await new Promise((r) => setTimeout(r, 500));
+        const crewBackPeak = await peakVoiceLevel(b.page, 2500);
+        check('Muting the crewmate silences their voice, and unmuting brings it back', crewMutedPeak < 0.002 && crewBackPeak > 0.01,
+          `peak level muted ${crewMutedPeak.toFixed(4)}, unmuted ${crewBackPeak.toFixed(3)}`);
 
-      // Measured every run (the report keeps it, and the link settles while it runs); judged nightly only.
-      const motion = await measureMotion(a, b, 3);
-      report.local = { ...(await netStats(b.page)), motion };
-      if (EXTRAS) {
-        check('Crewmate moves smoothly (local network)',
-          motion.frames >= 20 && motion.backwards === 0 && motion.maxRate < Math.max(3, motion.median * 4) && motion.radiusError < motion.radiusAllowed,
-          motionDetail(motion));
+        // Spike S8: each player sees the other's platform report, with the microphone named.
+        const crews = await waitFor('platform reports', async () => {
+          const r = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__platform?.crew)));
+          return r.every((c) => c && c.mic !== 'not open') ? r : null;
+        }, 10000).catch(() => null);
+        check('Players swap platform reports', crews !== null, crews ? `Ann sees "${crews[0].browser} on ${crews[0].os}, mic ${crews[0].mic}"` : '');
+
+        await seatChecks(a, b, 'local network');
+        await driveChecks(a, b, 'local network');
+        await turretChecks(a, b, 'local network');
+        await firingChecks(a, b, 'local network');
       }
-      const s = report.local;
-      check('Round trip measured', Number.isFinite(s.srtt) && s.srtt < 50, `RTT ${s.srtt?.toFixed(1)} ms, route ${s.route}, connected in ${s.connectMs.toFixed(0)} ms`);
-      check('Pose packets arrive at about 45 Hz with no loss', s.lost === 0 && s.received > 100, `${s.received} received, ${s.lost} lost`);
 
-      // Host leaves: Bo becomes host and Ann can come back.
-      await a.context.close();
-      await waitFor('Bo to be told the crewmate left', async () => (await state(b.page)) === 'waiting');
-      const boHost = await b.page.evaluate(() => window.__net.session.isHost);
-      check('The remaining player becomes host', boHost);
-      const left = await waitForCrew(b.page, 'waiting');
-      check('The game waits for a crewmate who left', left !== null && left.paused && left.signVisible, left ? `"${left.message}"` : '');
-      const a2 = await openPlayer(browser, `room=${room}&name=Ann`);
-      await waitFor('reconnected', async () => (await state(a2.page)) === 'connected' && (await state(b.page)) === 'connected');
-      check('A player can rejoin', true);
-      await waitForPoses([a2, b]);
+      if (part(2)) {
+        await missionSetChecks(a, b, 'local network');
+        await runChecks(a, b, 'local network');
+        await statsChecks(a, b, 'local network');
+        await mapChecks(a, b, 'local network');
+        await courseChecks(a, b, 'local network');
+        await raceChecks(a, b, 'local network');
+      }
 
-      // Bo, the gunner, became host and keeps that seat; Ann comes back as the driver.
-      await seatChecks(b, a2, 'after a rejoin', 'gunner');
-      await lifecycleChecks(b, a2);
-      await a2.context.close();
-      await b.context.close();
-      await b.context.close();
+      if (part(3)) {
+        await coatChecks(a, b);
+        if (NET_PART === 0) pages.push({ errors: await soloPageChecks(browser) });
+
+        // Measured every run (the report keeps it, and the link settles while it runs); judged nightly only.
+        const motion = await measureMotion(a, b, 3);
+        report.local = { ...(await netStats(b.page)), motion };
+        if (EXTRAS) {
+          check('Crewmate moves smoothly (local network)',
+            motion.frames >= 20 && motion.starved <= motion.frames / 2 && motion.backwards === 0 && motion.maxRate < Math.max(3, motion.median * 4) && motion.radiusError < motion.radiusAllowed,
+            motionDetail(motion));
+        }
+        // The smoothed round trip of a clean local link, once it has settled: this part measures it a minute after
+        // the pair connected, not a dozen, and a page loading beside them (the third player) holds their frames up,
+        // which the clock's average remembers for a while (75 ms locally, 2026-12-16).
+        const settled = await waitFor('the round trip to settle', async () => {
+          const n = await netStats(b.page);
+          return n.srtt < 50 ? n : null;
+        }, 30000).catch(() => null);
+        const s = { ...report.local, ...(settled ?? await netStats(b.page)) };
+        check('Round trip measured', Number.isFinite(s.srtt) && s.srtt < 50, `RTT ${s.srtt?.toFixed(1)} ms, route ${s.route}, connected in ${s.connectMs.toFixed(0)} ms`);
+        check('Pose packets arrive at about 45 Hz with no loss', s.lost === 0 && s.received > 100, `${s.received} received, ${s.lost} lost`);
+      }
+
       pages.push(a, b);
+      if (part(2)) {
+
+        // Host leaves: Bo becomes host and Ann can come back.
+        await a.context.close();
+        await waitFor('Bo to be told the crewmate left', async () => (await state(b.page)) === 'waiting');
+        const boHost = await b.page.evaluate(() => window.__net.session.isHost);
+        check('The remaining player becomes host', boHost);
+        const left = await waitForCrew(b.page, 'waiting');
+        check('The game waits for a crewmate who left', left !== null && left.paused && left.signVisible, left ? `"${left.message}"` : '');
+        const a2 = await openPlayer(browser, `room=${room}&name=Ann`);
+        await waitFor('reconnected', async () => (await state(a2.page)) === 'connected' && (await state(b.page)) === 'connected');
+        check('A player can rejoin', true);
+        await waitForPoses([a2, b]);
+
+        // Bo, the gunner, became host and keeps that seat; Ann comes back as the driver.
+        await seatChecks(b, a2, 'after a rejoin', 'gunner');
+        await lifecycleChecks(b, a2);
+        await a2.context.close();
+      } else {
+        await a.context.close();
+      }
+      await b.context.close();
     }
 
-    if (NET_PART !== 1) {
+    if (part(4)) {
 
       // The plan's worst playable case: about 150 ms RTT (60 ms each way plus
       // 0 to 20 ms jitter on each side, which also reorders packets) and 1% loss.
@@ -2897,12 +2983,22 @@ async function main() {
       await new Promise((r) => setTimeout(r, 2500)); // let RTT and jitter settle
       // Measured every run (the RTT and voice checks below need the time it gives the link to settle); judged nightly only.
       const lagMotion = await measureMotion(d, e, 3);
+      // 120 ms of simulated lag plus jitter, and no more than a frame of either page's main thread on top: a ping is
+      // answered between frames, so a slow runner's 0.3 to 0.4 s frames add up to one (201 to 273 ms on CI, 2026-11).
+      const lagFits = (n) => n.srtt > 115 && n.srtt < 200 + n.packetIntervalMs;
+      // The smoothed RTT once it has settled: a cold pair's first seconds of slow frames hold the pings up, and the
+      // clock's average remembers them (405 ms locally on 2026-12-16; four CI failures, 2026-11-21 to -29). A link
+      // whose lag were missing would stay under 115 ms however long it waited.
+      await waitFor('the lagged round trip to settle', async () => {
+        const n = await netStats(e.page);
+        return lagFits(n);
+      }, 30000).catch(() => null);
       report.lagged = { ...(await netStats(e.page)), motion: lagMotion };
       const l = report.lagged;
-      check('RTT reflects simulated lag', l.srtt > 115 && l.srtt < 200, `RTT ${l.srtt.toFixed(1)} ms, arrival jitter ${l.arrivalJitterMs.toFixed(1)} ms, packet interval ${l.packetIntervalMs.toFixed(1)} ms, render delay ${l.renderDelayMs.toFixed(0)} ms`);
+      check('RTT reflects simulated lag', lagFits(l), `RTT ${l.srtt.toFixed(1)} ms, arrival jitter ${l.arrivalJitterMs.toFixed(1)} ms, packet interval ${l.packetIntervalMs.toFixed(1)} ms, render delay ${l.renderDelayMs.toFixed(0)} ms`);
       if (EXTRAS) {
         check('Crewmate moves smoothly (simulated lag and jitter)',
-          lagMotion.frames >= 20 && lagMotion.backwards === 0 && lagMotion.maxRate < Math.max(3, lagMotion.median * 4) && lagMotion.radiusError < lagMotion.radiusAllowed,
+          lagMotion.frames >= 20 && lagMotion.starved <= lagMotion.frames / 2 && lagMotion.backwards === 0 && lagMotion.maxRate < Math.max(3, lagMotion.median * 4) && lagMotion.radiusError < lagMotion.radiusAllowed,
           motionDetail(lagMotion));
       }
 
@@ -2916,6 +3012,7 @@ async function main() {
       if (EXTRAS) {
         // The same code as on the clean link; at 150 ms nightly only.
         await firingChecks(d, e, '150 ms RTT');
+        await missionSetChecks(d, e, '150 ms RTT');
         await runChecks(d, e, '150 ms RTT');
         await statsChecks(d, e, '150 ms RTT');
         await courseChecks(d, e, '150 ms RTT');

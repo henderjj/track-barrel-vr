@@ -81,6 +81,11 @@ export interface DrillTestHand {
   z: number;
   squeeze: boolean;
 }
+/**
+ * `nowMs` is the loading's own clock, ms: it moves on by at most 0.1 s a frame, so a script keyed to it gets a
+ * frame every 0.1 s of its time however slowly the page draws (a software-rendered test page can take 0.4 s a
+ * frame, which would pass a half-second key by in one frame).
+ */
 type DrillTestHandFn = (nowMs: number) => DrillTestHand | null;
 
 let active: LoadingSystem | null = null;
@@ -445,7 +450,7 @@ export class LoadingSystem extends createSystem({}) {
 
   /** The gunner: step the loading from the hands, and fire a loaded gun on the trigger. */
   private load(dt: number): void {
-    const now = performance.now();
+    const now = this.time * 1000;
     for (const side of SIDES) this.readHand(side, now);
     const drill = this.drill;
     drill.elevation = turretState().elevation;
