@@ -56,6 +56,7 @@ const LEAVES = 0x3f6b35;
 const WALL = 0x8c8170;
 const PLASTER = 0xd8cdb4;
 const ROOF = 0x8a4b36;
+const FENCE = 0x86705a;
 const PINE = 0x2f5230;
 const TRUNK = 0x5a4632;
 /** The wooded hills beyond a finite map's edge. */
@@ -132,8 +133,52 @@ function lowestUnder(x: number, z: number, hx: number, hz: number, yaw: number):
   return low;
 }
 
+/** A post-and-rail fence's posts stand about this far apart, m; its two rails are this high on them. */
+const FENCE_POST_STEP = 3.5;
+const FENCE_RAILS = [0.55, 1.05] as const;
+
+/**
+ * A post-and-rail fence piece standing at (x, z): square posts down into
+ * the ground at each end and about FENCE_POST_STEP m apart between, and two
+ * rails through them along its length, sloped with the ground under its
+ * ends. One colour throughout, so where neighbouring pieces' ends overlap
+ * nothing flickers.
+ */
+/** A box without the faces named (BoxGeometry's order: +x, -x, +y, -y, +z, -z), where nothing ever sees them. */
+function openBox(width: number, height: number, depth: number, drop: readonly number[]): BufferGeometry {
+  const box = new BoxGeometry(width, height, depth);
+  const index = Array.from(box.index!.array);
+  box.setIndex(index.filter((_, i) => !drop.includes(Math.floor(i / 6))));
+  return box;
+}
+/** A wall, a house or a fence post has no bottom (it is in the ground); a fence's rail no ends (they are in the posts) and no underside (it is below every eye). */
+const NO_BOTTOM = [3] as const;
+const RAIL_FACES = [0, 1, 3] as const;
+
+function fenceParts(o: Obstacle, x: number, z: number): Part[] {
+  const c = Math.cos(o.yaw);
+  const s = Math.sin(o.yaw);
+  const out: Part[] = [];
+  const posts = Math.max(1, Math.round((2 * o.hx) / FENCE_POST_STEP));
+  for (let k = 0; k <= posts; k++) {
+    const along = -o.hx + (2 * o.hx * k) / posts;
+    const px = x + along * c;
+    const pz = z - along * s;
+    const ground = groundHeight(px, pz);
+    out.push({ geometry: openBox(0.12, o.height + 0.4, 0.12, NO_BOTTOM), color: FENCE, position: [px, ground + o.height / 2 - 0.2, pz], rotation: [0, o.yaw, 0] });
+  }
+  const west = groundHeight(x - o.hx * c, z + o.hx * s);
+  const east = groundHeight(x + o.hx * c, z - o.hx * s);
+  const tilt = Math.atan2(east - west, 2 * o.hx);
+  for (const h of FENCE_RAILS) {
+    out.push({ geometry: openBox((2 * o.hx) / Math.cos(tilt), 0.12, 0.05, RAIL_FACES), color: FENCE, position: [x, (west + east) / 2 + h * (o.height / 1.3), z], rotation: [0, o.yaw, tilt] });
+  }
+  return out;
+}
+
 /** One obstacle's parts, standing at (x, z) (a copy of it in some tile). */
 function obstacleParts(o: Obstacle, x: number, z: number, random: () => number): Part[] {
+  if (o.kind === 'fence') return fenceParts(o, x, z);
   const ground = groundHeight(x, z);
   // A finite map's edge is drawn as its woods (edgeParts), not by itself.
   if (o.kind === 'edge') return [];
@@ -147,7 +192,7 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   const base = lowestUnder(x, z, o.hx, o.hz, o.yaw) - 0.3;
   const top = ground + o.height;
   const body: Part = {
-    geometry: new BoxGeometry(2 * o.hx, top - base, 2 * o.hz),
+    geometry: openBox(2 * o.hx, top - base, 2 * o.hz, NO_BOTTOM),
     color: o.kind === 'wall' ? shade(WALL, 0.9 + random() * 0.2) : PLASTER,
     position: [x, (top + base) / 2, z],
     rotation: [0, o.yaw, 0],

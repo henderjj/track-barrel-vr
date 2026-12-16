@@ -203,6 +203,8 @@ export type MapFeature =
   | { kind: 'track'; points: [number, number][]; width: number }
   | { kind: 'building'; x: number; z: number; hx: number; hz: number; yaw: number }
   | { kind: 'wall'; x: number; z: number; hx: number; hz: number; yaw: number }
+  /** A post-and-rail fence: a thin line, as a field map draws a fence. */
+  | { kind: 'fence'; x: number; z: number; hx: number; yaw: number }
   /** A wood (F5.16). */
   | { kind: 'wood'; outline: [number, number][] }
   | { kind: 'mud'; west: number; east: number; north: number; south: number }
@@ -290,10 +292,14 @@ export function mapFeatures(): MapFeature[] {
     for (const bz of BOX_Z) out.push({ kind: 'box', x: COURSE.east, z: bz, width: FIRING_BOX.width, length: FIRING_BOX.length });
   }
 
-  // Houses and walls, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
+  // Houses, walls and fences, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
   for (const o of OBSTACLES) {
     if (o.kind === 'rock' || o.kind === 'edge' || o.kind === 'wood') continue;
     for (const [x, z] of copiesOnMap(o.x, o.z)) {
+      if (o.kind === 'fence') {
+        out.push({ kind: 'fence', x, z, hx: o.hx, yaw: o.yaw });
+        continue;
+      }
       out.push({ kind: o.kind === 'house' ? 'building' : 'wall', x, z, hx: o.hx, hz: Math.max(o.hz, 0.8), yaw: o.yaw });
     }
   }
