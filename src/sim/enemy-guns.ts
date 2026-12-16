@@ -318,7 +318,8 @@ export function groundBlocks(a: Readonly<Vec3>, b: Readonly<Vec3>, step = 8): bo
  * A house, wall or rock stands above the line from a to b (world space,
  * F3.10): the line crosses its footprint (its copy nearest the line's
  * middle) lower than its top anywhere there. Walls (1 to 1.6 m) hide a
- * tank's hull but not its turret; houses hide all of it.
+ * tank's hull but not its turret; houses hide all of it; a post-and-rail
+ * fence hides nothing.
  */
 export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const dx = b[0] - a[0];
@@ -327,6 +328,7 @@ export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const midZ = (a[2] + b[2]) / 2;
   const half = Math.hypot(dx, dz) / 2;
   for (const o of obstaclesAlong(OBSTACLES, a[0], a[2], b[0], b[2])) {
+    if (o.kind === 'fence') continue;
     const ox = midX + wrapTile(o.x - midX);
     const oz = midZ + wrapTile(o.z - midZ);
     // Too far from the line's middle to touch it.

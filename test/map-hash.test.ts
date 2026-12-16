@@ -86,6 +86,9 @@ const of = (v: unknown) => hash(text(v));
  * targets after it), its red pencil on the field map and its march off
  * onto the ambush ground, and renamed the map course's "ambush wall"
  * (the wall stays): TARGETS, ENEMIES, FIELD_MAP and COMMANDER moved again.
+ * DRAWN moved again when Two Farms' fences came in (docs/two-farms-map.md,
+ * "The way to the bridge"): walls and houses no longer draw their bottom
+ * faces, which are in the ground, to keep that map in its triangle budget.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -102,7 +105,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   CREWMATE: '1021d4cd72580',
   PATHS: '12b9864cd2bc2b',
   SURFACES: '737424e138cec',
-  DRAWN: '11a680009a0bd6',
+  DRAWN: 'fdb4456b1f776',
 };
 
 function check(part: string, now: string): void {

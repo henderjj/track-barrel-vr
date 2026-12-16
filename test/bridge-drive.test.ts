@@ -77,7 +77,7 @@ describe('a point passing an obstacle by (obstacleAhead)', () => {
 });
 
 /** A tank that follows `road` this far `lat` m right of its middle (aiming 14 m ahead), at full speed with the automatic box, from `from` m along it to `to`; the slowest it went within `near` m of `mid` and the fastest before. */
-function followRoad(road: RoadPath, from: number, to: number, lat: number, mid: number, near: number): { top: number; slowest: number; touched: boolean } {
+function followRoad(road: RoadPath, from: number, to: number, lat: number, mid: number, near: number): { top: number; slowest: number; touched: boolean; running: boolean } {
   const way = Math.sign(to - from);
   const p = road.at(from);
   const t = createTankDrive(p.x, p.z, p.heading + (way === 1 ? 0 : Math.PI));
@@ -104,8 +104,16 @@ function followRoad(road: RoadPath, from: number, to: number, lat: number, mid: 
     if (off > near && (mid - s) * way > 0) top = Math.max(top, kmh(t));
     else if (off <= near) slowest = Math.min(slowest, kmh(t));
   }
-  return { top, slowest, touched };
+  return { top, slowest, touched, running: t.running };
 }
+
+/**
+ * Whether a map's road comes straight onto its bridge from 260 m out. Two
+ * Farms' turns round the churchyard 60 m off each end (docs/two-farms-map.md,
+ * "The way to the bridge"), the way blocked straight on: its tanks come on
+ * following the road, as the last test here drives.
+ */
+const STRAIGHT_ON = { 'two-farms': false, escort: true } as const;
 
 for (const id of ['two-farms', 'escort'] as const) {
   describe(`the ${id} map's bridge`, () => {
@@ -129,7 +137,7 @@ for (const id of ['two-farms', 'escort'] as const) {
       }
     });
 
-    it('is driven onto and across at full speed without slowing, either way, on the road and off its middle', () => {
+    it.runIf(STRAIGHT_ON[id])('is driven onto and across at full speed without slowing, either way, on the road and off its middle', () => {
       useMap(mapById(id)!);
       for (const b of MAP_BRIDGES) {
         for (const way of [1, -1]) {
@@ -193,11 +201,12 @@ for (const id of ['two-farms', 'escort'] as const) {
       const mid = road.nearest(b.x, b.z);
       for (const way of [1, -1]) {
         for (const lat of [-1.5, 0, 1.5]) {
-          const { top, slowest, touched } = followRoad(road, mid - way * 250, mid + way * (b.length / 2 + 40), lat, mid, b.length / 2 + 15);
+          const { top, slowest, touched, running } = followRoad(road, mid - way * 250, mid + way * (b.length / 2 + 40), lat, mid, b.length / 2 + 15);
           const where = `${id} way ${way} lat ${lat}`;
           expect(top, where).toBeGreaterThan(30);
           expect(slowest, where).toBeGreaterThan(top - 2);
           expect(touched, where).toBe(false);
+          expect(running, where).toBe(true);
         }
       }
     });

@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { goingAt, waterDepth } from '../src/sim/course.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { crestView } from '../src/sim/hill.js';
-import { MAP_WATERS, onBridge } from '../src/sim/map-bridges.js';
+import { MAP_WATERS, onBridge, onBridgeWay } from '../src/sim/map-bridges.js';
 import { inWood, MAP_WOODS } from '../src/sim/map-woods.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
@@ -23,6 +23,8 @@ import {
   FLANK_TRACKS,
   FORDS,
   GATEWAY,
+  offRoads,
+  ROAD_HALF,
   RIVER,
   riverOffset,
   riverZ,
@@ -34,6 +36,7 @@ import {
   TWO_FARMS_WOODS,
 } from '../src/sim/maps/two-farms.js';
 import { pathBlocked } from '../src/sim/nav-path.js';
+import { obstaclesNear } from '../src/sim/obstacle-grid.js';
 import { rng } from '../src/sim/random.js';
 import { fieldHeight, groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
 
@@ -304,8 +307,124 @@ describe('Two Farms (F5.21): the lanes', () => {
     const [a, b] = FLANK_TRACKS;
     expect(a.length).toBeCloseTo(b.length, 6);
     expect(CENTRE_ROAD.length).toBeGreaterThan(1050);
-    expect(CENTRE_ROAD.length).toBeLessThan(1250);
+    expect(CENTRE_ROAD.length).toBeLessThan(1260);
+    // Each flank about a quarter longer than the road (a third before the road went round the churchyard and farmstead, 2026-12-16).
     expect(a.length / CENTRE_ROAD.length).toBeGreaterThan(1.2);
     expect(a.length / CENTRE_ROAD.length).toBeLessThan(1.45);
+  });
+});
+
+describe('Two Farms: the way to the bridge (2026-12-16)', () => {
+  /** A grid of 2 m squares over the middle lane (|x| ≤ 300), blocked within 1.6 m of anything a tank stops at, or in the river but on the bridge. */
+  const CELL = 2;
+  const X = 300;
+  const Z = 600;
+  const COLS = (2 * X) / CELL;
+  const ROWS = (2 * Z) / CELL;
+  // Built in the test, once the map is in use.
+  let blocked = new Uint8Array(0);
+  const block = () => {
+    const g = new Uint8Array(COLS * ROWS);
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = -X + (c + 0.5) * CELL;
+        const z = -Z + (r + 0.5) * CELL;
+        if (onBridgeWay(x, z, 0)) continue;
+        if (waterDepth(x, z) > 0 || obstaclesNear(OBSTACLES, x, z, 1.6).some((o) => obstacleDistance(o, x, z, normal) < 1.6)) g[r * COLS + c] = 1;
+      }
+    }
+    blocked = g;
+  };
+  const cellOf = (x: number, z: number) => Math.floor((z + Z) / CELL) * COLS + Math.floor((x + X) / CELL);
+  const middle = (i: number): [number, number] => [-X + ((i % COLS) + 0.5) * CELL, -Z + (Math.floor(i / COLS) + 0.5) * CELL];
+  const lineClear = (a: [number, number], b: [number, number]) => {
+    const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.5);
+    for (let k = 0; k <= n; k++) if (blocked[cellOf(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n)]) return false;
+    return true;
+  };
+
+  /** The shortest way a tank can drive from the south flag to the north's through the middle lane: Dijkstra eight ways over the grid, then pulled tight. */
+  function shortestWay(): [number, number][] {
+    block();
+    const from = cellOf(FLAG.x, FLAG.z);
+    const to = cellOf(-FLAG.x, -FLAG.z);
+    const dist = new Float64Array(COLS * ROWS).fill(Infinity);
+    const prev = new Int32Array(COLS * ROWS).fill(-1);
+    // A bucket queue in whole metres: good enough for a shortest way to a cell.
+    const buckets: number[][] = [];
+    dist[from] = 0;
+    buckets[0] = [from];
+    for (let b = 0; b < buckets.length; b++) {
+      for (const i of buckets[b] ?? []) {
+        if (Math.floor(dist[i]) !== b) continue;
+        if (i === to) break;
+        const c = i % COLS;
+        const r = Math.floor(i / COLS);
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const nc = c + dc;
+          const nr = r + dr;
+          if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
+          const j = nr * COLS + nc;
+          if (blocked[j] || (dc && dr && (blocked[r * COLS + nc] || blocked[nr * COLS + c]))) continue;
+          const d = dist[i] + CELL * Math.hypot(dc, dr);
+          if (d < dist[j]) {
+            dist[j] = d;
+            prev[j] = i;
+            (buckets[Math.floor(d)] ??= []).push(j);
+          }
+        }
+      }
+    }
+    const raw: [number, number][] = [];
+    for (let i = to; i >= 0; i = prev[i]) raw.unshift(middle(i));
+    const way: [number, number][] = [raw[0]];
+    for (let i = 0; i < raw.length - 1; ) {
+      let j = Math.min(raw.length - 1, i + 400);
+      while (j > i + 1 && !lineClear(raw[i], raw[j])) j--;
+      way.push(raw[j]);
+      i = j;
+    }
+    return way;
+  }
+
+  it('leaves no straight way from farm to farm: the shortest a tank can drive keeps to the road, and is about its length', () => {
+    const way = shortestWay();
+    let length = 0;
+    let near = 0;
+    let far = 0;
+    for (let k = 1; k < way.length; k++) {
+      const [ax, az] = way[k - 1];
+      const [bx, bz] = way[k];
+      const leg = Math.hypot(bx - ax, bz - az);
+      length += leg;
+      const n = Math.max(1, Math.ceil(leg / 2));
+      for (let i = 0; i < n; i++) {
+        const off = offRoads(ax + ((bx - ax) * (i + 0.5)) / n, az + ((bz - az) * (i + 0.5)) / n);
+        far = Math.max(far, off);
+        if (off < 15) near += leg / n;
+      }
+    }
+    // Straight from flag to flag is 1,104 m; the road 1,249 m.
+    expect(length).toBeGreaterThan(CENTRE_ROAD.length - 60);
+    // Mostly on the road; off it only cutting the inside of a bend (by the farm, past the farmstead's corner).
+    expect(near / length).toBeGreaterThan(0.65);
+    expect(far).toBeLessThan(40);
+  });
+
+  it('stands no wall, fence or house on a road or track, and has fences where a tank stops but nothing hides', () => {
+    for (const o of OBSTACLES) {
+      if (o.kind !== 'wall' && o.kind !== 'fence' && o.kind !== 'house') continue;
+      // Each end and the middle of its long side, beside the road's half-width by 1.5 m.
+      const c = Math.cos(o.yaw);
+      const sn = Math.sin(o.yaw);
+      for (const t of [-1, -0.5, 0, 0.5, 1]) {
+        const x = o.x + c * o.hx * t;
+        const z = o.z - sn * o.hx * t;
+        // The bridge's wing walls start at its parapets' ends.
+        if (Math.abs(z) < 34 && Math.abs(x) < 6) continue;
+        expect(offRoads(x, z) - o.hz, `${o.kind} at (${x.toFixed(0)}, ${z.toFixed(0)})`).toBeGreaterThan(ROAD_HALF + 1.5);
+      }
+    }
+    expect(OBSTACLES.filter((o) => o.kind === 'fence').length).toBeGreaterThan(20);
   });
 });

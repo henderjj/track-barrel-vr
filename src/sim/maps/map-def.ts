@@ -32,13 +32,16 @@ import type { RangeTarget } from '../range.js';
  * tank can't drive past, drawn as the woods and not by itself (and used for
  * any other line drawn by something else: a river's bank, a bridge's
  * parapet); or a wood (F5.16), a stand of trees the tank stops against at
- * its first trunks and no one sees through, drawn as its trees.
+ * its first trunks and no one sees through, drawn as its trees; or a
+ * post-and-rail fence, which stops a tank like a wall but hides nothing and
+ * covers nothing (a field's fence with open gates, steering tanks to its
+ * gates and the road without giving cover).
  */
-export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge' | 'wood';
+export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge' | 'wood' | 'fence';
 
 /**
  * Something the tank can't drive through. A rock collides as a circle of
- * radius `r`; a wall or house as a box of half sizes `hx`, `hz` turned by
+ * radius `r`; a wall, house or fence as a box of half sizes `hx`, `hz` turned by
  * `yaw` (rad, positive turns left as Three.js turns about +Y), with `r` the
  * circle round it. `height` is how tall it is drawn, m. On a repeating map
  * x and z are tile-local.
@@ -58,7 +61,7 @@ export function rock(x: number, z: number, r: number): Obstacle {
   return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };
 }
 
-export function block(kind: 'wall' | 'house' | 'edge' | 'wood', x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
+export function block(kind: Exclude<ObstacleKind, 'rock'>, x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
   return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
 }
 

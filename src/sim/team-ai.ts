@@ -151,6 +151,12 @@ export const TEAM_AI = {
   perKm: 0.6,
   /** A team of this many or more keeps one tank holding home while it meets the enemy. */
   keepHome: 4,
+  /**
+   * A tank holding counts this much nearer home when the brain picks the one
+   * to keep there, m, so two near home don't swap the job every think and
+   * turn about in the farmyard (seen when Two Farms' road moved, docs/two-farms-map.md).
+   */
+  keepHold: 100,
   /** An attacker this near the enemy's home has found it: it hunts the nearest enemy left, m. */
   homeSwept: 120,
   /** A hunter's goal follows its quarry once it has moved this far, m. */
@@ -272,13 +278,13 @@ export class TeamBrain {
     }
     const crewTank = crew >= 0 ? tanks[crew] : null;
     const crewForward = crewTank && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > ahead + TEAM_AI.crewAhead && stance === 'meet';
-    // The tanks in order, nearest home first, so a holder is the one at home.
+    // The tanks in order, nearest home first (one holding already counted nearer), so a holder is the one at home.
     let n = 0;
     for (let i = 0; i < tanks.length && n < this.order.length; i++) {
       const t = tanks[i];
       if (t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
       this.order[n] = i;
-      this.score[n] = along(t.x, t.z, home, away);
+      this.score[n] = along(t.x, t.z, home, away) - (t.job.kind === 'hold' ? TEAM_AI.keepHold : 0);
       n++;
     }
     for (let a = 1; a < n; a++) {
