@@ -12,7 +12,7 @@
  * (src/sim/tank-ai.ts). The host runs it; both pages show it.
  */
 
-import { type MapDef } from './maps/map-def.js';
+import { type MapDef, type MapStart } from './maps/map-def.js';
 import { AiFight, type FightContext, type FightSetup, type FightShot, type FightTuning, MAX_SIDE, type Team } from './tank-ai.js';
 import { headingTo } from './team-ai.js';
 import { clock } from './combat.js';
@@ -83,13 +83,16 @@ export function homesOf(map: Readonly<MapDef>): [[number, number], [number, numb
   ];
 }
 
-/** Each team's tanks in a line abreast at its start (map.teams, or the map's start and a start facing it 1,100 m on), `size` a side. */
-export function startPlaces(map: Readonly<MapDef>, size: number): [number, number, number][][] {
+/** Each team's start: map.teams', or the map's start and a start facing it 1,100 m on. */
+export function teamStarts(map: Readonly<MapDef>): [MapStart, MapStart] {
+  if (map.teams) return [map.teams[0].start, map.teams[1].start];
   const homes = homesOf(map);
-  const starts = map.teams
-    ? map.teams.map((t) => t.start)
-    : [map.start, { x: homes[1][0], z: homes[1][1], heading: headingTo(homes[1][0], homes[1][1], homes[0][0], homes[0][1]) }];
-  return starts.map((s) => lineAbreast(s.x, s.z, s.heading, size, SKIRMISH.spacing));
+  return [map.start, { x: homes[1][0], z: homes[1][1], heading: headingTo(homes[1][0], homes[1][1], homes[0][0], homes[0][1]) }];
+}
+
+/** Each team's tanks in a line abreast at its start (teamStarts), `size` a side. */
+export function startPlaces(map: Readonly<MapDef>, size: number): [number, number, number][][] {
+  return teamStarts(map).map((s) => lineAbreast(s.x, s.z, s.heading, size, SKIRMISH.spacing));
 }
 
 /**

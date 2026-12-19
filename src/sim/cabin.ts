@@ -407,16 +407,54 @@ export interface RigPlace {
  */
 export function placeInSeat(seat: Seat, turretYaw: number, headX: number, headZ: number, headYaw: number, out: RigPlace): RigPlace {
   const eye = seatToHull(seat, turretYaw, seat.eye, tmpEye);
-  const yaw = frameYaw(seat, turretYaw) - headYaw;
+  return placeHead(eye[0], eye[2], frameYaw(seat, turretYaw), headX, headZ, headYaw, out);
+}
+const tmpEye: [number, number, number] = [0, 0, 0];
+
+/**
+ * Place the play space so the tracked head (`headX`, `headZ`, `headYaw` in
+ * the play space) ends up over (`eyeX`, `eyeZ`) facing `facing` (rad, as
+ * Three.js turns about +Y: 0 faces -Z, the tank's front).
+ */
+export function placeHead(eyeX: number, eyeZ: number, facing: number, headX: number, headZ: number, headYaw: number, out: RigPlace): RigPlace {
+  const yaw = facing - headYaw;
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
-  // The head's offset from the play space's origin, turned as the play space will be (as Three.js turns about +Y).
-  out.x = eye[0] - (headX * c + headZ * s);
-  out.z = eye[2] - (-headX * s + headZ * c);
+  // The head's offset from the play space's origin, turned as the play space will be.
+  out.x = eyeX - (headX * c + headZ * s);
+  out.z = eyeZ - (-headX * s + headZ * c);
   out.yaw = yaw;
   return out;
 }
-const tmpEye: [number, number, number] = [0, 0, 0];
+
+/**
+ * Where a player stands outside the tank while HQ is up (John, 2026-12-13:
+ * the big menu inside the cabin looked odd against the walls at different
+ * depths), hull space, m. See docs/game-menu.md "HQ outside the tank".
+ */
+export const OUTSIDE = {
+  /** Off the tank's front corner: the driver off the left (x negative), the gunner off the right, so a crew never share a spot. */
+  x: 4.6,
+  z: -6.8,
+  /** Eyes above the ground: a standing adult's. */
+  eye: 1.62,
+  /** How far the player faces away from the tank (rad), so HQ stands beside it rather than hiding it. */
+  aside: (40 * Math.PI) / 180,
+} as const;
+
+/**
+ * Where `seat`'s player stands outside, and which way they face: towards
+ * the tank, turned `OUTSIDE.aside` away from it, so the tank stands to the
+ * right of HQ for the driver and to its left for the gunner.
+ */
+export function outsideSpot(seat: SeatId, out: RigPlace): RigPlace {
+  const side = seat === 'driver' ? -1 : 1;
+  out.x = side * OUTSIDE.x;
+  out.z = OUTSIDE.z;
+  // Facing the hull's middle is atan2(x, z) (facing yaw looks along (-sin, -cos)); the driver turns left of it, the gunner right.
+  out.yaw = Math.atan2(out.x, out.z) - side * OUTSIDE.aside;
+  return out;
+}
 
 /**
  * Where the play-space origin goes when the player turns by `angle` (rad,

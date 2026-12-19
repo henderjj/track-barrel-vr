@@ -1,12 +1,19 @@
 import { BackSide, createSystem, Euler, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from '@iwsdk/core';
+import { tankState } from './drive-system.js';
+import { groundHeight } from '../sim/terrain.js';
+import { SEATED_EYE } from '../sim/body-height.js';
 import { saveSettings, settings } from '../settings.js';
 import {
   headDrop,
   headFade,
   headFix,
   type HeadFix,
+  GROUND_Y,
   otherSeat,
+  OUTSIDE,
+  outsideSpot,
   parseSeat,
+  placeHead,
   placeInSeat,
   OUT_OF_SEAT_SIGN_AFTER,
   type RigPlace,
@@ -27,6 +34,8 @@ import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long the sign about a swap of seats stays up, s. */
 const SWAP_SIGN_SECONDS = 8;
+/** Each half of the fade out of the tank to HQ and back in, s. */
+const OUTSIDE_FADE_SECONDS = 0.25;
 
 interface SeatDebug {
   readonly mine: SeatId;
@@ -48,6 +57,8 @@ interface SeatDebug {
   readonly outSign: string;
   /** How dark the view is now, 0 to 1, from the head past its box or over the roof stop. */
   readonly fade: number;
+  /** The player stands outside the tank while HQ is up (docs/game-menu.md), and the floor there, hull y. */
+  readonly outside: { wanted: boolean; shown: boolean; floor: number };
   /** A swap waiting for a word: 'asked', 'offered' or 'none'. */
   readonly swap: string;
   /** The sign about a swap is showing, and what it says. */
@@ -83,6 +94,11 @@ interface SeatDebug {
  * once both have asked within `SWAP_WAIT_SECONDS`. The practice crewmate
  * always agrees. The crewmate's seat decides where NetSystem draws their
  * legs.
+ *
+ * While HQ is up (`seating.outside`, docs/game-menu.md "HQ outside the
+ * tank") the player stands outside instead, off the tank's front corner on
+ * the ground, with no head box; the move out and back in goes through a
+ * short fade.
  */
 export class SeatSystem extends createSystem({}) {
   private inVr = false;
@@ -124,6 +140,15 @@ export class SeatSystem extends createSystem({}) {
   private signText = '';
   /** The driver's seat on its way up to the convoy position or down (docs/convoy-seat.md). */
   private convoyMove: ConvoyMove = { shown: false, t: -1 };
+  /** How dark the move out of the tank to HQ, or back in, has made the view, 0 to 1. */
+  private outsideDark = 0;
+  /** The ground under the spot outside, hull y, m: worked out as the player is placed there. */
+  private outsideFloor = GROUND_Y;
+  private spot: RigPlace = { x: 0, z: 0, yaw: 0 };
+  private poseEuler = new Euler(0, 0, 0, 'YXZ');
+  private poseQuat = new Quaternion();
+  private posePos = new Vector3();
+  private ground = new Vector3();
 
   init(): void {
     this.sign = new FloatingSign('Seat Sign', 0.7, [560, 160], 1.1, 0.3);
@@ -212,6 +237,7 @@ export class SeatSystem extends createSystem({}) {
       },
       get outSign() { return self.outSign.visible ? OUT_SIGN_LINES.join(' / ') : ''; },
       get fade() { return self.fade; },
+      get outside() { return { wanted: seating.outside, shown: seating.outsideShown, floor: self.outsideFloor }; },
       get swap() { return seating.swap; },
       get swapSign() { return self.sign.visible ? self.signText : ''; },
     };
@@ -232,13 +258,14 @@ export class SeatSystem extends createSystem({}) {
       this.needsPlace = true;
     }
     if (seating.away) {
-      this.setFade(seating.fallDark);
+      this.setFade(Math.max(seating.fallDark, seating.mapDark));
       this.showOutSign(false);
       return;
     }
+    const outsideDark = this.stepOutside(delta);
     if (!this.world.session) {
-      // A fall off the bridge darkens the flat page too.
-      this.setFade(seating.fallDark);
+      // A fall off the bridge, or a map loading, darkens the flat page too.
+      this.setFade(Math.max(seating.fallDark, seating.mapDark));
       this.showOutSign(false);
       this.listenForRecentre(null);
       if (this.inVr) {
@@ -254,6 +281,10 @@ export class SeatSystem extends createSystem({}) {
       this.needsPlace = true;
     }
     this.listenForRecentre(this.renderer.xr.getReferenceSpace());
+    if (seating.outsideShown) {
+      this.standOutside(outsideDark);
+      return;
+    }
     // On top of the body-height system's offset (it runs just before this).
     player.position.y = seat.floorY + seat.sitUp + body.offset;
     const local = player.head.position;
@@ -285,10 +316,11 @@ export class SeatSystem extends createSystem({}) {
       }
       this.lastFix = fix;
     }
-    this.showOutSign(!this.needsPlace && this.farFor >= OUT_OF_SEAT_SIGN_AFTER, delta);
+    // A map loading has its own words over the black; the out-of-seat sign waits for the view to come back.
+    this.showOutSign(!this.needsPlace && this.farFor >= OUT_OF_SEAT_SIGN_AFTER && seating.mapDark === 0, delta);
     // The game menu lifts the fade while it is open, so a player out of the seat can see it to choose Back in my seat.
     const wallDark = this.needsPlace || gameMenu.open ? 0 : headFade(Math.max(out, over));
-    this.setFade(Math.max(convoyDark, seating.fallDark, wallDark));
+    this.setFade(Math.max(convoyDark, outsideDark, seating.fallDark, seating.mapDark, wallDark));
     if (this.needsPlace) {
       this.needsPlace = false;
       this.farFor = 0;
@@ -303,6 +335,72 @@ export class SeatSystem extends createSystem({}) {
       seating.placements++;
       console.info(`[Seat] in the ${seat.label.toLowerCase()}'s seat`);
     }
+  }
+
+  /**
+   * Follow `seating.outside` (HQ is up): in VR the view fades out, the play
+   * space moves outside the tank or back into the seat, and the view fades
+   * back in. As VR starts, or before the first placement, it moves at once.
+   * Off VR the player stays in the cabin. Returns how dark the move has made the view.
+   */
+  private stepOutside(delta: number): number {
+    const inVr = this.world.session != null;
+    const wanted = seating.outside && inVr;
+    if (wanted === seating.outsideShown) {
+      this.outsideDark = Math.max(0, this.outsideDark - Math.min(delta, 0.1) / OUTSIDE_FADE_SECONDS);
+      return this.outsideDark;
+    }
+    if (!inVr || !this.inVr || this.needsPlace) {
+      seating.outsideShown = wanted;
+      this.needsPlace = true;
+      this.outsideDark = 0;
+      return 0;
+    }
+    this.outsideDark = Math.min(1, this.outsideDark + Math.min(delta, 0.1) / OUTSIDE_FADE_SECONDS);
+    if (this.outsideDark >= 1) {
+      seating.outsideShown = wanted;
+      this.needsPlace = true;
+      console.info(`[Seat] ${wanted ? 'out of the tank to HQ' : 'into the tank'}`);
+    }
+    return this.outsideDark;
+  }
+
+  /** HQ is up: the player stands off the tank's front corner (`outsideSpot`), on the ground there, nothing to lean into. */
+  private standOutside(dark: number): void {
+    const player = this.player;
+    this.setFade(Math.max(dark, seating.fallDark, seating.mapDark));
+    this.showOutSign(false);
+    this.overRoof = false;
+    const local = player.head.position;
+    if (this.needsPlace && !(local.x === 0 && local.y === 0 && local.z === 0)) {
+      this.needsPlace = false;
+      this.farFor = 0;
+      this.lastFix = 'inside';
+      this.headQuat.copy(player.head.quaternion);
+      this.euler.setFromQuaternion(this.headQuat, 'YXZ');
+      outsideSpot(seating.mine, this.spot);
+      this.outsideFloor = this.groundUnder(this.spot.x, this.spot.z);
+      placeHead(this.spot.x, this.spot.z, this.spot.yaw, local.x, local.z, this.euler.y, this.place);
+      player.rotation.set(0, this.place.yaw, 0);
+      player.position.x = this.place.x;
+      player.position.z = this.place.z;
+      seating.placements++;
+      console.info('[Seat] outside the tank, at HQ');
+    }
+    // Standing eyes over the ground, on top of the body-height system's offset (which puts the eyes SEATED_EYE over a floor).
+    player.position.y = this.outsideFloor + OUTSIDE.eye - SEATED_EYE + body.offset;
+  }
+
+  /** The ground's height in hull space under hull point (x, z), m, as the tank stands now (the ground is drawn by its inverse pose). */
+  private groundUnder(x: number, z: number): number {
+    const t = tankState();
+    this.poseEuler.set(t.pitch, t.heading, t.roll, 'YXZ');
+    this.poseQuat.setFromEuler(this.poseEuler);
+    this.posePos.set(t.x, t.y, t.z);
+    const g = this.ground.set(x, GROUND_Y, z).applyQuaternion(this.poseQuat).add(this.posePos);
+    g.y = groundHeight(g.x, g.z);
+    g.sub(this.posePos).applyQuaternion(this.poseQuat.invert());
+    return Number.isFinite(g.y) ? g.y : GROUND_Y;
   }
 
   /**

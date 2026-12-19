@@ -15,7 +15,7 @@ import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js'
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
 import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
 import { ctfSettings, ctfShown, ctfStatus, setCtfSetting, setSkirmishSize, skirmishShown, skirmishStatus, startCtf, startSkirmish, stopCtf, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
-import { CTF, type CtfLength, type CtfPractice } from '../sim/ctf.js';
+import { CTF, CTF_STYLES, type CtfLength, type CtfPractice } from '../sim/ctf.js';
 import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
@@ -36,7 +36,7 @@ import { watchTheLamp } from './firing-lamp-system.js';
 import { startGunning, turretForward } from './turret-system.js';
 import { ride, rideStatus, setRideOption, startRide, stopRide } from './ride-system.js';
 import { headOut } from './convoy-seat-system.js';
-import { seating } from './seating.js';
+import { crewIn, seating } from './seating.js';
 import { PERISCOPE_BUTTONS, periscopeStatus } from './periscope-system.js';
 import { SIGHT_BUTTONS, sightStatus } from './sight-system.js';
 import { firingStatus } from './firing-system.js';
@@ -287,7 +287,9 @@ interface GameMenuDebug {
  *   taken from You (the cut shortcuts live on as `window.__practice`);
  * - Sights: the gunsight's and the periscope's shortcuts and render choices;
  * - Test rigs: ride the tank (spike S2), the lever test, the mechanism kit and the tank's sounds;
- * - Back to start screen (leaves any crew) and Exit VR.
+ * - Back to HQ (the front menu, src/systems/start-screen-system.ts; the crew stays) and Exit VR.
+ *
+ * Since HQ (docs/game-menu.md) this is the Dev menu: every option, for testing.
  */
 export class GameMenuSystem extends createSystem({}) {
   private ui: PanelUi | null = null;
@@ -363,6 +365,12 @@ export class GameMenuSystem extends createSystem({}) {
       this.setOpen(false);
       startScreen.show();
     });
+    // HQ's and the field menu's Dev menu buttons open this menu.
+    startScreen.openMenu = (tab) => {
+      if (tab !== undefined) this.wantedTab = tab;
+      this.setOpen(true);
+      this.render();
+    };
     ui.on('menu-reseat', () => {
       this.setOpen(false);
       stopRide();
@@ -719,6 +727,16 @@ export class GameMenuSystem extends createSystem({}) {
         setCtfSetting({ reinforce: on });
         this.render();
       });
+      ui.on(`menu-ctf-remains-${on ? 'on' : 'off'}`, () => {
+        setCtfSetting({ remains: on });
+        this.render();
+      });
+    }
+    for (const style of CTF_STYLES) {
+      ui.on(`menu-ctf-style-${style}`, () => {
+        setCtfSetting({ style });
+        this.render();
+      });
     }
     // The Missions tab (F5.8): Start and Ambush close the menu, to fight; the status line sits below the buttons.
     ui.on('menu-escort-start', () => {
@@ -945,10 +963,13 @@ export class GameMenuSystem extends createSystem({}) {
     }
     const left = this.input.xr.gamepads.left;
     if (left && (left.getButtonDown(InputComponent.Y_Button) || left.getButtonDown(InputComponent.Menu))) {
-      this.setOpen(!this.open);
-    } else if (this.open && this.input.xr.gamepads.right?.getButtonDown(InputComponent.B_Button)) {
-      // B backs out of the menu, as it does elsewhere on the headset.
-      this.setOpen(false);
+      // Y shuts this menu; with it shut, Y is HQ's field menu (docs/game-menu.md), or this menu with the `devmenu` setting.
+      if (this.open || settings.devmenu) this.setOpen(!this.open);
+      else startScreen.onY();
+    } else if (this.input.xr.gamepads.right?.getButtonDown(InputComponent.B_Button)) {
+      // B backs out of the menu, as it does elsewhere on the headset; with it shut, a page back on HQ.
+      if (this.open) this.setOpen(false);
+      else startScreen.onB();
     }
   }
 
@@ -978,16 +999,18 @@ export class GameMenuSystem extends createSystem({}) {
     const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
     // The Calls lesson (F4.5c) shows the Crew tab's Calls even alone, to practise them on.
     const callsLesson = trainingWantsCalls();
+    // The AI crewmate aboard (docs/ai-crewmate.md) hears the Calls too.
+    const callsTab = callsLesson || seating.ai;
     ui.show('menu-crew', crewLine !== '');
-    ui.show('tab-crew', crewLine !== '' || callsLesson);
-    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsLesson);
+    ui.show('tab-crew', crewLine !== '' || callsTab);
+    this.tab = menuTab(this.wantedTab, crewLine !== '' || callsTab);
     for (const tab of MENU_TABS) {
       ui.show(`page-${tab}`, tab === this.tab);
       this.select(`tab-${tab}`, tab === this.tab);
     }
     ui.setText('menu-crew-status', crewLine);
     // Calls go to the crewmate in the other seat: the gunner calls the driver, the driver the gunner.
-    const calls = (c.state === 'connected' && !settings.bot) || callsLesson;
+    const calls = (c.state === 'connected' && !settings.bot) || callsTab;
     ui.show('menu-calls', calls);
     ui.show('row-calls-drive', seating.mine === 'gunner');
     ui.show('row-calls-turn', seating.mine === 'gunner');
@@ -1047,6 +1070,9 @@ export class GameMenuSystem extends createSystem({}) {
     this.select('menu-ctf-guns-off', !cs.guns);
     this.select('menu-ctf-reinforce-on', cs.reinforce);
     this.select('menu-ctf-reinforce-off', !cs.reinforce);
+    this.select('menu-ctf-remains-on', cs.remains);
+    this.select('menu-ctf-remains-off', !cs.remains);
+    for (const style of CTF_STYLES) this.select(`menu-ctf-style-${style}`, style === cs.style);
     ui.setText('menu-tune-status', tuningStatus());
     ui.setText('menu-escort-status', escortStatus());
     ui.setText('menu-escort-start', shownEscort().phase === 'on' ? 'Restart' : 'Start');
@@ -1150,7 +1176,7 @@ export class GameMenuSystem extends createSystem({}) {
     const run = shownRun();
     const shown = practiceStatusShown({
       switchingMap: mapSwitching(),
-      gunnerTaken: seating.mine === 'gunner' || (netLink.connected && seating.crew === 'gunner'),
+      gunnerTaken: seating.mine === 'gunner' || crewIn('gunner'),
       run,
       map: mapShown(),
     });

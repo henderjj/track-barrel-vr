@@ -1,16 +1,35 @@
 name: Playwright Chromium
-description: Installs the Chromium build the workspace's Playwright expects, keeping the download in the Actions cache between runs.
+description: Installs the Chromium build the workspace's Playwright expects, keeping the download and its system libraries' packages in the Actions cache between runs.
 runs:
   using: composite
   steps:
     - id: version
       shell: bash
-      run: echo "playwright=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      run: |
+        echo "playwright=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        echo "image=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
     # The download once took 11 minutes; from the cache it takes seconds.
     - uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
         key: playwright-chromium-${{ runner.os }}-${{ steps.version.outputs.playwright }}
+    # The system libraries come from the runner's Ubuntu mirror: 36 MB of packages (fonts, mostly) in
+    # about 20 s, but in one job in forty the mirror crawls at 100 kB/s and it takes 3 to 6 minutes
+    # (1,240 jobs, 18 Nov to 16 Dec 2026; one failed outright, apt's exit code 100). apt keeps the
+    # packages it fetched in a folder of our own, cached per runner image, so it fetches nothing.
+    - name: Keep apt's packages
+      shell: bash
+      run: |
+        mkdir -p "$HOME/apt-archives/partial"
+        printf 'Dir::Cache::Archives "%s/apt-archives/";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME" \
+          | sudo tee /etc/apt/apt.conf.d/90-keep-playwright-debs > /dev/null
+    - uses: actions/cache@v6
+      with:
+        path: ~/apt-archives/*.deb
+        key: playwright-apt-${{ steps.version.outputs.image }}-${{ steps.version.outputs.playwright }}
     - name: Install Chromium and its system libraries
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: |
+        npx playwright install --with-deps chromium
+        # Readable by the cache step that saves them after the job.
+        sudo chmod -R a+rX "$HOME/apt-archives"

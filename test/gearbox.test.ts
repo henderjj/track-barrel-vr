@@ -9,12 +9,14 @@ import {
   type GearboxMode,
   GEARS,
   gearFits,
+  grindHint,
   GOVERNOR_BAND,
   governorShare,
   LEVER_ORDER,
   MAX_RPM,
   nextGear,
   NEUTRAL,
+  overRevs,
   parseGearbox,
   REVERSE,
   REVERSE_TOP,
@@ -130,9 +132,95 @@ describe('gearbox (F1.16)', () => {
       run(s, c(3, 1, 'clutch', 1), 0.3);
       expect(s.grinding).toBe(false);
       expect(s.gear).toBe(3);
-      // Into 1st on the move grinds even with the clutch in.
-      run(s, c(1, 0, 'clutch', 1), 0.2);
+      // Reverse on the move grinds even with the clutch in.
+      run(s, c(REVERSE, 0, 'clutch', 1), 0.2);
       expect(s.grinding).toBe(true);
+      expect(s.gear).toBe(NEUTRAL);
+    });
+
+    describe('with the clutch in, up and down the gears freely; too low a gear crunches only as the clutch comes out (John, 15 December 2026)', () => {
+      /** In 4th at 12.6 km/h (3rd fits, 2nd and 1st over-rev), clutch out, the accelerator held. */
+      function inFourth(): TankDrive {
+        const s = run(createTankDrive(), c(NEUTRAL, 0, 'clutch', 1), 0.1);
+        run(s, c(4, 0, 'clutch', 1), 0.3);
+        s.speed = 3.5;
+        run(s, c(4, 1, 'clutch', 0), 0.3);
+        expect(s.gear).toBe(4);
+        return s;
+      }
+
+      it('every forward gear goes in with the clutch down at speed, without a grind', () => {
+        const s = inFourth();
+        for (const gear of [3, 2, 1, 2, 5, 4] as Gear[]) {
+          let ground = false;
+          run(s, c(gear, 0, 'clutch', 1), 0.3, (t) => (ground ||= t.grinding));
+          expect(ground).toBe(false);
+          expect(s.gear).toBe(gear);
+        }
+        expect(s.speed).toBeGreaterThan(GEARS[1].top * 2);
+      });
+
+      it('reverse still won\'t go in on the move, clutch or not', () => {
+        const s = inFourth();
+        run(s, c(REVERSE, 0, 'clutch', 1), 0.3);
+        expect(s.grinding).toBe(true);
+        expect(s.gear).toBe(NEUTRAL);
+      });
+
+      it('let out in a gear too low for the speed, it crunches and jumps out; clutch back in, it goes in again', () => {
+        const s = inFourth();
+        run(s, c(1, 0, 'clutch', 1), 0.3);
+        expect(s.gear).toBe(1);
+        // Starting to bite: the crunch, out of gear.
+        stepDrive(s, c(1, 0, 'clutch', 0.7), DT, []);
+        expect(s.grinding).toBe(true);
+        expect(s.gear).toBe(NEUTRAL);
+        expect(grindHint('clutch', 1, s.speed, 0.7)).toMatch(/clutch in and slow down/);
+        // Grinding on while the clutch stays out.
+        run(s, c(1, 0, 'clutch', 0), 0.2);
+        expect(s.grinding).toBe(true);
+        expect(s.gear).toBe(NEUTRAL);
+        // Clutch back in: 1st goes in quietly.
+        run(s, c(1, 0, 'clutch', 1), 0.3);
+        expect(s.grinding).toBe(false);
+        expect(s.gear).toBe(1);
+      });
+
+      it('let out in a lower gear that suits the speed, it bites cleanly', () => {
+        const s = inFourth();
+        run(s, c(3, 0, 'clutch', 1), 0.3);
+        let ground = false;
+        run(s, c(3, 1, 'clutch', 0), 0.5, (t) => (ground ||= t.grinding));
+        expect(ground).toBe(false);
+        expect(s.gear).toBe(3);
+      });
+
+      it('held down while the tank slows to suit the gear, it bites cleanly', () => {
+        const s = inFourth();
+        run(s, c(1, 0, 'clutch', 1), 0.3);
+        expect(s.gear).toBe(1);
+        // Both tillers pulled back: the brakes slow the tank with the clutch held.
+        run(s, c(1, 0, 'clutch', 1, -1, -1), 6);
+        expect(overRevs(1, s.speed)).toBe(false);
+        let ground = false;
+        run(s, c(1, 0.3, 'clutch', 0), 0.5, (t) => (ground ||= t.grinding));
+        expect(ground).toBe(false);
+        expect(s.gear).toBe(1);
+      });
+
+      it('driving on in a gear never jumps out, even pushed past its top', () => {
+        const s = inFourth();
+        s.speed = GEARS[4].top * 1.3;
+        run(s, c(4, 1, 'clutch', 0), 0.5);
+        expect(s.grinding).toBe(false);
+        expect(s.gear).toBe(4);
+      });
+
+      it('tells the driver what to do', () => {
+        expect(grindHint('clutch', 3, 3, 0)).toMatch(/Hold the clutch/);
+        expect(grindHint('clutch', REVERSE, 3, 1)).toMatch(/Stop the tank/);
+        expect(grindHint('stick', 2, GEARS[4].top, 0)).toMatch(/slow down first/);
+      });
     });
 
     it('with the engine stopped and the tank still, gears go in without the clutch and never grind', () => {

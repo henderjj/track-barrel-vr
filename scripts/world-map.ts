@@ -249,14 +249,17 @@ function overlay(): string {
     out.push('</g>');
   }
 
-  // The obstacles: rocks, walls (the lane's cover walls darker) and houses; not the line the woods stop the tank on, drawn above.
+  // The obstacles: rocks, walls (the lane's cover walls darker), fences (a pale dashed bar: no cover) and houses; not the line the woods stop the tank on, drawn above.
   for (const o of OBSTACLES) {
     if (o.kind === 'edge') continue;
     const cover = LANE_WALLS.includes(o);
     for (const [x, z, own] of copies(o.x, o.z)) {
       // A map's woods are drawn from their outlines, below.
       if (o.kind === 'wood') continue;
-      if (o.kind === 'rock') {
+      if (o.kind === 'fence') {
+        const deg = (-o.yaw * 180) / Math.PI;
+        out.push(`<rect x="${f1(-o.hx)}" y="-0.7" width="${f1(2 * o.hx)}" height="1.4" fill="#f6eed6" stroke="#7a4a16" stroke-width="0.9" stroke-dasharray="2.6 1.1" transform="translate(${f1(x)} ${f1(z)}) rotate(${f1(deg)})"${faded(own)}/>`);
+      } else if (o.kind === 'rock') {
         out.push(`<circle cx="${f1(x)}" cy="${f1(z)}" r="${f1(Math.max(1.6, o.r))}" fill="#8b8d8f" stroke="#4c4e50" stroke-width="0.5"${faded(own)}/>`);
       } else {
         const deg = (-o.yaw * 180) / Math.PI;
@@ -411,7 +414,15 @@ function overlay(): string {
       const c = colours[k];
       out.push(`<circle cx="${f1(t.flag.x)}" cy="${f1(t.flag.z)}" r="${FLAG_RING / 2}" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 3"/>`);
       out.push(`<line x1="${f1(t.flag.x)}" y1="${f1(t.flag.z)}" x2="${f1(t.flag.x)}" y2="${f1(t.flag.z - 22)}" stroke="#111" stroke-width="1.6"/><path d="M${f1(t.flag.x)} ${f1(t.flag.z - 22)} l14 4 l-14 4 Z" fill="${c}"/>`);
-      out.push(`<path d="M${f1(t.start.x - 18)} ${f1(t.start.z)} H${f1(t.start.x + 18)}" stroke="${c}" stroke-width="4"/>`);
+      // Its spawns (docs/ctf-spawns.md): a ring, a bar across its way out, and its name; else its start line.
+      const spawns = t.spawns ?? [{ name: '', ...t.start }];
+      for (const s of spawns) {
+        const rx = Math.cos(s.heading) * 14;
+        const rz = -Math.sin(s.heading) * 14;
+        out.push(`<circle cx="${f1(s.x)}" cy="${f1(s.z)}" r="24" fill="${c}" fill-opacity="0.12" stroke="${c}" stroke-width="2" stroke-dasharray="5 3"/>`);
+        out.push(`<path d="M${f1(s.x - rx)} ${f1(s.z - rz)} L${f1(s.x + rx)} ${f1(s.z + rz)}" stroke="${c}" stroke-width="4"/>`);
+        if (s.name) out.push(label(s.x, s.z + (k === 0 ? 40 : -32), s.name.replace(/^./, (a) => a.toUpperCase()), { size: 11, anchor: 'middle', color: c, weight: 700 }));
+      }
       for (const g of t.guns) out.push(`<circle cx="${f1(g.x)}" cy="${f1(g.z)}" r="5" fill="${c}" stroke="#fff" stroke-width="1.2"/><line x1="${f1(g.x)}" y1="${f1(g.z)}" x2="${f1(g.x + 16 * Math.sin(g.yaw))}" y2="${f1(g.z + 16 * Math.cos(g.yaw))}" stroke="${c}" stroke-width="2.4"/>`);
       out.push(label(t.flag.x + 44, t.flag.z + (k === 0 ? 50 : -38), t.name, { anchor: 'start', size: 14, color: c, weight: 700 }));
     });
@@ -450,7 +461,7 @@ function legend(): string {
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
   const hill = map.id === HILL_MAP.id;
-  const all: [string, string, 'range' | 'course' | 'hill' | 'tile' | 'edge' | 'roads' | 'water' | 'woods' | 'enemy' | 'teams' | ''][] = [
+  const all: [string, string, 'range' | 'course' | 'hill' | 'tile' | 'edge' | 'roads' | 'water' | 'woods' | 'enemy' | 'teams' | 'fences' | ''][] = [
     ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads', 'range'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass', 'course'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#6b4f2e"/>', 'Mud', 'course'],
@@ -475,11 +486,12 @@ function legend(): string {
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#6b4a1f" stroke-width="1.6" stroke-dasharray="7 4"/>', 'Far ridge crest', 'hill'],
     ['<line x1="0" y1="-1" x2="18" y2="-1" stroke="#e0662b" stroke-width="2" stroke-dasharray="5 4"/>', "Attackers' routes (one way, to the foot)", 'hill'],
     ['<path d="M9 -10 V4 M9 -10 l8 3 l-8 3" stroke="#111" fill="#2456a6"/>', "Each team's flag and the 25 m ring it is taken in (blue south, red north)", 'teams'],
-    ['<path d="M0 -1 H18" stroke="#2456a6" stroke-width="4"/>', 'Start line (and where a replacement tank appears)', 'teams'],
+    ['<path d="M0 -1 H18" stroke="#2456a6" stroke-width="4"/>', "A team's spawns: where its tanks start and a replacement appears", 'teams'],
     ['<circle cx="9" cy="-1" r="4" fill="#2456a6"/>', "A team's dug-in guns", 'teams'],
     ['<path d="M3 3 L9 -5 L15 3" fill="none" stroke="#2456a6" stroke-width="2.4"/>', 'Fighting positions, pointing the way they face', 'teams'],
     ['<circle cx="9" cy="-1" r="3" fill="#8b8d8f"/>', 'Rocks', ''],
     ['<rect x="0" y="-3" width="18" height="4" fill="#6f6a62"/>', 'Walls (cover walls darker)', ''],
+    ['<rect x="0" y="-2" width="18" height="2.4" fill="#f6eed6" stroke="#7a4a16" stroke-width="0.9" stroke-dasharray="2.6 1.1"/>', 'Fences with open gates (stop a tank, hide nothing)', 'fences'],
     ['<rect x="4" y="-6" width="10" height="9" fill="#a0583a"/>', 'Houses', ''],
     ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water (the ford)', 'course'],
     ['<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>', 'One 800 m tile (it repeats)', 'tile'],
@@ -490,6 +502,7 @@ function legend(): string {
     water: MAP_WATERS.length > 0,
     woods: MAP_WOODS.length > 0,
     enemy: ENEMY_GUNS.length + ENEMY_TANKS.length > 0,
+    fences: OBSTACLES.some((o) => o.kind === 'fence'),
   };
   const rows = all.filter(
     ([, , on]) =>
@@ -500,7 +513,7 @@ function legend(): string {
       (on === 'tile' && map.repeats) ||
       (on === 'edge' && map.edge != null) ||
       (on === 'teams' && map.teams != null) ||
-      ((on === 'roads' || on === 'water' || on === 'woods' || on === 'enemy') && has[on]),
+      ((on === 'roads' || on === 'water' || on === 'woods' || on === 'enemy' || on === 'fences') && has[on]),
   );
   const body = rows.map(([mark, text], i) => `<g transform="translate(0 ${i * 21})">${mark}<text x="28" y="3" font-size="12" fill="#1d2318">${esc(text)}</text></g>`).join('');
   return `<g transform="translate(18 40)">

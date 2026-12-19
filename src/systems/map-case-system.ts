@@ -1043,6 +1043,19 @@ function paintFeature(ctx: CanvasRenderingContext2D, f: MapFeature, px: (x: numb
       ctx.restore();
       break;
     }
+    case 'fence': {
+      ctx.save();
+      ctx.translate(px(f.x), py(f.z));
+      ctx.rotate(-f.yaw);
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-f.hx * scale, 0);
+      ctx.lineTo(f.hx * scale, 0);
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
     case 'marker': {
       ctx.fillStyle = ink;
       ctx.fillRect(px(f.x) - 4, py(f.z) - 4, 8, 8);

@@ -1,12 +1,28 @@
 import { BackSide, createSystem, Mesh, MeshBasicMaterial, SphereGeometry } from '@iwsdk/core';
-import { createDroppedFlag, createMast, createMastFlag, createPennant, AERIAL_AT } from '../scene-assets/ctf-flag.scene-asset.js';
+import {
+  AERIAL_AT,
+  createDropRing,
+  createDroppedFlag,
+  createMast,
+  createMastFlag,
+  createPennant,
+  createRingFill,
+  DROP_FLAG_TRAVEL,
+  dropStakeAt,
+  FILL_PIECE_VERTICES,
+  MARKER_FLAG_VERTICES,
+  MAST_FLAG_TRAVEL,
+} from '../scene-assets/ctf-flag.scene-asset.js';
+import { DROP_MARK, droppedDown, FLAG_RAISE_SPEED, flagDown, RING_MARK, ringFilled } from '../sim/ctf-zone.js';
 import { createEnemyGun } from '../scene-assets/enemy-gun.scene-asset.js';
+import { SMOKE_LIFE } from '../sim/ammo.js';
 import { type CtfPractice, type CtfSettings, type CtfShared, crewFade } from '../sim/ctf.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { GUN_FIRST, MAX_GUNS } from '../sim/tank-ai.js';
 import { groundHeight, wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
+import { laySmoke } from './smoke-system.js';
 import { ctfSettings, ctfShown, ctfStatus, fightRosterShown, setCtfSetting, startCtf, stopCtf, unitDrawn } from './units-system.js';
 
 interface CtfDebug {
@@ -14,7 +30,16 @@ interface CtfDebug {
   state(): CtfShared & {
     settings: CtfSettings;
     line: string;
-    drawn: { mastFlag: boolean[]; pennant: (null | { x: number; z: number })[]; guns: { team: number; alive: boolean }[] };
+    drawn: {
+      mastFlag: boolean[];
+      pennant: (null | { x: number; z: number })[];
+      guns: { team: number; alive: boolean }[];
+      /** How far each mast's flag is shown down from where it flies, m; how many of each ring's kerb pieces are filled; whether each dropped flag's ring of stakes shows, and how far its pennant is down, m. */
+      flagDown: number[];
+      ringFill: number[];
+      dropRing: boolean[];
+      droppedDown: number[];
+    };
     fade: number;
   };
   /** Missions → Capture the flag → Start, or a practice shortcut; Stop; a setting. */
@@ -22,6 +47,9 @@ interface CtfDebug {
   stop(): void;
   set(change: Partial<CtfSettings>): void;
 }
+
+/** The ring's kerb pieces. */
+const RING_PIECES = RING_MARK.kerb.pieces;
 
 /** The fade's sphere round the eyes, m. */
 const FADE_RADIUS = 0.4;
@@ -39,6 +67,21 @@ export class CtfSystem extends createSystem({}) {
   private mastFlags: Mesh[] = [];
   private pennants: Mesh[] = [];
   private dropped: Mesh[] = [];
+  private droppedStakes: Mesh[] = [];
+  /** Each ring's fill as the flag is taken, each dropped flag's ring of stakes (docs/ctf-zone.md). */
+  private ringFills: Mesh[] = [];
+  private dropRings: Mesh[] = [];
+  /** The stakes' own heights, to stand each on the ground where a flag drops; where each ring last stood, world. */
+  private stakeBase: Float32Array[] = [];
+  private readonly dropRingAt = [
+    { x: Number.NaN, z: Number.NaN },
+    { x: Number.NaN, z: Number.NaN },
+  ];
+  /** How far each mast's flag is shown down, m, eased back up when a take is given up; each dropped pennant's, m. */
+  private readonly shownDown = [0, 0];
+  private readonly shownDroppedDown = [0, 0];
+  /** Who each ring's fill was turned towards (a fight id), -1. */
+  private readonly fillBy = [-1, -1];
   private guns: Mesh[] = [];
   private gunWrecks: Mesh[] = [];
   private black!: Mesh;
@@ -49,6 +92,9 @@ export class CtfSystem extends createSystem({}) {
   private fade = 0;
   private readonly at = { x: 0, z: 0, heading: 0, carrying: false, alive: false };
   private readonly pennantAt: (null | { x: number; z: number })[] = [null, null];
+  /** The carriers' smoke this page has laid: up to this match time, s, and the match's time last frame (a new match starts it again). */
+  private smokeTo = -1;
+  private matchTime = 0;
 
   init(): void {
     const ground = this.world.getSceneEntity('ground') ?? null;
@@ -61,7 +107,12 @@ export class CtfSystem extends createSystem({}) {
       this.masts.push(add(createMast(t)));
       this.mastFlags.push(add(createMastFlag(t)));
       this.pennants.push(add(createPennant(t)));
-      this.dropped.push(add(createDroppedFlag(t)));
+      this.dropped.push(add(createDroppedFlag(t, 'flag')));
+      this.droppedStakes.push(add(createDroppedFlag(t, 'stake')));
+      this.ringFills.push(add(createRingFill(t)));
+      const ring = add(createDropRing(t));
+      this.dropRings.push(ring);
+      this.stakeBase.push(Float32Array.from(ring.geometry.getAttribute('position').array as Float32Array));
     }
     for (let g = 0; g < 2 * MAX_GUNS; g++) {
       this.guns.push(add(createEnemyGun(g)));
@@ -88,6 +139,7 @@ export class CtfSystem extends createSystem({}) {
           score: [...s.score] as [number, number],
           flags: [{ ...s.flags[0] }, { ...s.flags[1] }],
           wrecks: [...s.wrecks],
+          smoke: [...s.smoke],
           stats: { ...s.stats, returns: [...s.stats.returns] as [number, number], lost: [...s.stats.lost] as [number, number] },
           settings: { ...ctfSettings() },
           line: ctfStatus(),
@@ -95,6 +147,10 @@ export class CtfSystem extends createSystem({}) {
             mastFlag: self.mastFlags.map((m) => m.visible),
             pennant: self.pennantAt.map((p) => (p ? { ...p } : null)),
             guns: self.guns.map((m, g) => ({ team: g < MAX_GUNS ? 0 : 1, alive: m.visible })),
+            flagDown: [...self.shownDown],
+            ringFill: self.ringFills.map((m) => (m.visible ? m.geometry.drawRange.count / FILL_PIECE_VERTICES : 0)),
+            dropRing: self.dropRings.map((m) => m.visible),
+            droppedDown: [...self.shownDroppedDown],
           },
           fade: self.fade,
         };
@@ -115,22 +171,32 @@ export class CtfSystem extends createSystem({}) {
     const tank = tankState();
     const offX = tank.x - wrapTile(tank.x);
     const offZ = tank.z - wrapTile(tank.z);
+    const ease = Math.min(delta, 0.1);
     for (let t = 0; t < 2; t++) {
       const team = teams?.[t];
       this.masts[t].visible = !!team;
       this.mastFlags[t].visible = false;
       this.pennants[t].visible = false;
       this.dropped[t].visible = false;
+      this.droppedStakes[t].visible = false;
+      this.ringFills[t].visible = false;
+      this.dropRings[t].visible = false;
       this.pennantAt[t] = null;
       if (!team) continue;
       const y = groundHeight(team.flag.x, team.flag.z);
       this.masts[t].position.set(team.flag.x - offX, y, team.flag.z - offZ);
-      this.mastFlags[t].position.copy(this.masts[t].position);
       const match = s.phase !== 'off';
       const flag = s.flags[t];
-      // Home (or no match): on the mast. Carried by an AI tank: on its aerial. Dropped: on a stake where it lies.
+      // The flag comes down its mast as it is taken, and goes back up if the taker gives up (docs/ctf-zone.md).
+      const down = match ? flagDown(s, t, MAST_FLAG_TRAVEL) : 0;
+      // Back up at once once it has left its mast: it is hidden till it comes home, and then flies at the top.
+      this.shownDown[t] = flag.at !== 'home' ? 0 : down >= this.shownDown[t] ? down : Math.max(down, this.shownDown[t] - FLAG_RAISE_SPEED * ease);
+      this.mastFlags[t].position.copy(this.masts[t].position);
+      this.mastFlags[t].position.y -= this.shownDown[t];
+      // Home (or no match): on the mast, the ring filling with the taker's colour. Carried by an AI tank: on its aerial. Dropped: on a stake where it lies.
       if (!match || flag.at === 'home') {
         this.mastFlags[t].visible = true;
+        if (match) this.drawFill(t, s, team.flag.x, team.flag.z);
         continue;
       }
       if (flag.at === 'carried') {
@@ -148,13 +214,96 @@ export class CtfSystem extends createSystem({}) {
         this.pennantAt[t] = { x, z };
       } else {
         const d = this.dropped[t];
-        d.position.set(flag.x - offX, groundHeight(flag.x, flag.z), flag.z - offZ);
+        const stake = this.droppedStakes[t];
+        stake.position.set(flag.x - offX, groundHeight(flag.x, flag.z), flag.z - offZ);
+        stake.visible = true;
+        // Its pennant comes down the stake as it is picked up or sent home.
+        const target = droppedDown(s, t) * DROP_FLAG_TRAVEL;
+        this.shownDroppedDown[t] = target >= this.shownDroppedDown[t] ? target : Math.max(target, this.shownDroppedDown[t] - FLAG_RAISE_SPEED * ease);
+        d.position.copy(stake.position);
+        d.position.y -= this.shownDroppedDown[t];
         d.visible = true;
         this.pennantAt[t] = { x: flag.x, z: flag.z };
+        this.drawDropRing(t, flag.x, flag.z, stake.position.x, stake.position.y, stake.position.z);
       }
+      if (flag.at !== 'dropped') this.shownDroppedDown[t] = 0;
     }
     this.drawGuns(offX, offZ);
     this.drawFade(s);
+    this.laySmoke(s);
+  }
+
+  /**
+   * Team `t`'s ring's fill (docs/ctf-zone.md): as many kerb pieces in the
+   * taker's colour as the take has done, from the piece nearest the taker
+   * on round, so a full ring means the flag is taken.
+   */
+  private drawFill(t: number, s: Readonly<CtfShared>, fx: number, fz: number): void {
+    const fill = this.ringFills[t];
+    const n = ringFilled(s, t);
+    const by = s.flags[t].by;
+    if (n <= 0 || by < 0) {
+      this.fillBy[t] = -1;
+      return;
+    }
+    if (this.fillBy[t] !== by) {
+      // Turned once, as the take starts, to begin where the taker sits.
+      this.fillBy[t] = by;
+      let x = fx;
+      let z = fz;
+      if (by === 0) {
+        const tank = tankState();
+        x = tank.x;
+        z = tank.z;
+      } else if (unitDrawn(by, this.at)) {
+        x = this.at.x;
+        z = this.at.z;
+      }
+      // A whole number of pieces round, so each cap sits on its own kerb piece (else the kerb's joints show through).
+      const step = (2 * Math.PI) / RING_PIECES;
+      fill.rotation.set(0, Math.round((Math.atan2(x - fx, z - fz) - step / 2) / step) * step, 0);
+    }
+    fill.position.copy(this.masts[t].position);
+    fill.geometry.setDrawRange(0, n * FILL_PIECE_VERTICES);
+    fill.visible = true;
+  }
+
+  /** A dropped flag's ring of stakes round it, each stood on the ground where it is (moved only when the flag drops somewhere new). */
+  private drawDropRing(t: number, wx: number, wz: number, x: number, y: number, z: number): void {
+    const ring = this.dropRings[t];
+    const at = this.dropRingAt[t];
+    if (at.x !== wx || at.z !== wz) {
+      at.x = wx;
+      at.z = wz;
+      const position = ring.geometry.getAttribute('position');
+      const array = position.array as Float32Array;
+      const base = this.stakeBase[t];
+      for (let k = 0; k < DROP_MARK.count; k++) {
+        const [sx, sz] = dropStakeAt(k);
+        const dy = groundHeight(wx + sx, wz + sz) - y;
+        for (let i = k * MARKER_FLAG_VERTICES; i < (k + 1) * MARKER_FLAG_VERTICES; i++) array[i * 3 + 1] = base[i * 3 + 1] + dy;
+      }
+      position.needsUpdate = true;
+      ring.geometry.computeBoundingSphere();
+    }
+    ring.position.set(x, y, z);
+    ring.visible = true;
+  }
+
+  /** The carriers' smoke mortars (docs/ctf.md, "Getting away"): each new cloud the match lists, laid on this page as a smoke round's, as old as the match says. */
+  private laySmoke(s: Readonly<CtfShared>): void {
+    if (s.phase === 'off' || s.time < this.matchTime - 1) this.smokeTo = -1;
+    this.matchTime = s.time;
+    const smoke = s.smoke;
+    const from = this.smokeTo;
+    for (let k = 0; k + 2 < smoke.length; k += 3) {
+      const laidAt = smoke[k + 2];
+      if (laidAt <= from) continue;
+      this.smokeTo = Math.max(this.smokeTo, laidAt);
+      const age = Math.max(0, s.time - laidAt);
+      if (age >= SMOKE_LIFE) continue;
+      laySmoke(smoke[k], groundHeight(smoke[k], smoke[k + 1]), smoke[k + 1], age);
+    }
   }
 
   /** Both teams' guns while a match has them: whole or wrecked, as the fight's roster says. */

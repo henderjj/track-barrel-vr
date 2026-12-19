@@ -113,8 +113,8 @@ export const SMOKE = {
   windZ: 0.2,
   /** The tail the wind draws out downwind grows at the wind's speed up to this long, m. */
   maxTail: 24,
-  /** Clouds at once: the oldest gives way to a new one. */
-  max: 4,
+  /** Clouds at once: the oldest gives way to a new one. Eight since capture the flag's carriers lay two a volley (docs/ctf.md, "Getting away"). */
+  max: 8,
 } as const;
 
 /** How long a cloud lasts in all, s. */

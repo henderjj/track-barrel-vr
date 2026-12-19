@@ -252,6 +252,15 @@ describe('practice crewmate: gunning (F1.13)', () => {
     }
   });
 
+  it('asks nothing of the power traverse with the engine off (no NaN: it froze the AI gunner on the Quest)', () => {
+    expect(powerTraverseRate(0)).toBe(0);
+    for (const error of [0.5, -0.5, 0]) {
+      expect(traverseDemand(error, 0, powerTraverseRate(0), MAX_TRAVERSE_ACCEL)).toBe(0);
+      expect(traverseDemand(error, 0, Number.NaN, MAX_TRAVERSE_ACCEL)).toBe(0);
+    }
+    expect(Number.isFinite(twistForDemand(POWER_GRIP, traverseDemand(0.5, 0, 0, MAX_TRAVERSE_ACCEL)))).toBe(true);
+  });
+
   it('turns a twist demand into the twist that reads as it', () => {
     const grip = new TwistGrip(POWER_GRIP);
     for (const d of [-1, -0.3, 0.02, 0.5, 1]) {

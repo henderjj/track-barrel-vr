@@ -52,6 +52,19 @@ export interface Settings {
    * the second player so one person can test the two-player parts.
    */
   bot: boolean;
+  /**
+   * Playing alone, the AI crewmate sits in the other seat and does its job
+   * on this page (docs/ai-crewmate.md): `aicrew=1`, or the game menu's You
+   * tab. Off leaves the other seat empty, as before. A crew that joins takes
+   * its place.
+   */
+  aicrew: boolean;
+  /**
+   * Y opens the Dev menu (the old tabbed menu) instead of the field menu
+   * (docs/game-menu.md): `devmenu=1`, or the Dev menu's Test rigs tab. Off
+   * for players; the browser tests turn it on.
+   */
+  devmenu: boolean;
   /** How far to raise (+) or drop (-) the player's eyes from their seat's eye point, m (src/sim/body-height.ts). */
   raise: number;
   /** Playing seated (the default) or standing: either way the eyes land on the seat's eye point; it changes what calibration asks. */
@@ -194,6 +207,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pinch: 2,
   label: '',
   bot: false,
+  aicrew: false,
+  devmenu: false,
   raise: 0,
   seated: true,
   seat: 'driver',
@@ -262,6 +277,8 @@ export function parseSettings(search: string): Settings {
     pinch: num(params, 'pinch', d.pinch, 0, 6),
     label: (params.get('label') ?? d.label).slice(0, 40),
     bot: bool(params, 'bot', d.bot),
+    aicrew: bool(params, 'aicrew', d.aicrew),
+    devmenu: bool(params, 'devmenu', d.devmenu),
     raise: clampEyeRaise(num(params, 'raise', d.raise, -1, 1)),
     seated: bool(params, 'seated', d.seated),
     seat: parseSeat(params.get('seat'), d.seat),

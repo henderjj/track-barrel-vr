@@ -8,11 +8,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { action, condition, FAILURE, RUNNING, selector, sequence, SUCCESS, type TreeContext, when } from '../src/sim/behaviour-tree.js';
 import { AI_TANK_TARGETS, AI_TARGETS } from '../src/sim/ballistics.js';
-import { waterDepth } from '../src/sim/course.js';
+import { driveHeight, waterDepth } from '../src/sim/course.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
-import { TWO_FARMS, TWO_FARMS_GRAPH, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
-import { createTrip, LEG_SPEED, OFF_GRAPH, RoadPlanner } from '../src/sim/road-graph.js';
+import { TWO_FARMS, TWO_FARMS_BRIDGE, TWO_FARMS_GRAPH, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
+import { groundHeight } from '../src/sim/terrain.js';
+import { createThreats, createTrip, exposure, LEG_SPEED, OFF_GRAPH, RoadPlanner, THREAT } from '../src/sim/road-graph.js';
 import { contactPlaces, homesOf, noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishLine, skirmishSetup, startPlaces } from '../src/sim/skirmish.js';
 import {
   AiFight,
@@ -151,6 +152,33 @@ describe('the road graph\'s trips (F5.20, Two Farms\' graph from F5.21)', () => 
     expect(Math.hypot(60, 100)).toBeLessThan(OFF_GRAPH);
     // A ford's stretch takes it slowly.
     expect(LEG_SPEED.ford).toBeLessThan(LEG_SPEED.track);
+  });
+
+  it('steers round known enemies: a watched bridge sends it by a ford, a far enemy changes nothing', () => {
+    const trip = createTrip();
+    const threats = createThreats();
+    const widest = (n: number) => {
+      let most = 0;
+      for (let i = 0; i < n; i++) most = Math.max(most, Math.abs(trip.x[i]));
+      return most;
+    };
+    // Farm to farm with none: by the bridge (the road keeps within 50 m of the farms' line).
+    expect(widest(planner.plan(0, 560, 0, -560, trip, threats))).toBeLessThan(100);
+    // One enemy at the bridge: by a ford (440 m out).
+    threats.count = 1;
+    threats.x[0] = 0;
+    threats.z[0] = 0;
+    expect(widest(planner.plan(0, 560, 0, -560, trip, threats))).toBeGreaterThan(350);
+    // One by the west ford, out of the bridge road's way: still the bridge.
+    threats.x[0] = -440;
+    expect(widest(planner.plan(0, 560, 0, -560, trip, threats))).toBeLessThan(100);
+    // How watched a stretch is: nothing at the range or beyond, the most right beside it.
+    threats.x[0] = 0;
+    threats.z[0] = THREAT.range;
+    expect(exposure(-100, 0, 100, 0, threats)).toBe(0);
+    threats.z[0] = 0;
+    expect(exposure(-100, 0, 100, 0, threats)).toBeCloseTo(THREAT.weight);
+    expect(planner.expanded).toBeLessThan(TWO_FARMS_GRAPH.points.length + 1);
   });
 
   it('takes a ford or the bridge, never straight through the river where it is deep', () => {
@@ -306,6 +334,10 @@ describe('an AI tank\'s behaviour tree (F5.20)', () => {
     if (u.alive && !u.immobile) {
       run(f, ctxOf(), 0.5);
       expect(u.branch).toBe('back off from the flash');
+      // Reversing: at once if it was halted, after braking if it was still rolling forward
+      // when the shell landed (which it is depends on which team's turn came first).
+      for (let n = 0; n < 15 && u.speed >= 0; n++) run(f, ctxOf(), 0.1);
+      expect(u.branch).toBe('back off from the flash');
       expect(u.speed).toBeLessThan(0);
     }
     u.alive = true;
@@ -369,12 +401,32 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     expect(most.plans).toBe(1);
   });
 
+  it('stands a tank on the bridge on its deck, not on the river bed under it (John, 2026-12-12: an ally crossing dipped into the river)', () => {
+    const f = new AiFight();
+    f.start(skirmishSetup(TWO_FARMS, 2, false, 1, false));
+    const u = f.units[0];
+    const t = f.units[MAX_SIDE];
+    // On the bridge's middle, the river 3 m below its deck, firing at a tank 200 m south.
+    u.x = 0;
+    u.z = 0;
+    t.x = 0;
+    t.z = 200;
+    const shot = f.fire(u, t);
+    expect(driveHeight(0, 0)).toBeCloseTo(TWO_FARMS_BRIDGE.y, 5);
+    expect(groundHeight(0, 0)).toBeLessThan(-3);
+    // Its gun fires from over the deck, and a shell at it is aimed at its hull over the deck.
+    expect(shot.from[1]).toBeGreaterThan(TWO_FARMS_BRIDGE.y + 1);
+    const back = f.fire(t, u);
+    if (back.hit) expect(back.to[1]).toBeGreaterThan(TWO_FARMS_BRIDGE.y);
+  });
+
   it('counts the crew\'s tank as team 0\'s first: the enemy spots it, fires on it and its hits come back as damage to take', () => {
     const f = new AiFight();
     f.start(skirmishSetup(TWO_FARMS, 2, true, 5, true));
     expect(f.units[0].ai).toBe(false);
     const crew: FightCrew = { in: true, alive: true, x: f.units[0].x, z: f.units[0].z, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity };
-    const e = f.units[MAX_SIDE];
+    // Their second, 60 m off the middle line: the church stands between the middle two (docs/two-farms-map.md, "The way to the bridge").
+    const e = f.units[MAX_SIDE + 1];
     f.spotNow(e.id, 0);
     let hits = 0;
     for (let n = 0; n < 60 && hits === 0; n++) {

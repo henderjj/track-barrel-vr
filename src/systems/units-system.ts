@@ -7,6 +7,7 @@ import { createUnitsFrame, decodeUnits, encodeUnits, UnitFlag, unitsKind, type U
 import { ALLY_MUZZLE, ALLY_TURRET_RING, createAllyTankMeshes } from '../scene-assets/ally-tank.scene-asset.js';
 import { createEnemyTankMeshes, TANK_MUZZLE, TURRET_RING } from '../scene-assets/enemy-tank.scene-asset.js';
 import { createBurst, createMuzzleFlash, createTracer } from '../scene-assets/loading.scene-asset.js';
+import { createTankRemainsMeshes } from '../scene-assets/tank-remains.scene-asset.js';
 import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, type HitFace, type Vec3 } from '../sim/ballistics.js';
 import { crewLog } from '../sim/crew-board.js';
 import { enemyName, GUN_SHIELD, type SightCheck } from '../sim/enemy-guns.js';
@@ -15,7 +16,8 @@ import { AMMO, smokeBlocks } from '../sim/ammo.js';
 import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
 import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
-import { CaptureTheFlag, CTF, ctfBrief, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
+import { runOnProgress } from '../sim/ctf-zone.js';
+import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, type CtfStyle, CTF_STYLES, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
 import {
   type FightContext,
   type FightCrew,
@@ -33,7 +35,8 @@ import {
   parseFight,
   parseFightShot,
 } from '../sim/tank-ai.js';
-import { groundHeight, wrapTile } from '../sim/terrain.js';
+import { wrapTile } from '../sim/terrain.js';
+import { driveHeight } from '../sim/course.js';
 import {
   ALLY,
   type AllySkill,
@@ -242,7 +245,7 @@ export function stopCtf(): void {
   active?.stopCtf();
 }
 
-/** A setting for the next match (team size, length, base guns, reinforcements). The host decides; a guest asks. */
+/** A setting for the next match (team size, length, base guns, reinforcements, remains). The host decides; a guest asks. */
 export function setCtfSetting(change: Partial<CtfSettings>): void {
   if (!netLink.isHost) {
     const event = { t: 'ctf-ask', settings: change };
@@ -312,7 +315,7 @@ interface UnitsDebug {
     work: { lines: number; trees: number; plans: number; looks: number; brains: number };
     faces: { id: number; off: boolean; x: number; z: number }[];
   };
-  /** Host: AI tank `by` fires at tank `at` now (ids in the fight; the crew's tank is 0). */
+  /** Host: AI tank `by` halts and fires at tank `at` now (ids in the fight; the crew's tank is 0): from the halt, as a shot on the move rarely hits (docs/ctf.md, "Getting away"). */
   fightFire(by: number, at: number): void;
   /** Host: tank `v` has tank `t` spotted already. */
   fightSpot(v: number, t: number): void;
@@ -345,6 +348,8 @@ export class UnitsSystem extends createSystem({}) {
   private ctfV = -1;
   private ctfSentV = -1;
   private ctfSentAt = 0;
+  /** The match's time when the clock's warnings were last looked at, s. */
+  private ctfClockWas = 0;
   skirmishSize: number = SKIRMISH.size;
   shownFight: FightShared = noFight();
   shownSkirmish: SkirmishShared = noSkirmish();
@@ -394,6 +399,9 @@ export class UnitsSystem extends createSystem({}) {
   private enemyHulls!: InstancedMesh;
   private enemyTurrets!: InstancedMesh;
   private enemyWrecks!: InstancedMesh;
+  /** Capture the flag's remains of replaced tanks, each side's (docs/ctf.md, "Wrecks"). */
+  private remains!: InstancedMesh;
+  private enemyRemains!: InstancedMesh;
   private flashes: Mesh[] = [];
   private flashedAt: number[] = Array.from({ length: MAX_UNITS }, () => -100);
   private shells: Shell[] = [];
@@ -420,15 +428,18 @@ export class UnitsSystem extends createSystem({}) {
       if (ground) this.entities.push(this.world.createTransformEntity(mesh, { parent: ground }));
       return mesh;
     };
-    // Room for capture the flag's wrecks too (each replacement leaves one).
-    const { hulls, turrets, wrecks } = createAllyTankMeshes(MAX_SIDE + CTF.wrecks);
+    const { hulls, turrets, wrecks } = createAllyTankMeshes(MAX_SIDE);
     this.hulls = add(hulls);
     this.turrets = add(turrets);
     this.wrecks = add(wrecks);
-    const enemy = createEnemyTankMeshes(MAX_SIDE + CTF.wrecks);
+    const enemy = createEnemyTankMeshes(MAX_SIDE);
     this.enemyHulls = add(enemy.hulls);
     this.enemyTurrets = add(enemy.turrets);
     this.enemyWrecks = add(enemy.wrecks);
+    // Capture the flag's remains: a whole wreck gives way to them as its replacement comes (each replacement leaves one).
+    const remains = createTankRemainsMeshes(CTF.wrecks);
+    this.remains = add(remains.ally);
+    this.enemyRemains = add(remains.enemy);
     for (let k = 0; k < MAX_FIGHT; k++) {
       const flash = add(createMuzzleFlash());
       flash.visible = false;
@@ -619,7 +630,9 @@ export class UnitsSystem extends createSystem({}) {
         const f = self.skirmish.fight;
         const u = f.units[by];
         const t = f.units[at];
-        if (netLink.isHost && f.on && u?.present && u.ai && u.alive && t?.present && t.alive && u.team !== t.team) self.sendFightShot(f.fire(u, t));
+        if (!netLink.isHost || !f.on || !u?.present || !u.ai || !u.alive || !t?.present || !t.alive || u.team === t.team) return;
+        u.speed = 0;
+        self.sendFightShot(f.fire(u, t));
       },
       fightSpot: (v, t) => {
         if (netLink.isHost) self.skirmish.fight.spotNow(v, t);
@@ -690,7 +703,7 @@ export class UnitsSystem extends createSystem({}) {
     this.firedOnUs.fill(0);
     this.pendingKills.length = 0;
     this.fightSeen.length = 0;
-    crewLog.post(ctfBrief(this.ctf.shared(), flagHomes(activeMap())));
+    // The brief goes on the board with the match's first news (showCtf), on both pages.
     this.afterChange();
     console.info(`[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`);
   }
@@ -719,12 +732,32 @@ export class UnitsSystem extends createSystem({}) {
     if (change.length === 'short' || change.length === 'standard' || change.length === 'long') s.length = change.length as CtfLength;
     if (typeof change.guns === 'boolean') s.guns = change.guns;
     if (typeof change.reinforce === 'boolean') s.reinforce = change.reinforce;
+    if (typeof change.remains === 'boolean') s.remains = change.remains;
+    if (CTF_STYLES.includes(change.style as CtfStyle)) s.style = change.style as CtfStyle;
   }
 
   /** The match as the host has it: its news on the board. */
   private showCtf(c: CtfShared): void {
-    for (const note of ctfNews(this.shownCtf, c)) crewLog.post(note.text, note.tone);
+    // A match begun, or first seen here part way through: its clock's warnings count from now.
+    if (c.phase === 'on' && this.shownCtf.phase !== 'on') this.ctfClockWas = c.time;
+    if (ctfBegun(this.shownCtf, c)) {
+      crewLog.post(ctfBrief(c, flagHomes(activeMap())), 'info', CTF_BRIEF_SAY);
+      this.ctfClockWas = c.time;
+    }
+    for (const note of ctfNews(this.shownCtf, c)) crewLog.post(note.text, note.tone, note.say);
     this.shownCtf = c;
+  }
+
+  /** The match clock's warnings (five minutes, one minute left), as its time passes on this page. */
+  private ctfClock(): void {
+    const c = this.shownCtf;
+    if (c.phase !== 'on') {
+      this.ctfClockWas = 0;
+      return;
+    }
+    const note = ctfClockNote(this.ctfClockWas, c.time, c.limit);
+    if (note) crewLog.post(note.text, note.tone, note.say);
+    this.ctfClockWas = c.time;
   }
 
   /** Where AI tank `id` is drawn here. */
@@ -821,6 +854,7 @@ export class UnitsSystem extends createSystem({}) {
     const paused = netLink.connected && crewPresence.paused;
     if (netLink.isHost) this.host(dt, paused);
     else this.guest(dt);
+    this.ctfClock();
     this.draw();
   }
 
@@ -916,7 +950,10 @@ export class UnitsSystem extends createSystem({}) {
     if ((!sk.on && !ctf.on) || paused) return;
     const c = this.fightCrew;
     const tank = tankState();
-    c.alive = !damageState().out;
+    const damage = damageState();
+    c.alive = !damage.out;
+    // Can't move (capture the flag's 30 s to a new tank, docs/ctf.md "Disabled"): a broken track or transmission, or the engine knocked out.
+    c.disabled = damage.immobile !== '' || damage.engine >= 2;
     c.x = tank.x;
     c.z = tank.z;
     c.heading = tank.heading;
@@ -925,7 +962,9 @@ export class UnitsSystem extends createSystem({}) {
     if (ctf.on) {
       ctf.step(dt, this.fightCtx, this.fightShots);
       this.shownCtf.time = ctf.time;
-      // The crew's replacement tank (F5.22): mended, warm, a full rack, at the start line; the view faded meanwhile (CtfSystem).
+      // Each flag's take as it goes, for its countdown (docs/ctf-zone.md); who is at it changes the version, sent at once.
+      for (let t = 0; t < 2; t++) this.shownCtf.flags[t].progress = ctf.flags[t].progress;
+      // The crew's replacement tank (F5.22): mended, warm, a full rack, at the safest spawn (docs/ctf-spawns.md); the view faded meanwhile (CtfSystem).
       const back = ctf.crewBack;
       if (back) {
         ctf.crewBack = null;
@@ -933,7 +972,7 @@ export class UnitsSystem extends createSystem({}) {
         resetTank('warm');
         setAmmoRack('mixed');
         placeTank(back.x, back.z, back.heading);
-        crewLog.post('A new tank: back in the fight', 'good');
+        crewLog.post(`A new tank at the ${back.spawn}: back in the fight`, 'good');
       }
     } else sk.step(dt, this.fightCtx, this.fightShots);
     this.shownSkirmish.time = sk.time;
@@ -979,6 +1018,8 @@ export class UnitsSystem extends createSystem({}) {
     if (this.shownCtf.phase === 'on') {
       this.shownCtf.time += dt;
       if (this.shownCtf.crewDown >= 0) this.shownCtf.crewDown += dt;
+      // The takes run on at their pace between the host's messages, for their countdowns (docs/ctf-zone.md).
+      runOnProgress(this.shownCtf, dt);
     }
     if (!this.shown.on && !this.shownFight.on) {
       this.drawnCount = 0;
@@ -1063,12 +1104,12 @@ export class UnitsSystem extends createSystem({}) {
       }
       const x = this.drawnX[k];
       const z = this.drawnZ[k];
-      const y = groundHeight(x, z);
+      const y = driveHeight(x, z);
       const yaw = this.drawnHeading[k] + Math.PI;
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
-      const front = groundHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
-      const rear = groundHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
+      const front = driveHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
+      const rear = driveHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
       this.euler.set(Math.atan2(rear - front, 2 * PITCH_SPAN), yaw, 0);
       this.quaternion.setFromEuler(this.euler);
       this.position.set(x - offX, y, z - offZ);
@@ -1113,22 +1154,32 @@ export class UnitsSystem extends createSystem({}) {
     for (let k = count; k < MAX_FIGHT; k++) this.flashes[k].visible = false;
     for (let k = 0; k < MAX_SIDE; k++) setFaceOff(AI_TARGET_FIRST + k, this.faceOff[k] === 1);
     this.gunFaces();
-    // Capture the flag's wrecks: each replaced tank's, where it was knocked out (F5.22).
+    // Capture the flag's remains: each replaced tank's, where it was knocked out, tilted to the ground (docs/ctf.md, "Wrecks").
+    let remains = 0;
+    let enemyRemains = 0;
     const w = this.shownCtf.phase !== 'off' && on ? this.shownCtf.wrecks : null;
     if (w) {
       for (let k = 0; k + 3 < w.length; k += 4) {
         const x = w[k];
         const z = w[k + 1];
         const yaw = w[k + 2] + Math.PI;
-        this.euler.set(0, yaw, 0);
+        const fx = Math.sin(yaw);
+        const fz = Math.cos(yaw);
+        const front = driveHeight(x + fx * PITCH_SPAN, z + fz * PITCH_SPAN);
+        const rear = driveHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
+        this.euler.set(Math.atan2(rear - front, 2 * PITCH_SPAN), yaw, 0);
         this.quaternion.setFromEuler(this.euler);
-        this.position.set(x - offX, groundHeight(x, z), z - offZ);
+        this.position.set(x - offX, driveHeight(x, z), z - offZ);
         this.matrix.compose(this.position, this.quaternion, this.one);
         if (w[k + 3] === 1) {
-          if (enemyWrecks < this.enemyWrecks.instanceMatrix.count) this.enemyWrecks.setMatrixAt(enemyWrecks++, this.matrix);
-        } else if (wrecks < this.wrecks.instanceMatrix.count) this.wrecks.setMatrixAt(wrecks++, this.matrix);
+          if (enemyRemains < this.enemyRemains.instanceMatrix.count) this.enemyRemains.setMatrixAt(enemyRemains++, this.matrix);
+        } else if (remains < this.remains.instanceMatrix.count) this.remains.setMatrixAt(remains++, this.matrix);
       }
     }
+    this.remains.count = remains;
+    this.enemyRemains.count = enemyRemains;
+    this.remains.instanceMatrix.needsUpdate = true;
+    this.enemyRemains.instanceMatrix.needsUpdate = true;
     this.hulls.count = hulls;
     this.turrets.count = hulls;
     this.wrecks.count = wrecks;
@@ -1163,7 +1214,7 @@ export class UnitsSystem extends createSystem({}) {
       const f = this.face;
       f.x = wrapTile(spot.x);
       f.z = wrapTile(spot.z);
-      f.y = groundHeight(spot.x, spot.z) + GUN_SHIELD.middle;
+      f.y = driveHeight(spot.x, spot.z) + GUN_SHIELD.middle;
       f.halfWidth = GUN_SHIELD.halfWidth;
       f.halfHeight = GUN_SHIELD.halfHeight;
       f.yaw = spot.yaw;
@@ -1186,7 +1237,7 @@ export class UnitsSystem extends createSystem({}) {
     const rel = yaw - Math.atan2(-Math.sin(h), -Math.cos(h));
     f.x = wrapTile(x);
     f.z = wrapTile(z);
-    f.y = groundHeight(x, z) + ENEMY_TANK.height / 2;
+    f.y = driveHeight(x, z) + ENEMY_TANK.height / 2;
     f.halfWidth = 0.5 * (Math.abs(Math.cos(rel)) * ENEMY_TANK.width + Math.abs(Math.sin(rel)) * ENEMY_TANK.length);
     f.halfHeight = ENEMY_TANK.height / 2;
     f.yaw = yaw;

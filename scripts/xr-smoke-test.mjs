@@ -5,7 +5,7 @@
  * Drives the IWSDK managed browser (an emulated Meta Quest 3, through IWER,
  * IWSDK's browser-based XR emulator) with the @iwsdk/cli surface:
  *
- *  0. enters an immersive session, picks a seat and then Play solo on the
+ *  0. enters an immersive session, picks a seat and then Free drive on HQ, the
  *     start screen with a controller ray, and works the game menu (Y) with
  *     the ray, its tabs included (later steps show a control's tab through
  *     the menu's hook before ray-clicking the control);
@@ -45,6 +45,8 @@
  *     fingertip, the battery toggle flicked, the accelerator only from a hand
  *     on a tiller, the gear indicator, the hand throttle cruising and Stick
  *     shift refusing a change down at speed (driverFeedback).
+ *  6e-clutch. On Clutch, 1st goes in at speed with the clutch held, and
+ *     crunches out of gear as the clutch comes out (theClutchDownshift);
  *  6e. works the driver's station (F1.5): both tillers drive the tank and
  *     the gauges read it, letting go stops it, the gear lever by hand grinds
  *     without the clutch and then shifts, and the hand throttle raises the idle;
@@ -330,7 +332,7 @@ let startedAt = Date.now();
 /**
  * The test comes in six parts of about the same length, which CI runs on
  * six runners at once (XR_PART=1 to 6); with no XR_PART all six run one
- * after another. Parts 2 to 6 start the game with Play solo (playSolo) and
+ * after another. Parts 2 to 6 start the game with Free drive on HQ (playSolo) and
  * every part ends with lastChecks. A new feature's steps go in the part
  * that is shortest on CI.
  */
@@ -364,9 +366,9 @@ async function rayClick(target, yaw = 0) {
   // frame or two a second with the menu open, and a press shorter than a
   // frame is never seen, so the trigger is held for two and a half of the
   // slowest recent frames (at least half a second; a frame can run longer
-  // than the last second's slowest), the waits stretched to match. The ray
-  // then needs a longer click window than IWSDK's 0.8 s: relaxRayClicks()
-  // opens it to 5 s.
+  // than the last second's slowest), the waits stretched to match. The
+  // panels count a press however long it is held (src/sim/button-press.ts),
+  // so the pointer library's 0.8 s click window doesn't drop these.
   const frameMs = slowestFrameMs();
   const holdMs = Math.min(4000, Math.max(500, 2.5 * frameMs));
   const settleMs = Math.max(1000, 3 * frameMs);
@@ -379,33 +381,58 @@ async function rayClick(target, yaw = 0) {
   await sleep(holdMs + settleMs);
 }
 
+/** The id of the panel element the right controller's ray is on (its innermost element with an id), or null. */
+function rayOn() {
+  return evalInApp(`(() => { const i = window.__debug.world.input.xr.multiPointers.right.ray.pointer.getIntersection();
+    if (!i || i.object.isVoidObject) return null;
+    for (let o = i.object; o; o = o.parent) { const id = o.properties?.peek?.().id; if (id) return id; }
+    return null; })()`);
+}
+
+/** The point `right` m along scene panel `panel`'s own right from world point `p` (to its left for a negative distance). */
+function panelPoint(panel, p, right) {
+  const yaw = panelYaw(panel);
+  return [p[0] + right * Math.cos(yaw), p[1], p[2] - right * Math.sin(yaw)];
+}
+
+/**
+ * Press the right trigger with its ray on `from`, turn the controller until
+ * the ray is on `to`, and let go there, as a hand tipping on the squeeze
+ * does. Returns the elements the ray pressed and let go on.
+ */
+async function raySlide(from, to, yaw = 0) {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const at = [from[0] + 0.2 * c + 0.55 * s, from[1] - 0.45, from[2] - 0.2 * s + 0.55 * c];
+  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin(at) });
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(from) });
+  const frameMs = slowestFrameMs();
+  const holdMs = Math.min(4000, Math.max(500, 2.5 * frameMs));
+  const settleMs = Math.max(1000, 3 * frameMs);
+  await sleep(settleMs);
+  const pressedOn = rayOn();
+  iwsdk(['xr', 'set-select-value'], { device: 'controller-right', value: 1 });
+  await sleep(holdMs);
+  iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(to) });
+  await sleep(settleMs);
+  const letGoOn = rayOn();
+  iwsdk(['xr', 'set-select-value'], { device: 'controller-right', value: 0 });
+  await sleep(holdMs + settleMs);
+  return { from: pressedOn, to: letGoOn };
+}
+
 /**
  * The emulator's own clock moves on by a frame's time, but by no more than
  * 100 ms a frame (IWER as bundled by @iwsdk/vite-plugin-dev 1.2.0). A hold
  * of `wallMs` on a page drawing a frame every `frameMs` is then this many of
  * the emulator's seconds: at 600 ms a frame a 1.5 s hold is 250 ms of its time.
- * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the ray's 5 s click
- * window, and every ray click was lost.
+ * Asked for 1.5 s instead, it held for 15 frames, 9 s, past the 5 s click
+ * window the test then gave the ray, and every ray click was lost (the
+ * panels have counted a press however long it is held since 2026-12-15).
  */
 function emulatorSeconds(wallMs, frameMs) {
   const EMULATOR_FRAME_CAP_MS = 100;
   return (wallMs * Math.min(1, EMULATOR_FRAME_CAP_MS / Math.max(frameMs, 1))) / 1000;
-}
-
-/**
- * Let a ray press count as a click for up to 5 s, on both controllers.
- * IWSDK's ray pointer takes a press as a click only when its release lands
- * within 0.8 s (by frame time). Software rendering on a CI runner can take
- * 0.7 s a frame, so a press seen on one frame and its release on the next
- * but one was dropped. A headset draws 72 frames a second, so this only
- * matters for the emulator. Call again after any reload.
- */
-function relaxRayClicks() {
-  evalInApp(`(() => {
-    const pointers = window.__debug.world.input.xr.multiPointers;
-    for (const side of ['left', 'right']) pointers[side].ray.pointer.options.clickThresholdMs = 5000;
-    return true;
-  })()`);
 }
 
 /** The slowest frame the page drew in its last full second, in ms (0 if not known yet). */
@@ -481,8 +508,9 @@ async function menuTouch(id, fraction) {
 }
 
 /**
- * 0. The start screen stands in front of the player as VR starts, and a
- *    controller ray picks Play solo on it, after which nothing is left in
+ * 0. HQ, the start screen, stands in front of the player as VR starts, and a
+ *    controller ray opens Missions, comes back, and mounts up for Free drive
+ *    (the solo game), after which nothing is left in
  *    front of them. Y on the left controller opens the game menu in front
  *    of them, the ray turns the perf HUD off and on again, picks seated
  *    play, steps the height and picks a coat, and another press closes it.
@@ -492,22 +520,65 @@ async function startScreenAndMenu() {
     const s = evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })');
     return s.visible && s.at[2] < -0.5 ? s : null;
   }, 10000).catch(() => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })'));
+  // HQ is picked standing outside the tank, off its front corner, on the ground (docs/game-menu.md "HQ outside the tank").
+  const outsideNow = () => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), mine: window.__seats.mine })');
+  const outside = await waitFor('the player outside the tank at HQ', () => {
+    const o = outsideNow();
+    return o.outside.shown && Math.hypot(o.head[0], o.head[2]) > 6 ? o : null;
+  }, 10000).catch(() => outsideNow());
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-start-screen.png'], {});
+  check('At HQ the player stands outside the tank, off its front corner, with standing eyes over the ground',
+    outside.outside.shown && Math.hypot(outside.head[0], outside.head[2]) > 6 && outside.head[2] < -4 &&
+      outside.head[1] - outside.outside.floor > 1.4 && outside.head[1] - outside.outside.floor < 1.9,
+    `head ${fmt(outside.head)}, ground ${outside.outside.floor.toFixed(2)}`);
   // Seat choice (F1.2): Gunner, then back to Driver.
   const seatPick = () => evalInApp('({ mine: window.__seats.mine, saved: localStorage.getItem("track-barrel.settings") ?? "", driverLit: window.__startScreen.selected("start-seat-driver"), gunnerLit: window.__startScreen.selected("start-seat-gunner") })');
-  await rayClick(elementPosition('start-panel', 'start-seat-gunner'));
+  await rayClick(elementPosition('start-panel', 'start-seat-gunner'), panelYaw('start-panel'));
   const gunnerPick = seatPick();
-  await rayClick(elementPosition('start-panel', 'start-seat-driver'));
+  await rayClick(elementPosition('start-panel', 'start-seat-driver'), panelYaw('start-panel'));
   const driverPick = seatPick();
   check('The start screen picks the seat, lights it and keeps it for next time',
     gunnerPick.mine === 'gunner' && gunnerPick.gunnerLit && !gunnerPick.driverLit && gunnerPick.saved.includes('seat=gunner') &&
       driverPick.mine === 'driver' && driverPick.driverLit && !driverPick.saved.includes('seat='),
     `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`);
-  await rayClick(elementPosition('start-panel', 'start-solo'));
+  // A press that slides off a button's word onto the card behind it still counts; one that slides onto another button doesn't
+  // (docs/game-menu.md "Pressing a button"; John 2026-12-15: the crewmate button sometimes needed two trigger pulls).
+  const crewPage = () => evalInApp('window.__startScreen.page');
+  const word = elementPosition('start-panel', 'hq-crew-who');
+  const offCard = await raySlide(word, panelPoint('start-panel', word, -0.2), panelYaw('start-panel'));
+  const offPage = crewPage();
+  const onCard = await raySlide(word, panelPoint('start-panel', word, 0.085), panelYaw('start-panel'));
+  const onPage = crewPage();
+  check('A trigger press that slides off a word onto its own card counts; one that slides onto another button is cancelled',
+    offCard.from === 'hq-crew-who' && offCard.to === 'start-seat-gunner-who' && offPage === 'home' && evalInApp('window.__seats.mine') === 'driver' &&
+      onCard.from === 'hq-crew-who' && onCard.to === 'hq-crew' && onPage === 'crew',
+    `slid ${offCard.from} -> ${offCard.to}: ${offPage}; ${onCard.from} -> ${onCard.to}: ${onPage}`);
+  await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
+  // HQ (docs/game-menu.md): Missions opens its list, Back comes home, Free drive opens its briefing and MOUNT UP starts it.
+  const hqState = () => evalInApp('({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })');
+  await rayClick(elementPosition('start-panel', 'hq-missions'), panelYaw('start-panel'));
+  const list = hqState();
+  await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
+  const home = hqState();
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
+  const brief = hqState();
+  check('HQ opens a list of missions, goes back, and opens Free drive\'s briefing on the map the tank is on',
+    list.page === 'list' && list.first === 'Capture the flag' && home.page === 'home' && brief.page === 'brief' && brief.game === 'free' && brief.mapLit,
+    `${JSON.stringify(list)} then ${JSON.stringify(home)} then ${JSON.stringify(brief)}`);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hq-briefing.png'], {});
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
   const after = evalInApp('({ page: window.__startScreen.page, mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
-  check('The start screen stands in front of the player in VR, and a ray click on Play solo starts the game',
+  check('HQ stands in front of the player in VR, and a ray click on MOUNT UP starts free drive',
     start.page === 'home' && start.visible && after.page === null && after.mode === 'solo' && !after.visible,
     `shown ${start.page} at ${fmt(start.at)}, then ${after.page ?? 'closed'} (${after.mode})`);
+  const inSeat = await waitFor('the player back in the seat after MOUNT UP', () => {
+    const o = evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })');
+    return !o.outside.shown && o.fade === 0 && Math.hypot(o.head[0] - o.eye[0], o.head[2] - o.eye[2]) < 0.1 ? o : null;
+  }, 10000).catch(() => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })'));
+  check('MOUNT UP fades the view and puts the player in their seat',
+    !inSeat.outside.shown && inSeat.fade === 0 && Math.hypot(inSeat.head[0] - inSeat.eye[0], inSeat.head[2] - inSeat.eye[2]) < 0.1,
+    `head ${fmt(inSeat.head)}, seat's eye ${fmt(inSeat.eye)}, fade ${inSeat.fade}`);
+  await parkOnLeaving();
 
   const menuButton = async () => {
     iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 4, value: 1 }] });
@@ -582,6 +653,37 @@ async function startScreenAndMenu() {
     reopened.open && reopened.swap && !backedOut,
     `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`);
   iwsdk(['xr', 'set-device-state'], {});
+}
+
+/**
+ * 0a. Leaving a game for HQ parks the tank (docs/tank-park.md): played a
+ *     little (the engine running, the tank moved and hot, a shell in the
+ *     breech, the turret turned, the brake the other way), the field menu's
+ *     Leave to HQ puts it back at the map's start with the engine off and
+ *     cold, in neutral, the brake as the game starts, the turret forward and
+ *     the breech empty; Free drive → MOUNT UP takes the player back in.
+ */
+async function parkOnLeaving() {
+  const start = evalInApp('(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, brake: window.__drive.controls().parkingBrake, parks: window.__startScreen.parks }; })()');
+  evalInApp(`(window.__drive.engine('start'), window.__drive.coolant(100), window.__drive.place(${start.x + 30}, ${start.z + 20}, 1.2), window.__drive.parkingBrake(${!start.brake}), window.__turret.aim(60, 6), window.__loading.loadNow(), true)`);
+  const played = await waitFor('the tank played with', () => {
+    const p = evalInApp('({ running: window.__drive.state().running, yaw: window.__turret.state().yawDeg, breech: window.__loading.state().breechShell })');
+    return p.running && Math.abs(p.yaw - 60) < 1 && p.breech >= 0 ? p : null;
+  }, 8000).catch(() => null);
+  evalInApp("(window.__startScreen.click('field-hq'), true)");
+  const parkedNow = () => evalInApp('(() => { const s = window.__drive.state(); const c = window.__drive.controls(); return { page: window.__startScreen.page, parks: window.__startScreen.parks, x: s.x, z: s.z, running: s.running, gear: s.gear, coolant: Math.round(s.coolant), brake: c.parkingBrake, yaw: Math.round(window.__turret.state().yawDeg * 10) / 10, breech: window.__loading.state().breechShell }; })()');
+  const parked = await waitFor('the tank parked at HQ', () => {
+    const p = parkedNow();
+    return p.page === 'home' && p.parks > start.parks && !p.running && p.gear === 0 && p.coolant < 40 && p.brake === start.brake &&
+      Math.hypot(p.x - start.x, p.z - start.z) < 0.5 && Math.abs(p.yaw) < 0.5 && p.breech < 0 ? p : null;
+  }, 8000).catch(() => null);
+  check('Leave to HQ parks the tank: at the start, engine off and cold, neutral, brake as at the start, turret forward, breech empty',
+    played !== null && parked !== null, JSON.stringify({ played, parked: parked ?? parkedNow(), start }));
+  // Back in, as the steps after expect.
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
+  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
+  await waitFor('the player back in the seat', () => evalInApp('window.__startScreen.page') === null && !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 10000).catch(() => null);
 }
 
 /** The pages' fixed height in public/ui/menu.uikitml (`.pages` min-height): no page may be taller, or the panel grows and moves its buttons. */
@@ -681,7 +783,7 @@ async function calibrationStep() {
 
 /**
  * Parts 2 and 3 start the game the quick way (part 1 checks each of these):
- * Play solo on the start screen, then the eyes taken at the headset's height,
+ * Free drive → MOUNT UP on HQ, then the eyes taken at the headset's height,
  * as part 1 leaves them.
  */
 async function playSolo() {
@@ -689,12 +791,16 @@ async function playSolo() {
     const s = evalInApp('({ visible: window.__startScreen.visible, at: window.__startScreen.position() })');
     return s.visible && s.at[2] < -0.5;
   }, 10000).catch(() => null);
-  await rayClick(elementPosition('start-panel', 'start-solo'));
+  await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
+  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
   const solo = await waitFor('solo play', () => {
     const s = evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
     return s.mode === 'solo' && !s.visible && s;
   }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
-  check('Play solo starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
+  check('Free drive on HQ starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
+  // MOUNT UP fades the view and moves the player from outside the tank into their seat.
+  await waitFor('the player in the seat', () => !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 8000).catch(() => null);
   iwsdk(['xr', 'set-device-state'], {});
   await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);
@@ -1579,6 +1685,45 @@ async function driverFeedback() {
   squeeze('controller-left', 0);
   evalInApp('(window.__gameMenu.click("row-gearbox-0"), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   iwsdk(['xr', 'set-device-state'], {});
+  await sleep(300);
+}
+
+/**
+ * 6e-clutch. Changing down with the clutch (John's note, 15 December 2026,
+ *     docs/gearbox.md): on Clutch, rolling at over 7 km/h in 2nd, with the
+ *     clutch held 1st goes in without a grind; let out, the gears crunch,
+ *     the box jumps out of gear and the sign says to put the clutch in and
+ *     slow down; clutch back in, 1st goes in again.
+ */
+async function theClutchDownshift() {
+  const tank = () => evalInApp('window.__drive.state()');
+  const grinds = () => evalInApp('window.__driverStation.state().grinds');
+  const set = (gear, clutch, accel) => evalInApp(`(window.__drive.set({ mode: 'clutch', gear: ${gear}, clutch: ${clutch}, accel: ${accel} }), true)`);
+  evalInApp("(window.__drive.place(0, 0, 0), window.__drive.engine('start'), true)");
+  set(2, 1, 0);
+  await waitFor('2nd to go in with the clutch', () => tank().gear === 2, 5000).catch(() => null);
+  set(2, 0, 1);
+  await waitFor('2nd to pull up to speed', () => { const t = tank(); return t.speed > 2 && t; }, 15000).catch(() => null);
+  const before = grinds();
+  set(1, 1, 0);
+  const first = await waitFor('1st to go in with the clutch held', () => { const t = tank(); return t.gear === 1 && t; }, 5000).catch(() => tank());
+  const ground = grinds() - before;
+  // Let out at once, while it still rolls too fast for 1st.
+  set(1, 0, 0);
+  check('With the Clutch held, 1st goes in at speed without a grind',
+    first.gear === 1 && ground === 0 && first.speed > 1, `gear ${first.gear} at ${first.speed.toFixed(2)} m/s, ${ground} grind(s)`);
+  const crunched = await waitFor('the crunch as the clutch comes out', () => {
+    const t = { ...tank(), sign: evalInApp('window.__drive.sign') };
+    return t.grinding && t;
+  }, 5000).catch(() => ({ ...tank(), sign: evalInApp('window.__drive.sign') }));
+  check('Let out too fast for 1st, the gears crunch and it jumps out of gear, the sign saying clutch in and slow down',
+    crunched.grinding && crunched.gear === 0 && crunched.sign.includes('clutch in and slow down'),
+    `grinding ${crunched.grinding}, gear ${crunched.gear} at ${crunched.speed.toFixed(2)} m/s, sign "${crunched.sign}"`);
+  set(1, 1, 0);
+  const again = await waitFor('1st back in with the clutch', () => { const t = tank(); return t.gear === 1 && !t.grinding && t; }, 5000).catch(() => tank());
+  check('Clutch back in, 1st goes in again', again.gear === 1 && !again.grinding, `gear ${again.gear}, grinding ${again.grinding}`);
+  set(0, 1, 0);
+  evalInApp('(window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   await sleep(300);
 }
 
@@ -2851,7 +2996,7 @@ async function main() {
   // brake starts on in the game (F1.18): the test starts with it off
   // (`brake=0`), as its driving steps drive at once, and its own check of
   // the brake sets it.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0"), true)');
+  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0&devmenu=1"), true)');
 
   try {
     iwsdk(['browser', 'reload'], {});
@@ -2902,7 +3047,6 @@ async function main() {
   // from any earlier session.
   iwsdk(['xr', 'set-device-state'], {});
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 0 }] });
-  relaxRayClicks();
   appRunning = true;
   check('XR session active', iwsdk(['xr', 'status'], {}).result.sessionActive);
   await sleep(500);
@@ -2922,8 +3066,48 @@ async function main() {
  * biathlon race and the ammunition types (and, nightly, the lever test,
  * the mechanism kit and riding the tank).
  */
+/**
+ * 0c. The field menu (docs/game-menu.md): with the `devmenu` setting off, Y
+ *     opens HQ's field menu in front of the player instead of the Dev menu;
+ *     its Settings page changes the vignette at a ray click; B goes back to
+ *     the field menu and Y shuts it. (The other steps keep `devmenu` on, so
+ *     Y opens the Dev menu as before.)
+ */
+async function theFieldMenu() {
+  const press = async (device) => {
+    const holdMs = Math.max(300, 2.5 * slowestFrameMs());
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 4, value: 1 }] });
+    await sleep(holdMs);
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 4, value: 0 }] });
+    await sleep(300);
+  };
+  const hq = () => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, tab: window.__startScreen.tab, dev: window.__gameMenu.open, crew: window.__startScreen.text("field-crew") })');
+  evalInApp('(window.__settings.devmenu = false, true)');
+  await press('controller-left');
+  const field = await waitFor('the field menu', () => { const s = hq(); return s.page === 'field' && s.visible ? s : null; }, 5000).catch(() => hq());
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-field-menu.png'], {});
+  await rayClick(elementPosition('start-panel', 'field-settings'), panelYaw('start-panel'));
+  const settingsPage = hq();
+  const vignette = () => evalInApp('({ v: window.__settings.vignette, lit: window.__startScreen.selected("set-row-0-1") })');
+  const before = evalInApp('window.__settings.vignette');
+  await rayClick(elementPosition('start-panel', 'set-row-0-1'), panelYaw('start-panel'));
+  const light = vignette();
+  await press('controller-right');
+  const backed = hq();
+  await press('controller-left');
+  const shut = hq();
+  // Put the vignette back as it was, and Y back on the Dev menu for the steps after.
+  evalInApp(`(() => { const s = window.__startScreen; s.y(); s.click('field-settings'); const i = [0, 0.3, 0.5, 0.8].indexOf(${before}); if (i >= 0) s.click('set-row-0-' + i); s.y(); window.__settings.devmenu = true; return true; })()`);
+  check('Y opens the field menu in front of the player, its Settings set the vignette, B goes back and Y shuts it',
+    field.page === 'field' && field.visible && !field.dev && field.crew === 'Playing alone.' &&
+      settingsPage.page === 'settings' && settingsPage.tab === 'comfort' && light.v === 0.3 && light.lit &&
+      backed.page === 'field' && shut.page === null && !shut.visible,
+    `${JSON.stringify(field)}, then ${JSON.stringify(settingsPage)}, vignette ${JSON.stringify(light)}, after B ${backed.page}, after Y ${shut.page}`);
+}
+
 async function partOne() {
   await startScreenAndMenu();
+  await theFieldMenu();
   await calibrationStep();
   const ownHands = evalInApp('({ shown: window.__ownHands.shown(), right: window.__ownHands.position("right") })');
   check('This player sees their own hands', ownHands.shown.length === 2, `shown: ${ownHands.shown.join(', ') || 'none'}, right at ${fmt(ownHands.right)}`);
@@ -4198,6 +4382,8 @@ async function partThree() {
   await driverStation();
   // 6e'. John's headset notes on the driver's controls (31 October 2026).
   await driverFeedback();
+  // 6e-clutch. Clutch down, any forward gear goes in; too low a gear crunches as the clutch comes out (15 December 2026).
+  await theClutchDownshift();
   // 6e''. The driver's convoy position: head out of the hatch (docs/convoy-seat.md).
   await theConvoySeat();
   // 6e‴. The hatch latches (docs/hatches.md).
@@ -4252,8 +4438,17 @@ async function partFour() {
  *      side lights its button; Flag practice → At their flag starts a match
  *      on Two Farms with the tank parked by their flag, both masts and their
  *      flag drawn, our two guns dug in and theirs left out; placed in the
- *      ring and halted, the flag comes aboard in 5 s, leaves its mast and the board
- *      says so; Stop ends the match and every AI tank and gun goes.
+ *      ring and halted, the board counts the take down as the flag comes
+ *      down its mast and the ring fills (docs/ctf-zone.md), the flag comes aboard in 5 s, leaves its mast and the board
+ *      says so, and the commander calls the brief and the flag; the carrier's
+ *      smoke mortar lays two clouds by the tank, drawn on the page; the
+ *      Missions page still fits the menu with its Wrecks row, Leave remains
+ *      lit; knocked out, the crew's tank comes back after 15 s and leaves
+ *      smaller remains where it was, drawn instead of a whole wreck
+ *      (docs/ctf.md, "Wrecks"); Stop ends the match and every AI tank and
+ *      gun goes. A full match at 5 a side starts each team 3, 1 and 1 at
+ *      its spawns, the crew at the rear of the back spawn's column
+ *      (docs/ctf-spawns.md).
  */
 async function theCaptureTheFlag() {
   const ctf = () => evalInApp('window.__ctf.state()');
@@ -4261,7 +4456,9 @@ async function theCaptureTheFlag() {
   evalInApp('(window.__damage.repair(), true)');
   await menuButtonPress();
   await menuClick('menu-ctf-size-3');
-  const sized = await waitFor('3 a side', () => ctf().settings.size === 3 && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
+  // Base guns are off by default since 2026-12-12 (docs/ctf.md, "Breaking a defence"): on for this practice's check.
+  await menuClick('menu-ctf-guns-on');
+  const sized = await waitFor('3 a side, guns on', () => ctf().settings.size === 3 && ctf().settings.guns === true && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
   await menuClick('menu-ctf-practice-their-flag');
   const on = await waitFor('the match on, by their flag', () => {
     const s = ctf();
@@ -4278,6 +4475,15 @@ async function theCaptureTheFlag() {
 
   // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
   evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
+  // On the way, the zone and the countdown (docs/ctf-zone.md): the board counts the take down, the flag comes down its mast and the ring fills.
+  const taking = await waitFor('the take counted down', () => {
+    const s = ctf();
+    const first = evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""');
+    return s.flags[1].by === 0 && s.drawn.flagDown[1] > 0.2 && s.drawn.ringFill[1] > 0 && /^Taking their flag: [1-5] s, stay halted$/.test(first) ? { s, first } : null;
+  }, 15000, 100).catch(() => ({ s: ctf(), first: evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""') }));
+  check('Halted in their ring, the board counts the take down, the flag comes down its mast and the ring fills with our colour',
+    taking.s.flags[1].by === 0 && taking.s.drawn.flagDown[1] > 0.2 && taking.s.drawn.ringFill[1] > 0 && /^Taking their flag/.test(taking.first),
+    `by ${taking.s.flags[1].by}, progress ${taking.s.flags[1].progress.toFixed(2)}, flag down ${taking.s.drawn.flagDown[1].toFixed(2)} m, fill ${taking.s.drawn.ringFill[1]}, board "${taking.first}"`);
   const aboard = await waitFor('their flag aboard', () => {
     const s = ctf();
     return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
@@ -4287,6 +4493,54 @@ async function theCaptureTheFlag() {
   check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
     aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
     `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);
+  // The commander's calls for them (asked for whether or not this page's audio runs): the brief as it began, then the flag.
+  const asked = await waitFor('the commander asked to call the flag', () => {
+    const keys = evalInApp('window.__commander.askedKeys()');
+    return keys.includes('ctf-brief') && keys.includes('ctf-flag-aboard') ? keys : null;
+  }, 5000).catch(() => evalInApp('window.__commander.askedKeys()'));
+  check('The commander calls the brief as the match begins and "Flag\'s aboard!" as it comes aboard',
+    asked.indexOf('ctf-brief') >= 0 && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'),
+    `asked [${asked.join(', ')}]`);
+  // The carrier's smoke mortar (docs/ctf.md, "Getting away"): two clouds laid by the tank as the flag came aboard, drawn on this page.
+  const smoked = await waitFor('the carrier\'s smoke drawn', () => {
+    const t = evalInApp('window.__drive.state()');
+    const near = evalInApp('window.__smoke.clouds()').filter((c) => Math.hypot(c.laidX - t.x, c.laidZ - t.z) < 45);
+    return ctf().smoke.length >= 6 && near.length >= 2 ? near : null;
+  }, 5000).catch(() => null);
+  check('Taking the flag fires the carrier\'s smoke mortar: two clouds laid by the tank, drawn on the page', smoked !== null,
+    smoked ? '' : `match smoke [${ctf().smoke.join(', ')}], clouds ${JSON.stringify(evalInApp('window.__smoke.clouds()'))}`);
+
+  // Wrecks (docs/ctf.md): the row on the Missions page, and the crew's replaced tank leaving smaller remains.
+  await menuButtonPress();
+  evalInApp("window.__gameMenu.showTab('missions')");
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const missions = evalInApp("window.__debug.world.getSceneObject('menu-panel').getElementById('page-missions').size.value[1]");
+  const lit = evalInApp('window.__gameMenu.selected("menu-ctf-remains-on")') && !evalInApp('window.__gameMenu.selected("menu-ctf-remains-off")');
+  check(`The Missions page, with its Wrecks row, fits the menu's ${PAGES_HEIGHT} px page height; Leave remains lit`,
+    missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true, `${Math.round(missions)} px, lit ${lit}`);
+  await menuButtonPress();
+  const knocked = evalInApp('window.__drive.state()');
+  // Disabled (docs/ctf.md, "Disabled"): a track broken, the tank fights on and its 30 s clock runs; knocked out meanwhile, the clock runs on from the disablement.
+  evalInApp("(window.__damage.test('track'), true)");
+  const disabled = await waitFor('the crew\'s tank disabled', () => { const s = ctf(); return s.crewDown > 2 && s; }, 8000, 200).catch(() => ctf());
+  const asked2 = evalInApp('window.__commander.askedKeys()');
+  check('A broken track disables the crew\'s tank: still fighting, its 30 s to a new tank running, on the board and called',
+    disabled.crewDown > 2 && disabled.crewOut === false && evalInApp('window.__damage.state().out') === false && asked2.includes('ctf-disabled'),
+    `crew down ${disabled.crewDown}, out ${disabled.crewOut}, asked [${asked2.join(', ')}]`);
+  const disabledAt = disabled.time - disabled.crewDown;
+  for (let k = 0; k < 4 && !evalInApp('window.__damage.state().out'); k++) evalInApp("(window.__damage.test('engine'), true)");
+  const out = await waitFor('the crew\'s tank knocked out', () => { const s = ctf(); return s.crewOut && s; }, 5000, 100).catch(() => ctf());
+  const back = await waitFor("the crew's replacement tank", () => { const s = ctf(); return s.wrecks.length === 4 && s.crewDown < 0 && s; }, 60000, 500).catch(() => ctf());
+  check('Knocked out after the disablement, the new tank still comes 30 s from the disablement',
+    out.crewOut === true && out.crewDown > disabled.crewDown && back.crewDown < 0 && back.time - disabledAt < 33,
+    `knocked out ${out.crewOut} at ${out.crewDown?.toFixed(1)} s down, back ${(back.time - disabledAt).toFixed(1)} s after the disablement`);
+  const remainsDrawn = await waitFor('the remains drawn', () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1, 5000).catch(() => false);
+  const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
+  const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);
+  // (Whole wrecks are only the AI tanks still down, so their count is logged, not checked.)
+  check("Knocked out, the crew's tank comes back and leaves smaller remains where it was",
+    back.wrecks.length === 4 && back.wrecks[3] === 0 && where < 5 && remainsDrawn === true,
+    `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`);
 
   await menuButtonPress();
   await menuClick('menu-ctf-stop');
@@ -4295,6 +4549,29 @@ async function theCaptureTheFlag() {
   check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
     gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
     `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+
+  // The spawns (docs/ctf-spawns.md): a full match at 5 a side starts one tank at each side spawn and three at the back, the crew's at the rear of that column.
+  await menuClick('menu-ctf-size-5');
+  await menuClick('menu-ctf-start');
+  const started = await waitFor('a 5-a-side match on', () => {
+    const s = ctf();
+    // Fight ids 0 to 9 are the tanks (10 to 13 the base guns); read as soon as they're placed, before they drive far.
+    const tanks = evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10);
+    return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
+  }, 20000, 100).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
+  const crewTank = evalInApp('window.__drive.state()');
+  const spawnsOf = (team) => {
+    const s = team === 0 ? 1 : -1;
+    const spots = [[0, 730], [-330, 660], [330, 660]].map(([x, z]) => [s * x, s * z]);
+    return spots.map(([x, z]) => started.filter((u) => u.team === team && Math.hypot(u.x - x, u.z - z) < 70).length).join('/');
+  };
+  check('Start at 5 a side: each team 3 at the back spawn, 1 at each side spawn, the crew at the rear of the back column',
+    spawnsOf(0) === '3/1/1' && spawnsOf(1) === '3/1/1' && Math.hypot(crewTank.x, crewTank.z - 730) < 2,
+    `south ${spawnsOf(0)}, north ${spawnsOf(1)}, crew at (${crewTank.x.toFixed(1)}, ${crewTank.z.toFixed(1)})`);
+  // Start closed the menu.
+  await menuButtonPress();
+  await menuClick('menu-ctf-stop');
+  await waitFor('the match stopped again', () => ctf().phase === 'off', 8000).catch(() => false);
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }
@@ -5017,7 +5294,7 @@ async function switchingMaps() {
   await menuClick('row-map-1');
   await menuButtonPress();
   const black = await waitFor('the view black, loading the map', () => {
-    const s = map();
+    const s = { ...map(), view: evalInApp('window.__seats.fade') };
     return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
   }, 30000, 100).catch(() => map());
   if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
@@ -5027,15 +5304,18 @@ async function switchingMaps() {
   }, 240000, 500).catch(() => map());
   const tank = evalInApp('window.__drive.state()');
   const enemies = evalInApp('window.__enemy.state().guns.length');
-  check('Practice → Map → Biathlon ground fades to black, says it is loading, and builds the biathlon ground in place of the training area',
-    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && /Loading the biathlon ground/.test(black.sign) : true) &&
+  check('Practice → Map → Biathlon ground fades the whole view to black, says it is loading in the black, and builds the biathlon ground in place of the training area',
+    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && black.view > 0.9 && /Loading the biathlon ground/.test(black.sign) && black.signOnBlack : true) &&
       there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
     `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
-      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} with "${black.sign}"` : 'over between two looks'}; switch ${there.gen}`);
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} (whole view ${black.view?.toFixed?.(2)}) with "${black.sign}"${black.signOnBlack ? ' on the black' : ' on a board'}` : 'over between two looks'}; switch ${there.gen}`);
   check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
     Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
     `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
   await sleep(600);
+  const clear = evalInApp("({ view: window.__seats.fade, sign: window.__map.state().sign })");
+  check('The view comes back clear once the biathlon ground is built, the loading words gone',
+    clear.view === 0 && clear.sign === '', `whole view ${clear.view}, words "${clear.sign}"`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
 
   // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.

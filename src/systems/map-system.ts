@@ -1,14 +1,12 @@
 import {
-  BackSide,
   type BufferGeometry,
   createSystem,
   DomeGradient,
   type Group,
   IBLGradient,
   Mesh,
-  MeshBasicMaterial,
+  type MeshBasicMaterial,
   type Object3D,
-  SphereGeometry,
   VisibilityState,
 } from '@iwsdk/core';
 import { terrainSteps } from '../scene-assets/terrain.scene-asset.js';
@@ -45,12 +43,12 @@ import { netLink } from './net-system.js';
 import { shownRun, stopRun } from './range-run-system.js';
 import { shownReport, stopMarch } from './report-points-system.js';
 import { stopRide } from './ride-system.js';
+import { seating } from './seating.js';
+import { parkTank } from './tank-park.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
-/** The black round the tank while a map is built: big enough to hold the whole tank and a head out of a hatch, m. */
-const BLACK_RADIUS = 7;
-/** Where its middle is, hull space: about the turret ring's height. */
-const BLACK_Y = 1;
+/** How often the loading line's dots move on, s: something in the black keeps moving, so a long build never reads as a hang. */
+const DOT_SECONDS = 0.4;
 
 let active: MapSystem | null = null;
 
@@ -75,6 +73,11 @@ export function mapShown(): string {
 }
 
 /** Whether a switch is under way (the view black or fading): modes wait for it. */
+/** Host: whatever mode is on stops, as a map switch stops it (HQ's Leave to HQ, docs/game-menu.md). */
+export function stopModesNow(): void {
+  if (netLink.isHost) active?.stopModesNow();
+}
+
 export function mapSwitching(): boolean {
   return active?.sw.busy ?? false;
 }
@@ -89,7 +92,7 @@ interface MapDebug {
     fixtures: string[];
     obstacles: number;
     maps: string[];
-    /** The switch: its phase, the fade, the generation and the map it is going to. */
+    /** The switch: its phase, the fade (the whole view, cabin and all, is this dark), the generation and the map it is going to. */
     phase: string;
     fade: number;
     gen: number;
@@ -106,7 +109,9 @@ interface MapDebug {
     /** Host: the generation the guest last said it had built. */
     guestReady: number;
     status: string;
+    /** The words in the black (or a note over the view), and whether they are on the black or a board. */
     sign: string;
+    signOnBlack: boolean;
   };
   /** Go to map `id` as the Maps row would. */
   go(id: string): void;
@@ -132,9 +137,15 @@ interface MapDebug {
 export class MapSystem extends createSystem({}) {
   readonly sw = new MapSwitch();
   private steps: Generator<void, Group, void> | null = null;
-  private black!: Mesh<SphereGeometry, MeshBasicMaterial>;
+  /** The words in the black while a map loads (or, rarely, a note on a board over the view). */
   private sign!: FloatingSign;
+  private signMaterial!: MeshBasicMaterial;
   private signText = '';
+  /** The sign shows the loading words on the black (no board), not a note. */
+  private onBlack = false;
+  /** How many of the loading line's dots are lit, and how long they have been. */
+  private dots = 0;
+  private dotTime = 0;
   private ground: Object3D | null = null;
   /** The map the drawn ground is of. */
   private drawn = activeMap().id;
@@ -158,18 +169,12 @@ export class MapSystem extends createSystem({}) {
       if (map == null) action();
       else this.need(map, action);
     };
-    this.black = new Mesh(
-      new SphereGeometry(BLACK_RADIUS, 24, 16),
-      new MeshBasicMaterial({ color: 0x000000, side: BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
-    );
-    this.black.name = 'Map Fade';
-    this.black.position.y = BLACK_Y;
-    // After the ground's own see-through parts (sign words, smoke, flags), before the floating signs (10) and the seat's fade (1000).
-    this.black.renderOrder = 5;
-    this.black.frustumCulled = false;
-    this.black.visible = false;
-    this.world.createTransformEntity(this.black);
-    this.sign = new FloatingSign('Map Sign', 0.8, [560, 140], 1.1, 0.1);
+    // The view goes black through the seat's Head Fade (seating.mapDark), the cabin and the hands with it. The words
+    // float over that black (renderOrder 1000; both skip the depth test, so the order decides), a little further out
+    // than a sign so they rest in the dark rather than in the player's face, and ease round after the head.
+    this.sign = new FloatingSign('Map Sign', 0.9, [640, 200], 1.6, 0.05, 2);
+    this.sign.mesh.renderOrder = 1001;
+    this.signMaterial = this.sign.mesh.material as MeshBasicMaterial;
     this.world.createTransformEntity(this.sign.mesh);
     this.ground = this.world.getSceneEntity('ground')?.object3D ?? null;
     if (this.ground == null) console.warn('[Map] no ground in the scene');
@@ -196,8 +201,7 @@ export class MapSystem extends createSystem({}) {
       () => {
         if (active === this) active = null;
         mapNeed.need = (_id, action) => action();
-        this.black.geometry.dispose();
-        this.black.material.dispose();
+        seating.mapDark = 0;
       },
     );
 
@@ -234,6 +238,7 @@ export class MapSystem extends createSystem({}) {
           guestReady: self.guestReady,
           status: self.status(),
           sign: self.sign.visible ? self.signText : '',
+          signOnBlack: self.sign.visible && self.onBlack,
         };
       },
       go: (id) => goToMap(id),
@@ -364,7 +369,9 @@ export class MapSystem extends createSystem({}) {
     if (netLink.isHost && !this.opening) {
       // As a mode's Start does (docs/maps-plan.md): the tank at the map's start, mended, warm; the rack full.
       repairTank();
-      resetTank('warm');
+      // Left for HQ while the map was building: parked, as HQ keeps it (docs/tank-park.md).
+      if (seating.atHq) parkTank();
+      else resetTank('warm');
     }
     if (!this.opening) resetLoading();
     this.opening = false;
@@ -375,6 +382,12 @@ export class MapSystem extends createSystem({}) {
       this.runPending();
       this.sw.show();
     }
+  }
+
+  stopModesNow(): void {
+    this.stopModes();
+    // A game picked just before (waiting for its map) doesn't start behind HQ.
+    this.pending = null;
   }
 
   /** Host: whatever mode is on stops, as Stop would (its word goes to the guest). */
@@ -444,11 +457,9 @@ export class MapSystem extends createSystem({}) {
     this.look = look;
   }
 
+  /** The whole view as dark as `fade`: the seat's Head Fade takes it (SeatSystem), on the flat page too. */
   private setFade(fade: number): void {
-    const material = this.black.material;
-    if (material.opacity !== fade) material.opacity = fade;
-    const on = fade > 0;
-    if (this.black.visible !== on) this.black.visible = on;
+    seating.mapDark = fade;
   }
 
   /** The menu's line. */
@@ -458,22 +469,68 @@ export class MapSystem extends createSystem({}) {
     return `On ${theMap(activeMap())}`;
   }
 
-  /** The sign over the black: what is loading, or who is waited for. */
+  /**
+   * The words in the black while a switch is under way: what is loading, or
+   * who is waited for. They come and go with the fade, and a row of dots
+   * under them moves on while the ground builds. A note (another version's
+   * game) shows on a board over the view for a few seconds.
+   */
   private showSign(delta: number): void {
-    const black = this.sw.phase === 'build' || this.sw.phase === 'wait';
-    const text = !black ? '' : this.sw.phase === 'wait' && netLink.isHost ? 'Waiting for your crewmate' : `Loading ${theMap(activeMap())}`;
-    if (text !== '' && text !== this.signText) this.say(text);
-    const show = text !== '' || this.sayUntil > performance.now();
+    const sw = this.sw;
+    const target = sw.target;
+    if (sw.busy && target) {
+      // Fading back in, the last words stay as they fade.
+      if (sw.phase !== 'in') {
+        const text = sw.phase === 'wait' && netLink.isHost ? 'Waiting for your crewmate' : `Loading ${theMap(target)}`;
+        this.dotTime += delta;
+        const step = this.dotTime >= DOT_SECONDS;
+        if (step) {
+          this.dotTime = 0;
+          this.dots = (this.dots + 1) % 4;
+        }
+        if (text !== this.signText || !this.onBlack || step) this.sayOnBlack(text);
+      }
+      if (this.signMaterial.opacity !== sw.fade) this.signMaterial.opacity = sw.fade;
+    } else if (this.onBlack) {
+      this.onBlack = false;
+      this.signText = '';
+      this.dots = 0;
+      this.dotTime = 0;
+    }
+    const show = this.onBlack || this.sayUntil > performance.now();
     if (show !== this.sign.visible) this.sign.setVisible(show, 'setup');
     if (show) this.sign.follow(this.world.visibilityState.peek() !== VisibilityState.NonImmersive ? this.player.head : this.camera, delta);
   }
 
+  /** The loading words, light on the black with no board, and the dots under them. */
+  private sayOnBlack(text: string): void {
+    this.signText = text;
+    this.onBlack = true;
+    this.sayUntil = 0;
+    const { ctx, width, height } = this.sign;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#e8e0d0';
+    ctx.textAlign = 'center';
+    ctx.font = '44px sans-serif';
+    ctx.fillText(text, width / 2, 92, width - 40);
+    for (let i = 0; i < 3; i++) {
+      ctx.globalAlpha = i < this.dots ? 0.9 : 0.25;
+      ctx.beginPath();
+      ctx.arc(width / 2 + (i - 1) * 34, 146, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    this.sign.refresh();
+  }
+
   private sayUntil = 0;
 
-  /** Put `text` on the sign (a loading line, or a note that stays a few seconds). */
+  /** A note on a board over the view that stays a few seconds (another version's game). */
   private say(text: string): void {
     this.signText = text;
+    this.onBlack = false;
     this.sayUntil = performance.now() + 4000;
+    this.signMaterial.opacity = 1;
     const { ctx, width, height } = this.sign;
     drawSignBackground(ctx, width, height);
     ctx.fillStyle = '#f4ead8';

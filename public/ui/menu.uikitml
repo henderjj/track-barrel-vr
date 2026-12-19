@@ -106,7 +106,7 @@
     flex-direction: column;
     flex-shrink: 0;
     width: 476px;
-    min-height: 540px;
+    min-height: 560px;
   }
 
   .page {
@@ -413,6 +413,16 @@
               <Button id="menu-swap" class="choice" size="sm" variant="secondary">Swap seats</Button>
             </div>
           </div>
+          <div id="row-aicrew" class="setting">
+            <div id="row-aicrew-label" class="label">Setting</div>
+            <div id="row-aicrew-choices" class="choices">
+              <Button id="row-aicrew-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-aicrew-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
+          <div id="menu-aicrew-hint" class="hint">Playing alone, the AI crewmate takes the other seat. A crewmate who joins takes its place.</div>
           <div class="setting">
             <div class="label">Calibration</div>
             <div class="choices">
@@ -1004,6 +1014,15 @@
             </div>
           </div>
           <div class="setting">
+            <div class="label">Style</div>
+            <div class="choices">
+              <Button id="menu-ctf-style-standard" class="choice" size="sm" variant="secondary">Standard</Button>
+              <Button id="menu-ctf-style-race" class="choice" size="sm" variant="secondary">Flag race</Button>
+              <Button id="menu-ctf-style-brawl" class="choice" size="sm" variant="secondary">Brawl</Button>
+              <Button id="menu-ctf-style-hunt" class="choice" size="sm" variant="secondary">Tank hunt</Button>
+            </div>
+          </div>
+          <div class="setting">
             <div class="label">Base guns</div>
             <div class="choices">
               <Button id="menu-ctf-guns-on" class="choice" size="sm" variant="secondary">On</Button>
@@ -1015,6 +1034,13 @@
             <div class="choices">
               <Button id="menu-ctf-reinforce-on" class="choice" size="sm" variant="secondary">On</Button>
               <Button id="menu-ctf-reinforce-off" class="choice" size="sm" variant="secondary">Off</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Wrecks</div>
+            <div class="choices">
+              <Button id="menu-ctf-remains-on" class="choice" size="sm" variant="secondary">Leave remains</Button>
+              <Button id="menu-ctf-remains-off" class="choice" size="sm" variant="secondary">Clear away</Button>
             </div>
           </div>
           <div id="menu-ctf-status" class="hint">Capture the flag: not running</div>
@@ -1110,6 +1136,15 @@
       </div>
       <div id="page-rigs" class="page" style="display: none">
         <div class="section">
+          <div id="row-devmenu" class="setting">
+            <div id="row-devmenu-label" class="label">Setting</div>
+            <div id="row-devmenu-choices" class="choices">
+              <Button id="row-devmenu-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-devmenu-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
           <div class="setting">
             <div class="label">Ride the tank</div>
             <div class="choices">
@@ -1147,7 +1182,7 @@
   <Divider></Divider>
 
   <div class="footer">
-    <Button id="menu-start" class="wide" variant="secondary">Back to start screen</Button>
+    <Button id="menu-start" class="wide" variant="secondary">Back to HQ</Button>
     <Button id="menu-exit" class="wide" variant="negative">Exit VR</Button>
   </div>
   <div id="menu-hint" class="hint">Y or B: close. X: perf HUD.</div>

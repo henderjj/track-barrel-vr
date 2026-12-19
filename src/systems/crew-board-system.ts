@@ -36,6 +36,10 @@ import { shownReport } from './report-points-system.js';
 import { reportNextLine, reportTasks, ROUTES } from '../sim/report-points.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { trainingBoardV, trainingShown } from './training-system.js';
+import { ctfBoard, ctfClock } from '../sim/ctf-zone.js';
+import { flagHomes } from '../sim/ctf.js';
+import { activeMap } from '../sim/maps/active-map.js';
+import { ctfShown } from './units-system.js';
 
 interface CrewBoardDebug {
   /** What the boards say now. */
@@ -166,7 +170,8 @@ export class CrewBoardSystem extends createSystem({}) {
     this.time += Math.min(delta, 0.25);
     if (this.time < this.lookAt) return;
     this.lookAt = this.time + LOOK_EVERY;
-    if (this.changed()) this.redraw();
+    // A capture the flag match's lines change with the tank's place and the take's countdown: build them and draw only if they differ.
+    if (this.changed() || ctfShown().phase !== 'off') this.redraw();
   }
 
   /** Load the board's three faces from public/fonts, then draw again in them. A page that can't load them keeps the fallbacks. */
@@ -188,6 +193,9 @@ export class CrewBoardSystem extends createSystem({}) {
 
   /** The board's clock, s: the fight's or the run's time while one is on, else the time since the game started. */
   private clock(): number {
+    // Capture the flag (docs/ctf-zone.md): the match's time left.
+    const ctf = ctfShown();
+    if (ctf.phase !== 'off') return ctfClock(ctf);
     const s = shownScenario();
     if (s.phase !== 'off') return s.time;
     // An approach march (F2.12b): its time since leaving SP.
@@ -208,7 +216,7 @@ export class CrewBoardSystem extends createSystem({}) {
   }
 
   private timed(): boolean {
-    return shownScenario().phase !== 'off' || shownEscort().phase !== 'off' || shownHill().phase !== 'off' || shownRun().phase !== 'idle' || shownAmbush().phase !== 'off' || shownNav().cps.length > 0 || shownReport().march;
+    return ctfShown().phase !== 'off' || shownScenario().phase !== 'off' || shownEscort().phase !== 'off' || shownHill().phase !== 'off' || shownRun().phase !== 'idle' || shownAmbush().phase !== 'off' || shownNav().cps.length > 0 || shownReport().march;
   }
 
   /** The numbers the board depends on, into `now`; whether any differs from last time. */
@@ -291,7 +299,12 @@ export class CrewBoardSystem extends createSystem({}) {
     const hill = shownHill();
     const nav = shownNav();
     const report = shownReport();
-    if (training) {
+    const ctf = training ? null : ctfBoard(ctfShown(), flagHomes(activeMap()), tankState());
+    if (ctf) {
+      // Capture the flag (docs/ctf-zone.md): the score, what the crew's tank is doing at a flag, and each flag.
+      drill = ctf.objective;
+      drillTasks = ctf.tasks;
+    } else if (training) {
       // A training lesson (F4.5): the step just done crossed off, the step on now, then its hint or the last one's why.
       drill = training.objective;
       drillTasks = training.tasks.map((t) => t.text);

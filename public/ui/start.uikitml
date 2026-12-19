@@ -1,213 +1,924 @@
 <!--
-  The start screen (src/systems/start-screen-system.ts): how to play, chosen
-  in VR with a controller ray or on the flat page with the mouse. Three pages,
-  shown one at a time: home (the choices), join (type a crew code) and crew
-  (waiting for the crewmate). Home and crew pages both pick the seat
-  (F1.2): the host keeps theirs and the guest takes the other. Panel, Divider, Button, ButtonLabel and
-  ButtonLabelSubtext come from the bundled Horizon kit.
+  HQ, the game's front menu (src/systems/start-screen-system.ts, docs/game-menu.md),
+  in the look John picked on 2026-12-13: orders on the map table. Buff paper
+  on an olive board, stencil headings, typewriter labels, plain Overpass for
+  help lines (the crew board's faces, as TTF in public/fonts). Chosen in VR
+  with a controller ray, or on the flat page with the mouse.
+
+  One page shows at a time, under one header (Back, the title, a stamp):
+
+  - home: your crew (a card for each seat, start-seat-<seat>, and Crew),
+    five things to play (Missions, Battle, Range and biathlon, Training,
+    Free drive), Last time, and Settings, Dev menu and Exit VR.
+  - list: up to four of a group's games as cards (hq-item-<i>).
+  - brief: a game's briefing: what it is, up to three rows of choices
+    (hq-row-<r>-<c>, six choices at most), both seats and MOUNT UP.
+  - training: the three courses' lessons by seat, and Start next lesson.
+  - crew: who takes the other seat (the AI crewmate, nobody, a friend, the
+    practice crewmate on a PC, or join a friend's crew), and a crew's code and state.
+  - join: a keypad for a friend's code.
+  - settings: tabs Comfort, Sound, You, Tank, Picture and Crew (set-row-<r>-<c>,
+    the volume steppers, the coat swatches, eye height, Calibrate).
+  - field: the field menu, Y in the tank (field-<action>).
+  - calls: calls to the crewmate in the other seat (hq-call-<call>).
+
+  Every choice is a whole card or button, at least 50 px tall; nothing uses
+  hover, which sticks under an XR ray. The picked choice is filled dark by
+  the system (setProperties), not by a class.
 -->
 <style>
+  @font-face {
+    font-family: stencil;
+    src: url("../fonts/StardosStencil-Bold.ttf") format("truetype");
+    font-weight: 700;
+  }
+
+  @font-face {
+    font-family: typewriter;
+    src: url("../fonts/SpecialElite-Regular.ttf") format("truetype");
+    font-weight: 400;
+  }
+
+  @font-face {
+    font-family: overpass;
+    src: url("../fonts/Overpass-Regular.ttf") format("truetype");
+    font-weight: 400;
+  }
+
+  @font-face {
+    font-family: overpass;
+    src: url("../fonts/Overpass-Bold.ttf") format("truetype");
+    font-weight: 700;
+  }
+
   .root {
     flex-direction: column;
-    width: 440px;
+    width: 720px;
     padding-top: 20px;
-    padding-bottom: 20px;
-    padding-left: 24px;
-    padding-right: 24px;
-    gap: 12px;
+    padding-bottom: 22px;
+    padding-left: 26px;
+    padding-right: 26px;
+    gap: 14px;
+    background-color: #e8dcbc;
+    border-width: 2px;
+    border-color: #b9a77c;
+    font-family: overpass;
+    font-weight: 400;
+    color: #2b2618;
+  }
+
+  .head {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    height: 52px;
+  }
+
+  .back {
+    width: 96px;
+    height: 52px;
+    align-items: center;
+    justify-content: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 19px;
+    cursor: pointer;
+    text-align: center;
   }
 
   .title {
-    text-align: center;
-    font-size: 26px;
+    flex-grow: 1;
+    font-family: stencil;
     font-weight: 700;
-    color: #272727;
+    font-size: 34px;
+    letter-spacing: 2px;
   }
 
-  .title:dark {
-    color: rgba(255, 255, 255, 0.95);
+  .stamp {
+    padding-top: 3px;
+    padding-bottom: 3px;
+    padding-left: 10px;
+    padding-right: 10px;
+    border-width: 3px;
+    border-color: #9c2b1f;
+    color: #9c2b1f;
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 18px;
   }
 
-  .text {
-    font-size: 14px;
-    line-height: 1.35;
-    color: #3a3a3a;
-  }
-
-  .text:dark {
-    color: rgba(255, 255, 255, 0.85);
-  }
-
-  .hint {
-    font-size: 12px;
-    line-height: 1.35;
-    color: #5a5a5a;
-  }
-
-  .hint:dark {
-    color: rgba(255, 255, 255, 0.6);
+  .note {
+    font-family: typewriter;
+    font-size: 16px;
+    color: #5b4f36;
   }
 
   .page {
     flex-direction: column;
-    gap: 10px;
-  }
-
-  .choice {
-    height: 64px;
-    justify-content: flex-start;
-    padding-left: 24px;
-    padding-right: 24px;
-  }
-
-  .choice-subtext {
-    font-size: 12px;
-  }
-
-  .code {
-    text-align: center;
-    font-size: 36px;
-    font-weight: 700;
-    letter-spacing: 6px;
-    color: #272727;
-  }
-
-  .code:dark {
-    color: rgba(255, 255, 255, 0.95);
-  }
-
-  .keys {
-    flex-direction: row;
-    justify-content: space-between;
-  }
-
-  .key {
-    width: 46px;
-    min-width: 46px;
-    height: 46px;
-    font-size: 18px;
+    gap: 12px;
   }
 
   .row {
     flex-direction: row;
     gap: 10px;
-    justify-content: center;
   }
 
-  .seat-row {
+  .strip {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: #ddd0ac;
+    border-width: 1px;
+    border-color: #b9a77c;
   }
 
-  .seat-label {
-    width: 90px;
-    font-size: 14px;
-    color: #3a3a3a;
-  }
-
-  .seat-label:dark {
-    color: rgba(255, 255, 255, 0.85);
+  .strip-label {
+    width: 64px;
+    font-family: typewriter;
+    font-size: 16px;
+    line-height: 1.1;
   }
 
   .seat {
     flex-grow: 1;
     flex-basis: 0;
+    height: 60px;
+    flex-direction: column;
     justify-content: center;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    cursor: pointer;
+  }
+
+  .seat-role {
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+
+  .seat-who {
+    font-family: typewriter;
+    font-size: 19px;
+  }
+
+  .card {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    padding-left: 14px;
+    padding-right: 14px;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    cursor: pointer;
+  }
+
+  .mode {
+    height: 108px;
+  }
+
+  .game {
+    height: 168px;
+  }
+
+  .card-title {
+    font-family: typewriter;
+    font-size: 23px;
+  }
+
+  .card-line {
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  .card-foot {
+    font-size: 15px;
+    color: #5b4f36;
+  }
+
+  .button {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 56px;
+    align-items: center;
+    justify-content: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 19px;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .quiet {
+    background-color: #ddd0ac;
+  }
+
+  .danger {
+    border-color: #9c2b1f;
+    color: #9c2b1f;
+  }
+
+  .go {
+    width: 200px;
+    height: 64px;
+    align-items: center;
+    justify-content: center;
+    background-color: #3f4a26;
+    border-width: 2px;
+    border-color: #3f4a26;
+    color: #f3ead2;
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 26px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-align: center;
+  }
+
+  .hint {
+    font-size: 16px;
+    line-height: 1.3;
+    color: #4e4430;
+  }
+
+  .brief {
+    flex-direction: row;
+    gap: 18px;
+  }
+
+  .orders {
+    width: 228px;
+    flex-shrink: 0;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .orders-text {
+    font-family: typewriter;
+    font-size: 18px;
+    line-height: 1.3;
+  }
+
+  .choices {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .choice-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .choice-label {
+    font-family: typewriter;
+    font-size: 17px;
+  }
+
+  .picks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .pick {
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 96px;
+    height: 50px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .course {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .course-title {
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: 1px;
+  }
+
+  .lesson {
+    height: 48px;
+    align-items: center;
+    padding-left: 10px;
+    padding-right: 10px;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .second {
+    height: 60px;
+    flex-direction: column;
+    justify-content: center;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    cursor: pointer;
+  }
+
+  .second-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .second-line {
+    font-size: 15px;
+    color: #4e4430;
+  }
+
+  .code {
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 38px;
+    letter-spacing: 10px;
+  }
+
+  .keys {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .key {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 50px;
+    align-items: center;
+    justify-content: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 21px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .tabs {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .tab {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 50px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 18px;
+    cursor: pointer;
+  }
+
+  .set-body {
+    flex-direction: column;
+    gap: 10px;
+    min-height: 372px;
+  }
+
+  .set-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .set-label {
+    width: 168px;
+    flex-shrink: 0;
+    font-family: typewriter;
+    font-size: 18px;
+  }
+
+  .set-value {
+    width: 96px;
+    flex-shrink: 0;
+    text-align: center;
+    font-family: typewriter;
+    font-size: 20px;
+  }
+
+  .step {
+    width: 72px;
+    flex-shrink: 0;
+    height: 52px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 24px;
+    cursor: pointer;
+  }
+
+  .coat {
+    width: 56px;
+    height: 56px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-width: 4px;
+    border-color: #e8dcbc;
+    cursor: pointer;
+  }
+
+  .coat-dot {
+    width: 40px;
+    height: 40px;
+    border-width: 1px;
+    border-color: #5b4f36;
+  }
+
+  .field-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .field {
+    width: 326px;
+    height: 58px;
+    flex-direction: column;
+    justify-content: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 19px;
+    cursor: pointer;
+  }
+
+  .call {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 56px;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    background-color: #f3ead2;
+    border-width: 2px;
+    border-color: #8c7a52;
+    font-family: typewriter;
+    font-size: 19px;
+    cursor: pointer;
   }
 </style>
-<Panel id="start-root" class="root">
-  <div class="title">Track &amp; Barrel VR</div>
-  <Divider></Divider>
-
-  <div id="start-home" class="page">
-    <div class="text">How do you want to play?</div>
-    <Button id="start-solo" class="choice" variant="primary">
-      <ButtonLabel>
-        Play solo
-        <ButtonLabelSubtext class="choice-subtext">Play on your own.</ButtonLabelSubtext>
-      </ButtonLabel>
-    </Button>
-    <Button id="start-practice" class="choice" variant="secondary">
-      <ButtonLabel>
-        Solo with the practice crewmate
-        <ButtonLabelSubtext class="choice-subtext">A bot on a PC page plays your crewmate.</ButtonLabelSubtext>
-      </ButtonLabel>
-    </Button>
-    <Button id="start-host" class="choice" variant="secondary">
-      <ButtonLabel>
-        Start a crew
-        <ButtonLabelSubtext class="choice-subtext">Get a code to give a friend.</ButtonLabelSubtext>
-      </ButtonLabel>
-    </Button>
-    <Button id="start-join" class="choice" variant="secondary">
-      <ButtonLabel>
-        Join a crew
-        <ButtonLabelSubtext class="choice-subtext">Type your friend's code.</ButtonLabelSubtext>
-      </ButtonLabel>
-    </Button>
-    <div class="seat-row">
-      <div class="seat-label">Your seat</div>
-      <Button id="start-seat-driver" class="seat" size="sm" variant="secondary">Driver</Button>
-      <Button id="start-seat-gunner" class="seat" size="sm" variant="secondary">Gunner</Button>
-    </div>
-    <div id="start-home-hint" class="hint">While you play, Y on the left controller opens the game menu, and X shows the perf HUD.</div>
+<div id="start-root" class="root">
+  <div class="head">
+    <div id="hq-back" class="back" style="display: none">Back</div>
+    <div id="hq-title" class="title">TRACK &amp; BARREL</div>
+    <div id="hq-note" class="note" style="display: none">-</div>
+    <div id="hq-stamp" class="stamp">SQUADRON HQ</div>
   </div>
 
-  <div id="start-join-page" class="page" style="display: none">
-    <div class="text">Type your crewmate's four-letter code.</div>
-    <div id="start-code" class="code">_ _ _ _</div>
-    <div class="keys">
-      <Button id="key-A" class="key" variant="secondary">A</Button>
-      <Button id="key-B" class="key" variant="secondary">B</Button>
-      <Button id="key-C" class="key" variant="secondary">C</Button>
-      <Button id="key-D" class="key" variant="secondary">D</Button>
-      <Button id="key-E" class="key" variant="secondary">E</Button>
-      <Button id="key-F" class="key" variant="secondary">F</Button>
-      <Button id="key-G" class="key" variant="secondary">G</Button>
-      <Button id="key-H" class="key" variant="secondary">H</Button>
-    </div>
-    <div class="keys">
-      <Button id="key-J" class="key" variant="secondary">J</Button>
-      <Button id="key-K" class="key" variant="secondary">K</Button>
-      <Button id="key-M" class="key" variant="secondary">M</Button>
-      <Button id="key-N" class="key" variant="secondary">N</Button>
-      <Button id="key-P" class="key" variant="secondary">P</Button>
-      <Button id="key-Q" class="key" variant="secondary">Q</Button>
-      <Button id="key-R" class="key" variant="secondary">R</Button>
-      <Button id="key-S" class="key" variant="secondary">S</Button>
-    </div>
-    <div class="keys">
-      <Button id="key-T" class="key" variant="secondary">T</Button>
-      <Button id="key-U" class="key" variant="secondary">U</Button>
-      <Button id="key-V" class="key" variant="secondary">V</Button>
-      <Button id="key-W" class="key" variant="secondary">W</Button>
-      <Button id="key-X" class="key" variant="secondary">X</Button>
-      <Button id="key-Y" class="key" variant="secondary">Y</Button>
-      <Button id="key-Z" class="key" variant="secondary">Z</Button>
-      <Button id="key-del" class="key" variant="tertiary">Del</Button>
+  <div id="start-home" class="page">
+    <div class="strip">
+      <div class="strip-label">YOUR CREW</div>
+      <div id="start-seat-driver" class="seat">
+        <div id="start-seat-driver-role" class="seat-role">DRIVER</div>
+        <div id="start-seat-driver-who" class="seat-who">You</div>
+      </div>
+      <div id="start-seat-gunner" class="seat">
+        <div id="start-seat-gunner-role" class="seat-role">GUNNER</div>
+        <div id="start-seat-gunner-who" class="seat-who">Nobody</div>
+      </div>
+      <div id="hq-crew" class="seat" style="flex-grow: 0; flex-shrink: 0; flex-basis: 120px; align-items: center">
+        <div id="hq-crew-role" class="seat-role">CREW</div>
+        <div id="hq-crew-who" class="seat-who">Change</div>
+      </div>
     </div>
     <div class="row">
-      <Button id="start-join-back" variant="tertiary">Back</Button>
-      <Button id="start-join-go" variant="primary">Join</Button>
+      <div id="hq-missions" class="card mode">
+        <div class="card-title">Missions</div>
+        <div class="card-line">Capture the flag, escort, ambush, hold the hill</div>
+      </div>
+      <div id="hq-battle" class="card mode">
+        <div class="card-title">Battle</div>
+        <div class="card-line">Advance to contact, with a troop, skirmish</div>
+      </div>
+      <div id="hq-range" class="card mode">
+        <div class="card-title">Range &amp; biathlon</div>
+        <div class="card-line">Range run, biathlon race, driving drills</div>
+      </div>
     </div>
-    <Button id="start-join-bot" variant="secondary" style="display: none">Join as practice crewmate</Button>
-    <div id="start-join-error" class="hint" style="display: none">Crew codes are four letters.</div>
+    <div class="row">
+      <div id="hq-training" class="card mode">
+        <div class="card-title">Training</div>
+        <div id="hq-training-line" class="card-line">Driver, gunner and commander courses</div>
+      </div>
+      <div id="hq-free" class="card mode">
+        <div class="card-title">Free drive</div>
+        <div class="card-line">Any map, no enemies, take your time</div>
+      </div>
+      <div id="hq-last" class="card mode" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">
+        <div class="seat-role" style="color: #d8cfa8">LAST TIME</div>
+        <div id="hq-last-title" class="card-title" style="font-size: 20px">-</div>
+        <div class="card-foot" style="color: #d8cfa8">Press to go again</div>
+      </div>
+      <div id="hq-last-none" class="card mode" style="background-color: #ddd0ac; border-color: #b9a77c; cursor: default">
+        <div class="card-line">Your last game will wait here, one press to go again.</div>
+      </div>
+    </div>
+    <div class="row">
+      <div id="hq-settings" class="button">Settings</div>
+      <div id="hq-dev" class="button quiet">Dev menu</div>
+      <div id="hq-exit" class="button danger">Exit VR</div>
+    </div>
+    <div id="start-home-hint" class="hint">In the tank, Y on the left controller opens the menu, and X shows the perf HUD.</div>
+  </div>
+
+  <div id="hq-list" class="page" style="display: none">
+    <div class="row">
+      <div id="hq-item-0" class="card game">
+        <div id="hq-item-0-title" class="card-title">-</div>
+        <div id="hq-item-0-line" class="card-line">-</div>
+        <div id="hq-item-0-foot" class="card-foot">-</div>
+      </div>
+      <div id="hq-item-1" class="card game">
+        <div id="hq-item-1-title" class="card-title">-</div>
+        <div id="hq-item-1-line" class="card-line">-</div>
+        <div id="hq-item-1-foot" class="card-foot">-</div>
+      </div>
+    </div>
+    <div class="row">
+      <div id="hq-item-2" class="card game">
+        <div id="hq-item-2-title" class="card-title">-</div>
+        <div id="hq-item-2-line" class="card-line">-</div>
+        <div id="hq-item-2-foot" class="card-foot">-</div>
+      </div>
+      <div id="hq-item-3" class="card game">
+        <div id="hq-item-3-title" class="card-title">-</div>
+        <div id="hq-item-3-line" class="card-line">-</div>
+        <div id="hq-item-3-foot" class="card-foot">-</div>
+      </div>
+    </div>
+    <div class="hint">Pick one to see its briefing.</div>
+  </div>
+
+  <div id="hq-brief" class="page" style="display: none">
+    <div class="brief">
+      <div class="orders">
+        <div id="hq-brief-line" class="orders-text">-</div>
+        <div id="hq-brief-foot" class="card-foot">-</div>
+      </div>
+      <div class="choices">
+        <div id="hq-row-0" class="choice-row">
+          <div id="hq-row-0-label" class="choice-label">-</div>
+          <div class="picks">
+            <div id="hq-row-0-0" class="pick">-</div>
+            <div id="hq-row-0-1" class="pick">-</div>
+            <div id="hq-row-0-2" class="pick">-</div>
+            <div id="hq-row-0-3" class="pick">-</div>
+            <div id="hq-row-0-4" class="pick">-</div>
+            <div id="hq-row-0-5" class="pick">-</div>
+          </div>
+        </div>
+        <div id="hq-row-1" class="choice-row">
+          <div id="hq-row-1-label" class="choice-label">-</div>
+          <div class="picks">
+            <div id="hq-row-1-0" class="pick">-</div>
+            <div id="hq-row-1-1" class="pick">-</div>
+            <div id="hq-row-1-2" class="pick">-</div>
+            <div id="hq-row-1-3" class="pick">-</div>
+            <div id="hq-row-1-4" class="pick">-</div>
+            <div id="hq-row-1-5" class="pick">-</div>
+          </div>
+        </div>
+        <div id="hq-row-2" class="choice-row">
+          <div id="hq-row-2-label" class="choice-label">-</div>
+          <div class="picks">
+            <div id="hq-row-2-0" class="pick">-</div>
+            <div id="hq-row-2-1" class="pick">-</div>
+            <div id="hq-row-2-2" class="pick">-</div>
+            <div id="hq-row-2-3" class="pick">-</div>
+            <div id="hq-row-2-4" class="pick">-</div>
+            <div id="hq-row-2-5" class="pick">-</div>
+          </div>
+        </div>
+        <div id="hq-brief-none" class="hint">Nothing to choose: just mount up.</div>
+      </div>
+    </div>
+    <div class="row" style="align-items: center">
+      <div id="hq-brief-seat-driver" class="seat">
+        <div id="hq-brief-seat-driver-role" class="seat-role">DRIVER</div>
+        <div id="hq-brief-seat-driver-who" class="seat-who">You</div>
+      </div>
+      <div id="hq-brief-seat-gunner" class="seat">
+        <div id="hq-brief-seat-gunner-role" class="seat-role">GUNNER</div>
+        <div id="hq-brief-seat-gunner-who" class="seat-who">Nobody</div>
+      </div>
+      <div id="hq-go" class="go">MOUNT UP</div>
+    </div>
+  </div>
+
+  <div id="hq-training-page" class="page" style="display: none">
+    <div class="row" style="gap: 12px">
+      <div class="course">
+        <div class="course-title">DRIVER</div>
+        <div id="hq-lesson-d1" class="lesson">-</div>
+        <div id="hq-lesson-d2" class="lesson">-</div>
+        <div id="hq-lesson-d3" class="lesson">-</div>
+        <div id="hq-lesson-d4" class="lesson">-</div>
+        <div id="hq-lesson-d5" class="lesson">-</div>
+      </div>
+      <div class="course">
+        <div class="course-title">GUNNER</div>
+        <div id="hq-lesson-g1" class="lesson">-</div>
+        <div id="hq-lesson-g2" class="lesson">-</div>
+        <div id="hq-lesson-g3" class="lesson">-</div>
+        <div id="hq-lesson-g4" class="lesson">-</div>
+        <div id="hq-lesson-g5" class="lesson">-</div>
+      </div>
+      <div class="course">
+        <div class="course-title">COMMANDER</div>
+        <div id="hq-lesson-c1" class="lesson">-</div>
+        <div id="hq-lesson-c2" class="lesson">-</div>
+        <div id="hq-lesson-c3" class="lesson">-</div>
+        <div id="hq-lesson-c4" class="lesson">-</div>
+      </div>
+    </div>
+    <div class="row" style="align-items: center; gap: 12px">
+      <div class="hint" style="flex-grow: 1; flex-basis: 0">Any lesson can be picked. Each puts you in its seat; in a crew you each learn your own seat at once.</div>
+      <div id="hq-lesson-next" class="go" style="width: 236px; font-size: 22px; letter-spacing: 1px">START NEXT LESSON</div>
+    </div>
   </div>
 
   <div id="start-crew-page" class="page" style="display: none">
-    <div id="start-crew-title" class="code">Crew</div>
-    <div id="start-crew-status" class="text">Joining...</div>
-    <div id="start-crew-help" class="hint">Tell your crewmate the code.</div>
-    <div class="seat-row">
-      <div class="seat-label">Your seat</div>
-      <Button id="crew-seat-driver" class="seat" size="sm" variant="secondary">Driver</Button>
-      <Button id="crew-seat-gunner" class="seat" size="sm" variant="secondary">Gunner</Button>
-    </div>
-    <div id="start-crew-seats" class="hint">You drive.</div>
-    <div class="row">
-      <Button id="start-crew-back" variant="tertiary">Leave crew</Button>
-      <Button id="start-crew-play" variant="primary">Start playing</Button>
+    <div class="row" style="gap: 18px">
+      <div id="hq-seconds" class="choices" style="gap: 8px">
+        <div class="choice-label">Who takes the other seat?</div>
+        <div id="hq-ai" class="second">
+          <div class="second-title">AI crewmate</div>
+          <div class="second-line">The crewman takes the other seat's job</div>
+        </div>
+        <div id="hq-nobody" class="second">
+          <div class="second-title">Nobody</div>
+          <div class="second-line">You swap seats as you need</div>
+        </div>
+        <div id="start-host" class="second">
+          <div class="second-title">A friend</div>
+          <div class="second-line">Gives you a code to send them</div>
+        </div>
+        <div id="start-practice" class="second">
+          <div class="second-title">Practice crewmate on a PC</div>
+          <div class="second-line">A page on a PC plays the other seat</div>
+        </div>
+      </div>
+      <div id="hq-crew-box" class="choices" style="gap: 8px">
+        <div id="start-crew-title" class="code">Crew</div>
+        <div id="start-crew-status" class="orders-text">Not in a crew.</div>
+        <div id="start-crew-help" class="hint">Tell your crewmate the code.</div>
+        <div id="start-crew-seats" class="hint">You drive.</div>
+        <div class="row">
+          <div id="start-crew-back" class="button danger">Leave crew</div>
+          <div id="start-crew-play" class="button">Pick a game</div>
+        </div>
+      </div>
+      <div id="hq-join-box" class="choices" style="gap: 8px">
+        <div class="choice-label">Or join a friend's crew</div>
+        <div id="start-join" class="second">
+          <div class="second-title">Join a crew</div>
+          <div class="second-line">Type your friend's four-letter code</div>
+        </div>
+        <div class="hint">Once you are in a crew, the host picks the games and both of you mount up together.</div>
+      </div>
     </div>
   </div>
-</Panel>
+
+  <div id="start-join-page" class="page" style="display: none">
+    <div class="orders-text">Type your crewmate's four-letter code.</div>
+    <div id="start-code" class="code" style="text-align: center">_ _ _ _</div>
+    <div class="keys">
+      <div id="key-A" class="key">A</div>
+      <div id="key-B" class="key">B</div>
+      <div id="key-C" class="key">C</div>
+      <div id="key-D" class="key">D</div>
+      <div id="key-E" class="key">E</div>
+      <div id="key-F" class="key">F</div>
+      <div id="key-G" class="key">G</div>
+      <div id="key-H" class="key">H</div>
+    </div>
+    <div class="keys">
+      <div id="key-J" class="key">J</div>
+      <div id="key-K" class="key">K</div>
+      <div id="key-M" class="key">M</div>
+      <div id="key-N" class="key">N</div>
+      <div id="key-P" class="key">P</div>
+      <div id="key-Q" class="key">Q</div>
+      <div id="key-R" class="key">R</div>
+      <div id="key-S" class="key">S</div>
+    </div>
+    <div class="keys">
+      <div id="key-T" class="key">T</div>
+      <div id="key-U" class="key">U</div>
+      <div id="key-V" class="key">V</div>
+      <div id="key-W" class="key">W</div>
+      <div id="key-X" class="key">X</div>
+      <div id="key-Y" class="key">Y</div>
+      <div id="key-Z" class="key">Z</div>
+      <div id="key-del" class="key quiet" style="font-size: 18px">Del</div>
+    </div>
+    <div class="row">
+      <div id="start-join-back" class="button">Back</div>
+      <div id="start-join-go" class="go" style="flex-grow: 1; flex-basis: 0; height: 56px; font-size: 24px">JOIN</div>
+    </div>
+    <div id="start-join-bot" class="button quiet" style="display: none; flex-grow: 0">Join as practice crewmate</div>
+    <div id="start-join-error" class="hint" style="display: none">Crew codes are four letters.</div>
+  </div>
+  <div id="hq-settings-page" class="page" style="display: none">
+    <div class="tabs">
+      <div id="set-tab-comfort" class="tab">Comfort</div>
+      <div id="set-tab-sound" class="tab">Sound</div>
+      <div id="set-tab-you" class="tab">You</div>
+      <div id="set-tab-tank" class="tab">Tank</div>
+      <div id="set-tab-picture" class="tab">Picture</div>
+      <div id="set-tab-crew" class="tab">Crew</div>
+    </div>
+    <div class="set-body">
+      <div id="set-row-0" class="set-row">
+        <div id="set-row-0-label" class="set-label">-</div>
+        <div class="picks" style="flex-grow: 1; flex-wrap: no-wrap">
+          <div id="set-row-0-0" class="pick">-</div>
+          <div id="set-row-0-1" class="pick">-</div>
+          <div id="set-row-0-2" class="pick">-</div>
+          <div id="set-row-0-3" class="pick">-</div>
+        </div>
+      </div>
+      <div id="set-row-1" class="set-row">
+        <div id="set-row-1-label" class="set-label">-</div>
+        <div class="picks" style="flex-grow: 1; flex-wrap: no-wrap">
+          <div id="set-row-1-0" class="pick">-</div>
+          <div id="set-row-1-1" class="pick">-</div>
+          <div id="set-row-1-2" class="pick">-</div>
+          <div id="set-row-1-3" class="pick">-</div>
+        </div>
+      </div>
+      <div id="set-row-2" class="set-row">
+        <div id="set-row-2-label" class="set-label">-</div>
+        <div class="picks" style="flex-grow: 1; flex-wrap: no-wrap">
+          <div id="set-row-2-0" class="pick">-</div>
+          <div id="set-row-2-1" class="pick">-</div>
+          <div id="set-row-2-2" class="pick">-</div>
+          <div id="set-row-2-3" class="pick">-</div>
+        </div>
+      </div>
+      <div id="set-row-3" class="set-row">
+        <div id="set-row-3-label" class="set-label">-</div>
+        <div class="picks" style="flex-grow: 1; flex-wrap: no-wrap">
+          <div id="set-row-3-0" class="pick">-</div>
+          <div id="set-row-3-1" class="pick">-</div>
+          <div id="set-row-3-2" class="pick">-</div>
+          <div id="set-row-3-3" class="pick">-</div>
+        </div>
+      </div>
+      <div id="set-row-4" class="set-row">
+        <div id="set-row-4-label" class="set-label">-</div>
+        <div class="picks" style="flex-grow: 1; flex-wrap: no-wrap">
+          <div id="set-row-4-0" class="pick">-</div>
+          <div id="set-row-4-1" class="pick">-</div>
+          <div id="set-row-4-2" class="pick">-</div>
+          <div id="set-row-4-3" class="pick">-</div>
+        </div>
+      </div>
+      <div id="set-sound" class="choices" style="gap: 10px">
+        <div class="set-row">
+          <div class="set-label">Master</div>
+          <div id="set-vol-sound-down" class="step">-</div>
+          <div id="set-vol-sound-value" class="set-value">-</div>
+          <div id="set-vol-sound-up" class="step">+</div>
+        </div>
+        <div class="set-row">
+          <div class="set-label">Engine</div>
+          <div id="set-vol-enginevol-down" class="step">-</div>
+          <div id="set-vol-enginevol-value" class="set-value">-</div>
+          <div id="set-vol-enginevol-up" class="step">+</div>
+        </div>
+        <div class="set-row">
+          <div class="set-label">Effects</div>
+          <div id="set-vol-effectsvol-down" class="step">-</div>
+          <div id="set-vol-effectsvol-value" class="set-value">-</div>
+          <div id="set-vol-effectsvol-up" class="step">+</div>
+        </div>
+        <div class="set-row">
+          <div class="set-label">Commander</div>
+          <div id="set-vol-commander-down" class="step">-</div>
+          <div id="set-vol-commander-value" class="set-value">-</div>
+          <div id="set-vol-commander-up" class="step">+</div>
+        </div>
+        <div class="hint">Each step is 10 percent. The engine, the effects and the commander's voice are each a share of Master.</div>
+      </div>
+      <div id="set-you" class="choices" style="gap: 10px">
+        <div class="set-row">
+          <div class="set-label">Coat colour</div>
+          <div class="row" style="gap: 4px">
+            <div id="set-coat-0" class="coat"><div id="set-coat-0-dot" class="coat-dot"></div></div>
+            <div id="set-coat-1" class="coat"><div id="set-coat-1-dot" class="coat-dot"></div></div>
+            <div id="set-coat-2" class="coat"><div id="set-coat-2-dot" class="coat-dot"></div></div>
+            <div id="set-coat-3" class="coat"><div id="set-coat-3-dot" class="coat-dot"></div></div>
+            <div id="set-coat-4" class="coat"><div id="set-coat-4-dot" class="coat-dot"></div></div>
+            <div id="set-coat-5" class="coat"><div id="set-coat-5-dot" class="coat-dot"></div></div>
+            <div id="set-coat-6" class="coat"><div id="set-coat-6-dot" class="coat-dot"></div></div>
+            <div id="set-coat-7" class="coat"><div id="set-coat-7-dot" class="coat-dot"></div></div>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="set-label">Eye height</div>
+          <div id="set-eye-down" class="step">-</div>
+          <div id="set-eye-value" class="set-value">0 cm</div>
+          <div id="set-eye-up" class="step">+</div>
+          <div id="set-eye-own" class="button" style="flex-grow: 1">Seat's eye point</div>
+        </div>
+        <div class="set-row">
+          <div class="set-label">Calibrate</div>
+          <div id="set-calibrate" class="button">Calibrate again</div>
+        </div>
+      </div>
+      <div style="flex-grow: 1"></div>
+      <div id="set-note" class="hint">Changes apply at once and are kept for next time.</div>
+    </div>
+  </div>
+
+  <div id="hq-field-page" class="page" style="display: none">
+    <div id="field-crew" class="hint">-</div>
+    <div class="field-grid">
+      <div id="field-back" class="field" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">Back to the tank</div>
+      <div id="field-again" class="field">Start again</div>
+      <div id="field-swap" class="field">Swap seats</div>
+      <div id="field-reseat" class="field">Back in my seat</div>
+      <div id="field-calls" class="field">Calls to your crewmate</div>
+      <div id="field-mic" class="field">My microphone: On</div>
+      <div id="field-settings" class="field">Settings</div>
+      <div id="field-hq" class="field">Leave to HQ</div>
+      <div id="field-dev" class="field" style="background-color: #ddd0ac">Dev menu</div>
+      <div id="field-exit" class="field" style="border-color: #9c2b1f; color: #9c2b1f">Exit VR</div>
+    </div>
+  </div>
+
+  <div id="hq-calls-page" class="page" style="display: none">
+    <div id="calls-status" class="hint">-</div>
+    <div id="calls-drive" class="choices" style="gap: 6px">
+      <div class="choice-label">Driving</div>
+      <div class="row">
+        <div id="hq-call-advance" class="call">Advance</div>
+        <div id="hq-call-halt" class="call">Halt</div>
+        <div id="hq-call-reverse" class="call">Reverse</div>
+      </div>
+      <div class="row">
+        <div id="hq-call-left" class="call">Left</div>
+        <div id="hq-call-right" class="call">Right</div>
+        <div id="hq-call-route" class="call">Route</div>
+        <div id="hq-call-course" class="call">Course</div>
+      </div>
+    </div>
+    <div id="calls-gun" class="choices" style="gap: 6px">
+      <div class="choice-label">The gun</div>
+      <div class="row">
+        <div id="hq-call-fire" class="call">Fire at will</div>
+        <div id="hq-call-hold" class="call">Hold fire</div>
+      </div>
+      <div class="row">
+        <div id="hq-call-ap" class="call">AP</div>
+        <div id="hq-call-he" class="call">HE</div>
+        <div id="hq-call-smoke" class="call">Smoke</div>
+      </div>
+    </div>
+  </div>
+</div>
+

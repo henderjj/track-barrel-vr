@@ -8,6 +8,11 @@
  * is going. A trip shorter than OFF_GRAPH goes straight there; the tank's
  * own look ahead steers it round what stands in the way (src/sim/tank-ai.ts).
  *
+ * A flag's carrier (F5.22) plans round the enemy it knows of: each known
+ * enemy makes every stretch within THREAT.range of it slower by how near it
+ * comes (Threats), so the carrier takes a longer lane when the short one is
+ * watched.
+ *
  * Planning allocates nothing: the planner keeps typed arrays sized to the
  * graph, made once per map. A plan over Two Farms' graph (about 140 points)
  * takes a few microseconds. Engine-free.
@@ -38,6 +43,31 @@ export const LINE_STEP = 4;
 
 /** Most points a planned trip holds (the rest is dropped: the tank plans again on the way). */
 export const MAX_TRIP = 48;
+
+/** Most enemies a plan steers round. */
+export const MAX_THREATS = 16;
+
+/**
+ * How a known enemy weighs on a plan: a stretch passing `range` m from it
+ * costs nothing more; one running right past it costs (1 + `weight`) times
+ * its time, rising as the square of how near it comes, so a watched lane
+ * costs a lot and a far one little.
+ */
+export const THREAT = {
+  range: 450,
+  weight: 4,
+} as const;
+
+/** The enemies a plan steers round: `count` of them, at x, z. */
+export interface Threats {
+  count: number;
+  x: Float32Array;
+  z: Float32Array;
+}
+
+export function createThreats(): Threats {
+  return { count: 0, x: new Float32Array(MAX_THREATS), z: new Float32Array(MAX_THREATS) };
+}
 
 /** A planned trip: its points, each with the speed of the leg that reaches it, m/s. */
 export interface Trip {
@@ -208,9 +238,12 @@ export class RoadPlanner {
   /**
    * The quickest trip from (fx, fz) to (tx, tz) into `out`: straight there if
    * it is near or the graph doesn't help, else on to the graph, along it, and
-   * off it to the goal. Returns how many points.
+   * off it to the goal. Returns how many points. With `threats`, each
+   * stretch near one of them costs more (THREAT), so the quickest trip is
+   * the safest that isn't much longer.
    */
-  plan(fx: number, fz: number, tx: number, tz: number, out: Trip): number {
+  plan(fx: number, fz: number, tx: number, tz: number, out: Trip, threats: Readonly<Threats> | null = null): number {
+    const danger = threats !== null && threats.count > 0;
     out.count = 0;
     const direct = Math.hypot(tx - fx, tz - fz);
     const s = this.entry(fx, fz);
@@ -250,7 +283,7 @@ export class RoadPlanner {
       for (let k = this.first[i]; k < this.first[i + 1]; k++) {
         const j = this.next[k];
         if (this.closed[j]) continue;
-        const c = this.cost[i] + this.time[k];
+        const c = this.cost[i] + (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]);
         if (c < this.cost[j]) {
           this.cost[j] = c;
           this.came[j] = i;
@@ -303,6 +336,28 @@ export class RoadPlanner {
   private estimate(i: number, g: number): number {
     return Math.hypot(this.px[g] - this.px[i], this.pz[g] - this.pz[i]) / LEG_SPEED.road;
   }
+}
+
+/**
+ * How much a stretch from (ax, az) to (bx, bz) is watched: for each threat
+ * within THREAT.range of it, weight times the square of how near it comes
+ * (1 touching, 0 at the range), added up.
+ */
+export function exposure(ax: number, az: number, bx: number, bz: number, threats: Readonly<Threats>): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const ll = dx * dx + dz * dz;
+  let sum = 0;
+  for (let n = 0; n < threats.count; n++) {
+    const ex = threats.x[n] - ax;
+    const ez = threats.z[n] - az;
+    const f = ll > 0 ? Math.min(1, Math.max(0, (ex * dx + ez * dz) / ll)) : 0;
+    const d = Math.hypot(ex - dx * f, ez - dz * f);
+    if (d >= THREAT.range) continue;
+    const near = 1 - d / THREAT.range;
+    sum += near * near;
+  }
+  return THREAT.weight * sum;
 }
 
 function straight(tx: number, tz: number, out: Trip): number {

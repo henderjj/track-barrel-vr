@@ -27,7 +27,7 @@ env:
 
 # The tests run as parallel jobs, each on its own runner: quick checks, the
 # emulated-headset test (in six parts) and the two-player network test (in
-# two). The `check` job at
+# four). The `check` job at
 # the end gates on all of them; it is the status check the main ruleset
 # requires, so keep its name. See docs/testing.md for how to run each part.
 jobs:
@@ -199,16 +199,19 @@ jobs:
 
   net:
     # Two Playwright browsers play together against `vite preview` and the
-    # local lobby, in two parts on two runners (NET_PART in
-    # scripts/net-test.mjs): the clean link, and 150 ms RTT with the
-    # practice crewmate.
+    # local lobby, in four parts on four runners (NET_PART in
+    # scripts/net-test.mjs): the clean link's crew game, its fights,
+    # missions and runs, a page on its own and the link's measurements,
+    # and 150 ms RTT with the practice and AI crewmates. With the clean
+    # link in one part, it took 11 to 16 minutes, the longest job of a run
+    # (December 2026).
     needs: plan
     if: needs.plan.outputs.browser == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3, 4]
     name: net (part ${{ matrix.part }})
     timeout-minutes: 25
     steps:

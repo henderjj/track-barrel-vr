@@ -39,7 +39,7 @@ import {
   type StallCause,
   stopEngine,
 } from '../sim/engine.js';
-import { GEARBOX_NAMES, type GearboxMode, nextGear, realControls } from '../sim/gearbox.js';
+import { GEARBOX_NAMES, type GearboxMode, grindHint, nextGear, realControls } from '../sim/gearbox.js';
 import { StickFlick, stickY } from '../sim/stick.js';
 import { DROWN_SECONDS, REFIT_SECONDS, THROW_WARN } from '../sim/going.js';
 import { fallDark, FALL_SECONDS } from '../sim/course.js';
@@ -75,7 +75,7 @@ import { startScreen } from './start-screen-system.js';
 import { handUse } from './grip-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
-import { seating } from './seating.js';
+import { crewIn, seating } from './seating.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
@@ -186,6 +186,24 @@ export function resetTank(engine: EngineReset = 'off'): void {
 }
 
 /**
+ * Host only: the tank as it is found, at the active map's start (leaving a
+ * game for HQ, docs/tank-park.md): at rest, in neutral, its engine stopped
+ * and cold whatever the Engine start setting, mended. TankPark calls it.
+ */
+export function parkDriveAtStart(): void {
+  if (netLink.isHost) active?.parkAtStart();
+}
+
+/**
+ * Host only: MOUNT UP after a park (docs/tank-park.md). A driver whose
+ * Engine start is Running finds the engine running, as they would on
+ * loading the game; any other finds it as it was parked.
+ */
+export function engineAsSetUp(): void {
+  if (netLink.isHost) active?.engineAsSetUp();
+}
+
+/**
  * Start the engine, warm, for a Practice shortcut that needs it running
  * (Lay the gun, Ready to fire: the power traverse runs off it). The host
  * does it; a guest asks.
@@ -293,6 +311,18 @@ export function shownDriverControls(): DriverControls | null {
   return active?.shownControls ?? null;
 }
 
+/**
+ * The AI crewmate driving on this page (docs/ai-crewmate.md): the controls
+ * the tank runs on while the crewmate drives, as a crewmate's packets would
+ * fill them, kept fresh for this frame. Null with no drive.
+ */
+export function aiDriverControls(): DriverControls | null {
+  const a = active;
+  if (a == null) return null;
+  a.aiDrove();
+  return a.remoteControls;
+}
+
 /** The tank as this page draws it (the host's simulation, or the guest's copy of it), for the driver's gauges. */
 export function shownDriverState(): TankDrive | null {
   return active?.shown ?? null;
@@ -322,7 +352,7 @@ export function tankState(): Readonly<TankDrive> {
 export function driveStatus(): string {
   const s = active?.shown;
   if (s == null) return '';
-  const who = seating.mine === 'driver' ? 'You drive' : netLink.connected && seating.crew === 'driver' ? 'Your crewmate drives' : 'Nobody drives';
+  const who = seating.mine === 'driver' ? 'You drive' : crewIn('driver') ? (seating.ai ? 'The AI crewmate drives' : 'Your crewmate drives') : 'Nobody drives';
   const gear = s.grinding ? 'grinding' : s.gear === NEUTRAL ? 'neutral' : `${GEARS[s.gear].name.toLowerCase()} gear`;
   const engine = s.running ? `${Math.round(s.rpm / 10) * 10} rpm` : s.cranking ? 'cranking' : 'engine off';
   return `${who}: ${kmh(s)} km/h${s.speed < -0.05 ? ' backwards' : ''}, ${gear}, ${engine}`;
@@ -402,8 +432,15 @@ export class DriveSystem extends createSystem({}) {
   private controls = createControls();
   /** The controls the tank is driven by, as this page sees them (see shownDriverControls). */
   readonly shownControls = { ...createControls(), parkingBrake: settings.brake };
-  private remoteControls = createControls();
+  remoteControls = createControls();
   private remoteAt = Number.NEGATIVE_INFINITY;
+  /** Who drove last frame (the host). */
+  private lastDriver: 'me' | 'crew' | 'nobody' = 'nobody';
+  /** The AI crewmate wrote the crewmate's controls just now: they aren't stale. */
+  aiDrove(): void {
+    this.remoteAt = performance.now();
+    this.remoteGap = 0;
+  }
   /** The usual gap between the guest driver's packets, ms (a running average). */
   private remoteGap = 0;
   private remoteSeq = -1;
@@ -597,7 +634,7 @@ export class DriveSystem extends createSystem({}) {
   /** Who sits in the driver's seat, as this page sees it. */
   private driver(): 'me' | 'crew' | 'nobody' {
     if (seating.mine === 'driver') return 'me';
-    return netLink.connected && seating.crew === 'driver' ? 'crew' : 'nobody';
+    return crewIn('driver') ? 'crew' : 'nobody';
   }
 
   /** Host only: the tank at rest at (x, z) facing `heading`, settled on the ground, its engine as it was. */
@@ -633,6 +670,28 @@ export class DriveSystem extends createSystem({}) {
     }
     copyTankDrive(this.sim, this.shown);
     console.info(`[Drive] back at the start, engine ${engine === 'keep' ? 'as it was' : this.sim.running ? 'running' : 'off'}`);
+  }
+
+  /** Host only: see parkDriveAtStart. The stall and cough counts carry on (the stats count their changes). */
+  parkAtStart(): void {
+    if (!netLink.isHost) return;
+    const was = copyTankDrive(this.sim, this.spare);
+    Object.assign(this.sim, startOfMap());
+    this.stopCold(this.sim);
+    this.sim.stalls = was.stalls;
+    this.sim.coughs = was.coughs;
+    // The Engine start setting as it was, so Running doesn't start the engine again at once as a change to it would.
+    this.sim.lastStart = was.lastStart;
+    copyTankDrive(this.sim, this.shown);
+    console.info('[Drive] parked at the start: neutral, engine off and cold');
+  }
+
+  /** Host only: see engineAsSetUp. */
+  engineAsSetUp(): void {
+    if (!netLink.isHost || this.shownControls.start !== 'running' || this.sim.running) return;
+    startSim(this.sim);
+    this.sim.rpm = IDLE_RPM;
+    copyTankDrive(this.sim, this.shown);
   }
 
   /** The tank as this page draws it. */
@@ -836,6 +895,9 @@ export class DriveSystem extends createSystem({}) {
   private runHost(dt: number): void {
     let source = this.controls;
     const driver = this.driver();
+    // The AI crewmate takes the driver's seat (docs/ai-crewmate.md): its controls start as the tank's were, switches and brake as left.
+    if (driver === 'crew' && this.lastDriver !== 'crew' && seating.ai) copyControls(this.shownControls, this.remoteControls);
+    this.lastDriver = driver;
     if (driver === 'crew') {
       source = this.remoteControls;
       const stale = Math.min(CONTROLS_STALE_MAX_MS, Math.max(CONTROLS_STALE_MS, CONTROLS_STALE_GAPS * this.remoteGap));
@@ -953,7 +1015,7 @@ export class DriveSystem extends createSystem({}) {
   private signs(delta: number): void {
     const { grinding, bogging } = this.shown;
     if (grinding && !this.wasGrinding && seating.mine === 'driver') {
-      this.say('Gears grinding', this.mode === 'clutch' && this.controls.clutch < 0.8 ? 'Hold the clutch (left trigger) to change gear' : 'Too fast for that gear: slow down first');
+      this.say('Gears grinding', grindHint(this.mode, this.controls.gear, this.shown.speed, this.controls.clutch));
     }
     if (bogging && !this.wasBogging && seating.mine === 'driver') {
       // Against the parking brake it says nothing: no "Parking brake on" pop-up (John, 4 December 2026).

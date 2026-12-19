@@ -281,9 +281,11 @@ export class ReportPointsSystem extends createSystem({}) {
           this.phases[s.mission as RouteMission] = missionPhase(s.mission as RouteMission);
         }
       }
+      // Only from a frame the route was stepped on: a tank moved while frozen (placed, reset) is judged from where
+      // it was last seen to where it is now, so a crossing of the start line then still counts.
+      this.px = t.x;
+      this.pz = t.z;
     }
-    this.px = t.x;
-    this.pz = t.z;
     this.sinceSend += delta;
     const joined = netLink.connected && !this.wasConnected;
     if (netLink.connected && (joined || s.v !== this.sentV || (s.mission !== '' && this.sinceSend > RESYNC_SECONDS))) {

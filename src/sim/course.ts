@@ -22,7 +22,7 @@ import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
 import { groundHeight, wrapTile } from './terrain.js';
 import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
-import { bridgeDeckHeight, MAP_WATERS, waterAt } from './map-bridges.js';
+import { bridgeDeckHeight, bridgeRideHeight, MAP_WATERS, waterAt } from './map-bridges.js';
 
 export type Vec2 = [number, number];
 
@@ -342,7 +342,10 @@ function inStreamBand(wx: number, wz: number): boolean {
  */
 export function mapWaterDepth(x: number, z: number): number {
   const w = waterAt(x, z);
-  return w === -Infinity ? 0 : Math.max(0, w - groundHeight(x, z));
+  if (w === -Infinity) return 0;
+  // On a bridge's deck over the water the tracks are dry (the river under it is no ford to slow or drown in).
+  if (bridgeDeckHeight(x, z) >= w) return 0;
+  return Math.max(0, w - groundHeight(x, z));
 }
 
 /** How deep the ford's water is at (x, z), m (0 dry): the course's ford, or a map's own ford (F5.21). */
@@ -387,9 +390,9 @@ export function deckHeight(x: number, z: number): number {
   return BRIDGE.height * Math.min(1, (half - Math.abs(wz)) / BRIDGE.ramp);
 }
 
-/** The height the tracks ride on at (x, z): the ground, or the course's bridge's deck over it, or a map's own bridge's (F5.16). */
+/** The height the tracks ride on at (x, z): the ground, or the course's bridge's deck over it, or a map's own bridge's (F5.16) and the way up onto it. */
 export function driveHeight(x: number, z: number): number {
-  return Math.max(groundHeight(x, z), deckHeight(x, z), bridgeDeckHeight(x, z));
+  return Math.max(groundHeight(x, z), deckHeight(x, z), bridgeRideHeight(x, z));
 }
 
 /** Where a track lies on the ground (hull z of its ends, forward -z), and the points along it a fall and the going are judged at. */

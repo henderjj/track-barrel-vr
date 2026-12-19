@@ -63,7 +63,7 @@ import { HoldKind, lockResolvers } from './hand-lock.js';
 import { buzz } from './haptics.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
-import { seating } from './seating.js';
+import { crewIn, seating } from './seating.js';
 import { takeTriggerPulls, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
@@ -81,6 +81,11 @@ export interface DrillTestHand {
   z: number;
   squeeze: boolean;
 }
+/**
+ * `nowMs` is the loading's own clock, ms: it moves on by at most 0.1 s a frame, so a script keyed to it gets a
+ * frame every 0.1 s of its time however slowly the page draws (a software-rendered test page can take 0.4 s a
+ * frame, which would pass a half-second key by in one frame).
+ */
 type DrillTestHandFn = (nowMs: number) => DrillTestHand | null;
 
 let active: LoadingSystem | null = null;
@@ -152,10 +157,12 @@ export function loadingShown(): Readonly<LoadingSnapshot> | null {
 /**
  * Give one of the loading's hands a script in place of the real hand (the
  * practice crewmate's, the tests'), or null to give it back. Only the page
- * that does the loading reads it.
+ * that does the loading reads it. What the scripted hand holds goes in
+ * `uses` (the AI crewmate's own, docs/ai-crewmate.md), or this player's
+ * `handUse`.
  */
-export function scriptLoadingHand(side: Side, hand: DrillTestHandFn | null): void {
-  active?.scriptHand(side, hand);
+export function scriptLoadingHand(side: Side, hand: DrillTestHandFn | null, uses: Record<Side, string | null> | null = null): void {
+  active?.scriptHand(side, hand, uses);
 }
 
 /** One line for the Combat tab (F3.1): the rack's rounds, what is loaded, and where the last shot went. */
@@ -174,7 +181,7 @@ export function loadingStatus(): string {
   const a = active;
   if (a == null) return '';
   const s = a.shown;
-  const who = seating.mine === 'gunner' ? 'You load' : netLink.connected && seating.crew === 'gunner' ? 'Your crewmate loads' : 'Nobody loads';
+  const who = seating.mine === 'gunner' ? 'You load' : crewIn('gunner') ? (seating.ai ? 'The AI crewmate loads' : 'Your crewmate loads') : 'Nobody loads';
   const best = Number.isNaN(s.best) ? '' : `, best ${s.best.toFixed(1)} s`;
   return `${who}: ${s.loads} loads${best}${s.loaded ? ', loaded' : ''}`;
 }
@@ -212,6 +219,8 @@ export class LoadingSystem extends createSystem({}) {
   practiceLoads = 0;
   private hands: Record<Side, DrillHand> = { left: createDrillHand(), right: createDrillHand() };
   private testHands: Record<Side, DrillTestHandFn | null> = { left: null, right: null };
+  /** Where a scripted hand's holds go, or null for this player's handUse. */
+  private testUses: Record<Side, Record<Side, string | null> | null> = { left: null, right: null };
   private turret: Entity | null = null;
   private recoilPart: Object3D | null = null;
   private shells: Mesh[] = [];
@@ -321,7 +330,7 @@ export class LoadingSystem extends createSystem({}) {
       setRack: (choice: RackChoice) => self.setRack(choice, true),
       loadNow: (kind: AmmoKind | null = null) => self.loadNow(kind),
       reset: () => self.drill.reset(),
-      setTestHand: (side: Side, hand: DrillTestHandFn | null) => self.scriptHand(side, hand),
+      setTestHand: (side: Side, hand: DrillTestHandFn | null) => self.scriptHand(side, hand, null),
       /** Where the breech mouth and the lever's pivot are, hull space, with the gun as drawn; the lever's sizes; the seated eye point. */
       layout: () => {
         const e = turretState().elevation;
@@ -373,8 +382,12 @@ export class LoadingSystem extends createSystem({}) {
     this.createBoard(turret);
   }
 
-  scriptHand(side: Side, hand: DrillTestHandFn | null): void {
+  scriptHand(side: Side, hand: DrillTestHandFn | null, uses: Record<Side, string | null> | null): void {
+    // Let go of what the old script held, in whichever hands it was kept.
+    const was = this.testUses[side] ?? handUse;
+    if (was[side] === SHELL_USE || was[side] === LEVER_USE) was[side] = null;
     this.testHands[side] = hand;
+    this.testUses[side] = hand ? uses : null;
   }
 
   /** The gunner's page loads, as it owns the turret; alone, this page does whichever seat it sits in. */
@@ -437,7 +450,7 @@ export class LoadingSystem extends createSystem({}) {
 
   /** The gunner: step the loading from the hands, and fire a loaded gun on the trigger. */
   private load(dt: number): void {
-    const now = performance.now();
+    const now = this.time * 1000;
     for (const side of SIDES) this.readHand(side, now);
     const drill = this.drill;
     drill.elevation = turretState().elevation;
@@ -455,10 +468,11 @@ export class LoadingSystem extends createSystem({}) {
     for (const side of SIDES) {
       const hold = drill.holds[side];
       const use = hold === HOLD_LEVER ? LEVER_USE : hold === HOLD_NONE ? null : SHELL_USE;
+      const uses = this.testUses[side] ?? handUse;
       if (use !== null) {
-        handUse[side] = use;
-      } else if (handUse[side] === SHELL_USE || handUse[side] === LEVER_USE) {
-        handUse[side] = null;
+        uses[side] = use;
+      } else if (uses[side] === SHELL_USE || uses[side] === LEVER_USE) {
+        uses[side] = null;
       }
     }
     this.handleEvents();
@@ -506,7 +520,8 @@ export class LoadingSystem extends createSystem({}) {
 
   private clearHandUse(): void {
     for (const side of SIDES) {
-      if (handUse[side] === SHELL_USE || handUse[side] === LEVER_USE) handUse[side] = null;
+      const uses = this.testUses[side] ?? handUse;
+      if (uses[side] === SHELL_USE || uses[side] === LEVER_USE) uses[side] = null;
     }
   }
 

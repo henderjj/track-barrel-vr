@@ -44,6 +44,8 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => s.bumps,
   },
+  // The AI crewmate in the other seat when playing alone (docs/ai-crewmate.md): in the You tab, under Seat.
+  { key: 'aicrew', label: 'AI crewmate', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.aicrew) },
   // The drive (F1.16, F1.17): shown in the menu's Driving section.
   {
     key: 'gearbox',
@@ -128,6 +130,8 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
   // The crew board (F6.5): news floats in front of the player too, as before the board.
   { key: 'popups', label: 'Pop-ups', options: [['0', 'Off'], ['1', 'On']], current: (s) => onOff(s.popups) },
   { key: 'fog', label: 'Range fog', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.fog) },
+  // What Y opens in the tank (docs/game-menu.md): in the Dev menu's Test rigs tab.
+  { key: 'devmenu', label: 'Y opens', options: [['0', 'Field menu'], ['1', 'Dev menu']], current: (s) => onOff(s.devmenu) },
   {
     key: 'foveation',
     label: 'Foveation',
