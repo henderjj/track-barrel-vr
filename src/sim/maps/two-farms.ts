@@ -32,6 +32,7 @@ import { rng } from '../random.js';
 import { RoadPath } from '../road-path.js';
 import { turnLine, turnObstacle, turnPosition, turnRidge, turnWood } from './half-turn.js';
 import { SUMMER_DAY } from './looks.js';
+import { besideRoad, cottage, railFence, stoneWall } from './walls.js';
 import { crestOf, pastEdgeLine, windingEdgeLine } from './map-areas.js';
 import {
   block,
@@ -242,29 +243,75 @@ const YARD_WALLS: readonly Obstacle[] = (() => {
 /** The farmhouse and the barn along the yard's south wall, either side of its gateway. */
 const FARM_HOUSES: readonly Obstacle[] = [block('house', -20, 576, 9, 5, 0, 4.5), block('house', 21, 575, 10, 6, 0, 5.5)];
 
-/**
- * The village round the bridge: a few houses along the road either side
- * of the river (here the south bank's: x, z, half sizes, yaw, height), on
- * flat ground VILLAGE.radius m round the bridge.
- */
+/** The village round the bridge stands on flat ground VILLAGE.radius m round it. */
 export const VILLAGE = { x: 0, z: 0, radius: 100, blend: 40 } as const;
-const VILLAGE_HOUSES: readonly Obstacle[] = [
-  block('house', -26, 62, 7, 5, 0, 3.4),
-  block('house', 26, 74, 6, 5, 0, 3.6),
-  block('house', -36, 106, 6, 7, 0.1, 3.2),
-  block('house', 32, 118, 7, 5, -0.1, 3.8),
-  block('house', 14, 152, 5, 5, 0.2, 3.2),
-];
 
-/** The centre road, from the bridge south to the farm's north gateway (the north half is it turned half round). */
-const ROAD_SOUTH: readonly P[] = [
-  [0, 0],
-  [0, 70],
-  [-50, 180],
-  [-40, 300],
-  [30, 400],
-  [0, 470],
-  [0, FARM.z - FARM.hz],
+/**
+ * The centre road's corners, from the bridge south to the farm's north
+ * gateway (the north half is it turned half round): straight off the
+ * bridge, west round the churchyard, back east past the farmstead, and
+ * north into the farm (docs/two-farms-map.md, "The way to the bridge").
+ */
+const ROAD_CORNERS: readonly P[] = [[0, 0], [0, 62], [-58, 140], [-38, 205], [35, 262], [92, 330], [66, 405], [0, 468], [0, FARM.z - FARM.hz]];
+/** The road's points are about this far apart along its rounded curve, m. */
+const ROAD_POINT_STEP = 40;
+/**
+ * The road as points along its rounded corners about ROAD_POINT_STEP m
+ * apart, so the AI's road graph, joining them straight, keeps to the road
+ * as drawn. The straight run off the bridge stays one leg, so a tank leaves
+ * the deck straight rather than cutting the first bend at the parapets' ends.
+ */
+const ROAD_SOUTH: readonly P[] = (() => {
+  const rounded = new RoadPath(ROAD_CORNERS, 40);
+  const straight = ROAD_CORNERS[1][1];
+  const n = Math.max(2, Math.round(rounded.length / ROAD_POINT_STEP));
+  const out: P[] = [ROAD_CORNERS[0], ROAD_CORNERS[1]];
+  for (let i = 1; i < n; i++) {
+    const q = rounded.at((rounded.length * i) / n);
+    if (q.z >= straight + 25) out.push([Math.round(q.x * 10) / 10, Math.round(q.z * 10) / 10]);
+  }
+  out.push(ROAD_CORNERS[ROAD_CORNERS.length - 1]);
+  return out;
+})();
+/** The south half of the road as drawn, from the bridge's middle: what the village, churchyard and farmstead are laid beside. */
+const SOUTH_ROAD = new RoadPath(ROAD_SOUTH, 40);
+
+/** Points 9 m to the road's left (east on the way south), s0 to s1 m from the bridge's middle: the churchyard's verge wall. */
+const verge = (s0: number, s1: number) => besideRoad(SOUTH_ROAD, s0, s1, 9);
+/**
+ * What stands along the road on the south bank, so a tank keeps to it on
+ * the way to the bridge (docs/two-farms-map.md, "The way to the bridge"):
+ * - wing walls fanning out from the bridge's end;
+ * - the village: cottages either side of the road off the bridge, each
+ *   with its walled back garden;
+ * - the churchyard on the inside of the road's western bend, walled, its
+ *   west wall along the road's verge, the church in it;
+ * - the farmstead on the inside of its eastern bend: a walled yard with a
+ *   gateway onto the road, the farmhouse and the barn along its walls;
+ * - post-and-rail fences with open gates far out, from the churchyard to
+ *   the river and from the farmstead to the south-west wood, which stop a
+ *   tank cutting across the fields but hide nothing.
+ */
+const ROADSIDE: readonly Obstacle[] = [
+  ...stoneWall([[5.2, 33], [13, 45], [24, 60], [26, 86]], { height: 1.1, piece: 15, kink: 0.2, seed: 301 }),
+  ...stoneWall([[-5.2, 33], [-10, 39.5]], { height: 1.1, piece: 15, kink: 0, seed: 302 }),
+  ...cottage(SOUTH_ROAD, 70, 12, { hx: 5.5, hz: 4.5, garden: 8, height: 3.6 }, 311),
+  ...cottage(SOUTH_ROAD, 62, -15, { hx: 6, hz: 4.5, garden: 14, height: 3.8 }, 312),
+  ...cottage(SOUTH_ROAD, 86, -15, { hx: 5, hz: 4.5, garden: 14, height: 3.4 }, 313),
+  ...cottage(SOUTH_ROAD, 112, -16, { hx: 6, hz: 5, garden: 16, height: 4 }, 314),
+  ...cottage(SOUTH_ROAD, 140, -15, { hx: 5.5, hz: 4.5, garden: 14, height: 3.6 }, 315),
+  // The churchyard, a closed ring, and its church.
+  ...stoneWall([...verge(98, 178), [24, 170], [26, 86], verge(98, 98)[0]], { height: 1.4, piece: 20, kink: 0.4, seed: 321 }),
+  block('house', -2, 128, 13, 6, 1.45, 8),
+  // The farmstead's yard, its gateway onto the road at the start of its east wall, the farmhouse along its north wall and the barn along its west.
+  ...stoneWall([[52, 340], [58, 386], [10, 390], [6, 302], [44, 297], [52, 340]], { height: 1.4, piece: 18, kink: 0.3, seed: 331 }, [5], 10),
+  block('house', 26, 312, 9, 5, -0.12, 5),
+  block('house', 18, 360, 4.5, 11, 0.05, 5),
+  // The churchyard's field fenced to the river, a gate onto the meadow in each fence.
+  ...railFence([[26, 86], [80, 84], [104, 60], [106, 24]], 341, [50]),
+  ...railFence([[24, 170], [70, 168], [80, 84]], 343, [40]),
+  // The farmstead's field fence west to the south-west wood, its gate by the wood.
+  ...railFence([[7, 345], [-70, 343], [-140, 340], [-204, 342]], 345, [190]),
 ];
 /** The whole road, from the north farm's south gateway to the south farm's north gateway, corners rounded. */
 export const CENTRE_ROAD = new RoadPath([...turnLine(ROAD_SOUTH).reverse(), ...ROAD_SOUTH.slice(1)], 40);
@@ -297,8 +344,27 @@ const EAST_TRACK: readonly P[] = [
 /** A flank lane whole: from the south farm's west gateway, through the west ford, to the north farm's west gateway. The other flank is it turned half round. */
 const FLANK: readonly P[] = [...WEST_TRACK, ...turnLine(EAST_TRACK).reverse()];
 export const FLANK_TRACKS: readonly RoadPath[] = [new RoadPath(FLANK, 30), new RoadPath(turnLine(FLANK), 30)];
-/** The farm track across the south bank, joining the west track (south of its wood), the road and the east track (each end one of their corners, and one of the road's). */
-const CROSS_TRACK: readonly P[] = [[-440, 140], [-320, 200], [-200, 250], [-40, 300], [140, 330], [260, 300], [380, 320]];
+/** A track's end within 30 m of one of the road's points is moved onto it, so the AI's graph joins them there. */
+function ontoRoad(track: readonly P[]): P[] {
+  const out = track.map((p): P => [p[0], p[1]]);
+  for (const k of [0, out.length - 1]) {
+    let best = 30;
+    for (const q of ROAD_SOUTH) {
+      const d = Math.hypot(q[0] - track[k][0], q[1] - track[k][1]);
+      if (d < best) [best, out[k]] = [d, q];
+    }
+  }
+  return out;
+}
+/**
+ * The farm tracks across the south bank: the west one from the west track
+ * (south of its wood) to the road's western bend, past the churchyard's
+ * fence; the east one from the road's eastern bend, by the farmstead, to
+ * the east track. Each meets the road at a bend, never short of the
+ * fences, so neither is a way round the road to the bridge.
+ */
+const WEST_CROSS_TRACK: readonly P[] = ontoRoad([[-440, 140], [-320, 200], [-200, 250], [-110, 238], [-45, 205]]);
+const EAST_CROSS_TRACK: readonly P[] = ontoRoad([[92, 330], [140, 330], [260, 300], [380, 320]]);
 /** The track from the farm's south gateway back to the start line in the wood. */
 const BACK_TRACK: readonly P[] = [[FARM.x, FARM.z + FARM.hz], [0, 650], [0, 730]];
 /**
@@ -311,7 +377,9 @@ export const SPAWN_SPREAD = { x: 330, z: 660 } as const;
 /** The west and east spawns' tracks: out to the corner where the west track enters the south-west wood, and where the east track starts its climb to the ridge. */
 const WEST_SPAWN_TRACK: readonly P[] = [[-SPAWN_SPREAD.x, SPAWN_SPREAD.z], [-300, 560], WEST_TRACK[2]];
 const EAST_SPAWN_TRACK: readonly P[] = [[SPAWN_SPREAD.x, SPAWN_SPREAD.z], [300, 560], EAST_TRACK[2]];
-export const SIDE_TRACKS: readonly RoadPath[] = [CROSS_TRACK, BACK_TRACK, WEST_SPAWN_TRACK, EAST_SPAWN_TRACK].flatMap((t) => [new RoadPath(t, 30), new RoadPath(turnLine(t), 30)]);
+/** The farm tracks: across the bank off the road, back to the start, and out from the side spawns (each with its partner turned half round). */
+const FARM_TRACKS: readonly (readonly P[])[] = [WEST_CROSS_TRACK, EAST_CROSS_TRACK, BACK_TRACK, WEST_SPAWN_TRACK, EAST_SPAWN_TRACK];
+export const SIDE_TRACKS: readonly RoadPath[] = FARM_TRACKS.flatMap((t) => [new RoadPath(t, 30), new RoadPath(turnLine(t), 30)]);
 /** A track's half-width, m: a farm track, a little narrower than the road. */
 export const TRACK_HALF = 3;
 
@@ -404,8 +472,6 @@ const SOUTH_WOODS: readonly MapWood[] = [
   naturalWood('copse', -235, 120, 40, 30, -0.3, wobble(28)),
   hedgerow([395, 420], [460, 398], 31),
   hedgerow([480, 398], [575, 440], 32),
-  hedgerow([-205, 186], [-115, 154], 33),
-  hedgerow([110, 252], [195, 236], 34),
   hedgerow([-270, 640], [-200, 684], 35),
   hedgerow([560, 300], [650, 330], 36),
 ];
@@ -455,7 +521,8 @@ const SOUTH_POSITIONS: readonly MapPosition[] = [
   ...[-90, -30, 30, 90].map((x, k): MapPosition => ({ name: `rise ${k + 1}`, x, z: Math.round(crestOf(FARM_RISE, x) + HULL_DOWN_BACK.rise), heading: 0, kind: 'hull-down', team: 0 })),
   ...[310, 370, 545, 590].map((x, k): MapPosition => ({ name: `ridge ${k + 1}`, x, z: Math.round(crestOf(EAST_RIDGE, x) + HULL_DOWN_BACK.ridge), heading: 0, kind: 'hull-down', team: 0 })),
   { name: 'ford copse', x: -490, z: 40, heading: -0.4, kind: 'wood-edge', team: 0 },
-  { name: 'village', x: -20, z: 190, heading: 0, kind: 'watch', team: 0 },
+  // West of the road's western bend, past the churchyard, watching the road out of the village.
+  { name: 'village', x: -80, z: 205, heading: 0, kind: 'watch', team: 0 },
   // Beside the road out of the north gateway, not on it, so a tank going out through the gateway passes the one watching there (docs/ctf-spawns.md).
   { name: 'farm gate', x: 16, z: 515, heading: 0, kind: 'watch', team: 0 },
 ];
@@ -510,7 +577,9 @@ export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
   const edges: [number, number, MapRoadGraph['edges'][number][2]][] = [];
   const index = (p: P): number => {
     for (let i = 0; i < points.length; i++) if (Math.hypot(points[i][0] - p[0], points[i][1] - p[1]) < 1) return i;
-    points.push([Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+    // Rounded away from 0 alike either side, so a point and its partner turned half round round to the same distance.
+    const round = (v: number) => (Math.sign(v) * Math.round(Math.abs(v) * 10)) / 10;
+    points.push([round(p[0]), round(p[1])]);
     return points.length - 1;
   };
   const line = (pts: readonly P[], kind: (a: P, b: P) => MapRoadGraph['edges'][number][2]) => {
@@ -540,7 +609,7 @@ export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
   // The ford: the stretch straight across the river's line at a ford's x.
   const fording = (a: P, b: P) => a[0] === b[0] && Math.abs(a[0]) === FORD.x && (a[1] - riverZ(a[0])) * (b[1] - riverZ(a[0])) < 0;
   for (const flank of [FLANK, turnLine(FLANK)]) line(flank, (a, b) => (fording(a, b) ? 'ford' : 'track'));
-  for (const t of [CROSS_TRACK, BACK_TRACK, WEST_SPAWN_TRACK, EAST_SPAWN_TRACK]) {
+  for (const t of FARM_TRACKS) {
     line(t, () => 'track');
     line(turnLine(t), () => 'track');
   }
@@ -586,6 +655,7 @@ const WOODS_CLEAR = 30;
 /** Whether a random obstacle may stand at o: in the south half, clear of everything the map lays out. */
 function clearSpot(o: Obstacle): boolean {
   if (o.z < 40 + o.r) return false;
+  for (const w of ROADSIDE) if (Math.hypot(o.x - w.x, o.z - w.z) <= o.r + w.r + 10) return false;
   if (pastEdgeLine(HALF, TWO_FARMS_EDGE.barrier, WIGGLE, o.x, o.z, WOODS_CLEAR + o.r)) return false;
   if (offRoads(o.x, o.z) <= o.r + 12) return false;
   if (outsideWoods(SOUTH_WOODS, o.x, o.z) <= o.r + 6) return false;
@@ -621,12 +691,12 @@ const SOUTH_SCATTER: readonly Obstacle[] = (() => {
 })();
 
 /** Everything standing on the south half; the north half's is it turned half round. */
-const SOUTH_FIXED: readonly Obstacle[] = [...YARD_WALLS, ...FARM_HOUSES, ...VILLAGE_HOUSES, MILL, ...SOUTH_WOOD_STRIPS, ...SOUTH_SCATTER];
+const SOUTH_FIXED: readonly Obstacle[] = [...YARD_WALLS, ...FARM_HOUSES, ...ROADSIDE, MILL, ...SOUTH_WOOD_STRIPS, ...SOUTH_SCATTER];
 
 /** The places the commander's map names, for the map-reading course. */
 const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the track behind South Farm', x: 0, z: 650 },
-  { name: 'the south end of the bridge', x: 0, z: 75 },
+  { name: 'the south end of the bridge', x: 0, z: 45 },
   { name: 'the track to the west ford', x: -440, z: 60 },
   { name: 'the track to the east ford', x: 440, z: 150 },
   { name: 'the mill on the east ridge', x: 470, z: 255 },

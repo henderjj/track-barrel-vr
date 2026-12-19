@@ -661,7 +661,9 @@ describe('capture the flag (F5.22): the guns, the carrier and the AI tanks at a 
   });
 
   it('takes the carrier first and spots it quicker; an AI tank in a ring holds there until it has the flag', () => {
-    const c = matchOf(3, {}, 'defend');
+    const c = matchOf(3, { reinforce: false }, 'defend');
+    // Our other tanks out of it: fire is held here, so a raider that saw one would halt to fight it for good (from Two Farms' road past the farmstead it can).
+    for (let i = 1; i < MAX_SIDE; i++) c.fight.kill(i, -1);
     const crew = crewAt(0, 700);
     run(c, crew, 0.1);
     // Their raiders head for our flag and halt there to take it.

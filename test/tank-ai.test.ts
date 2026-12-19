@@ -425,7 +425,8 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     f.start(skirmishSetup(TWO_FARMS, 2, true, 5, true));
     expect(f.units[0].ai).toBe(false);
     const crew: FightCrew = { in: true, alive: true, x: f.units[0].x, z: f.units[0].z, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity };
-    const e = f.units[MAX_SIDE];
+    // Their second, 60 m off the middle line: the church stands between the middle two (docs/two-farms-map.md, "The way to the bridge").
+    const e = f.units[MAX_SIDE + 1];
     f.spotNow(e.id, 0);
     let hits = 0;
     for (let n = 0; n < 60 && hits === 0; n++) {
