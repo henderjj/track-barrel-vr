@@ -771,6 +771,8 @@ export type StartTask =
   | { kind: 'choke'; to: 0 | 0.5 | 1 }
   /** Too hot to fire (F3.7): wait for it to cool, hands on the tillers. */
   | { kind: 'cool' }
+  /** Knocked out by a hit (F3.4): it won't start until repaired, so leave the starter alone, hands on the tillers. */
+  | { kind: 'out' }
   | null;
 
 /** The hand throttle a little open to start on, and at a third (1400 rpm) to warm up. */
@@ -781,14 +783,14 @@ const CHOKE_SPARE = 1.5;
 
 /**
  * The next step of the start-up, from the engine as drawn (`running`,
- * `starterHot`, `coolant`), the bot's own switches and hand throttle, and
+ * `starterHot`, `coolant`, `knocked` out by a hit), the bot's own switches and hand throttle, and
  * how long since the engine caught (s). The Full procedure follows the
  * Fort Knox order: battery, ignition, choke out if cold, hand throttle a
  * little open, starter; then the choke eased in (half, then in as the
  * engine warms) and a fast idle until warm.
  */
 export function startTask(
-  engine: { running: boolean; starterHot: boolean; coolant: number },
+  engine: { running: boolean; starterHot: boolean; coolant: number; knocked?: boolean },
   c: { battery: boolean; ignition: boolean; choke: number; throttle: number; start: EngineStart },
   sinceCaught: number,
 ): StartTask {
@@ -801,6 +803,8 @@ export function startTask(
     if (choke < 1 && engine.coolant < WARM_COOLANT && c.throttle < WARM_UP_THROTTLE - 0.05) return { kind: 'throttle', to: WARM_UP_THROTTLE };
     return null;
   }
+  // Knocked out (F3.4): no start-up at all, so no starter cranking a dead engine (John, 19 December 2026).
+  if (engine.knocked) return { kind: 'out' };
   if (full) {
     if (!c.battery) return { kind: 'press', id: 'battery', hold: false };
     if (!c.ignition) return { kind: 'press', id: 'ignition', hold: false };

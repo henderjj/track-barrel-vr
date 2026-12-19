@@ -52,6 +52,7 @@ import {
 import { aiDriverControls, drive, engineRpm, engineStart, shownDriverState, tankState } from './drive-system.js';
 import { lastShot, liveFace } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
+import { damageState } from './damage-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { firingLampLit } from './firing-lamp-system.js';
 import { handUse } from './grip-system.js';
@@ -597,6 +598,7 @@ export class CrewBotSystem extends createSystem({}) {
     const t = this.task;
     if (t === null) return this.switches().parkingBrake ? 'letting off the parking brake' : this.driver.describe();
     if (t.kind === 'cool') return 'waiting for the engine to cool before starting it';
+    if (t.kind === 'out') return 'waiting: the engine is knocked out';
     if (t.kind === 'throttle') return 'setting the hand throttle';
     if (t.kind === 'choke') return t.to === 1 ? 'pulling the choke out' : t.to === 0.5 ? 'easing the choke half in' : 'pushing the choke in';
     return t.id === 'starter' ? 'starting the engine' : `switching the ${t.id} on`;
@@ -634,7 +636,7 @@ export class CrewBotSystem extends createSystem({}) {
     this.engineRan = s.running;
     const sw = this.switches();
     this.task = startTask(
-      { running: s.running, starterHot: s.starterRest > 0, coolant: s.coolant },
+      { running: s.running, starterHot: s.starterRest > 0, coolant: s.coolant, knocked: damageState().engine >= 2 },
       { battery: sw.battery, ignition: sw.ignition, choke: sw.choke, throttle: sw.throttle, start: engineStart() },
       this.time - this.caughtAt,
     );
@@ -644,7 +646,7 @@ export class CrewBotSystem extends createSystem({}) {
     left.trigger = 0;
     if (this.task) {
       const t = this.task;
-      if (t.kind === 'cool') this.onControl('left', TILLER.left, leverGrip(DRIVER_TILLER, tillerAngle(0), this.p));
+      if (t.kind === 'cool' || t.kind === 'out') this.onControl('left', TILLER.left, leverGrip(DRIVER_TILLER, tillerAngle(0), this.p));
       else if (t.kind === 'press') this.onControl('left', ENGINE_NAMES[t.id], null);
       else if (t.kind === 'choke') {
         // The knob taken and drawn out (or pushed in) to where the task wants it.

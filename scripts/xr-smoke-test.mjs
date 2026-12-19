@@ -4520,6 +4520,9 @@ async function theCaptureTheFlag() {
     missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true, `${Math.round(missions)} px, lit ${lit}`);
   await menuButtonPress();
   const knocked = evalInApp('window.__drive.state()');
+  // What the crew is told from here (docs/ctf.md, "What the crew is told"): the calls asked and the board's notes after these.
+  const askedBefore = evalInApp('window.__commander.asked()');
+  const boardBefore = evalInApp('Math.max(0, ...window.__crewBoard.calls().map((c) => c.id))');
   // Disabled (docs/ctf.md, "Disabled"): a track broken, the tank fights on and its 30 s clock runs; knocked out meanwhile, the clock runs on from the disablement.
   evalInApp("(window.__damage.test('track'), true)");
   const disabled = await waitFor('the crew\'s tank disabled', () => { const s = ctf(); return s.crewDown > 2 && s; }, 8000, 200).catch(() => ctf());
@@ -4534,6 +4537,14 @@ async function theCaptureTheFlag() {
   check('Knocked out after the disablement, the new tank still comes 30 s from the disablement',
     out.crewOut === true && out.crewDown > disabled.crewDown && back.crewDown < 0 && back.time - disabledAt < 33,
     `knocked out ${out.crewOut} at ${out.crewDown?.toFixed(1)} s down, back ${(back.time - disabledAt).toFixed(1)} s after the disablement`);
+  // Nothing of stalling or restarting with the engine or tank knocked out, and the knock-out and new tank said by capture the flag alone.
+  const asksSince = () => evalInApp('window.__commander.askedKeys()').slice(-Math.max(1, evalInApp('window.__commander.asked()') - askedBefore));
+  const keysSince = await waitFor('the new tank called', () => { const k = asksSince(); return k.includes('ctf-back-in') && k; }, 3000, 100).catch(() => asksSince());
+  const notesSince = evalInApp(`window.__crewBoard.calls().filter((c) => c.id > ${boardBefore}).map((c) => c.text)`);
+  const noisy = notesSince.filter((t) => /Engine stalled|Engine knocked out|It won't fire|Repaired:|Repair to fight on/.test(t));
+  check('Knocked out in capture the flag, nothing is said of stalling or restarting, and only capture the flag says the knock-out and the new tank',
+    noisy.length === 0 && !keysSince.some((k) => k === 'stalled' || k === 'lost' || k === 'repaired') && keysSince.includes('ctf-knocked-out') && keysSince.includes('ctf-back-in'),
+    `asked [${keysSince.join(', ')}], noisy notes [${noisy.join(' | ')}]`);
   const remainsDrawn = await waitFor('the remains drawn', () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1, 5000).catch(() => false);
   const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
   const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);

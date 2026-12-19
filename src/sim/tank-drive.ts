@@ -358,7 +358,8 @@ export function stepDrive(
   }
   const falling = s.fall > 0;
   if (falling) stepFall(s, dt);
-  if (falling || ((s.immobile || s.thrown !== 0) && !c.parkingBrake)) {
+  const held = falling || ((s.immobile || s.thrown !== 0) && !c.parkingBrake);
+  if (held) {
     // Immobilised (F3.4), a track off, or fallen off the bridge: the tracks held as the parking brake holds them.
     Object.assign(heldControls, c);
     heldControls.parkingBrake = true;
@@ -374,7 +375,10 @@ export function stepDrive(
   goingUnder(s.x, s.z, s.heading, going);
   s.mud = going[0];
   s.water = going[1];
+  const stalls = s.stalls;
   stepEngine(s, c, dt);
+  // Bogged against tracks the damage or a thrown track holds, not the driver's parking brake: say so, not "Parking brake on".
+  if (held && s.stalls !== stalls && s.stallCause === 'brake') s.stallCause = 'held';
   stepGearbox(s, c, dt);
   const enginePull = stepRpm(s, c, dt) * enginePullShare(s, c);
 

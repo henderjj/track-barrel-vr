@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parseSettings } from '../src/settings.js';
 import { MAX_ACCEL } from '../src/sim/comfort.js';
 import { PARKING_BRAKE, PARKING_BRAKE_ON, parkingBrakeAngle, parkingBrakeOf } from '../src/sim/driver-station.js';
-import { stopEngine } from '../src/sim/engine.js';
+import { STALL_CAUSES, stopEngine } from '../src/sim/engine.js';
 import { COAST_DECEL, NEUTRAL } from '../src/sim/gearbox.js';
 import { type HandInput, Lever, MechEvent } from '../src/sim/mechanism.js';
 import {
@@ -152,6 +152,23 @@ describe('the parking brake (F1.18)', () => {
     // In neutral the clutch can come out against it.
     const n = run(createTankDrive(), c({ parkingBrake: true, mode: 'clutch', gear: NEUTRAL }), 3);
     expect(n.running).toBe(true);
+  });
+
+  it('stalled against tracks held by damage or a thrown track, the lever off, it says the tracks are held, not the parking brake', () => {
+    for (const hold of [(t: TankDrive) => (t.immobile = true), (t: TankDrive) => {
+      t.thrown = 1;
+      t.refit = 60;
+    }]) {
+      const s = run(createTankDrive(), c({ mode: 'clutch', gear: 2, clutch: 1 }), 0.5);
+      hold(s);
+      run(s, c({ mode: 'clutch', gear: 2, accel: 0.5 }), 4);
+      expect(s.speed).toBe(0);
+      expect(s.running).toBe(false);
+      expect(s.stallCause).toBe('held');
+    }
+    // Added last, so an older page reads it as 'none' and the others keep their index.
+    expect(STALL_CAUSES[STALL_CAUSES.length - 1]).toBe('held');
+    expect(STALL_CAUSES.indexOf('fall')).toBe(STALL_CAUSES.length - 2);
   });
 
   it('its lever: pulled up it clicks into the ratchet and stays; pushed down only with the trigger held', () => {
