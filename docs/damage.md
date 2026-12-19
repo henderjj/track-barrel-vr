@@ -36,11 +36,13 @@ Angling the tank to the shot adds armour as it does in life (38 mm met 60° off 
 | Damage | What the crew finds |
 | --- | --- |
 | Engine hit once | It runs on with 60% of its pull and a coolant leak that runs it 25 °C hotter, into the TEMP lamp's range (F3.7) when worked hard |
-| Engine hit twice | It stops and won't start: "Knocked out by a hit: it will not start until repaired" |
-| Track broken or transmission hit | The tank won't move, whatever the driver does; the engine still runs |
+| Engine hit twice | It stops and won't start: "Engine knocked out. Knocked out by a hit: it will not start until repaired" (titled "Engine stalled" until 19 December 2026, with the commander's "We've stalled! Driver, start her up!", which can't work; holding the starter on it says the same after 4 s, not "Choke out"). The crewmate driver leaves the starter alone. The gunner's "No power traverse" says "The engine is knocked out by a hit", not "the driver starts it" |
+| Track broken or transmission hit | The tank won't move, whatever the driver does; the engine still runs. Let the clutch out in gear against it and the engine stalls with "The tracks are held: clutch in or neutral, then the starter" (stall cause `held`, appended last), not "Parking brake on" as before: the driver's brake lever is off. A thrown track (F5.3d) holds it the same way |
 | Power traverse out | The power grip does nothing ("Its motor is knocked out by a hit"); the hand crank still turns the turret |
 | Crewman hit | That player's view flashes red and dims for 4 s (8 s badly wounded, a second hit). Nothing else: no one is killed and the controls still work |
 | Three hits through the armour | Knocked out: the engine stops for good and the enemy hold their fire. "Knocked out! Combat → Damage → Repair to fight on" |
+
+In capture the flag a new tank comes instead ([ctf.md](ctf.md#disabled)), so with the engine or the tank knocked out nothing speaks of stalling or starting again, and capture the flag's own news says the knock-out and the new tank: see [What the crew is told](ctf.md#what-the-crew-is-told). An engine knocked out by a hit isn't counted as the driver's stall in the play stats.
 
 A sign below the enemy's says what each hit did ("Bounced off the front plate", "Through the right side: engine hit", "Struck the left running gear: the track is broken"), and the menu's status line sums up the damage ("Engine damaged, power traverse out. 2 of 4 hits through the armour").
 

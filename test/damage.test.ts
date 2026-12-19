@@ -6,12 +6,14 @@ import {
   DAMAGE,
   type DamageHit,
   damageLine,
+  damageNoteSaid,
   freshDamage,
   hitLine,
   hitZone,
   parseDamage,
   parseHit,
   penetration,
+  quietEngineSigns,
   repair,
   resolveDamage,
   type TankPose,
@@ -200,6 +202,28 @@ describe('the tank damage model (F3.4)', () => {
     const out = createTankDrive();
     expect(decodeTankState(new DataView(buffer), { seq: 0, timeMs: 0 }, out)).toBe(true);
     expect(out.stallCause).toBe('hit');
+  });
+
+  it('in capture the flag, a knocked-out engine or tank says nothing of stalls or restarting, and CTF says the knock-out and new tank', () => {
+    const fresh = freshDamage();
+    const engineOut = { ...fresh, engine: 2 };
+    const out = { ...fresh, engine: 2, out: true };
+    const track = { ...fresh, immobile: 'left-track' as const };
+    expect(quietEngineSigns(engineOut, true)).toBe(true);
+    expect(quietEngineSigns(out, true)).toBe(true);
+    // A damaged engine still runs and can stall; a broken track leaves the engine to start again.
+    expect(quietEngineSigns({ ...fresh, engine: 1 }, true)).toBe(false);
+    expect(quietEngineSigns(track, true)).toBe(false);
+    // Elsewhere the driver hears it all.
+    expect(quietEngineSigns(out, false)).toBe(false);
+    expect(damageNoteSaid('knocked-out', fresh, true)).toBe(false);
+    expect(damageNoteSaid('knocked-out', fresh, false)).toBe(true);
+    for (const was of [engineOut, out, track]) {
+      expect(damageNoteSaid('repaired', was, true)).toBe(false);
+      expect(damageNoteSaid('repaired', was, false)).toBe(true);
+    }
+    // Mending a tank still fighting (a damaged engine) in capture the flag is still said: CTF has no news of it.
+    expect(damageNoteSaid('repaired', { ...fresh, engine: 1 }, true)).toBe(true);
   });
 
   it('shares the damage and each hit with the enemy shot, refusing a broken message', () => {

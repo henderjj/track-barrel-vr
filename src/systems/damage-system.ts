@@ -4,6 +4,7 @@ import {
   DAMAGE,
   type DamageHit,
   damageLine,
+  damageNoteSaid,
   type DamageState,
   freshDamage,
   hitLine,
@@ -17,6 +18,7 @@ import { hitCue, type VoiceCue } from '../sim/commander-voice.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
+import { ctfShown } from './units-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 /** How long a note stays on the sign, s. */
@@ -204,14 +206,16 @@ export class DamageSystem extends createSystem({}) {
     Object.assign(this.state, s);
     const hit = s.hits > was.hits;
     if (hit) this.last = last;
+    // Capture the flag says its own knock-outs and new tanks (docs/ctf.md "Disabled"): no Repair, "Bail out!" or "Repairs done" as well.
+    const ctfOn = ctfShown().phase === 'on';
     if (s.hits === 0 && was.hits > 0) {
       this.last = null;
-      this.note('Repaired: the tank is fit to fight', ['repaired']);
+      if (damageNoteSaid('repaired', was, ctfOn)) this.note('Repaired: the tank is fit to fight', ['repaired']);
     } else if (hit && last && !was.out) {
       // Knocked out, a shell still in flight changes nothing worth saying.
       this.note(hitLine(last), hitCue(last));
     }
-    if (s.out && !was.out) this.note('Knocked out! Combat → Damage → Repair to fight on', ['lost']);
+    if (s.out && !was.out && damageNoteSaid('knocked-out', was, ctfOn)) this.note('Knocked out! Combat → Damage → Repair to fight on', ['lost']);
     const mine = seating.mine === 'driver' ? s.driver : seating.mine === 'gunner' ? s.gunner : 0;
     if (mine > this.myWounds) {
       this.stunFor = DAMAGE.stunSeconds * mine;

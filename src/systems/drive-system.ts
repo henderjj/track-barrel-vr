@@ -67,6 +67,7 @@ import { wrapTile } from '../sim/terrain.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { createVignette } from './comfort-vignette.js';
 import { crewLog } from '../sim/crew-board.js';
+import { quietEngineSigns } from '../sim/damage.js';
 import { signCue } from '../sim/commander-voice.js';
 import type { SignKind } from './floating-sign.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
@@ -76,10 +77,12 @@ import { handUse } from './grip-system.js';
 import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { crewIn, seating } from './seating.js';
+import { damageState } from './damage-system.js';
+import { ctfShown } from './units-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
-const BAD_SIGNS = /thrown|straining|Bogged|stalled|overheating|drowned/;
+const BAD_SIGNS = /thrown|straining|Bogged|stalled|knocked out|overheating|drowned/;
 
 /**
  * The driver's controls as this page's driver's station reads them, and the
@@ -1036,7 +1039,15 @@ export class DriveSystem extends createSystem({}) {
     const s = this.shown;
     const stalls = s.stalls;
     const mine = seating.mine === 'driver';
-    if (this.stallsSeen >= 0 && stalls !== this.stallsSeen && !s.running && mine) {
+    // The damage as the host sends it (the drive's own copy isn't in the guest's packets).
+    const damage = damageState();
+    const knocked = damage.engine >= 2;
+    // Capture the flag with the engine or the tank knocked out: a new tank is coming, so no stall or starter signs.
+    const ctfOn = ctfShown().phase === 'on';
+    const quiet = quietEngineSigns(damage, ctfOn);
+    // A guest's packet can bring the hit's stall before the damage itself: the cause says it too.
+    const quietStall = quiet || (ctfOn && s.stallCause === 'hit');
+    if (this.stallsSeen >= 0 && stalls !== this.stallsSeen && !s.running && mine && !quietStall) {
       const why: Record<StallCause, string> = {
         none: 'Clutch in or neutral, then the starter',
         bog: 'Clutch in, then the starter. Pull away in a lower gear',
@@ -1048,8 +1059,11 @@ export class DriveSystem extends createSystem({}) {
         hit: 'Knocked out by a hit: it will not start until repaired',
         water: `Drowned in the ford: restart after ${DROWN_SECONDS} s, ford slower`,
         fall: `Off the bridge: +${FALL_SECONDS} s. Start it again`,
+        held: 'The tracks are held: clutch in or neutral, then the starter',
       };
-      this.say('Engine stalled', why[s.stallCause]);
+      // Knocked out by a hit, it didn't stall: the commander doesn't call for a restart that can't work.
+      if (s.stallCause === 'hit') this.say('Engine knocked out', why.hit);
+      else this.say('Engine stalled', why[s.stallCause]);
     }
     this.stallsSeen = stalls;
     // Running hot (F3.7): said once as it passes the red, again as it starts knocking.
@@ -1061,7 +1075,7 @@ export class DriveSystem extends createSystem({}) {
     if (heat > this.heatSaid) this.heatSaid = heat;
     else if (s.coolant < HEAT_SIGN_REARM) this.heatSaid = 0;
     const c = this.controls;
-    const holding = mine && c.starter && !s.running;
+    const holding = mine && c.starter && !s.running && !quiet;
     this.starterHeld = holding && !s.cranking ? this.starterHeld + delta : 0;
     this.crankHeld = holding && s.cranking ? this.crankHeld + delta : 0;
     if (this.starterHeld > 0.4 && this.starterHeld - delta <= 0.4) {
@@ -1072,6 +1086,7 @@ export class DriveSystem extends createSystem({}) {
     }
     if (this.crankHeld > 4 && this.crankHeld - delta <= 4) {
       this.say('It won\'t fire', c.start === 'full' && !c.ignition ? 'Ignition on'
+        : knocked ? 'Knocked out by a hit: it will not start until repaired'
         : s.coolant > RESTART_COOLANT ? 'Too hot: let it cool below 110 °C'
           : 'Choke out and the hand throttle a little open');
     }

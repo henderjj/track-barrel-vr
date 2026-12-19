@@ -154,8 +154,10 @@ export class PlayStatsSystem extends createSystem({}) {
     }
     this.wasGrinding = grinding;
     // The engine stalling while this player drives (F1.17): the count's changes, as a guest's wraps at 256.
-    const stalls = shownDriverState()?.stalls ?? -1;
-    if (this.stallsSeen >= 0 && stalls >= 0 && stalls !== this.stallsSeen && seating.mine === 'driver') {
+    // An engine knocked out by a hit (F3.4) is counted as a stall by the engine but isn't the driver's.
+    const driven = shownDriverState();
+    const stalls = driven?.stalls ?? -1;
+    if (this.stallsSeen >= 0 && stalls >= 0 && stalls !== this.stallsSeen && seating.mine === 'driver' && driven?.stallCause !== 'hit') {
       this.visit.stalls++;
       if (this.recorder.counting) this.recorder.tally.stalls++;
     }
