@@ -84,6 +84,7 @@ import { BIATHLON } from '../sim/maps/biathlon.js';
 import { needMap } from './map-need.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** Ready to fire waits this long for the tank to reach the start before laying the gun, s. */
 const READY_WAIT = 5;
@@ -362,16 +363,19 @@ export class RangeRunSystem extends createSystem({}) {
       const board = createCourseBoard(t.line);
       this.boards.push(board);
       this.boardSpots.push([0, 0, 0, 0]);
+      hideInsideHull(board);
       if (ground) this.world.createTransformEntity(board, { parent: ground });
       const cover = createBoardCover();
       cover.visible = false;
       this.covers.push(cover);
       this.coverSpots.push([0, 0, 0, 0]);
+      hideInsideHull(cover);
       if (ground) this.world.createTransformEntity(cover, { parent: ground });
       const flag = createBoardFlag();
       flag.visible = false;
       this.boardFlags.push(flag);
       this.boardFlagShown.push('none');
+      hideInsideHull(flag);
       if (ground) this.world.createTransformEntity(flag, { parent: ground });
     });
     this.showBoards();
@@ -658,6 +662,7 @@ export class RangeRunSystem extends createSystem({}) {
       this.flags.push(flag);
       const [x, z] = hitFlagFoot(i);
       this.flagY.push(groundHeight(x, z));
+      hideInsideHull(flag);
       if (this.ground) this.flagEntities.push(this.world.createTransformEntity(flag, { parent: this.ground }));
     });
   }

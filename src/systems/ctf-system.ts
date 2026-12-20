@@ -24,6 +24,7 @@ import { groundHeight, wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
 import { laySmoke } from './smoke-system.js';
 import { ctfSettings, ctfShown, ctfStatus, fightRosterShown, setCtfSetting, startCtf, stopCtf, unitDrawn } from './units-system.js';
+import { hideInsideHull } from './hull-clip.js';
 
 interface CtfDebug {
   /** The match as this page shows it, its settings and line, and what is drawn: each flag's mast flag shown, its pennant's place, the guns. */
@@ -108,20 +109,25 @@ export class CtfSystem extends createSystem({}) {
       if (ground) this.world.createTransformEntity(mesh, { parent: ground });
       return mesh;
     };
+    // What the tank drives through (masts, flags, stakes) or into (the guns) is cut away inside it (docs/hull-inside.md); the rings lie on the ground, under it.
+    const hidden = <T extends Mesh>(mesh: T): T => {
+      hideInsideHull(mesh);
+      return mesh;
+    };
     for (let t = 0; t < 2; t++) {
-      this.masts.push(add(createMast(t)));
-      this.mastFlags.push(add(createMastFlag(t)));
-      this.pennants.push(add(createPennant(t)));
-      this.dropped.push(add(createDroppedFlag(t, 'flag')));
-      this.droppedStakes.push(add(createDroppedFlag(t, 'stake')));
+      this.masts.push(hidden(add(createMast(t))));
+      this.mastFlags.push(hidden(add(createMastFlag(t))));
+      this.pennants.push(hidden(add(createPennant(t))));
+      this.dropped.push(hidden(add(createDroppedFlag(t, 'flag'))));
+      this.droppedStakes.push(hidden(add(createDroppedFlag(t, 'stake'))));
       this.ringFills.push(add(createRingFill(t)));
       const ring = add(createDropRing(t));
       this.dropRings.push(ring);
       this.stakeBase.push(Float32Array.from(ring.geometry.getAttribute('position').array as Float32Array));
     }
     for (let g = 0; g < 2 * MAX_GUNS; g++) {
-      this.guns.push(add(createEnemyGun(g)));
-      this.gunWrecks.push(add(createEnemyGun(g, true)));
+      this.guns.push(hidden(add(createEnemyGun(g))));
+      this.gunWrecks.push(hidden(add(createEnemyGun(g, true))));
     }
     // Black round the eyes, drawn over everything, as the map switch's fade.
     this.black = new Mesh(

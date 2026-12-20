@@ -79,6 +79,7 @@ import { netLink } from './net-system.js';
 import { turretState } from './turret-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
 const SEND_HZ = 15;
@@ -443,6 +444,7 @@ export class UnitsSystem extends createSystem({}) {
     const ground = this.world.getSceneEntity('ground') ?? null;
     const add = <T extends Mesh>(mesh: T): T => {
       mesh.frustumCulled = false;
+      hideInsideHull(mesh);
       if (ground) this.entities.push(this.world.createTransformEntity(mesh, { parent: ground }));
       return mesh;
     };

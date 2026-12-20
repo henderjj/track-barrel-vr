@@ -62,6 +62,7 @@ import { NavigatorSystem } from './systems/navigator-system.js';
 import { ReportPointsSystem } from './systems/report-points-system.js';
 import { TurretSystem } from './systems/turret-system.js';
 import { TrainingSystem } from './systems/training-system.js';
+import { hullClipHook } from './systems/hull-clip.js';
 
 // On a two-GPU PC, start on the graphics card Link uses (src/gpu-preference.ts).
 preferHighPerformanceGpu();
@@ -193,4 +194,5 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   timeSystems(world);
   // Handles for the automated XR tests.
   (window as unknown as { __debug: unknown }).__debug = { world, PhysicsSystem };
+  (window as unknown as { __hullClip: unknown }).__hullClip = hullClipHook(world.renderer, world.camera, world.scene);
 });
