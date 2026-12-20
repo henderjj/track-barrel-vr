@@ -18,6 +18,8 @@ From platform guidance (Meta's ray and cursor design guidelines, and the same pa
 
 `MenuPointerSystem` (`src/systems/menu-pointer-system.ts`, numbers in `src/sim/menu-pointer.ts`) draws it. IWSDK still does the pointing: its ray pointer finds the hit and presses the panel, so clicks work exactly as before. Only the drawing changed, and IWSDK's own stub and dot are hidden (their layers turned off).
 
+The ray is switched off (`toggleSubPointer('ray', false)`) while no panel is showing, and a hidden panel's elements are left out of the rays' tests (`intersectChildren = false`). IWSDK aims the ray at every element of every panel each frame, hidden or not, since the pointer library doesn't look at `visible`: about 1,670 elements, 0.3 ms a hand on a headless desktop, and IWSDK's InputSystem was the busiest system in the Quest benchmarks of 2026-12-20 at 1.2 ms a frame. Opening a menu turns the ray back on a frame later.
+
 | Part | What it does | Numbers |
 | --- | --- | --- |
 | Beam | From the controller's ray to the hit point, drawn over the panel (render order 21, no depth test). Fades in over its first 4 cm so it doesn't start as a hard edge in the glove, and to 55% at the hit. White; light blue over a button; deeper blue while the trigger is held | 3.2 mm across at the controller, 1.8 mm at the far end |

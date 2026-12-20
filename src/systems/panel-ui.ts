@@ -152,6 +152,10 @@ export class PanelUi {
     this.isVisible = visible;
     this.asset.getElementById(this.rootId)?.setProperties({ visibility: visible ? 'visible' : 'hidden' });
     this.object.visible = visible;
+    // The controller rays test every element under a panel, hidden or not
+    // (@pmndrs/pointer-events doesn't look at `visible`): a hidden panel's
+    // elements are left out altogether.
+    (this.object as Object3D & { intersectChildren?: boolean }).intersectChildren = visible;
   }
 
   /**
