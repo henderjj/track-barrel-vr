@@ -138,6 +138,7 @@ export class ConvoySeatSystem extends createSystem({}) {
     this.sinceSent += delta;
     const up = seating.convoyShown;
     if (up !== this.lastSent || this.sinceSent >= RESEND_SECONDS) {
+      // oxlint-disable-next-line house/no-update-allocation -- only when the seat moves, or every RESEND_SECONDS
       netLink.sendEvent({ t: 'convoy', up } as { t: string });
       this.lastSent = up;
       this.sinceSent = 0;

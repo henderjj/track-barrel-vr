@@ -168,6 +168,7 @@ export class NavCourseSystem extends createSystem({}) {
     }
     if (s.v !== this.mapV) {
       this.mapV = s.v;
+      // oxlint-disable-next-line house/no-update-allocation -- only when the course changes
       showMapCheckpoints(s.cps.map((place, k) => ({ x: NAV_PLACES[place].x, z: NAV_PLACES[place].z, n: k + 1, done: k < s.next })));
     }
     if (this.sign.visible) {

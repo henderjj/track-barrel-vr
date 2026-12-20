@@ -1,4 +1,4 @@
-import { createSystem, Euler, InputComponent, Object3D, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
+import { createSystem, Euler,  Object3D, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
 import { crewControls } from '../net/crew-controls.js';
 import { LobbyUi } from '../net/lobby-ui.js';
 import { normaliseRoomCode } from '../net/lobby-protocol.js';

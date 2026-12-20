@@ -65,9 +65,6 @@ function mesh(geometry: BufferGeometry, name: string): Mesh {
   return m;
 }
 
-/** Faces flat on a floor at y = 0, facing down into it, can never be seen. */
-const onFloor = (at: Vector3, n: Vector3) => n.y < -0.99 && Math.abs(at.y) < 0.005;
-
 /** A skinned body as drawn: its posed triangles baked into a plain mesh in world space. */
 function posedCopy(root: Object3D): Mesh {
   root.updateMatrixWorld(true);

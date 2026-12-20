@@ -399,8 +399,6 @@ function noseParts(): Part[] {
   const a: [number, number] = [g.foot[0], g.foot[1]];
   const b: [number, number] = [front + 0.03, NOSE.bottom];
   const arc = (bulge: number): [number, number][] => {
-    const mz = (a[0] + b[0]) / 2;
-    const my = (a[1] + b[1]) / 2;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // Out (forwards and down) square to the chord.
     const nz = -(a[1] - b[1]) / len;

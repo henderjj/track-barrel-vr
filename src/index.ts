@@ -69,7 +69,7 @@ preferHighPerformanceGpu();
 // another, MapSystem builds its ground behind the black before the first view (F5.13, docs/map-switching.md).
 useMap(mapById(settings.map) ?? DEFAULT_MAP);
 
-World.create(
+void World.create(
   document.getElementById('scene-container') as HTMLDivElement,
   projectOptions,
 ).then((world) => {

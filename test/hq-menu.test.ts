@@ -93,6 +93,7 @@ describe('HQ menu', () => {
     ];
     expect(words.filter((w) => !/^[\x20-\x7e]*$/.test(w))).toEqual([]);
     // The panel's own words too, after its opening comment.
+    // oxlint-disable-next-line no-control-regex -- the whole ASCII range on purpose
     expect(markup.slice(markup.indexOf('-->') + 3).match(/[^\x00-\x7e]/g)).toBeNull();
   });
 

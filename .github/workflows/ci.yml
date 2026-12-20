@@ -113,7 +113,7 @@ jobs:
           echo "browser=$browser" >> "$GITHUB_OUTPUT"
 
   quick:
-    # Typecheck, unit tests and a production build: about a minute.
+    # Typecheck, unit tests, a production build, lint and formatting: about a minute.
     needs: plan
     if: needs.plan.outputs.tests == 'true'
     runs-on: ubuntu-latest
@@ -130,6 +130,11 @@ jobs:
       - run: npm run build
       - name: Typecheck the lobby worker
         run: npm ci --prefix lobby && npm run --prefix lobby typecheck
+      # After the lobby's install: the type-aware rules read its tsconfig.
+      - name: Lint (house rules, docs/testing.md#lint-and-format)
+        run: npm run lint
+      - name: Formatting
+        run: npm run format:check
 
   xr:
     # The emulated-headset test drives an emulated Quest 3 through the IWSDK

@@ -27,7 +27,7 @@ import {
 } from '../src/sim/sound-render.js';
 import {
   AUTO_OPEN_WINDOW,
-  bankHz,
+ 
   createCues,
   createSqueak,
   createDriveVoice,

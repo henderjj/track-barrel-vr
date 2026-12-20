@@ -278,21 +278,6 @@ async function waitFor(label, fn, timeoutMs = 60000, intervalMs = 500) {
   throw lastError?.stalled ? stalled(message) : new Error(message);
 }
 
-function findEntity(name) {
-  const { result } = iwsdk(['ecs', 'find'], { namePattern: name, limit: 5 });
-  return result.entities.find((entity) => entity.name === name);
-}
-
-function position(entityIndex) {
-  const { result } = iwsdk(['ecs', 'query'], { entityIndex, components: ['Transform'] });
-  return result.components.find((c) => c.componentId === 'Transform').values.position;
-}
-
-function grabbedNames() {
-  const { result } = iwsdk(['ecs', 'find'], { withComponents: ['Grabbed'], limit: 10 });
-  return result.entities.map((entity) => entity.name);
-}
-
 /**
  * Controller and headset poses are in the XR origin's space; the seat
  * system (or a spike's seat) moves and turns the origin to put the player in

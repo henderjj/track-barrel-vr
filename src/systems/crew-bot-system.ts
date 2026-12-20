@@ -1,4 +1,4 @@
-import { createSystem, Euler, Matrix4, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
+import { createSystem, Euler,  Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
 import type { AvatarPose, PoseSample } from '../net/pose-codec.js';
 import { settings } from '../settings.js';
 import { AMMO, type AmmoKind } from '../sim/ammo.js';
@@ -253,7 +253,6 @@ export class CrewBotSystem extends createSystem({}) {
   private quat = new Quaternion();
   private headPose: PoseSample = { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   private v = new Vector3();
-  private m = new Matrix4();
   private p: Vec3 = [0, 0, 0];
   private q: Vec3 = [0, 0, 0];
   private across: Vec3 = [1, 0, 0];

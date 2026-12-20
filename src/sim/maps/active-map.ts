@@ -42,5 +42,7 @@ export function onMapChange(rebuild: (map: MapDef) => void): () => void {
 export function useMap(map: MapDef): void {
   if (map === active) return;
   active = map;
+  // A copy, so a listener may unsubscribe while it runs.
+  // oxlint-disable-next-line unicorn/no-useless-spread
   for (const rebuild of [...listeners]) rebuild(map);
 }

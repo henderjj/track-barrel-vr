@@ -256,7 +256,6 @@ export class LoadingSystem extends createSystem({}) {
   private turretQuat = new Quaternion();
   private toTurret = new Matrix4();
   private axis = new Vector3();
-  private v: Vec3 = [0, 0, 0];
 
   init(): void {
     active = this;

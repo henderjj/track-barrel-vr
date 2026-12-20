@@ -666,7 +666,7 @@ export class ThrowablesSystem extends createSystem({}) {
   }
 
   /** Let go: the body goes where the player sees it, moving as the hand was. */
-  private release(side: Side, now: number): void {
+  private release(side: Side, _now: number): void {
     const o = this.held[side];
     this.held[side] = null;
     if (handUse[side] === 'block') handUse[side] = null;

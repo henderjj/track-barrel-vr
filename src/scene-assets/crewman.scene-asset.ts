@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, BufferGeometry, Color, Vector3 } from '@iwsdk/core';
+import { Bone, BufferAttribute, BufferGeometry, Color } from '@iwsdk/core';
 import { FINISH } from './finish.js';
 import type { Finish } from './lowpoly.js';
 
@@ -440,7 +440,6 @@ const TORSO: ReadonlyArray<readonly [y: number, z: number, rx: number, rz: numbe
 ];
 /** The jerkin's hem and its neckline at the front, y as made. */
 const JERKIN_HEM = 0.0;
-const JERKIN_NECK = 0.47;
 /** The belt's lower and upper edges, y as made, at the front (it dips 1 cm to the back). */
 const BELT: readonly [number, number] = [0.095, 0.14];
 /** The anklets' lower and upper edges, y as made. */
@@ -563,7 +562,6 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
       sides: 14,
       side: [1, 0, 0],
       color: (_seg, _k, theta, at) => {
-        const front = Math.sin(theta);
         if (at[1] < JERKIN_HEM) return C.serge;
         // A square neckline at the front; the blouse's khaki above it.
         if (at[1] > 0.55) return C.serge;
@@ -650,7 +648,7 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
 
   // The legs: trousers, sitting, into webbing anklets over the boots.
   for (const side of [1, -1] as const) {
-    const leg = loft(m, legRings(side), {
+    loft(m, legRings(side), {
       sides: 9,
       side: [1, 0, 0],
       color: C.serge,

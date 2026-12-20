@@ -409,7 +409,8 @@ export class SightSystem extends createSystem({}) {
     player.rotateY(turn);
     player.position.x = this.turned[0];
     player.position.z = this.turned[1];
-    this.placer?.restAt(this.lensAt) ?? this.lens.getWorldPosition(this.lensAt);
+    if (this.placer) this.placer.restAt(this.lensAt);
+    else this.lens.getWorldPosition(this.lensAt);
     player.position.x += this.lensAt.x + Math.sin(yaw) * APPROACH - this.head.x;
     player.position.z += this.lensAt.z + Math.cos(yaw) * APPROACH - this.head.z;
     console.info('[Sight] player moved to the eyepiece');

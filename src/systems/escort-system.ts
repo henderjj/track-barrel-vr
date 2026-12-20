@@ -20,7 +20,7 @@ import {
   truckPlace,
   trucksLeft,
 } from '../sim/escort.js';
-import { groundHeight, wrapTile } from '../sim/terrain.js';
+import {  wrapTile } from '../sim/terrain.js';
 import { shownScenario, stopScenario } from './combat-system.js';
 import { damageState, repairTank } from './damage-system.js';
 import { placeTank, resetTank, tankState } from './drive-system.js';

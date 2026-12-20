@@ -420,7 +420,7 @@ describe('training path (F4.5)', () => {
   });
 
   it('G1 and G2 tick off against the real turret and gunsight sums: a scripted gunner swings, cranks and lays', () => {
-    const g1 = playGunner(lessonById('g1')!, (step, t, s, p, input) => {
+    const g1 = playGunner(lessonById('g1')!, (step, _t, s, p, input) => {
       if (step === 0) input.traverse = -0.8;
       if (step === 1) input.traverse = 0.8;
       if (step === 2 || step === 4) input.crank = 4 * DT;
@@ -431,7 +431,6 @@ describe('training path (F4.5)', () => {
         expect(p.running).toBe(false);
       }
       if (step === 5) input.traverse = -0.6;
-      void t;
     });
     expect(g1.run.phase).toBe('done');
     expect(g1.run.skipped).toBe(0);

@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, SAVED_SETTINGS_KEY, type Settings, settings } from '.
  * these is also its name in `Settings`.
  */
 export interface LiveItem {
-  key: keyof Settings & string;
+  key: Extract<keyof Settings, string>;
   label: string;
   options: readonly (readonly [value: string, label: string])[];
   /** The value in effect, as the URL would spell it. */

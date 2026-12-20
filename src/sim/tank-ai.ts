@@ -572,7 +572,6 @@ export class AiFight {
   private cursor = 0;
   private treeCursor = 0;
   private planCursor = 0;
-  private lookCursor = 0;
   private brainTurn = 0;
   /** Which team's tree comes first in each pair this round of the trees (swapped each round), so neither side always thinks first (docs/ctf-spawns.md, "Fair turns"). */
   private treeSide = 0;

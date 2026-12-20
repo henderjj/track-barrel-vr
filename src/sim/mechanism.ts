@@ -330,7 +330,7 @@ class HandAngle {
    * middle than `near`; returns its steadied angle. The middle starts on the
    * axle.
    */
-  startDirect(x: number, y: number, angle: number, tracked: boolean, near: number): number {
+  startDirect(x: number, y: number, angle: number, tracked: boolean, _near: number): number {
     this.lastX = x;
     this.lastY = y;
     this.midX = 0;

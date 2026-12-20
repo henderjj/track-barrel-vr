@@ -7,7 +7,7 @@ import { settings } from '../settings.js';
 import { EYE_RAISE_STEP, MAX_EYE_DROP, MAX_EYE_RAISE } from '../sim/body-height.js';
 import { otherSeat, parseSeat } from '../sim/cabin.js';
 import { body, chooseBody } from './body-height-system.js';
-import { netLink, OPEN_MENU_EVENT } from './net-system.js';
+import {  OPEN_MENU_EVENT } from './net-system.js';
 import { PanelUi, pressables } from './panel-ui.js';
 import { driveStatus, heatStatus, resetTank, setEngineHeat, startDriving } from './drive-system.js';
 import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js';

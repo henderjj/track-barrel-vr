@@ -44,8 +44,6 @@ export interface ReportRoute {
 export const RP_REACH = 20;
 export const POSITION_REACH = 15;
 
-/** The start line on the training area: across the range road 30 m north of SP, 40 m wide. */
-const SL = { a: [-20, -30] as [number, number], b: [20, -30] as [number, number] };
 
 /** A point `d` m up the convoy road, rounded to the metre. */
 function convoyAt(d: number): { x: number; z: number } {

@@ -86,7 +86,7 @@ describe('tank drive (F1.4)', () => {
       gears.add(t.gear);
     });
     expect(s.speed).toBeCloseTo(MAX_SPEED, 2);
-    expect([...gears].filter((g) => g !== NEUTRAL).sort()).toEqual([2, 3, 4, 5]);
+    expect([...gears].filter((g) => g !== NEUTRAL).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
     expect(s.gear).toBe(TOP_GEAR);
     expect(Math.abs(s.x)).toBeLessThan(1e-6);
     expect(s.heading).toBe(0);

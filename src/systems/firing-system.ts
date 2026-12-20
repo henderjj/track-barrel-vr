@@ -1,4 +1,4 @@
-import { createSystem, type Entity, type Mesh, Vector3 } from '@iwsdk/core';
+import { createSystem,  type Mesh, Vector3 } from '@iwsdk/core';
 import { createBurst, createTracer } from '../scene-assets/loading.scene-asset.js';
 import { AMMO, type AmmoKind, ammoIndex, parseAmmo } from '../sim/ammo.js';
 import {
@@ -203,7 +203,6 @@ export class FiringSystem extends createSystem({}) {
   private time = 0;
   private sent = 0;
   private received = 0;
-  private ground: Entity | null = null;
   private p: Vec3 = [0, 0, 0];
   private v: Vec3 = [0, 0, 0];
   private hull: Vec3 = [0, 0, 0];
@@ -216,7 +215,6 @@ export class FiringSystem extends createSystem({}) {
     active = this;
     const ground = this.world.getSceneEntity('ground') ?? null;
     if (ground == null) console.warn('[Firing] no ground in the scene');
-    this.ground = ground ?? null;
     for (let i = 0; i < SHOTS; i++) {
       const tracer = createTracer();
       const burst = createBurst(false);

@@ -13,7 +13,7 @@
  */
 
 import { type Gear, DOWN_RPM, LEVER_ORDER, MAX_RPM, NEUTRAL, UP_RPM } from './gearbox.js';
-import { SEATS, VISION_SLIT } from './cabin.js';
+import { SEATS } from './cabin.js';
 import { BATTERY_VOLTS, CHOKE_COOLANT, HOT_COOLANT, RUNNING_VOLTS } from './engine.js';
 import { TILLER } from './lever.js';
 import type { ButtonSpec, LeverSpec, PullSpec, ToggleSpec } from './mechanism.js';

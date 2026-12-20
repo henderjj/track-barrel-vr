@@ -12,7 +12,6 @@ import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
 import { parseSettings } from '../src/settings.js';
 import { AI_TARGETS, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
 import { COLUMN_LENGTH, COLUMN_ROUTE } from '../src/sim/column.js';
-import { COURSE_TARGETS } from '../src/sim/course.js';
 import { ROUTE } from '../src/sim/crew-bot.js';
 import { ENEMY_COUNT, ENEMY_GUNS, FIRST_COLUMN, FIRST_HILL, FIRST_TANK } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS, routeLength } from '../src/sim/enemy-tanks.js';

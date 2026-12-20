@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rigOffset, targetEyeHeight } from '../src/sim/body-height.js';
-import { EYE_CLEARANCE, frontAt, GLACIS, HULL, SEATS, VISION_SLIT } from '../src/sim/cabin.js';
+import { EYE_CLEARANCE, frontAt,  HULL, SEATS, VISION_SLIT } from '../src/sim/cabin.js';
 import {
   DIALS,
   dialCentre,

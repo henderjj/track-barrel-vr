@@ -41,7 +41,7 @@ import {
   ALLY,
   type AllySkill,
   type CrewTank,
-  MAX_ALLIES,
+ 
   noTroop,
   parseTroop,
   parseUnitShot,

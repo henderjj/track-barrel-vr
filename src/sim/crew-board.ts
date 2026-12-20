@@ -277,13 +277,12 @@ export function boardText(input: Readonly<BoardInput>): BoardText {
     objective = `${capitalise(SCENARIO.objective)}, ${toGo(input.tankZ)} m`;
     tasks = [{ text: 'Advance to contact', done: s.spottedAt >= 0 }, enemyTask('Guns', input.guns), enemyTask('Tanks', input.tanks)];
   } else if (s.phase === 'won' || s.phase === 'lost') {
-    const [head, counts] = debriefLines(s);
+    const [head] = debriefLines(s);
     objective = head;
     tasks = [
       { text: `${s.killed} of ${s.enemies} enemies out`, done: s.killed >= s.enemies && s.enemies > 0 },
       { text: `Hit ${s.hits} times, ${s.through} through`, done: false },
     ];
-    void counts;
   } else if (input.drill !== '') {
     objective = input.drill;
     tasks = input.drillTasks.map((text, i) => ({ text, done: input.drillDone?.[i] ?? false }));

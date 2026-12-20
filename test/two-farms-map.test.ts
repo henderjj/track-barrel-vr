@@ -261,7 +261,14 @@ describe('Two Farms (F5.21): the road graph', () => {
     }
     const seen = new Set([0]);
     const todo = [0];
-    while (todo.length) for (const j of links[todo.pop()!]) if (!seen.has(j)) (seen.add(j), todo.push(j));
+    while (todo.length) {
+      for (const j of links[todo.pop()!]) {
+        if (!seen.has(j)) {
+          seen.add(j);
+          todo.push(j);
+        }
+      }
+    }
     expect(seen.size).toBe(points.length);
     const has = (x: number, z: number) => points.some(([px, pz]) => Math.hypot(px - x, pz - z) < 1);
     for (const t of TWO_FARMS_TEAMS) {

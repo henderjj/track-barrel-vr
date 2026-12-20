@@ -25,7 +25,7 @@ import {
   SWAP_WAIT_SECONDS,
   TURRET,
 } from '../src/sim/cabin.js';
-import { EYES_BELOW_TOP, MAX_EYE_RAISE } from '../src/sim/body-height.js';
+import {  MAX_EYE_RAISE } from '../src/sim/body-height.js';
 import { parseSettings } from '../src/settings.js';
 
 const v3 = (): [number, number, number] => [0, 0, 0];

@@ -834,7 +834,6 @@ describe('the test bench', () => {
     const raised = rigOffset(targetEyeHeight({ raise: 0, seated: true }), 1.2);
     const lever = new Lever(NOTCHED_LEVER);
     const crank = new Wheel(CRANK);
-    const wheel = new Wheel(HANDWHEEL);
     const twist = new TwistGrip(TWIST);
     const yoke = new Yoke(YOKE);
     const button = new Button(BUTTON);

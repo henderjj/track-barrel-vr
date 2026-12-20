@@ -16,7 +16,7 @@
 
 import { AMBUSH } from '../src/sim/ambush.js';
 import { COLUMN_ROUTE } from '../src/sim/column.js';
-import { MAP_ROADS, roadLine } from '../src/sim/map-roads.js';
+import { MAP_ROADS } from '../src/sim/map-roads.js';
 import { FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
 import { ROUTES } from '../src/sim/report-points.js';
 import { RANGE_TARGETS, targetFoot, MARKER_RANGES, markerFoot, ROAD } from '../src/sim/range.js';
@@ -58,7 +58,6 @@ import { LANE_WALLS, TRAINING } from '../src/sim/maps/training.js';
 import { HILL as HOLD } from '../src/sim/hill.js';
 import { CONVOY, convoyPoint, ESCORT_BRIDGE, ESCORT_MAP, riverZ, VILLAGE } from '../src/sim/maps/escort.js';
 import { FLAG_RING, FORDS, TWO_FARMS } from '../src/sim/maps/two-farms.js';
-import { MAP_ROADS } from '../src/sim/map-roads.js';
 import { MAP_BRIDGES, MAP_WATERS } from '../src/sim/map-bridges.js';
 import { MAP_WOODS } from '../src/sim/map-woods.js';
 

@@ -154,7 +154,7 @@ async function evaluate(expression) {
   return evaluateThroughCli(expression);
 }
 
-parentPort.on('message', async (request) => {
+async function handle(request) {
   try {
     await (loaded ??= load());
     const stdout = request.kind === 'eval' ? await evaluate(request.expression) : await cli(request.argv);
@@ -162,4 +162,6 @@ parentPort.on('message', async (request) => {
   } catch (error) {
     answer({ error: error instanceof Error ? error.message : String(error) });
   }
-});
+}
+
+parentPort.on('message', (request) => void handle(request));

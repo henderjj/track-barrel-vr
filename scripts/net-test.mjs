@@ -63,7 +63,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const LOBBY_PORT = 8787;
 const PREVIEW_PORT = 4173;
 // The IWSDK Vite plugin serves HTTPS with a local development certificate.
 const BASE = `https://localhost:${PREVIEW_PORT}/`;
@@ -910,7 +909,6 @@ async function firingChecks(host, guest, label) {
     const gr = g.records[before[1].shots];
     return hr && gr && gr.line.startsWith('Hit') && h.casings > before[0].casings ? { h, g, hr, gr } : null;
   }, 15000).catch(() => null);
-  const after = shot ?? { hr: null, gr: null, h: {}, g: {} };
   check(`The gunner fires, both see the shot and the casing, the host decides the hit and the gunner takes its word (${label})`,
     shot !== null && shot.hr.id === shot.gr.id && shot.hr.kind === 'target' && shot.hr.target === 0 && shot.gr.kind === 'target'
       && shot.h.hits === before[0].hits + 1 && shot.g.hits === shot.h.hits && !shot.g.loaded && shot.g.casings > before[1].casings,

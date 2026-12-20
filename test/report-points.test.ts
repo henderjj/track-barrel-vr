@@ -3,7 +3,7 @@ import { AMBUSH_GROUND } from '../src/sim/maps/ambush.js';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
-import { activeMap, useMap } from '../src/sim/maps/active-map.js';
+import {  useMap } from '../src/sim/maps/active-map.js';
 import { CONVOY, convoyPoint, ESCORT_MAP } from '../src/sim/maps/escort.js';
 import { HILL_MAP } from '../src/sim/maps/hill.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';

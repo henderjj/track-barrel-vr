@@ -466,7 +466,6 @@ export function courseFixtureParts(dx = 0, dz = 0): { parts: Part[]; x: number; 
 
 const SIGN_RED = 0xc8282a;
 const SIGN_WHITE = 0xf4f2ea;
-const SIGN_BLUE = 0x1f58b0;
 const SIGN_YELLOW = FLAG_PENALTY;
 const SIGN_GREY = 0x8a8c86;
 const SIGN_BLACK = 0x161616;

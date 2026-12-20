@@ -74,6 +74,7 @@ export class PlatformSystem extends createSystem({}) {
     } else if (!this.sentToCrew) {
       const report = platformInfo.mine ?? this.report();
       this.sentToCrew = true;
+      // oxlint-disable-next-line house/no-update-allocation -- once for each crewmate joining
       netLink.sendEvent({ t: 'platform', report } as { t: string });
     }
   }

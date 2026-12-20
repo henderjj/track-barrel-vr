@@ -18,7 +18,7 @@ import { MAP_WOODS } from '../sim/map-woods.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef, MapWood } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
-import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
+import { jitter,  mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';

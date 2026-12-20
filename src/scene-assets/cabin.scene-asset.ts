@@ -135,14 +135,6 @@ function roundedSquare(half: number, radius: number): Shape {
   return shape;
 }
 
-function rectangle(path: Path, x0: number, z0: number, x1: number, z1: number): Path {
-  path.moveTo(x0, z0);
-  path.lineTo(x1, z0);
-  path.lineTo(x1, z1);
-  path.lineTo(x0, z1);
-  path.lineTo(x0, z0);
-  return path;
-}
 
 /** The gunner's round hatch in the turret roof, turret space, over their seat (src/sim/hatches.ts). */
 const GUNNER_HATCH = GUNNER_HATCH_ROUND;
@@ -250,13 +242,9 @@ function hullParts(): Part[] {
   const outer = w + t;
   const bottom = -0.1;
   const top = HULL.roof + t;
-  const front = HULL.front - t;
-  const rear = HULL.rear + t;
   const inside: Vec3 = [0, HULL.roof / 2, -0.2];
   const height = top - bottom;
   const midY = (top + bottom) / 2;
-  const length = rear - front;
-  const midZ = (rear + front) / 2;
   const parts: Part[] = [
     // Floor plate.
     box([2 * w, 0.1, HULL.rear - HULL.front], [0, -0.05, (HULL.rear + HULL.front) / 2], FLOOR),
