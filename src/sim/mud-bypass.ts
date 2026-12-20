@@ -86,7 +86,16 @@ function wallBetween(ax: number, az: number, bx: number, bz: number, k: number):
   const hx = Math.hypot(dx, dz) / 2;
   const hz = BYPASS_WALL.half;
   // An obstacle's turn: its own +x (its length) points along (cos yaw, -sin yaw).
-  return { kind: 'wall', x: (ax + bx) / 2, z: (az + bz) / 2, r: Math.hypot(hx, hz), hx, hz, yaw: Math.atan2(-dz, dx), height: BYPASS_WALL.height + (k % 3) * HEIGHT_STEP };
+  return {
+    kind: 'wall',
+    x: (ax + bx) / 2,
+    z: (az + bz) / 2,
+    r: Math.hypot(hx, hz),
+    hx,
+    hz,
+    yaw: Math.atan2(-dz, dx),
+    height: BYPASS_WALL.height + (k % 3) * HEIGHT_STEP,
+  };
 }
 
 /** A long straight wall from (ax, az) to (bx, bz) in pieces up to LONG_PIECE m, end to end. */
@@ -94,7 +103,9 @@ function longWall(ax: number, az: number, bx: number, bz: number): Obstacle[] {
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / LONG_PIECE));
   const out: Obstacle[] = [];
   for (let k = 0; k < n; k++) {
-    out.push(wallBetween(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, ax + ((bx - ax) * (k + 1)) / n, az + ((bz - az) * (k + 1)) / n, k));
+    out.push(
+      wallBetween(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, ax + ((bx - ax) * (k + 1)) / n, az + ((bz - az) * (k + 1)) / n, k),
+    );
   }
   return out;
 }

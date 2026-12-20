@@ -52,11 +52,14 @@ export function createDialPointer(): Mesh {
   const gunFrom = p.turretRadius * 0.5;
   const disc = new CylinderGeometry(p.turretRadius, p.turretRadius, t, 16, 1);
   disc.rotateX(Math.PI / 2);
-  const mesh = new Mesh(mergeParts([
-    { geometry: disc, color: POINTER, position: [0, 0, z] },
-    { geometry: new BoxGeometry(p.gunWidth, length - gunFrom, t), color: POINTER, position: [0, (length + gunFrom) / 2, z] },
-    { geometry: new BoxGeometry(p.muzzleWidth, p.muzzleLength, t), color: POINTER, position: [0, length - p.muzzleLength / 2, z] },
-  ]), pointerMaterial);
+  const mesh = new Mesh(
+    mergeParts([
+      { geometry: disc, color: POINTER, position: [0, 0, z] },
+      { geometry: new BoxGeometry(p.gunWidth, length - gunFrom, t), color: POINTER, position: [0, (length + gunFrom) / 2, z] },
+      { geometry: new BoxGeometry(p.muzzleWidth, p.muzzleLength, t), color: POINTER, position: [0, length - p.muzzleLength / 2, z] },
+    ]),
+    pointerMaterial,
+  );
   mesh.name = 'Turret Dial Pointer';
   return mesh;
 }

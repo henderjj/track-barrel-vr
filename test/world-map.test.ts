@@ -21,7 +21,14 @@ describe('world map', () => {
 
   it("builds the biathlon ground's page whole: the course, its lanes and boards and the woods at its edge, and no range", () => {
     const page = worldMapPage(BIATHLON);
-    for (const words of ['Start', 'Biathlon course', 'Penalty loop', 'Line 1 boards, 350–450 m', 'Line 2 boards, 450–550 m', 'Woods at the edge']) {
+    for (const words of [
+      'Start',
+      'Biathlon course',
+      'Penalty loop',
+      'Line 1 boards, 350–450 m',
+      'Line 2 boards, 450–550 m',
+      'Woods at the edge',
+    ]) {
       expect(page).toContain(words);
     }
     for (const words of ['100 m tank', 'Gun A', 'Battle objective', 'One 800 m tile']) expect(page).not.toContain(words);
@@ -33,7 +40,18 @@ describe('world map', () => {
 
   it("builds the hill ridge's page whole: the crest, the far ridge, the fold, the attackers and the woods at its edge, and no range", () => {
     const page = worldMapPage(HILL_MAP);
-    for (const words of ['Start', 'Crest to hold', 'Hull-down band', 'Far ridge', 'Fold', 'Dry stream bed', 'Tank C', 'Tank F', 'Hold the hill starts here', 'Woods at the edge']) {
+    for (const words of [
+      'Start',
+      'Crest to hold',
+      'Hull-down band',
+      'Far ridge',
+      'Fold',
+      'Dry stream bed',
+      'Tank C',
+      'Tank F',
+      'Hold the hill starts here',
+      'Woods at the edge',
+    ]) {
       expect(page).toContain(words);
     }
     for (const words of ['100 m tank', 'Gun A', 'Battle objective', 'Biathlon course', 'One 800 m tile']) expect(page).not.toContain(words);

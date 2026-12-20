@@ -52,7 +52,12 @@ export function compassCaseParts(p: CompassPlace): Part[] {
     { geometry: new BoxGeometry(t, 2 * halfH - 2 * t, length), color: CASE, position: at(-halfW + t / 2, 0, mid), rotation: rot },
     { geometry: new BoxGeometry(t, 2 * halfH - 2 * t, length), color: CASE, position: at(halfW - t / 2, 0, mid), rotation: rot },
     // The back plate, just behind the cards' edges.
-    { geometry: new BoxGeometry(2 * halfW - 2 * t, 2 * halfH - 2 * t, 0.004), color: INSIDE, position: at(0, 0, back - 0.002), rotation: rot },
+    {
+      geometry: new BoxGeometry(2 * halfW - 2 * t, 2 * halfH - 2 * t, 0.004),
+      color: INSIDE,
+      position: at(0, 0, back - 0.002),
+      rotation: rot,
+    },
     // The frame round the window: over and under it, and either side.
     { geometry: new BoxGeometry(2 * halfW, topBar, frameDepth), color: CASE, position: at(0, winH + topBar / 2, fz), rotation: rot },
     { geometry: new BoxGeometry(2 * halfW, topBar, frameDepth), color: CASE, position: at(0, -winH - topBar / 2, fz), rotation: rot },
@@ -84,7 +89,9 @@ export function createCardEdge(p: CompassPlace, i: number): Mesh {
 export function createLubber(p: CompassPlace): Mesh {
   const [, winH] = windowSize(p);
   const thick = 0.0015;
-  const geometry = mergeParts([{ geometry: new BoxGeometry(p.band * 0.06, 2 * winH, thick), color: LUBBER, position: [0, 0, p.lubberFront - thick / 2] }]);
+  const geometry = mergeParts([
+    { geometry: new BoxGeometry(p.band * 0.06, 2 * winH, thick), color: LUBBER, position: [0, 0, p.lubberFront - thick / 2] },
+  ]);
   const mesh = new Mesh(geometry, new MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   mesh.name = `Compass Lubber ${p.id}`;
   return mesh;

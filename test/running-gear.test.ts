@@ -60,10 +60,11 @@ describe('AI tanks running gear', () => {
         }
       });
 
-      it('sets the bottom run\'s shoes on the ground', () => {
+      it("sets the bottom run's shoes on the ground", () => {
         const { points, normals } = sampleTrack(gear);
         let lowest = Infinity;
-        for (let k = 0; k < points.length; k++) lowest = Math.min(lowest, points[k][1] + normals[k][1] * (gear.track.thickness + gear.track.cleat));
+        for (let k = 0; k < points.length; k++)
+          lowest = Math.min(lowest, points[k][1] + normals[k][1] * (gear.track.thickness + gear.track.cleat));
         expect(lowest).toBeCloseTo(0, 3);
       });
 
@@ -82,7 +83,7 @@ describe('AI tanks running gear', () => {
         }
       });
 
-      it('keeps the wheels inside the track\'s width and the housings and rollers clear of the hull', () => {
+      it("keeps the wheels inside the track's width and the housings and rollers clear of the hull", () => {
         expect(gear.wheelWidth).toBeLessThan(gear.track.width);
         expect(gear.track.x - gear.track.width / 2).toBeGreaterThan(gear.hullSide);
       });
@@ -111,7 +112,11 @@ describe('AI tanks running gear', () => {
             if (n.x * Math.sign(centroid.x) < 0) inward++;
           }
           // The shoes' tops face away from the loop (on a convex loop, away from any point inside it).
-          if (Math.abs(n.x) < 1e-3 && outsideLoop(loop, centroid.z, centroid.y) && distanceToLoop(loop, centroid.z, centroid.y) > gear.track.thickness + gear.track.cleat * 0.8) {
+          if (
+            Math.abs(n.x) < 1e-3 &&
+            outsideLoop(loop, centroid.z, centroid.y) &&
+            distanceToLoop(loop, centroid.z, centroid.y) > gear.track.thickness + gear.track.cleat * 0.8
+          ) {
             if ((centroid.z - mz) * n.z + (centroid.y - my) * n.y <= 0) inward++;
             tops++;
           }

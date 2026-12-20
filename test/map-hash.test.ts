@@ -14,7 +14,16 @@
 import { BufferGeometry, Mesh } from '@iwsdk/core';
 import { describe, expect, it } from 'vitest';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
-import { AI_TARGET_FIRST, armouredTargets, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, softTargets, TARGET_NAMES, targetFaces, type Vec3 } from '../src/sim/ballistics.js';
+import {
+  AI_TARGET_FIRST,
+  armouredTargets,
+  COURSE_TARGET_FIRST,
+  ENEMY_TARGET_FIRST,
+  softTargets,
+  TARGET_NAMES,
+  targetFaces,
+  type Vec3,
+} from '../src/sim/ballistics.js';
 import { COLUMN_ROUTE } from '../src/sim/column.js';
 import { BOX_Z, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
 import { COURSE_ROUTE, RACE_ROUTE, ROUTE } from '../src/sim/crew-bot.js';
@@ -148,7 +157,10 @@ describe('the training map is the world as it was', () => {
   it('has the same targets', () => {
     // The AI fight's enemy tanks' faces (F5.20) come after the map's own targets and aren't the map's: the hash stops short of them.
     const own = (list: readonly unknown[]) => list.slice(0, AI_TARGET_FIRST);
-    check('TARGETS', of([own(targetFaces()), own(softTargets()), own(armouredTargets()), own(TARGET_NAMES), COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]));
+    check(
+      'TARGETS',
+      of([own(targetFaces()), own(softTargets()), own(armouredTargets()), own(TARGET_NAMES), COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]),
+    );
     check('RANGE', of([RANGE_TARGETS, MARKER_RANGES, ROAD, FOG]));
     check('COURSE', of([COURSE_TARGETS, BOX_Z, COURSE_START, OBSTACLE_SPOTS]));
   });
@@ -195,7 +207,9 @@ describe('the training map is the world as it was', () => {
       if (!(o instanceof Mesh)) return;
       const g = o.geometry as BufferGeometry;
       const names = Object.keys(g.attributes).sort();
-      parts.push(`${o.name}|${names.join(',')}|${names.map((n) => hash(Array.from(g.attributes[n].array as ArrayLike<number>, (v) => Math.round(v * 1e4)).join(','))).join(',')}|${g.index ? hash(Array.from(g.index.array).join(',')) : '-'}`);
+      parts.push(
+        `${o.name}|${names.join(',')}|${names.map((n) => hash(Array.from(g.attributes[n].array as ArrayLike<number>, (v) => Math.round(v * 1e4)).join(','))).join(',')}|${g.index ? hash(Array.from(g.index.array).join(',')) : '-'}`,
+      );
     });
     check('DRAWN', hash(parts.join('\n')));
   });

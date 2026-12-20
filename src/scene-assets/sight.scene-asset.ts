@@ -31,7 +31,9 @@ const RISER = { width: 0.07, depth: 0.06, back: 0.01 } as const;
 /** The roof bracket's post, this far in front of the lens, m (ahead of the gunner's forehead and outside the hatch). */
 const BRACKET_Z = -0.25;
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 /**
  * The eyepiece half, in sight space (the lens's middle at the origin,
@@ -50,11 +52,25 @@ export function createSightEyepiece(): Mesh {
   const roof = TURRET.roof - EYEPIECE[1];
   const parts: Part[] = [
     // The arm, ending in the middle of the riser.
-    { geometry: new CylinderGeometry(ARM_RADIUS, ARM_RADIUS, armLength, 12, 1), color: STEEL, position: [0, 0, -ARM_BACK - armLength / 2], rotation: [Math.PI / 2, 0, 0] },
+    {
+      geometry: new CylinderGeometry(ARM_RADIUS, ARM_RADIUS, armLength, 12, 1),
+      color: STEEL,
+      position: [0, 0, -ARM_BACK - armLength / 2],
+      rotation: [Math.PI / 2, 0, 0],
+    },
     // A band round the arm behind the eyecup, so it reads as an eyepiece.
-    { geometry: new CylinderGeometry(ARM_RADIUS + 0.006, ARM_RADIUS + 0.006, 0.05, 12, 1), color: STEEL_DARK, position: [0, 0, -ARM_BACK - 0.04], rotation: [Math.PI / 2, 0, 0] },
+    {
+      geometry: new CylinderGeometry(ARM_RADIUS + 0.006, ARM_RADIUS + 0.006, 0.05, 12, 1),
+      color: STEEL_DARK,
+      position: [0, 0, -ARM_BACK - 0.04],
+      rotation: [Math.PI / 2, 0, 0],
+    },
     // The riser, from inside the drum to inside the arm.
-    { geometry: new BoxGeometry(RISER.width, riserTop - riserBottom, RISER.depth), color: STEEL_DARK, position: [0, (riserTop + riserBottom) / 2, riserZ] },
+    {
+      geometry: new BoxGeometry(RISER.width, riserTop - riserBottom, RISER.depth),
+      color: STEEL_DARK,
+      position: [0, (riserTop + riserBottom) / 2, riserZ],
+    },
     // The knuckle's drum, coaxial with the trunnions; its front is inside the front plate.
     { geometry: drum, color: STEEL, position: knuckle },
     // Bracket: a plate under the roof and a post down into the top of the arm.
@@ -81,7 +97,11 @@ export function createSightHead(): Mesh {
   // Facing forward (-Z).
   glass.rotateY(Math.PI);
   const parts: Part[] = [
-    { geometry: new BoxGeometry(HOOD.width, HOOD.height, HOOD.depth), color: STEEL_DARK, position: [OBJECTIVE[0], OBJECTIVE[1], (back + front) / 2] },
+    {
+      geometry: new BoxGeometry(HOOD.width, HOOD.height, HOOD.depth),
+      color: STEEL_DARK,
+      position: [OBJECTIVE[0], OBJECTIVE[1], (back + front) / 2],
+    },
     { geometry: glass, color: GLASS, position: [OBJECTIVE[0], OBJECTIVE[1], OBJECTIVE[2]] },
   ];
   const mesh = new Mesh(mergeParts(parts, interiorFinish), material);

@@ -41,7 +41,7 @@ function run(s: TankDrive, controls: DriverControls, seconds: number, each?: (s:
 }
 
 describe('gearbox (F1.16)', () => {
-  it('has the Sherman\'s five speeds, 5th at the tank\'s top speed, and a slow reverse', () => {
+  it("has the Sherman's five speeds, 5th at the tank's top speed, and a slow reverse", () => {
     const kmh = GEARS.slice(1, TOP_GEAR + 1).map((g) => g.top * 3.6);
     expect(kmh[4]).toBeCloseTo(MAX_SPEED * 3.6, 6);
     expect(kmh[0]).toBeCloseTo(3.4, 1);
@@ -111,7 +111,7 @@ describe('gearbox (F1.16)', () => {
       expect(s.gear).toBe(2);
     });
 
-    it('doesn\'t creep at a standstill with the accelerator released', () => {
+    it("doesn't creep at a standstill with the accelerator released", () => {
       const s = run(createTankDrive(), c(1, 0, 'stick'), 5);
       expect(s.gear).toBe(1);
       expect(s.speed).toBe(0);
@@ -160,7 +160,7 @@ describe('gearbox (F1.16)', () => {
         expect(s.speed).toBeGreaterThan(GEARS[1].top * 2);
       });
 
-      it('reverse still won\'t go in on the move, clutch or not', () => {
+      it("reverse still won't go in on the move, clutch or not", () => {
         const s = inFourth();
         run(s, c(REVERSE, 0, 'clutch', 1), 0.3);
         expect(s.grinding).toBe(true);
@@ -285,9 +285,12 @@ describe('gearbox (F1.16)', () => {
 });
 
 describe('the hand throttle sets cruising revs (headset feedback, 31 October 2026)', () => {
-  const t = (gear: Gear, accel: number, mode: GearboxMode, throttle: number, clutch = 0): DriverControls => ({ ...c(gear, accel, mode, clutch), throttle });
+  const t = (gear: Gear, accel: number, mode: GearboxMode, throttle: number, clutch = 0): DriverControls => ({
+    ...c(gear, accel, mode, clutch),
+    throttle,
+  });
 
-  it('with a Sherman\'s controls it drives the tank with the accelerator let go, at the speed its revs give in the gear', () => {
+  it("with a Sherman's controls it drives the tank with the accelerator let go, at the speed its revs give in the gear", () => {
     const s = run(createTankDrive(), t(3, 0, 'stick', 0.5), 25);
     expect(s.gear).toBe(3);
     // Half open: half the range above idle, 1700 rpm.
@@ -302,7 +305,7 @@ describe('the hand throttle sets cruising revs (headset feedback, 31 October 202
     expect(k.speed).toBeCloseTo((1700 / MAX_RPM) * GEARS[2].top, 1);
   });
 
-  it('the accelerator adds to it but can\'t take it below; lowering the hand throttle brings the revs down', () => {
+  it("the accelerator adds to it but can't take it below; lowering the hand throttle brings the revs down", () => {
     const s = run(createTankDrive(), t(3, 1, 'stick', 0.5), 25);
     expect(s.speed).toBeCloseTo(GEARS[3].top, 1);
     // The accelerator let go: back to the hand throttle's cruise, not to idle.
@@ -335,7 +338,7 @@ describe('the governor eases the revs into the top (John, 28 November 2026)', ()
     expect(governorShare(NEUTRAL, 0, 1)).toBe(1);
   });
 
-  it('in 3rd at full throttle the pull fades over the last GOVERNOR_BAND rpm, and the tank still reaches the gear\'s top', () => {
+  it("in 3rd at full throttle the pull fades over the last GOVERNOR_BAND rpm, and the tank still reaches the gear's top", () => {
     const s = createTankDrive();
     run(s, c(2, 1, 'stick'), 3);
     const third = c(3, 1, 'stick');

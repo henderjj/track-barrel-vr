@@ -71,17 +71,20 @@ const OPEN_Z = -150;
 
 const open: SpotSituation = { range: 300, view: 'full', moving: false, fired: false, alert: false, driving: false };
 
-describe('the fight\'s tuning (F3.10)', () => {
-  it('starts at the recommended values, each one of its row\'s choices', () => {
+describe("the fight's tuning (F3.10)", () => {
+  it("starts at the recommended values, each one of its row's choices", () => {
     for (const row of TUNE_ROWS) {
-      expect(row.options.some(([v]) => v === DEFAULT_TUNING[row.key]), row.key).toBe(true);
+      expect(
+        row.options.some(([v]) => v === DEFAULT_TUNING[row.key]),
+        row.key,
+      ).toBe(true);
       expect(row.options.length).toBeLessThanOrEqual(4);
     }
     expect(DEFAULT_TUNING.knockOut).toBe(DAMAGE.knockOut);
     expect(tuningLine(DEFAULT_TUNING)).toBe('Recommended tuning');
   });
 
-  it('takes only a row\'s choices, and reads back what it sent or kept', () => {
+  it("takes only a row's choices, and reads back what it sent or kept", () => {
     const t = defaultTuning();
     expect(setTune(t, 'aim', 1.4)).toBe(true);
     expect(setTune(t, 'aim', 1.3)).toBe(false);
@@ -114,7 +117,7 @@ describe('spotting (F3.10)', () => {
     expect(spotTime(open, 0)).toBe(0);
   });
 
-  it('holds a gun\'s fire until it has spotted the tank, then lays and fires', () => {
+  it("holds a gun's fire until it has spotted the tank, then lays and fires", () => {
     const b = gunA();
     const tank = onLane(OPEN_Z);
     expect(b.viewOf(0, tank, seeAll)).toBe('full');
@@ -163,7 +166,7 @@ describe('spotting (F3.10)', () => {
 });
 
 describe('cover along the lane (F3.10)', () => {
-  it('stands just off the lane\'s flat strip, clear of the road\'s boards and markers and the other obstacles', () => {
+  it("stands just off the lane's flat strip, clear of the road's boards and markers and the other obstacles", () => {
     expect(LANE_WALLS.length).toBe(7);
     for (const w of LANE_WALLS) {
       expect(OBSTACLES).toContain(w);
@@ -183,7 +186,7 @@ describe('cover along the lane (F3.10)', () => {
     }
   });
 
-  it('a wall hides a tank\'s hull but not its turret; a house hides all of it; open ground nothing', () => {
+  it("a wall hides a tank's hull but not its turret; a house hides all of it; open ground nothing", () => {
     const w = LANE_WALLS[0];
     const g = groundHeight(w.x, w.z);
     expect(obstaclesBlock([w.x - 30, g + 1, w.z], [w.x + 30, g + 1, w.z])).toBe(true);
@@ -196,13 +199,17 @@ describe('cover along the lane (F3.10)', () => {
     expect(obstaclesBlock([house.x - 40 + 800, h + 2.4, house.z], [house.x + 40 + 800, h + 2.4, house.z])).toBe(true);
   });
 
-  it('puts a tank halted behind a wall hull down to the guns, and leaves each Meet spot in the enemy\'s sight', () => {
+  it("puts a tank halted behind a wall hull down to the guns, and leaves each Meet spot in the enemy's sight", () => {
     const b = new EnemyBattery();
     // Behind the first wall, gun A sees only the turret: the wall, not the ground, hides the hull.
     const w = LANE_WALLS[0];
     const tank = onLane(w.z);
     expect(b.viewOf(0, tank, seeAll)).toBe('turret');
-    const muzzle: [number, number, number] = [ENEMY_GUNS[0].x, groundHeight(ENEMY_GUNS[0].x, ENEMY_GUNS[0].z) + ENEMY_GUN.muzzleHeight, ENEMY_GUNS[0].z];
+    const muzzle: [number, number, number] = [
+      ENEMY_GUNS[0].x,
+      groundHeight(ENEMY_GUNS[0].x, ENEMY_GUNS[0].z) + ENEMY_GUN.muzzleHeight,
+      ENEMY_GUNS[0].z,
+    ];
     const hull: [number, number, number] = [0, tank.ground + HULL_SIGHT, w.z];
     expect(groundBlocks(muzzle, hull)).toBe(false);
     expect(obstaclesBlock(muzzle, hull)).toBe(true);
@@ -251,7 +258,9 @@ describe('hit boxes, aim and armour (F3.10)', () => {
       const random = rng(8);
       let n = 0;
       // Square on the front plate at 400 m: about 91 mm against about 112.
-      for (let k = 0; k < 500; k++) if (resolveDamage([0, 1, -400], [0, 1.2, -1], 400, { x: 0, z: 0, ground: 0, heading: 0, turretYaw: 0 }, random, armour).through) n++;
+      for (let k = 0; k < 500; k++)
+        if (resolveDamage([0, 1, -400], [0, 1.2, -1], 400, { x: 0, z: 0, ground: 0, heading: 0, turretYaw: 0 }, random, armour).through)
+          n++;
       return n;
     };
     expect(through(0.8)).toBeLessThan(through(1));
@@ -312,7 +321,10 @@ describe('the scenario, Advance to contact (F3.10)', () => {
     l.start(DEFAULT_TUNING);
     expect(l.step(65, at(-200, { out: true, hits: 4, through: 3, shots: 12, spotted: true }))).toBe(true);
     expect(l.snap.phase).toBe('lost');
-    expect(debriefLines(l.snap)).toEqual(['Knocked out after 1:05', '0 of 3 enemies out, spotted at 1:05, 4 hits taken of 12 shots, 3 through']);
+    expect(debriefLines(l.snap)).toEqual([
+      'Knocked out after 1:05',
+      '0 of 3 enemies out, spotted at 1:05, 4 hits taken of 12 shots, 3 through',
+    ]);
     // Over, it stays as it ended.
     expect(l.step(10, at(-600))).toBe(false);
     expect(l.snap.time).toBe(65);
@@ -346,7 +358,12 @@ describe('the scenario, Advance to contact (F3.10)', () => {
         let t = 0;
         for (; t < 600 && !s.out; t += 0.1) {
           b.step(0.1, tank, seeAll, out);
-          for (const shot of out) if (shot.hit) applyHit(s, resolveDamage(shot.from, shot.to, shot.range, { x: 0, z, ground: tank.ground, heading: 0, turretYaw: 0 }, random));
+          for (const shot of out)
+            if (shot.hit)
+              applyHit(
+                s,
+                resolveDamage(shot.from, shot.to, shot.range, { x: 0, z, ground: tank.ground, heading: 0, turretYaw: 0 }, random),
+              );
         }
         times.push(t);
       }

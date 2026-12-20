@@ -355,7 +355,14 @@ export function tankState(): Readonly<TankDrive> {
 export function driveStatus(): string {
   const s = active?.shown;
   if (s == null) return '';
-  const who = seating.mine === 'driver' ? 'You drive' : crewIn('driver') ? (seating.ai ? 'The AI crewmate drives' : 'Your crewmate drives') : 'Nobody drives';
+  const who =
+    seating.mine === 'driver'
+      ? 'You drive'
+      : crewIn('driver')
+        ? seating.ai
+          ? 'The AI crewmate drives'
+          : 'Your crewmate drives'
+        : 'Nobody drives';
   const gear = s.grinding ? 'grinding' : s.gear === NEUTRAL ? 'neutral' : `${GEARS[s.gear].name.toLowerCase()} gear`;
   const engine = s.running ? `${Math.round(s.rpm / 10) * 10} rpm` : s.cranking ? 'cranking' : 'engine off';
   return `${who}: ${kmh(s)} km/h${s.speed < -0.05 ? ' backwards' : ''}, ${gear}, ${engine}`;
@@ -612,13 +619,27 @@ export class DriveSystem extends createSystem({}) {
         copyTankDrive(self.sim, self.shown);
       },
       drawnAt: (x, y, z) => (self.ground ? self.ground.localToWorld(new Vector3(x, y, z)).toArray() : []),
-      get vignetteAlpha() { return self.vignette.material.uniforms.uAlpha.value as number; },
-      get bumps() { return self.bumps; },
-      get crewBumps() { return self.theirBumps; },
-      get sign() { return self.sign.visible ? self.signText : ''; },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
-      get lateFrames() { return self.buffer.late; },
+      get vignetteAlpha() {
+        return self.vignette.material.uniforms.uAlpha.value as number;
+      },
+      get bumps() {
+        return self.bumps;
+      },
+      get crewBumps() {
+        return self.theirBumps;
+      },
+      get sign() {
+        return self.sign.visible ? self.signText : '';
+      },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
+      get lateFrames() {
+        return self.buffer.late;
+      },
     };
   }
 
@@ -840,9 +861,11 @@ export class DriveSystem extends createSystem({}) {
       const pointing = gameMenu.open || startScreen.open;
       if (this.mode === 'clutch') {
         if (pointing) c.clutch = Math.max(c.clutch, this.heldClutch);
-        else if (pedalHandUse(handUse.left, true, drive.tillersHeld)) c.clutch = Math.max(c.clutch, pads.left?.getButtonValue(InputComponent.Trigger) ?? 0);
+        else if (pedalHandUse(handUse.left, true, drive.tillersHeld))
+          c.clutch = Math.max(c.clutch, pads.left?.getButtonValue(InputComponent.Trigger) ?? 0);
       }
-      if (real && !pointing && pedalHandUse(handUse.right, false, drive.tillersHeld)) c.accel = Math.max(c.accel, pads.right?.getButtonValue(InputComponent.Trigger) ?? 0);
+      if (real && !pointing && pedalHandUse(handUse.right, false, drive.tillersHeld))
+        c.accel = Math.max(c.accel, pads.right?.getButtonValue(InputComponent.Trigger) ?? 0);
       if (!pointing) this.heldClutch = c.clutch;
     }
     if (drive.tillersHeld) {
@@ -853,7 +876,9 @@ export class DriveSystem extends createSystem({}) {
       // play-test, 15 November 2026).
       if (vr && this.mode !== 'auto') {
         const pad = pads.right;
-        const step = this.gearFlick.step(stickY(pad?.gamepad.axes, pad?.gamepad.mapping, pad?.getAxesValues(InputComponent.Thumbstick)?.y ?? 0));
+        const step = this.gearFlick.step(
+          stickY(pad?.gamepad.axes, pad?.gamepad.mapping, pad?.getAxesValues(InputComponent.Thumbstick)?.y ?? 0),
+        );
         if (step !== 0) shiftBy(step);
         if (!gameMenu.open) this.faceButtonShift();
       }
@@ -885,7 +910,6 @@ export class DriveSystem extends createSystem({}) {
       c.clutch = o.clutch ?? c.clutch;
     }
   }
-
 
   /** A on the right controller changes up a gear, B down. */
   private faceButtonShift(): void {
@@ -1081,14 +1105,24 @@ export class DriveSystem extends createSystem({}) {
     if (this.starterHeld > 0.4 && this.starterHeld - delta <= 0.4) {
       const full = c.start === 'full';
       if (full && !c.battery) this.say('Nothing turns', 'Battery switch on first');
-      else if (s.starterRest > 0) this.say(s.stallCause === 'water' ? 'Engine drowned' : 'Starter too hot', s.stallCause === 'water' ? 'Let the water drain a few seconds' : 'Let it cool for a while');
+      else if (s.starterRest > 0)
+        this.say(
+          s.stallCause === 'water' ? 'Engine drowned' : 'Starter too hot',
+          s.stallCause === 'water' ? 'Let the water drain a few seconds' : 'Let it cool for a while',
+        );
       else if (!startable(s, c)) this.say('In gear', this.mode === 'clutch' ? 'Clutch in, or neutral, to start' : 'Neutral to start');
     }
     if (this.crankHeld > 4 && this.crankHeld - delta <= 4) {
-      this.say('It won\'t fire', c.start === 'full' && !c.ignition ? 'Ignition on'
-        : knocked ? 'Knocked out by a hit: it will not start until repaired'
-        : s.coolant > RESTART_COOLANT ? 'Too hot: let it cool below 110 °C'
-          : 'Choke out and the hand throttle a little open');
+      this.say(
+        "It won't fire",
+        c.start === 'full' && !c.ignition
+          ? 'Ignition on'
+          : knocked
+            ? 'Knocked out by a hit: it will not start until repaired'
+            : s.coolant > RESTART_COOLANT
+              ? 'Too hot: let it cool below 110 °C'
+              : 'Choke out and the hand throttle a little open',
+      );
     }
   }
 
@@ -1102,7 +1136,8 @@ export class DriveSystem extends createSystem({}) {
     const s = this.shown;
     const mine = seating.mine === 'driver';
     if (s.thrown !== this.thrownSeen) {
-      if (s.thrown !== 0) this.say(`${s.thrown === 1 ? 'Left' : 'Right'} track thrown`, `The crew refit it: ${REFIT_SECONDS} s. Slow down for hard turns`);
+      if (s.thrown !== 0)
+        this.say(`${s.thrown === 1 ? 'Left' : 'Right'} track thrown`, `The crew refit it: ${REFIT_SECONDS} s. Slow down for hard turns`);
       else this.say('Track back on', 'Drive on');
       this.thrownSeen = s.thrown;
     }

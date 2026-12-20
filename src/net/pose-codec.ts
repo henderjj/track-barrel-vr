@@ -99,20 +99,43 @@ export function writePose(view: DataView, offset: number, p: PoseSample): number
   view.setInt16(offset + 2, clamp16(p.py * POS_SCALE));
   view.setInt16(offset + 4, clamp16(p.pz * POS_SCALE));
   // Smallest three: find the largest component, make it positive, drop it.
-  const ax = Math.abs(p.qx), ay = Math.abs(p.qy), az = Math.abs(p.qz), aw = Math.abs(p.qw);
+  const ax = Math.abs(p.qx),
+    ay = Math.abs(p.qy),
+    az = Math.abs(p.qz),
+    aw = Math.abs(p.qw);
   let largest = 3;
   let max = aw;
-  if (ax > max) { largest = 0; max = ax; }
-  if (ay > max) { largest = 1; max = ay; }
-  if (az > max) { largest = 2; max = az; }
+  if (ax > max) {
+    largest = 0;
+    max = ax;
+  }
+  if (ay > max) {
+    largest = 1;
+    max = ay;
+  }
+  if (az > max) {
+    largest = 2;
+    max = az;
+  }
   const big = largest === 0 ? p.qx : largest === 1 ? p.qy : largest === 2 ? p.qz : p.qw;
   const k = (big < 0 ? -1 : 1) * ROT_SCALE;
   view.setUint8(offset + 6, largest);
   let o = offset + 7;
-  if (largest !== 0) { view.setInt16(o, clamp16(p.qx * k)); o += 2; }
-  if (largest !== 1) { view.setInt16(o, clamp16(p.qy * k)); o += 2; }
-  if (largest !== 2) { view.setInt16(o, clamp16(p.qz * k)); o += 2; }
-  if (largest !== 3) { view.setInt16(o, clamp16(p.qw * k)); }
+  if (largest !== 0) {
+    view.setInt16(o, clamp16(p.qx * k));
+    o += 2;
+  }
+  if (largest !== 1) {
+    view.setInt16(o, clamp16(p.qy * k));
+    o += 2;
+  }
+  if (largest !== 2) {
+    view.setInt16(o, clamp16(p.qz * k));
+    o += 2;
+  }
+  if (largest !== 3) {
+    view.setInt16(o, clamp16(p.qw * k));
+  }
   return offset + 13;
 }
 
@@ -130,10 +153,30 @@ export function readPose(view: DataView, offset: number, out: PoseSample): numbe
   const sum = a * a + b * b + c * c;
   const d = Math.sqrt(Math.max(0, 1 - sum));
   switch (largest) {
-    case 0: out.qx = d; out.qy = a; out.qz = b; out.qw = c; break;
-    case 1: out.qx = a; out.qy = d; out.qz = b; out.qw = c; break;
-    case 2: out.qx = a; out.qy = b; out.qz = d; out.qw = c; break;
-    default: out.qx = a; out.qy = b; out.qz = c; out.qw = d; break;
+    case 0:
+      out.qx = d;
+      out.qy = a;
+      out.qz = b;
+      out.qw = c;
+      break;
+    case 1:
+      out.qx = a;
+      out.qy = d;
+      out.qz = b;
+      out.qw = c;
+      break;
+    case 2:
+      out.qx = a;
+      out.qy = b;
+      out.qz = d;
+      out.qw = c;
+      break;
+    default:
+      out.qx = a;
+      out.qy = b;
+      out.qz = c;
+      out.qw = d;
+      break;
   }
   return offset + 13;
 }

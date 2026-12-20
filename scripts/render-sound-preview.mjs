@@ -299,7 +299,9 @@ try {
     const result = await page.evaluate(([n, r]) => renderScene(n, r), [name, RATE]);
     const file = join(outDir, `tank-sounds-${name}.wav`);
     writeFileSync(file, wav(Buffer.from(result.pcm, 'base64'), RATE, 2));
-    console.log(`${file}: ${result.seconds} s, peak ${result.peak.toFixed(3)}, rendered in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    console.log(
+      `${file}: ${result.seconds} s, peak ${result.peak.toFixed(3)}, rendered in ${((Date.now() - started) / 1000).toFixed(1)} s`,
+    );
   }
 } finally {
   await browser.close();

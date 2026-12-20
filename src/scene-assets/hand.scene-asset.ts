@@ -85,10 +85,8 @@ const OVERLAP = 0.008;
  * leaves the fist up and back along +Y and +Z rather than straight back.
  */
 const WRIST_IN_GRIP = new Matrix4().fromArray([
-  -0.19326625764369965, -0.700115978717804, 0.6873756647109985, 0,
-  0.9811022877693176, -0.13126900792121887, 0.14215001463890076, 0,
-  -0.009290123358368874, 0.7018587589263916, 0.7122553586959839, 0,
-  0.04728994518518448, 0.03910332918167114, 0.07807964831590652, 1,
+  -0.19326625764369965, -0.700115978717804, 0.6873756647109985, 0, 0.9811022877693176, -0.13126900792121887, 0.14215001463890076, 0,
+  -0.009290123358368874, 0.7018587589263916, 0.7122553586959839, 0, 0.04728994518518448, 0.03910332918167114, 0.07807964831590652, 1,
 ]);
 const MIRROR_X = new Matrix4().makeScale(-1, 1, 1);
 /**
@@ -266,8 +264,20 @@ function boneParts(coat: number): Part[][] {
     // Gauntlet cuff, closed at the back, with a band of coat colour round
     // its open end so each crew member's hands show whose they are. No arm:
     // hands alone (John, 2026-10-10, after the arm angles never looked right).
-    { geometry: new CylinderGeometry(0.05, 0.042, 0.05, 7), color: LEATHER, position: [0, -0.005, 0.02], rotation: [Math.PI / 2, 0, 0], scale: [1, 1, 0.8] },
-    { geometry: new CylinderGeometry(0.053, 0.051, 0.018, 7), color: coat, position: [0, -0.005, 0.052], rotation: [Math.PI / 2, 0, 0], scale: [1, 1, 0.8] },
+    {
+      geometry: new CylinderGeometry(0.05, 0.042, 0.05, 7),
+      color: LEATHER,
+      position: [0, -0.005, 0.02],
+      rotation: [Math.PI / 2, 0, 0],
+      scale: [1, 1, 0.8],
+    },
+    {
+      geometry: new CylinderGeometry(0.053, 0.051, 0.018, 7),
+      color: coat,
+      position: [0, -0.005, 0.052],
+      rotation: [Math.PI / 2, 0, 0],
+      scale: [1, 1, 0.8],
+    },
   ]);
   for (const finger of FINGERS) {
     for (let s = 0; s < 3; s++) {
@@ -367,10 +377,16 @@ export class PosedHand {
   readonly mesh: SkinnedMesh;
   private readonly bones: Bone[];
 
-  constructor(coat: number, readonly side: 'left' | 'right') {
+  constructor(
+    coat: number,
+    readonly side: 'left' | 'right',
+  ) {
     this.bones = createBones(side);
     poseBones(this.bones, BIND_POSE);
-    this.mesh = new SkinnedMesh(handGeometry(coat, side), litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 })));
+    this.mesh = new SkinnedMesh(
+      handGeometry(coat, side),
+      litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 })),
+    );
     this.mesh.add(this.bones[0]);
     this.mesh.updateMatrixWorld(true);
     this.mesh.bind(new Skeleton(this.bones), new Matrix4());
@@ -402,7 +418,10 @@ export class PosedHand {
    */
   cuff(point: Vector3, dir: Vector3): void {
     const mirror = this.side === 'left' ? -1 : 1;
-    point.set(CUFF_POINT.x * mirror, CUFF_POINT.y, CUFF_POINT.z).applyQuaternion(this.mesh.quaternion).add(this.mesh.position);
+    point
+      .set(CUFF_POINT.x * mirror, CUFF_POINT.y, CUFF_POINT.z)
+      .applyQuaternion(this.mesh.quaternion)
+      .add(this.mesh.position);
     dir.set(CUFF_DIR.x * mirror, CUFF_DIR.y, CUFF_DIR.z).applyQuaternion(this.mesh.quaternion);
   }
 

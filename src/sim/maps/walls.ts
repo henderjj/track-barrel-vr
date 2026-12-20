@@ -103,7 +103,17 @@ function lay(kind: 'wall' | 'fence', pts: readonly P[], half: number, how: LineL
     // Each piece a step above or below its neighbours, the ring's last never level with its first.
     if (closed && k === n - 1 && n > 1 && step === 0) step = 1;
     const height = kind === 'fence' ? how.height : how.height + step * HEIGHT_STEP;
-    out.push(block(kind, (a[0] + b[0]) / 2 + ux * shift, (a[1] + b[1]) / 2 + uz * shift, length / 2 + (before + after) / 2, half, Math.atan2(-dz, dx), height));
+    out.push(
+      block(
+        kind,
+        (a[0] + b[0]) / 2 + ux * shift,
+        (a[1] + b[1]) / 2 + uz * shift,
+        length / 2 + (before + after) / 2,
+        half,
+        Math.atan2(-dz, dx),
+        height,
+      ),
+    );
     step = (step + 1) % 3;
   }
   return out;
@@ -142,7 +152,9 @@ export function stoneWall(pts: readonly P[], how: LineLay, gates: readonly numbe
 
 /** A post-and-rail fence along `pts` (stops a tank, hides nothing), open at its gates (`gates` m along it, each `gate` m wide). */
 export function railFence(pts: readonly P[], seed: number, gates: readonly number[] = [], gate = 8): Obstacle[] {
-  return gapped(pts, gates, gate).flatMap((run, k) => lay('fence', run, FENCE_HALF, { height: FENCE_HEIGHT, piece: 12, kink: 0.4, seed: seed + k }));
+  return gapped(pts, gates, gate).flatMap((run, k) =>
+    lay('fence', run, FENCE_HALF, { height: FENCE_HEIGHT, piece: 12, kink: 0.4, seed: seed + k }),
+  );
 }
 
 /** Where a road is `s` m along it, and the unit ways along it and to its left (seen travelling along it). */

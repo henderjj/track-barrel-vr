@@ -312,7 +312,8 @@ export class TrainingSystem extends createSystem({}) {
         this.done.clear();
         this.save();
       },
-      lessons: () => LESSONS.map((l) => ({ id: l.id, course: COURSE_NAMES[l.course], title: l.title, steps: l.steps.length, choice: l.choice ?? '' })),
+      lessons: () =>
+        LESSONS.map((l) => ({ id: l.id, course: COURSE_NAMES[l.course], title: l.title, steps: l.steps.length, choice: l.choice ?? '' })),
     };
     (window as unknown as { __training: TrainingDebug }).__training = debug;
     this.cleanupFuncs.push(() => {

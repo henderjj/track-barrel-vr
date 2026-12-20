@@ -289,7 +289,10 @@ export function roadLayout(roads: readonly MapRoad[]): { ribbons: RoadRibbon[]; 
         for (let j = 1; j < b.pts.length; j++) {
           const hit = segHit(a.pts[i - 1], a.pts[i], b.pts[j - 1], b.pts[j]);
           if (!hit) continue;
-          const at: P = [a.pts[i - 1][0] + (a.pts[i][0] - a.pts[i - 1][0]) * hit[0], a.pts[i - 1][1] + (a.pts[i][1] - a.pts[i - 1][1]) * hit[0]];
+          const at: P = [
+            a.pts[i - 1][0] + (a.pts[i][0] - a.pts[i - 1][0]) * hit[0],
+            a.pts[i - 1][1] + (a.pts[i][1] - a.pts[i - 1][1]) * hit[0],
+          ];
           // An end run on to a road is that junction already.
           if (junctions.some((jn) => dist(jn.at, at) < a.half + b.half + 2)) continue;
           const arms: Arm[] = [];

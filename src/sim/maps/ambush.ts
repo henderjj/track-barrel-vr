@@ -94,7 +94,17 @@ const FIELD_WALLS: readonly Obstacle[] = [-102, -68, -34, 34, 68, 102].map((x) =
  * the ambush spot stood half a metre above it) and the wall and the tank
  * behind it stand within a centimetre of one height.
  */
-const RISE: Relief = { kind: 'ridge', crest: AMBUSH_WALL.z, west: -200, east: 200, fade: 120, height: 1.2, ahead: 200, behind: 160, blend: 32 };
+const RISE: Relief = {
+  kind: 'ridge',
+  crest: AMBUSH_WALL.z,
+  west: -200,
+  east: 200,
+  fade: 120,
+  height: 1.2,
+  ahead: 200,
+  behind: 160,
+  blend: 32,
+};
 
 /**
  * A low spur east of the field, 3 m high, running north towards the road

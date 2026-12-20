@@ -23,7 +23,13 @@ export interface GearWheel {
 /** One tank's running gear, both sides alike (mirrored in x). */
 export interface RunningGear {
   /** The track: its middle across (x = ±x), its width, the link's plate's thickness, how far each shoe's cleat stands off it and how long a link is, m. */
-  readonly track: { readonly x: number; readonly width: number; readonly thickness: number; readonly cleat: number; readonly pitch: number };
+  readonly track: {
+    readonly x: number;
+    readonly width: number;
+    readonly thickness: number;
+    readonly cleat: number;
+    readonly pitch: number;
+  };
   /** Each road wheel's width across, and the bogies (pairs of road wheels on one housing): their middles, z, or none for wheels sprung apart. */
   readonly wheelWidth: number;
   readonly roadWheels: readonly GearWheel[];
@@ -61,7 +67,9 @@ const ALLY_BOGIES = [1.37, -0.19, -1.74] as const;
 export const ALLY_GEAR: RunningGear = {
   track: ALLY_TRACK,
   wheelWidth: 0.24,
-  roadWheels: ALLY_BOGIES.flatMap((z) => [-1, 1].map((s) => ({ z: z + s * 0.28, y: onGround(ALLY_WHEEL_RADIUS, ALLY_TRACK), radius: ALLY_WHEEL_RADIUS }))),
+  roadWheels: ALLY_BOGIES.flatMap((z) =>
+    [-1, 1].map((s) => ({ z: z + s * 0.28, y: onGround(ALLY_WHEEL_RADIUS, ALLY_TRACK), radius: ALLY_WHEEL_RADIUS })),
+  ),
   bogies: ALLY_BOGIES,
   housing: { bottom: 0.5, top: 0.74, halfLength: 0.24 },
   hullSide: 0.8,
@@ -83,7 +91,9 @@ const ENEMY_BOGIES = [1.65, 0.55, -0.55, -1.65] as const;
 export const ENEMY_GEAR: RunningGear = {
   track: ENEMY_TRACK,
   wheelWidth: 0.26,
-  roadWheels: ENEMY_BOGIES.flatMap((z) => [-1, 1].map((s) => ({ z: z + s * 0.29, y: onGround(ENEMY_WHEEL_RADIUS, ENEMY_TRACK), radius: ENEMY_WHEEL_RADIUS }))),
+  roadWheels: ENEMY_BOGIES.flatMap((z) =>
+    [-1, 1].map((s) => ({ z: z + s * 0.29, y: onGround(ENEMY_WHEEL_RADIUS, ENEMY_TRACK), radius: ENEMY_WHEEL_RADIUS })),
+  ),
   bogies: ENEMY_BOGIES,
   housing: { bottom: 0.26, top: 0.44, halfLength: 0.13 },
   hullSide: 0.93,
@@ -151,7 +161,12 @@ export function sampleTrack(gear: RunningGear): LoopSamples {
   const loop = trackInside(gear);
   // Start at the bottom run's lowest point under the middle, so both sides' links line up the same.
   let start = 0;
-  for (let i = 1; i < loop.length; i++) if (loop[i][1] < loop[start][1] - 1e-9 || (Math.abs(loop[i][1] - loop[start][1]) < 1e-9 && Math.abs(loop[i][0]) < Math.abs(loop[start][0]))) start = i;
+  for (let i = 1; i < loop.length; i++)
+    if (
+      loop[i][1] < loop[start][1] - 1e-9 ||
+      (Math.abs(loop[i][1] - loop[start][1]) < 1e-9 && Math.abs(loop[i][0]) < Math.abs(loop[start][0]))
+    )
+      start = i;
   const ring = [...loop.slice(start), ...loop.slice(0, start)];
   const total = loopLength(ring);
   const count = linkCount(gear) * SAMPLES_A_LINK;

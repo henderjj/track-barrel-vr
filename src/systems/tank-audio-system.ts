@@ -173,7 +173,16 @@ export class TankAudioSystem extends createSystem({}) {
   private readonly ducker = new Ducker();
   private readonly cues = new SoundCues();
   private readonly cueOut = createCues();
-  private readonly cueState: CueState = { gear: 0, grinding: false, bumps: 0, lever: 0, rammed: false, running: true, stalls: 0, coughs: 0 };
+  private readonly cueState: CueState = {
+    gear: 0,
+    grinding: false,
+    bumps: 0,
+    lever: 0,
+    rammed: false,
+    running: true,
+    stalls: 0,
+    coughs: 0,
+  };
   private readonly squeakTimer = new SqueakTimer();
   private readonly squeakOut = createSqueak();
   private squeakCount = 0;
@@ -370,7 +379,18 @@ export class TankAudioSystem extends createSystem({}) {
     const t = ctx.currentTime;
     this.forward.set(0, 0, -1).applyQuaternion(this.earTurn);
     this.up.set(0, 1, 0).applyQuaternion(this.earTurn);
-    graph.setListener(this.ear.x, this.ear.y, this.ear.z, this.forward.x, this.forward.y, this.forward.z, this.up.x, this.up.y, this.up.z, t);
+    graph.setListener(
+      this.ear.x,
+      this.ear.y,
+      this.ear.z,
+      this.forward.x,
+      this.forward.y,
+      this.forward.z,
+      this.up.x,
+      this.up.y,
+      this.up.z,
+      t,
+    );
 
     this.paramClock += dt;
     if (this.paramClock < 1 / PARAM_HZ) return;
@@ -433,7 +453,9 @@ export class TankAudioSystem extends createSystem({}) {
   /** Practice → Tank sounds → Run through: pressed again while it runs, it stops. */
   startTour(from = 0, hold = false): void {
     const stop = this.touring();
-    console.info(`[Audio] Practice: run through the continuous sounds${stop ? ' stopped' : from > 0 ? ` from ${from} s${hold ? ', held' : ''}` : ''}`);
+    console.info(
+      `[Audio] Practice: run through the continuous sounds${stop ? ' stopped' : from > 0 ? ` from ${from} s${hold ? ', held' : ''}` : ''}`,
+    );
     this.tourAt = stop ? Number.NEGATIVE_INFINITY : performance.now() - from * 1000;
     this.tourHeld = !stop && hold ? from : null;
   }
@@ -485,6 +507,8 @@ export class TankAudioSystem extends createSystem({}) {
     } else {
       this.resume();
     }
-    console.info(`[Audio] volume: master ${volumeText(settings.sound)}, engine ${volumeText(settings.enginevol)}, effects ${volumeText(settings.effectsvol)}`);
+    console.info(
+      `[Audio] volume: master ${volumeText(settings.sound)}, engine ${volumeText(settings.enginevol)}, effects ${volumeText(settings.effectsvol)}`,
+    );
   }
 }

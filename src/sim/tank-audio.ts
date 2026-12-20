@@ -27,7 +27,20 @@ import type { SoundGroup } from './volume.js';
  * rammed home, the hull bumping into something; and the engine's (F1.17):
  * the starter cranking (a loop), the engine catching, a cough and a stall.
  */
-export const SOUND_IDS = ['clunk', 'grind', 'shot', 'breech', 'latch', 'casing', 'ram', 'bump', 'crank', 'catch', 'cough', 'stall'] as const;
+export const SOUND_IDS = [
+  'clunk',
+  'grind',
+  'shot',
+  'breech',
+  'latch',
+  'casing',
+  'ram',
+  'bump',
+  'crank',
+  'catch',
+  'cough',
+  'stall',
+] as const;
 /** The short sounds that loop while something lasts, rather than dying away. */
 export const LOOPED: readonly SoundId[] = ['grind', 'crank'];
 export type SoundId = (typeof SOUND_IDS)[number];
@@ -580,7 +593,18 @@ export interface TourState {
 }
 
 export function createTourState(): TourState {
-  return { rpm: IDLE_RPM, load: 0, left: 0, right: 0, inGear: false, traverse: 0, crank: 0, wheel: 0, leftGround: createFooting(), rightGround: createFooting() };
+  return {
+    rpm: IDLE_RPM,
+    load: 0,
+    left: 0,
+    right: 0,
+    inGear: false,
+    traverse: 0,
+    crank: 0,
+    wheel: 0,
+    leftGround: createFooting(),
+    rightGround: createFooting(),
+  };
 }
 
 /** How long the sound tour lasts, s. */
@@ -661,7 +685,8 @@ export function soundTour(t: number, out: TourState): TourState {
     // The power traverse: up to full speed, a stop, and slowly back.
     out.rpm = 1400;
     out.load = 0.2;
-    out.traverse = MAX_TRAVERSE * (ease(t, 29.3, 30.3) - ease(t, 31.3, 31.9)) - 0.3 * MAX_TRAVERSE * (ease(t, 32.2, 32.6) - ease(t, 33.4, 33.8));
+    out.traverse =
+      MAX_TRAVERSE * (ease(t, 29.3, 30.3) - ease(t, 31.3, 31.9)) - 0.3 * MAX_TRAVERSE * (ease(t, 32.2, 32.6) - ease(t, 33.4, 33.8));
   } else {
     // By hand: the traverse crank, then the elevation wheel.
     out.crank = 1.5 * (ease(t, 34, 34.3) - ease(t, 35.2, 35.5));

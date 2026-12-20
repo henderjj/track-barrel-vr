@@ -110,12 +110,28 @@ export function targetParts(i: number, dx = 0, dz = 0): Part[] {
   // of the plates it overlaps, so no two faces of different colours meet.
   if (kind === 'tank') {
     local.push({ geometry: new BoxGeometry(width * 0.8, height * 0.36, 0.14), color: SILHOUETTE, position: [0, bottom + height * 0.3, 0] });
-    local.push({ geometry: new BoxGeometry(width * 0.36, height * 0.24, 0.14), color: SILHOUETTE, position: [-width * 0.05, bottom + height * 0.58, 0] });
-    local.push({ geometry: new BoxGeometry(width * 0.38, 0.12, 0.16), color: SILHOUETTE, position: [width * 0.28, bottom + height * 0.6, 0] });
+    local.push({
+      geometry: new BoxGeometry(width * 0.36, height * 0.24, 0.14),
+      color: SILHOUETTE,
+      position: [-width * 0.05, bottom + height * 0.58, 0],
+    });
+    local.push({
+      geometry: new BoxGeometry(width * 0.38, 0.12, 0.16),
+      color: SILHOUETTE,
+      position: [width * 0.28, bottom + height * 0.6, 0],
+    });
   } else {
     // A gun: a low shield, the barrel out to one side and a wheel either end of it.
-    local.push({ geometry: new BoxGeometry(width * 0.62, height * 0.34, 0.14), color: SILHOUETTE, position: [-width * 0.08, bottom + height * 0.34, 0] });
-    local.push({ geometry: new BoxGeometry(width * 0.5, 0.1, 0.18), color: SILHOUETTE, position: [width * 0.3, bottom + height * 0.42, 0] });
+    local.push({
+      geometry: new BoxGeometry(width * 0.62, height * 0.34, 0.14),
+      color: SILHOUETTE,
+      position: [-width * 0.08, bottom + height * 0.34, 0],
+    });
+    local.push({
+      geometry: new BoxGeometry(width * 0.5, 0.1, 0.18),
+      color: SILHOUETTE,
+      position: [width * 0.3, bottom + height * 0.42, 0],
+    });
     for (const side of [-1, 1]) {
       const wheel = new CylinderGeometry(height * 0.14, height * 0.14, 0.18, 8, 1);
       wheel.rotateX(Math.PI / 2);

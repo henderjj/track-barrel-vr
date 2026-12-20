@@ -17,7 +17,26 @@ import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
 import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
 import { runOnProgress } from '../sim/ctf-zone.js';
-import { CaptureTheFlag, CTF, CTF_BRIEF_SAY, ctfBegun, ctfBrief, ctfClockNote, ctfLine, ctfNews, type CtfLength, type CtfPractice, type CtfSettings, type CtfShared, type CtfStyle, CTF_STYLES, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../sim/ctf.js';
+import {
+  CaptureTheFlag,
+  CTF,
+  CTF_BRIEF_SAY,
+  ctfBegun,
+  ctfBrief,
+  ctfClockNote,
+  ctfLine,
+  ctfNews,
+  type CtfLength,
+  type CtfPractice,
+  type CtfSettings,
+  type CtfShared,
+  type CtfStyle,
+  CTF_STYLES,
+  defaultCtfSettings,
+  flagHomes,
+  noCtf,
+  parseCtf,
+} from '../sim/ctf.js';
 import {
   type FightContext,
   type FightCrew,
@@ -41,7 +60,6 @@ import {
   ALLY,
   type AllySkill,
   type CrewTank,
-  MAX_ALLIES,
   noTroop,
   parseTroop,
   parseUnitShot,
@@ -446,7 +464,14 @@ export class UnitsSystem extends createSystem({}) {
       this.flashes.push(flash);
     }
     for (let k = 0; k < SHELLS; k++) {
-      const shell: Shell = { shot: null, firedAt: 0, tracer: add(createTracer()), dirt: add(createBurst(false)), hit: add(createBurst(true)), struck: true };
+      const shell: Shell = {
+        shot: null,
+        firedAt: 0,
+        tracer: add(createTracer()),
+        dirt: add(createBurst(false)),
+        hit: add(createBurst(true)),
+        struck: true,
+      };
       shell.tracer.visible = shell.dirt.visible = shell.hit.visible = false;
       this.shells.push(shell);
     }
@@ -526,7 +551,8 @@ export class UnitsSystem extends createSystem({}) {
       const k = target - AI_TARGET_FIRST;
       if (k >= 0 && k < AI_TANK_TARGETS) this.pendingKills.push({ id: MAX_SIDE + k, at: this.time + flight });
       // Their guns (F5.22): team 1's, after team 0's.
-      else if (k >= AI_TANK_TARGETS && k < AI_TARGETS) this.pendingKills.push({ id: GUN_FIRST + MAX_GUNS + (k - AI_TANK_TARGETS), at: this.time + flight });
+      else if (k >= AI_TANK_TARGETS && k < AI_TARGETS)
+        this.pendingKills.push({ id: GUN_FIRST + MAX_GUNS + (k - AI_TANK_TARGETS), at: this.time + flight });
     };
     decidedListeners.add(onDecided);
     // An enemy's shot at the crew: its flash gives it away to the allies, and it reloads before firing at one (host).
@@ -566,7 +592,9 @@ export class UnitsSystem extends createSystem({}) {
           alive: (self.drawnFlags[k] & UnitFlag.Alive) !== 0,
           moving: (self.drawnFlags[k] & UnitFlag.Moving) !== 0,
         })),
-        fight: self.troop.units.slice(0, self.troop.count).map((u) => ({ target: u.target, tracking: u.tracking, speed: u.speed, ready: u.ready })),
+        fight: self.troop.units
+          .slice(0, self.troop.count)
+          .map((u) => ({ target: u.target, tracking: u.tracking, speed: u.speed, ready: u.ready })),
         linesLast: self.troop.linesLast,
         packets: self.packets,
       }),
@@ -586,7 +614,16 @@ export class UnitsSystem extends createSystem({}) {
         return {
           ...self.shownSkirmish,
           size: self.skirmishSize,
-          fight: { ...shown, ids: [...shown.ids], names: [...shown.names], alive: [...shown.alive], immobile: [...shown.immobile], kills: [...shown.kills], by: [...shown.by], jobs: [...shown.jobs] },
+          fight: {
+            ...shown,
+            ids: [...shown.ids],
+            names: [...shown.names],
+            alive: [...shown.alive],
+            immobile: [...shown.immobile],
+            kills: [...shown.kills],
+            by: [...shown.by],
+            jobs: [...shown.jobs],
+          },
           drawn: Array.from({ length: self.drawnCount }, (_, id) => id)
             .filter((id) => self.drawnHere[id] === 1)
             .map((id) => ({
@@ -599,31 +636,37 @@ export class UnitsSystem extends createSystem({}) {
               alive: (self.drawnFlags[id] & UnitFlag.Alive) !== 0,
               moving: (self.drawnFlags[id] & UnitFlag.Moving) !== 0,
             })),
-          tanks: netLink.isHost && f.on
-            ? f.units
-                .filter((u) => u.present)
-                .map((u) => ({
-                  id: u.id,
-                  name: u.name,
-                  team: u.team,
-                  ai: u.ai,
-                  alive: u.alive,
-                  immobile: u.immobile,
-                  x: u.x,
-                  z: u.z,
-                  heading: u.heading,
-                  speed: u.speed,
-                  job: u.job.kind,
-                  jobAt: [u.job.x, u.job.z] as [number, number],
-                  branch: u.branch,
-                  target: u.target,
-                  tracking: u.tracking,
-                  kills: u.kills,
-                  stuck: u.stuck,
-                }))
-            : [],
+          tanks:
+            netLink.isHost && f.on
+              ? f.units
+                  .filter((u) => u.present)
+                  .map((u) => ({
+                    id: u.id,
+                    name: u.name,
+                    team: u.team,
+                    ai: u.ai,
+                    alive: u.alive,
+                    immobile: u.immobile,
+                    x: u.x,
+                    z: u.z,
+                    heading: u.heading,
+                    speed: u.speed,
+                    job: u.job.kind,
+                    jobAt: [u.job.x, u.job.z] as [number, number],
+                    branch: u.branch,
+                    target: u.target,
+                    tracking: u.tracking,
+                    kills: u.kills,
+                    stuck: u.stuck,
+                  }))
+              : [],
           work: { ...f.work },
-          faces: Array.from({ length: MAX_SIDE }, (_, k) => ({ id: MAX_SIDE + k, off: self.faceOff[k] === 1, x: self.faceX[k], z: self.faceZ[k] })),
+          faces: Array.from({ length: MAX_SIDE }, (_, k) => ({
+            id: MAX_SIDE + k,
+            off: self.faceOff[k] === 1,
+            x: self.faceX[k],
+            z: self.faceZ[k],
+          })),
         };
       },
       fightFire: (by, at) => {
@@ -659,7 +702,14 @@ export class UnitsSystem extends createSystem({}) {
     this.skirmish.start(activeMap(), this.skirmishSize, {
       contact,
       seed: SKIRMISH.seed + Math.floor(this.time * 10),
-      tuning: { skill: this.skill, spot: tune?.spot ?? 1, aim: tune?.aim ?? 1, react: tune?.react ?? 1, box: tune?.box ?? 1, armour: tune?.armour ?? 1 },
+      tuning: {
+        skill: this.skill,
+        spot: tune?.spot ?? 1,
+        aim: tune?.aim ?? 1,
+        react: tune?.react ?? 1,
+        box: tune?.box ?? 1,
+        armour: tune?.armour ?? 1,
+      },
     });
     const crew = this.skirmish.fight.units[0];
     repairTank();
@@ -693,7 +743,14 @@ export class UnitsSystem extends createSystem({}) {
     this.ctf.start(activeMap(), this.ctfSettings, {
       practice,
       seed: CTF.seed + Math.floor(this.time * 10),
-      tuning: { skill: this.skill, spot: tune?.spot ?? 1, aim: tune?.aim ?? 1, react: tune?.react ?? 1, box: tune?.box ?? 1, armour: tune?.armour ?? 1 },
+      tuning: {
+        skill: this.skill,
+        spot: tune?.spot ?? 1,
+        aim: tune?.aim ?? 1,
+        react: tune?.react ?? 1,
+        box: tune?.box ?? 1,
+        armour: tune?.armour ?? 1,
+      },
     });
     const crew = this.skirmish.fight.units[0];
     repairTank();
@@ -705,7 +762,9 @@ export class UnitsSystem extends createSystem({}) {
     this.fightSeen.length = 0;
     // The brief goes on the board with the match's first news (showCtf), on both pages.
     this.afterChange();
-    console.info(`[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`);
+    console.info(
+      `[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`,
+    );
   }
 
   /** Host: the match ends; its tanks and guns go. */
@@ -874,7 +933,13 @@ export class UnitsSystem extends createSystem({}) {
       }
     }
     const fight = this.skirmish.fight;
-    if (t.version !== this.shown.v || fight.version !== this.shownFight.v || this.skirmish.version !== this.skirmishV || this.ctf.version !== this.ctfV) this.afterChange();
+    if (
+      t.version !== this.shown.v ||
+      fight.version !== this.shownFight.v ||
+      this.skirmish.version !== this.skirmishV ||
+      this.ctf.version !== this.ctfV
+    )
+      this.afterChange();
     // Capture the flag's state (F5.22): on a change, when a player joins, and every so often while a match is on.
     const ctfResync = this.ctf.on && this.time - this.ctfSentAt >= RESYNC_SECONDS;
     if (netLink.connected && (netLink.connected !== this.wasConnected || ctfResync || this.ctfSentV !== this.ctf.version)) {
@@ -890,7 +955,13 @@ export class UnitsSystem extends createSystem({}) {
     if (netLink.connected && (joined || resync || this.sentV !== v)) {
       // The skirmish's clock as it is now, not as at the last change.
       this.shownSkirmish.time = this.skirmish.time;
-      const event = { t: 'units', ...troopShared(t), fight: fightShared(fight), skirmish: this.skirmish.shared(), skirmishSize: this.skirmishSize };
+      const event = {
+        t: 'units',
+        ...troopShared(t),
+        fight: fightShared(fight),
+        skirmish: this.skirmish.shared(),
+        skirmishSize: this.skirmishSize,
+      };
       netLink.sendEvent(event);
       this.sentV = v;
       this.sentAt = this.time;
@@ -915,7 +986,11 @@ export class UnitsSystem extends createSystem({}) {
         if (!u.present || !u.ai) continue;
         f.id[f.count] = u.id;
         f.flags[f.count] =
-          (u.alive ? UnitFlag.Alive : 0) | (u.moving ? UnitFlag.Moving : 0) | (u.immobile ? UnitFlag.Immobile : 0) | (u.team === 1 ? UnitFlag.Enemy : 0) | (u.carrying ? UnitFlag.Carrying : 0);
+          (u.alive ? UnitFlag.Alive : 0) |
+          (u.moving ? UnitFlag.Moving : 0) |
+          (u.immobile ? UnitFlag.Immobile : 0) |
+          (u.team === 1 ? UnitFlag.Enemy : 0) |
+          (u.carrying ? UnitFlag.Carrying : 0);
         f.x[f.count] = u.x;
         f.z[f.count] = u.z;
         f.heading[f.count] = u.heading;
@@ -1000,7 +1075,9 @@ export class UnitsSystem extends createSystem({}) {
       crewLog.post(`${fightName(shot.by)} firing on us`, 'bad');
     }
     this.startShell(shot);
-    console.info(`[Units] ${fightName(shot.by)} fired at ${shot.at === 0 ? 'us' : fightName(shot.at)} from ${Math.round(shot.range)} m: ${shot.result}`);
+    console.info(
+      `[Units] ${fightName(shot.by)} fired at ${shot.at === 0 ? 'us' : fightName(shot.at)} from ${Math.round(shot.range)} m: ${shot.result}`,
+    );
   }
 
   /** A shell's tracer and strike from now. */

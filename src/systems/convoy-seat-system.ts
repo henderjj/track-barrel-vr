@@ -38,7 +38,17 @@ export function headOut(up = !seating.convoy): boolean {
 
 interface ConvoyDebug {
   /** The seat as wanted and as it stands, the crewmate's, and the seat lever. */
-  state(): { wanted: boolean; shown: boolean; crew: boolean; up: boolean; lever: number; drawn: number; held: boolean; sent: number; received: number };
+  state(): {
+    wanted: boolean;
+    shown: boolean;
+    crew: boolean;
+    up: boolean;
+    lever: number;
+    drawn: number;
+    held: boolean;
+    sent: number;
+    received: number;
+  };
   /** Practice → Head out: raise (true), lower (false) or swap. */
   headOut(up?: boolean): boolean;
   /** The seat lever's grip middle, hull space, for the tests' hands. */
@@ -138,6 +148,7 @@ export class ConvoySeatSystem extends createSystem({}) {
     this.sinceSent += delta;
     const up = seating.convoyShown;
     if (up !== this.lastSent || this.sinceSent >= RESEND_SECONDS) {
+      // oxlint-disable-next-line house/no-update-allocation -- only when the seat moves, or every RESEND_SECONDS
       netLink.sendEvent({ t: 'convoy', up } as { t: string });
       this.lastSent = up;
       this.sinceSent = 0;

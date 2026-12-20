@@ -181,7 +181,14 @@ export function loadingStatus(): string {
   const a = active;
   if (a == null) return '';
   const s = a.shown;
-  const who = seating.mine === 'gunner' ? 'You load' : crewIn('gunner') ? (seating.ai ? 'The AI crewmate loads' : 'Your crewmate loads') : 'Nobody loads';
+  const who =
+    seating.mine === 'gunner'
+      ? 'You load'
+      : crewIn('gunner')
+        ? seating.ai
+          ? 'The AI crewmate loads'
+          : 'Your crewmate loads'
+        : 'Nobody loads';
   const best = Number.isNaN(s.best) ? '' : `, best ${s.best.toFixed(1)} s`;
   return `${who}: ${s.loads} loads${best}${s.loaded ? ', loaded' : ''}`;
 }
@@ -256,7 +263,6 @@ export class LoadingSystem extends createSystem({}) {
   private turretQuat = new Quaternion();
   private toTurret = new Matrix4();
   private axis = new Vector3();
-  private v: Vec3 = [0, 0, 0];
 
   init(): void {
     active = this;
@@ -302,7 +308,7 @@ export class LoadingSystem extends createSystem({}) {
           shells: s.shells.map((shell, i) => ({
             place: shell.place,
             centre: self.hull(shell.centre),
-            nose: self.hull([0, 1, 2].map((k) => shell.centre[k] + (shell.axis[k] * 0.3)) as Vec3),
+            nose: self.hull([0, 1, 2].map((k) => shell.centre[k] + shell.axis[k] * 0.3) as Vec3),
             heldBy: self.isOwner() ? self.drill.shells[i].heldBy : null,
           })),
           holds: { ...self.drill.holds },
@@ -739,8 +745,15 @@ export class LoadingSystem extends createSystem({}) {
     const round = s.breechShell >= 0 ? AMMO_KINDS.indexOf(s.kinds[s.breechShell]) : -1;
     const k = this.boardKey;
     if (
-      k.loads === s.loads && Object.is(k.last, s.last) && Object.is(k.best, s.best) && k.fumbles === s.fumbles &&
-      k.streak === s.streak && k.bestStreak === s.bestStreak && k.phase === phase && k.shot === shot && k.spent === spent &&
+      k.loads === s.loads &&
+      Object.is(k.last, s.last) &&
+      Object.is(k.best, s.best) &&
+      k.fumbles === s.fumbles &&
+      k.streak === s.streak &&
+      k.bestStreak === s.bestStreak &&
+      k.phase === phase &&
+      k.shot === shot &&
+      k.spent === spent &&
       k.round === round
     ) {
       return true;

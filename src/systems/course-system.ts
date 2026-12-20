@@ -208,10 +208,18 @@ export class CourseSystem extends createSystem({}) {
       },
       go: () => goToCourse(),
       line: (k) => goToFiringLine(k),
-      get sign() { return self.sign.visible ? self.signText : ''; },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
-      get frames() { return self.frames; },
+      get sign() {
+        return self.sign.visible ? self.signText : '';
+      },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
+      get frames() {
+        return self.frames;
+      },
     };
   }
 

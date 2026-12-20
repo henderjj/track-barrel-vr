@@ -61,7 +61,15 @@ export function rock(x: number, z: number, r: number): Obstacle {
   return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };
 }
 
-export function block(kind: Exclude<ObstacleKind, 'rock'>, x: number, z: number, hx: number, hz: number, yaw: number, height: number): Obstacle {
+export function block(
+  kind: Exclude<ObstacleKind, 'rock'>,
+  x: number,
+  z: number,
+  hx: number,
+  hz: number,
+  yaw: number,
+  height: number,
+): Obstacle {
   return { kind, x, z, r: Math.hypot(hx, hz), hx, hz, yaw, height };
 }
 
@@ -151,10 +159,47 @@ export type FlatArea =
  */
 export type Relief =
   | { kind: 'rim'; half: number; inset: number; height: number; hills: number; hillsOver: number; wiggle?: EdgeWiggle }
-  | { kind: 'bump'; across: 'x' | 'z'; at: number; half: number; height: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
-  | { kind: 'groove'; across: 'x' | 'z'; at: number; half: number; depth: number; from: number; to: number; fade: number; bends?: Bends; swell?: Bends; round?: boolean }
+  | {
+      kind: 'bump';
+      across: 'x' | 'z';
+      at: number;
+      half: number;
+      height: number;
+      from: number;
+      to: number;
+      fade: number;
+      bends?: Bends;
+      swell?: Bends;
+      round?: boolean;
+    }
+  | {
+      kind: 'groove';
+      across: 'x' | 'z';
+      at: number;
+      half: number;
+      depth: number;
+      from: number;
+      to: number;
+      fade: number;
+      bends?: Bends;
+      swell?: Bends;
+      round?: boolean;
+    }
   | { kind: 'channel'; lines: readonly MapLine[]; half: number; depth: number; swell?: Bends }
-  | { kind: 'ridge'; crest: number; west: number; east: number; fade: number; height: number; ahead: number; behind: number; blend: number; bends?: Bends; swell?: Bends; round?: boolean };
+  | {
+      kind: 'ridge';
+      crest: number;
+      west: number;
+      east: number;
+      fade: number;
+      height: number;
+      ahead: number;
+      behind: number;
+      blend: number;
+      bends?: Bends;
+      swell?: Bends;
+      round?: boolean;
+    };
 
 /**
  * A smooth curve along a relief's line (F5.14), as points [along, value]

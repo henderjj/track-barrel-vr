@@ -29,25 +29,52 @@ export interface CrewScreen {
  * session's `detail`), for a crew made or joined as `mode`. `gameUrl` is the
  * game's address without the scheme, for the practice crewmate's page.
  */
-export function crewScreen(mode: PlayMode, state: SessionState, room: string, detail: string, crewmate: string, gameUrl: string): CrewScreen {
+export function crewScreen(
+  mode: PlayMode,
+  state: SessionState,
+  room: string,
+  detail: string,
+  crewmate: string,
+  gameUrl: string,
+): CrewScreen {
   const title = `Crew ${room}`;
   const practiceHelp = `On a PC, open ${gameUrl}/?room=${room}&bot=1 or open the game, choose Join a crew, type ${room} and press Join as practice crewmate.`;
   const hostHelp = `Tell your crewmate the code ${room}. They choose Join a crew and type it in.`;
   switch (state) {
     case 'connected':
       // HQ (docs/game-menu.md): a crew made here goes back to pick a game; a guest's host picks them.
-      return { title, status: `${crewmate || 'Your crewmate'} is aboard.`, help: mode === 'host' || mode === 'practice' ? 'Back to HQ to pick a game...' : 'Your crewmate picks the games. Mounting up...', ready: true };
+      return {
+        title,
+        status: `${crewmate || 'Your crewmate'} is aboard.`,
+        help: mode === 'host' || mode === 'practice' ? 'Back to HQ to pick a game...' : 'Your crewmate picks the games. Mounting up...',
+        ready: true,
+      };
     case 'full':
       return { title, status: `Crew ${room} already has two players.`, help: 'Check the code, or start a crew of your own.', ready: false };
     case 'error':
-      return { title, status: `Couldn't reach crew ${room}: ${detail || 'connection problem'}.`, help: 'Go back and try again.', ready: false };
+      return {
+        title,
+        status: `Couldn't reach crew ${room}: ${detail || 'connection problem'}.`,
+        help: 'Go back and try again.',
+        ready: false,
+      };
     case 'connecting':
-      return { title, status: detail?.startsWith('reconnecting') ? 'Reconnecting to your crewmate...' : 'Connecting to your crewmate...', help: '', ready: false };
+      return {
+        title,
+        status: detail?.startsWith('reconnecting') ? 'Reconnecting to your crewmate...' : 'Connecting to your crewmate...',
+        help: '',
+        ready: false,
+      };
     case 'waiting':
       return {
         title,
         status: mode === 'practice' ? 'Waiting for the practice crewmate.' : 'Waiting for your crewmate.',
-        help: mode === 'practice' ? practiceHelp : mode === 'join' || mode === 'link' ? `Your crewmate can join with the code ${room}.` : hostHelp,
+        help:
+          mode === 'practice'
+            ? practiceHelp
+            : mode === 'join' || mode === 'link'
+              ? `Your crewmate can join with the code ${room}.`
+              : hostHelp,
         ready: false,
       };
     case 'lobby':
@@ -93,7 +120,20 @@ export function menuCrewLine(state: SessionState, room: string, crewmate: string
 }
 
 /** The game menu's tabs, top to bottom (`tab-<id>` and `page-<id>` in public/ui/menu.uikitml). */
-export const MENU_TABS = ['crew', 'you', 'comfort', 'view', 'tank', 'training', 'practice', 'combat', 'battle', 'missions', 'sights', 'rigs'] as const;
+export const MENU_TABS = [
+  'crew',
+  'you',
+  'comfort',
+  'view',
+  'tank',
+  'training',
+  'practice',
+  'combat',
+  'battle',
+  'missions',
+  'sights',
+  'rigs',
+] as const;
 export type MenuTab = (typeof MENU_TABS)[number];
 
 /** What the Practice page's status lines (its last section, `menu-<name>-status`) need to know to decide which have news. */

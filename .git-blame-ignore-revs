@@ -1,0 +1,8 @@
+# Formatting-only commits, skipped by git blame (GitHub reads this file; locally:
+# git config blame.ignoreRevsFile .git-blame-ignore-revs).
+
+# Format the code with oxfmt
+4ab3ea1e9bedd67bc24da8dbb2de07bbb3af403b
+
+# Format scripts/perf-budget.mjs from main
+6a72b1622d93aea6ca73504690527f64972f9d94

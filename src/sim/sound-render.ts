@@ -14,7 +14,18 @@
  */
 import { RECOIL } from './loading.js';
 import { rng } from './random.js';
-import { CRANK_BEAT_HZ, GRIND_TEETH_HZ, IDLE_REV_HZ, LOOPED, MIX, SOUND_IDS, SOUND_SECONDS, SQUEAK_CHIRPS, SQUEAK_VARIANTS, type SoundId } from './tank-audio.js';
+import {
+  CRANK_BEAT_HZ,
+  GRIND_TEETH_HZ,
+  IDLE_REV_HZ,
+  LOOPED,
+  MIX,
+  SOUND_IDS,
+  SOUND_SECONDS,
+  SQUEAK_CHIRPS,
+  SQUEAK_VARIANTS,
+  type SoundId,
+} from './tank-audio.js';
 
 const TAU = 2 * Math.PI;
 type Samples = Float32Array<ArrayBuffer>;
@@ -34,7 +45,7 @@ function ring(out: Float32Array, rate: number, start: number, freq: number, amp:
   const r2 = r * r;
   // y[0] = 0 and y[1] = amp·r·sin(w): a sine starting from rest, as a struck thing does.
   let y1 = 0;
-  let y2 = -amp * Math.sin(w) / r;
+  let y2 = (-amp * Math.sin(w)) / r;
   for (let i = 0; i < n; i++) {
     const y = k * y1 - r2 * y2;
     out[s + i] += y1;
@@ -316,7 +327,11 @@ export function renderSound(id: SoundId, rate: number): Samples {
       strike(out, rate, RECOIL.back + RECOIL.out, BREECH, 0.1, random, { hard: 0.5 });
       // everything loose in the turret jumps,
       for (let k = 0; k < 9; k++) {
-        strike(out, rate, 0.03 + 0.5 * random() ** 1.6, KIT, 0.03 + 0.05 * random(), random, { hard: 0.7, spread: 0.6, tune: 0.8 + 0.5 * random() });
+        strike(out, rate, 0.03 + 0.5 * random() ** 1.6, KIT, 0.03 + 0.05 * random(), random, {
+          hard: 0.7,
+          spread: 0.6,
+          tune: 0.8 + 0.5 * random(),
+        });
       }
       // and the report rolls back off the range.
       burst(out, rate, SHOT_ECHOES[0], 0.34, 0.24, { low: 260, attack: 0.05 }, random);
@@ -372,7 +387,11 @@ export function renderSound(id: SoundId, rate: number): Samples {
       burst(out, rate, 0, 0.8, 0.07, { low: 420 }, random);
       strike(out, rate, 0.002, HULL, 0.3, random, { hard: 0.35 });
       for (let k = 0; k < 7; k++) {
-        strike(out, rate, 0.02 + 0.3 * random() ** 1.5, KIT, 0.03 + 0.04 * random(), random, { hard: 0.6, spread: 0.6, tune: 0.7 + 0.6 * random() });
+        strike(out, rate, 0.02 + 0.3 * random() ** 1.5, KIT, 0.03 + 0.04 * random(), random, {
+          hard: 0.6,
+          spread: 0.6,
+          tune: 0.7 + 0.6 * random(),
+        });
       }
       break;
     case 'crank': {

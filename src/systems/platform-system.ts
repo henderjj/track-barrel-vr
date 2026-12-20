@@ -56,8 +56,12 @@ export class PlatformSystem extends createSystem({}) {
       },
     );
     (window as unknown as { __platform: unknown }).__platform = {
-      get mine() { return platformInfo.mine; },
-      get crew() { return platformInfo.crew; },
+      get mine() {
+        return platformInfo.mine;
+      },
+      get crew() {
+        return platformInfo.crew;
+      },
       collect: () => this.report(),
     };
     this.schedule(1000);
@@ -74,6 +78,7 @@ export class PlatformSystem extends createSystem({}) {
     } else if (!this.sentToCrew) {
       const report = platformInfo.mine ?? this.report();
       this.sentToCrew = true;
+      // oxlint-disable-next-line house/no-update-allocation -- once for each crewmate joining
       netLink.sendEvent({ t: 'platform', report } as { t: string });
     }
   }

@@ -3,7 +3,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FIST_AXIS, FIST_CENTRE, HAND_POINTING, indexTip } from '../src/scene-assets/hand.scene-asset.js';
 import { createFingerCurls } from '../src/sim/hand-pose.js';
 import { LATCH } from '../src/scene-assets/mechanism.scene-asset.js';
-import { HoldKind, LATCH_INDEX_ALONG, LATCH_INDEX_REST, LATCH_INDEX_SQUEEZED, LOCK_EASE, LockedHand, lockResolvers } from '../src/systems/hand-lock.js';
+import {
+  HoldKind,
+  LATCH_INDEX_ALONG,
+  LATCH_INDEX_REST,
+  LATCH_INDEX_SQUEEZED,
+  LOCK_EASE,
+  LockedHand,
+  lockResolvers,
+} from '../src/systems/hand-lock.js';
 
 const HANDLE = new Vector3(0.4, 1.0, -0.5);
 /**
@@ -119,12 +127,17 @@ describe('grip locking', () => {
       point.set(-0.85, 0.95, hand.z);
       axis.set(0, 0, 1);
     });
-    for (const [side, z] of [['left', -0.35], ['right', -0.05]] as const) {
+    for (const [side, z] of [
+      ['left', -0.35],
+      ['right', -0.05],
+    ] as const) {
       const m = side === 'left' ? -1 : 1;
       // The controller's fist hole lies 25° off the line, rolled 50° about it.
       const controller = new Quaternion()
         .setFromAxisAngle(new Vector3(1, 0, 0), (25 * Math.PI) / 180)
-        .multiply(new Quaternion().setFromUnitVectors(new Vector3(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2]).normalize(), new Vector3(0, 0, 1)))
+        .multiply(
+          new Quaternion().setFromUnitVectors(new Vector3(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2]).normalize(), new Vector3(0, 0, 1)),
+        )
         .multiply(new Quaternion().setFromAxisAngle(new Vector3(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2]).normalize(), 0.87));
       const lock = new LockedHand(side);
       const pos = new Vector3();

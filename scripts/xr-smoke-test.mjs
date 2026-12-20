@@ -112,7 +112,6 @@
  * Exit code 0 = all checks passed. Screenshots go to artifacts/.
  */
 
-
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -139,7 +138,8 @@ worker?.unref();
  * exits with STALLED, and CI runs that part once more (.github/workflows/ci.yml).
  */
 const STALLED = 75;
-const BROWSER_GONE = /evaluation timed out|browser_command_timeout|browser_not_launched|browser_relaunched|outcome_unknown|automation is not available|managed application page|frame is unavailable|has been closed|Target closed/i;
+const BROWSER_GONE =
+  /evaluation timed out|browser_command_timeout|browser_not_launched|browser_relaunched|outcome_unknown|automation is not available|managed application page|frame is unavailable|has been closed|Target closed/i;
 function stalled(message) {
   return Object.assign(new Error(message), { stalled: true });
 }
@@ -152,7 +152,6 @@ function ask(request) {
   const text = new TextDecoder().decode(new Uint8Array(shared, 8, Atomics.load(header, 1)).slice());
   return JSON.parse(text);
 }
-
 
 const SQUEEZE = 1; // gamepad button index for proximity grab
 
@@ -181,17 +180,18 @@ function iwsdk(args, input) {
     }
     stdout = reply.stdout;
     stderr = reply.stderr ?? '';
-  } else try {
-    stdout = execFileSync(process.execPath, argv, {
-      cwd: ROOT,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      maxBuffer: 32 * 1024 * 1024,
-    });
-  } catch (error) {
-    stdout = error.stdout ?? '';
-    stderr = error.stderr ?? '';
-  }
+  } else
+    try {
+      stdout = execFileSync(process.execPath, argv, {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        maxBuffer: 32 * 1024 * 1024,
+      });
+    } catch (error) {
+      stdout = error.stdout ?? '';
+      stderr = error.stderr ?? '';
+    }
   let parsed;
   try {
     parsed = JSON.parse(stdout);
@@ -278,28 +278,15 @@ async function waitFor(label, fn, timeoutMs = 60000, intervalMs = 500) {
   throw lastError?.stalled ? stalled(message) : new Error(message);
 }
 
-function findEntity(name) {
-  const { result } = iwsdk(['ecs', 'find'], { namePattern: name, limit: 5 });
-  return result.entities.find((entity) => entity.name === name);
-}
-
-function position(entityIndex) {
-  const { result } = iwsdk(['ecs', 'query'], { entityIndex, components: ['Transform'] });
-  return result.components.find((c) => c.componentId === 'Transform').values.position;
-}
-
-function grabbedNames() {
-  const { result } = iwsdk(['ecs', 'find'], { withComponents: ['Grabbed'], limit: 10 });
-  return result.entities.map((entity) => entity.name);
-}
-
 /**
  * Controller and headset poses are in the XR origin's space; the seat
  * system (or a spike's seat) moves and turns the origin to put the player in
  * their seat, so convert world (hull space) targets into it.
  */
 function toOrigin(p) {
-  const o = evalInApp(`(() => { const rig = window.__debug.world.player; rig.updateMatrixWorld(); return rig.worldToLocal(rig.position.clone().set(${p[0]}, ${p[1]}, ${p[2]})).toArray(); })()`);
+  const o = evalInApp(
+    `(() => { const rig = window.__debug.world.player; rig.updateMatrixWorld(); return rig.worldToLocal(rig.position.clone().set(${p[0]}, ${p[1]}, ${p[2]})).toArray(); })()`,
+  );
   return { x: o[0], y: o[1], z: o[2] };
 }
 
@@ -321,7 +308,9 @@ async function ensureRuntime() {
 
 /** World position of element `id` on scene panel `panel`. */
 function elementPosition(panel, id) {
-  return evalInApp(`(() => { const w = window.__debug.world; const p = w.getSceneObject('${panel}').getElementById('${id}').getWorldPosition(w.player.head.position.clone()); return [p.x, p.y, p.z]; })()`);
+  return evalInApp(
+    `(() => { const w = window.__debug.world; const p = w.getSceneObject('${panel}').getElementById('${id}').getWorldPosition(w.player.head.position.clone()); return [p.x, p.y, p.z]; })()`,
+  );
 }
 
 /** Set once XR has started, so the app's frame times can be read. */
@@ -491,8 +480,10 @@ async function menuClick(id) {
 
 /** Which way scene panel `panel` faces, radians about +Y from +Z: the menu opens wherever the player looks (a gunner turned with the turret). */
 function panelYaw(panel) {
-  return evalInApp(`(() => { const w = window.__debug.world; const o = w.getSceneObject('${panel}'); o.updateWorldMatrix(true, false); `
-    + `const e = o.matrixWorld.elements; return Math.atan2(e[8], e[10]); })()`);
+  return evalInApp(
+    `(() => { const w = window.__debug.world; const o = w.getSceneObject('${panel}'); o.updateWorldMatrix(true, false); ` +
+      `const e = o.matrixWorld.elements; return Math.atan2(e[8], e[10]); })()`,
+  );
 }
 
 /** Ray-touch the menu's element `id` (a volume slider's track) `fraction` of the way from its left end to its right. */
@@ -502,8 +493,10 @@ async function menuTouch(id, fraction) {
     evalInApp(`window.__gameMenu.showTab('${tab}')`);
     await sleep(600);
   }
-  const at = evalInApp(`(() => { const w = window.__debug.world; const el = w.getSceneObject('menu-panel').getElementById('${id}'); `
-    + `const p = el.localToWorld(w.player.head.position.clone().set(${fraction} - 0.5, 0, 0)); return [p.x, p.y, p.z]; })()`);
+  const at = evalInApp(
+    `(() => { const w = window.__debug.world; const el = w.getSceneObject('menu-panel').getElementById('${id}'); ` +
+      `const p = el.localToWorld(w.player.head.position.clone().set(${fraction} - 0.5, 0, 0)); return [p.x, p.y, p.z]; })()`,
+  );
   await rayClick(at);
 }
 
@@ -516,31 +509,58 @@ async function menuTouch(id, fraction) {
  *    play, steps the height and picks a coat, and another press closes it.
  */
 async function startScreenAndMenu() {
-  const start = await waitFor('the start screen in front of the player', () => {
-    const s = evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })');
-    return s.visible && s.at[2] < -0.5 ? s : null;
-  }, 10000).catch(() => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })'));
+  const start = await waitFor(
+    'the start screen in front of the player',
+    () => {
+      const s = evalInApp(
+        '({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })',
+      );
+      return s.visible && s.at[2] < -0.5 ? s : null;
+    },
+    10000,
+  ).catch(() =>
+    evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, at: window.__startScreen.position() })'),
+  );
   // HQ is picked standing outside the tank, off its front corner, on the ground (docs/game-menu.md "HQ outside the tank").
   const outsideNow = () => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), mine: window.__seats.mine })');
-  const outside = await waitFor('the player outside the tank at HQ', () => {
-    const o = outsideNow();
-    return o.outside.shown && Math.hypot(o.head[0], o.head[2]) > 6 ? o : null;
-  }, 10000).catch(() => outsideNow());
+  const outside = await waitFor(
+    'the player outside the tank at HQ',
+    () => {
+      const o = outsideNow();
+      return o.outside.shown && Math.hypot(o.head[0], o.head[2]) > 6 ? o : null;
+    },
+    10000,
+  ).catch(() => outsideNow());
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-start-screen.png'], {});
-  check('At HQ the player stands outside the tank, off its front corner, with standing eyes over the ground',
-    outside.outside.shown && Math.hypot(outside.head[0], outside.head[2]) > 6 && outside.head[2] < -4 &&
-      outside.head[1] - outside.outside.floor > 1.4 && outside.head[1] - outside.outside.floor < 1.9,
-    `head ${fmt(outside.head)}, ground ${outside.outside.floor.toFixed(2)}`);
+  check(
+    'At HQ the player stands outside the tank, off its front corner, with standing eyes over the ground',
+    outside.outside.shown &&
+      Math.hypot(outside.head[0], outside.head[2]) > 6 &&
+      outside.head[2] < -4 &&
+      outside.head[1] - outside.outside.floor > 1.4 &&
+      outside.head[1] - outside.outside.floor < 1.9,
+    `head ${fmt(outside.head)}, ground ${outside.outside.floor.toFixed(2)}`,
+  );
   // Seat choice (F1.2): Gunner, then back to Driver.
-  const seatPick = () => evalInApp('({ mine: window.__seats.mine, saved: localStorage.getItem("track-barrel.settings") ?? "", driverLit: window.__startScreen.selected("start-seat-driver"), gunnerLit: window.__startScreen.selected("start-seat-gunner") })');
+  const seatPick = () =>
+    evalInApp(
+      '({ mine: window.__seats.mine, saved: localStorage.getItem("track-barrel.settings") ?? "", driverLit: window.__startScreen.selected("start-seat-driver"), gunnerLit: window.__startScreen.selected("start-seat-gunner") })',
+    );
   await rayClick(elementPosition('start-panel', 'start-seat-gunner'), panelYaw('start-panel'));
   const gunnerPick = seatPick();
   await rayClick(elementPosition('start-panel', 'start-seat-driver'), panelYaw('start-panel'));
   const driverPick = seatPick();
-  check('The start screen picks the seat, lights it and keeps it for next time',
-    gunnerPick.mine === 'gunner' && gunnerPick.gunnerLit && !gunnerPick.driverLit && gunnerPick.saved.includes('seat=gunner') &&
-      driverPick.mine === 'driver' && driverPick.driverLit && !driverPick.saved.includes('seat='),
-    `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`);
+  check(
+    'The start screen picks the seat, lights it and keeps it for next time',
+    gunnerPick.mine === 'gunner' &&
+      gunnerPick.gunnerLit &&
+      !gunnerPick.driverLit &&
+      gunnerPick.saved.includes('seat=gunner') &&
+      driverPick.mine === 'driver' &&
+      driverPick.driverLit &&
+      !driverPick.saved.includes('seat='),
+    `${JSON.stringify(gunnerPick)} then ${JSON.stringify(driverPick)}`,
+  );
   // A press that slides off a button's word onto the card behind it still counts; one that slides onto another button doesn't
   // (docs/game-menu.md "Pressing a button"; John 2026-12-15: the crewmate button sometimes needed two trigger pulls).
   const crewPage = () => evalInApp('window.__startScreen.page');
@@ -549,35 +569,66 @@ async function startScreenAndMenu() {
   const offPage = crewPage();
   const onCard = await raySlide(word, panelPoint('start-panel', word, 0.085), panelYaw('start-panel'));
   const onPage = crewPage();
-  check('A trigger press that slides off a word onto its own card counts; one that slides onto another button is cancelled',
-    offCard.from === 'hq-crew-who' && offCard.to === 'start-seat-gunner-who' && offPage === 'home' && evalInApp('window.__seats.mine') === 'driver' &&
-      onCard.from === 'hq-crew-who' && onCard.to === 'hq-crew' && onPage === 'crew',
-    `slid ${offCard.from} -> ${offCard.to}: ${offPage}; ${onCard.from} -> ${onCard.to}: ${onPage}`);
+  check(
+    'A trigger press that slides off a word onto its own card counts; one that slides onto another button is cancelled',
+    offCard.from === 'hq-crew-who' &&
+      offCard.to === 'start-seat-gunner-who' &&
+      offPage === 'home' &&
+      evalInApp('window.__seats.mine') === 'driver' &&
+      onCard.from === 'hq-crew-who' &&
+      onCard.to === 'hq-crew' &&
+      onPage === 'crew',
+    `slid ${offCard.from} -> ${offCard.to}: ${offPage}; ${onCard.from} -> ${onCard.to}: ${onPage}`,
+  );
   await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
   // HQ (docs/game-menu.md): Missions opens its list, Back comes home, Free drive opens its briefing and MOUNT UP starts it.
-  const hqState = () => evalInApp('({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })');
+  const hqState = () =>
+    evalInApp(
+      '({ page: window.__startScreen.page, game: window.__startScreen.game, first: window.__startScreen.text("hq-item-0-title"), title: window.__startScreen.text("hq-title"), mapLit: window.__startScreen.selected("hq-row-0-0") })',
+    );
   await rayClick(elementPosition('start-panel', 'hq-missions'), panelYaw('start-panel'));
   const list = hqState();
   await rayClick(elementPosition('start-panel', 'hq-back'), panelYaw('start-panel'));
   const home = hqState();
   await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
   const brief = hqState();
-  check('HQ opens a list of missions, goes back, and opens Free drive\'s briefing on the map the tank is on',
-    list.page === 'list' && list.first === 'Capture the flag' && home.page === 'home' && brief.page === 'brief' && brief.game === 'free' && brief.mapLit,
-    `${JSON.stringify(list)} then ${JSON.stringify(home)} then ${JSON.stringify(brief)}`);
+  check(
+    "HQ opens a list of missions, goes back, and opens Free drive's briefing on the map the tank is on",
+    list.page === 'list' &&
+      list.first === 'Capture the flag' &&
+      home.page === 'home' &&
+      brief.page === 'brief' &&
+      brief.game === 'free' &&
+      brief.mapLit,
+    `${JSON.stringify(list)} then ${JSON.stringify(home)} then ${JSON.stringify(brief)}`,
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hq-briefing.png'], {});
   await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
   const after = evalInApp('({ page: window.__startScreen.page, mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
-  check('HQ stands in front of the player in VR, and a ray click on MOUNT UP starts free drive',
+  check(
+    'HQ stands in front of the player in VR, and a ray click on MOUNT UP starts free drive',
     start.page === 'home' && start.visible && after.page === null && after.mode === 'solo' && !after.visible,
-    `shown ${start.page} at ${fmt(start.at)}, then ${after.page ?? 'closed'} (${after.mode})`);
-  const inSeat = await waitFor('the player back in the seat after MOUNT UP', () => {
-    const o = evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })');
-    return !o.outside.shown && o.fade === 0 && Math.hypot(o.head[0] - o.eye[0], o.head[2] - o.eye[2]) < 0.1 ? o : null;
-  }, 10000).catch(() => evalInApp('({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })'));
-  check('MOUNT UP fades the view and puts the player in their seat',
+    `shown ${start.page} at ${fmt(start.at)}, then ${after.page ?? 'closed'} (${after.mode})`,
+  );
+  const inSeat = await waitFor(
+    'the player back in the seat after MOUNT UP',
+    () => {
+      const o = evalInApp(
+        '({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })',
+      );
+      return !o.outside.shown && o.fade === 0 && Math.hypot(o.head[0] - o.eye[0], o.head[2] - o.eye[2]) < 0.1 ? o : null;
+    },
+    10000,
+  ).catch(() =>
+    evalInApp(
+      '({ outside: window.__seats.outside, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), fade: window.__seats.fade })',
+    ),
+  );
+  check(
+    'MOUNT UP fades the view and puts the player in their seat',
     !inSeat.outside.shown && inSeat.fade === 0 && Math.hypot(inSeat.head[0] - inSeat.eye[0], inSeat.head[2] - inSeat.eye[2]) < 0.1,
-    `head ${fmt(inSeat.head)}, seat's eye ${fmt(inSeat.eye)}, fade ${inSeat.fade}`);
+    `head ${fmt(inSeat.head)}, seat's eye ${fmt(inSeat.eye)}, fade ${inSeat.fade}`,
+  );
   await parkOnLeaving();
 
   const menuButton = async () => {
@@ -587,10 +638,15 @@ async function startScreenAndMenu() {
     await sleep(300);
   };
   await menuButton();
-  const opened = evalInApp('({ open: window.__gameMenu.open, at: window.__gameMenu.position(), exit: window.__gameMenu.shown("menu-exit") })');
+  const opened = evalInApp(
+    '({ open: window.__gameMenu.open, at: window.__gameMenu.position(), exit: window.__gameMenu.shown("menu-exit") })',
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-game-menu.png'], {});
   // The menu opens on its You tab; the ray presses Sound and view, then You again.
-  const tabNow = () => evalInApp('({ tab: window.__gameMenu.tab, lit: window.__gameMenu.selected("tab-" + window.__gameMenu.tab), you: window.__gameMenu.shown("page-you"), view: window.__gameMenu.shown("page-view") })');
+  const tabNow = () =>
+    evalInApp(
+      '({ tab: window.__gameMenu.tab, lit: window.__gameMenu.selected("tab-" + window.__gameMenu.tab), you: window.__gameMenu.shown("page-you"), view: window.__gameMenu.shown("page-view") })',
+    );
   const firstTab = tabNow();
   await rayClick(elementPosition('menu-panel', 'tab-view'));
   const viewTab = tabNow();
@@ -615,7 +671,10 @@ async function startScreenAndMenu() {
   const up2 = raiseNow();
   await menuClick('height-own');
   const own = raiseNow();
-  const swatches = () => evalInApp(`(() => { const a = window.__debug.world.getSceneObject('menu-panel'); const out = []; for (let i = 0; i < 8; i++) { const e = a.getElementById('coat-' + i); const size = e.size.peek(); out.push({ ring: String(e.properties.peek().borderColor) !== 'rgba(0, 0, 0, 0)', round: Math.abs(size[0] - size[1]) < 0.5 }); } return out; })()`);
+  const swatches = () =>
+    evalInApp(
+      `(() => { const a = window.__debug.world.getSceneObject('menu-panel'); const out = []; for (let i = 0; i < 8; i++) { const e = a.getElementById('coat-' + i); const size = e.size.peek(); out.push({ ring: String(e.properties.peek().borderColor) !== 'rgba(0, 0, 0, 0)', round: Math.abs(size[0] - size[1]) < 0.5 }); } return out; })()`,
+    );
   await menuClick('coat-2');
   await menuClick('coat-5');
   const coats = swatches();
@@ -623,20 +682,43 @@ async function startScreenAndMenu() {
   await theMenuPointer();
   await menuButton();
   const closed = evalInApp('window.__gameMenu.open');
-  check('The coat swatches are round, and only the colour picked last has a ring',
+  check(
+    'The coat swatches are round, and only the colour picked last has a ring',
     coats.every((c) => c.round) && ringed.length === 1 && ringed[0] === 5,
-    `ringed ${ringed.join(', ') || 'none'}, ${coats.filter((c) => !c.round).length} not round`);
-  check('The game menu opens on its You tab, and the ray picks the Sound and view tab and back, one page showing at a time',
-    firstTab.tab === 'you' && firstTab.lit && firstTab.you && !firstTab.view &&
-      viewTab.tab === 'view' && viewTab.lit && viewTab.view && !viewTab.you &&
-      youTab.tab === 'you' && youTab.you && !youTab.view,
-    `${JSON.stringify(firstTab)}, then ${JSON.stringify(viewTab)}, then ${JSON.stringify(youTab)}`);
-  check('Y opens the game menu in front of the player, its ray turns the perf HUD off and on, and it closes again',
+    `ringed ${ringed.join(', ') || 'none'}, ${coats.filter((c) => !c.round).length} not round`,
+  );
+  check(
+    'The game menu opens on its You tab, and the ray picks the Sound and view tab and back, one page showing at a time',
+    firstTab.tab === 'you' &&
+      firstTab.lit &&
+      firstTab.you &&
+      !firstTab.view &&
+      viewTab.tab === 'view' &&
+      viewTab.lit &&
+      viewTab.view &&
+      !viewTab.you &&
+      youTab.tab === 'you' &&
+      youTab.you &&
+      !youTab.view,
+    `${JSON.stringify(firstTab)}, then ${JSON.stringify(viewTab)}, then ${JSON.stringify(youTab)}`,
+  );
+  check(
+    'Y opens the game menu in front of the player, its ray turns the perf HUD off and on, and it closes again',
     opened.open && opened.at[2] < -0.5 && opened.exit && !off.on && off.offLit && on.on && !on.offLit && !closed,
-    `opened ${opened.open} at ${fmt(opened.at)}, HUD ${off.on ? 'on' : 'off'} then ${on.on ? 'on' : 'off'}, closed ${!closed}`);
-  check('The game menu picks standing or seated play (seated by default), and steps the eye height 5 cm at a time, up to +5 cm under a Sherman\'s roof',
-    seatedFirst && standing && seated && up1.raise === 0.05 && up1.shown === '+5 cm' && up2.raise === 0.05 && own.raise === 0 && own.shown === '0 cm',
-    `seated first ${seatedFirst}, standing ${standing}, seated ${seated}, eyes ${up1.shown} then ${up2.shown}, then ${own.shown}`);
+    `opened ${opened.open} at ${fmt(opened.at)}, HUD ${off.on ? 'on' : 'off'} then ${on.on ? 'on' : 'off'}, closed ${!closed}`,
+  );
+  check(
+    "The game menu picks standing or seated play (seated by default), and steps the eye height 5 cm at a time, up to +5 cm under a Sherman's roof",
+    seatedFirst &&
+      standing &&
+      seated &&
+      up1.raise === 0.05 &&
+      up1.shown === '+5 cm' &&
+      up2.raise === 0.05 &&
+      own.raise === 0 &&
+      own.shown === '0 cm',
+    `seated first ${seatedFirst}, standing ${standing}, seated ${seated}, eyes ${up1.shown} then ${up2.shown}, then ${own.shown}`,
+  );
 
   // B on the right controller closes the menu too.
   const bButton = async () => {
@@ -649,9 +731,11 @@ async function startScreenAndMenu() {
   const reopened = evalInApp('({ open: window.__gameMenu.open, swap: window.__gameMenu.shown("menu-swap") })');
   await bButton();
   const backedOut = evalInApp('window.__gameMenu.open');
-  check('B closes the game menu',
+  check(
+    'B closes the game menu',
     reopened.open && reopened.swap && !backedOut,
-    `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`);
+    `reopened ${JSON.stringify(reopened)}, open after B ${backedOut}`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
 }
 
@@ -664,26 +748,62 @@ async function startScreenAndMenu() {
  *     the breech empty; Free drive → MOUNT UP takes the player back in.
  */
 async function parkOnLeaving() {
-  const start = evalInApp('(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, brake: window.__drive.controls().parkingBrake, parks: window.__startScreen.parks }; })()');
-  evalInApp(`(window.__drive.engine('start'), window.__drive.coolant(100), window.__drive.place(${start.x + 30}, ${start.z + 20}, 1.2), window.__drive.parkingBrake(${!start.brake}), window.__turret.aim(60, 6), window.__loading.loadNow(), true)`);
-  const played = await waitFor('the tank played with', () => {
-    const p = evalInApp('({ running: window.__drive.state().running, yaw: window.__turret.state().yawDeg, breech: window.__loading.state().breechShell })');
-    return p.running && Math.abs(p.yaw - 60) < 1 && p.breech >= 0 ? p : null;
-  }, 8000).catch(() => null);
+  const start = evalInApp(
+    '(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, brake: window.__drive.controls().parkingBrake, parks: window.__startScreen.parks }; })()',
+  );
+  evalInApp(
+    `(window.__drive.engine('start'), window.__drive.coolant(100), window.__drive.place(${start.x + 30}, ${start.z + 20}, 1.2), window.__drive.parkingBrake(${!start.brake}), window.__turret.aim(60, 6), window.__loading.loadNow(), true)`,
+  );
+  const played = await waitFor(
+    'the tank played with',
+    () => {
+      const p = evalInApp(
+        '({ running: window.__drive.state().running, yaw: window.__turret.state().yawDeg, breech: window.__loading.state().breechShell })',
+      );
+      return p.running && Math.abs(p.yaw - 60) < 1 && p.breech >= 0 ? p : null;
+    },
+    8000,
+  ).catch(() => null);
   evalInApp("(window.__startScreen.click('field-hq'), true)");
-  const parkedNow = () => evalInApp('(() => { const s = window.__drive.state(); const c = window.__drive.controls(); return { page: window.__startScreen.page, parks: window.__startScreen.parks, x: s.x, z: s.z, running: s.running, gear: s.gear, coolant: Math.round(s.coolant), brake: c.parkingBrake, yaw: Math.round(window.__turret.state().yawDeg * 10) / 10, breech: window.__loading.state().breechShell }; })()');
-  const parked = await waitFor('the tank parked at HQ', () => {
-    const p = parkedNow();
-    return p.page === 'home' && p.parks > start.parks && !p.running && p.gear === 0 && p.coolant < 40 && p.brake === start.brake &&
-      Math.hypot(p.x - start.x, p.z - start.z) < 0.5 && Math.abs(p.yaw) < 0.5 && p.breech < 0 ? p : null;
-  }, 8000).catch(() => null);
-  check('Leave to HQ parks the tank: at the start, engine off and cold, neutral, brake as at the start, turret forward, breech empty',
-    played !== null && parked !== null, JSON.stringify({ played, parked: parked ?? parkedNow(), start }));
+  const parkedNow = () =>
+    evalInApp(
+      '(() => { const s = window.__drive.state(); const c = window.__drive.controls(); return { page: window.__startScreen.page, parks: window.__startScreen.parks, x: s.x, z: s.z, running: s.running, gear: s.gear, coolant: Math.round(s.coolant), brake: c.parkingBrake, yaw: Math.round(window.__turret.state().yawDeg * 10) / 10, breech: window.__loading.state().breechShell }; })()',
+    );
+  const parked = await waitFor(
+    'the tank parked at HQ',
+    () => {
+      const p = parkedNow();
+      return p.page === 'home' &&
+        p.parks > start.parks &&
+        !p.running &&
+        p.gear === 0 &&
+        p.coolant < 40 &&
+        p.brake === start.brake &&
+        Math.hypot(p.x - start.x, p.z - start.z) < 0.5 &&
+        Math.abs(p.yaw) < 0.5 &&
+        p.breech < 0
+        ? p
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    'Leave to HQ parks the tank: at the start, engine off and cold, neutral, brake as at the start, turret forward, breech empty',
+    played !== null && parked !== null,
+    JSON.stringify({ played, parked: parked ?? parkedNow(), start }),
+  );
   // Back in, as the steps after expect.
   await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
-  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await waitFor("Free drive's briefing", () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
   await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
-  await waitFor('the player back in the seat', () => evalInApp('window.__startScreen.page') === null && !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 10000).catch(() => null);
+  await waitFor(
+    'the player back in the seat',
+    () =>
+      evalInApp('window.__startScreen.page') === null &&
+      !evalInApp('window.__seats.outside.shown') &&
+      evalInApp('window.__seats.fade') === 0,
+    10000,
+  ).catch(() => null);
 }
 
 /** The pages' fixed height in public/ui/menu.uikitml (`.pages` min-height): no page may be taller, or the panel grows and moves its buttons. */
@@ -708,29 +828,61 @@ async function theMenuPointer() {
 
   const target = elementPosition('menu-panel', 'menu-run-start');
   const yaw = panelYaw('menu-panel');
-  const from = [target[0] + 0.2 * Math.cos(yaw) + 0.55 * Math.sin(yaw), target[1] - 0.45, target[2] - 0.2 * Math.sin(yaw) + 0.55 * Math.cos(yaw)];
+  const from = [
+    target[0] + 0.2 * Math.cos(yaw) + 0.55 * Math.sin(yaw),
+    target[1] - 0.45,
+    target[2] - 0.2 * Math.sin(yaw) + 0.55 * Math.cos(yaw),
+  ];
   iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin(from) });
   iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin(target) });
   const want = Math.hypot(target[0] - from[0], target[1] - from[1], target[2] - from[2]);
   const pointer = () => evalInApp('window.__menuPointer.state("right")');
-  const on = await waitFor('the pointer on Range run → Start', () => { const p = pointer(); return p.hover === 'menu-run-start' && p.reticleShown && p; }, 8000).catch(pointer);
+  const on = await waitFor(
+    'the pointer on Range run → Start',
+    () => {
+      const p = pointer();
+      return p.hover === 'menu-run-start' && p.reticleShown && p;
+    },
+    8000,
+  ).catch(pointer);
   const off = Math.hypot(on.reticleAt[0] - target[0], on.reticleAt[1] - target[1], on.reticleAt[2] - target[2]);
-  check('Aimed at a menu button, the beam reaches it and the reticle sits on it, drawn over the panel, the button hovered',
-    on.look === 'hit' && on.beamShown && Math.abs(on.length - want) < 0.03 && on.reticleShown && off < 0.03 && on.hover === 'menu-run-start' && on.drawnOver && on.iwsdkHidden,
-    `${on.look}, beam ${on.length.toFixed(3)} m of ${want.toFixed(3)}, reticle ${(off * 100).toFixed(1)} cm off, radius ${(on.radius * 1000).toFixed(1)} mm, hover ${on.hover}, over ${on.drawnOver}, IWSDK's hidden ${on.iwsdkHidden}`);
+  check(
+    'Aimed at a menu button, the beam reaches it and the reticle sits on it, drawn over the panel, the button hovered',
+    on.look === 'hit' &&
+      on.beamShown &&
+      Math.abs(on.length - want) < 0.03 &&
+      on.reticleShown &&
+      off < 0.03 &&
+      on.hover === 'menu-run-start' &&
+      on.drawnOver &&
+      on.iwsdkHidden,
+    `${on.look}, beam ${on.length.toFixed(3)} m of ${want.toFixed(3)}, reticle ${(off * 100).toFixed(1)} cm off, radius ${(on.radius * 1000).toFixed(1)} mm, hover ${on.hover}, over ${on.drawnOver}, IWSDK's hidden ${on.iwsdkHidden}`,
+  );
 
   // Aimed up past the panel's top: a short beam to find it with, no reticle.
   iwsdk(['xr', 'look-at'], { device: 'controller-right', target: toOrigin([target[0], target[1] + 3, target[2]]) });
-  const miss = await waitFor('the pointer off the panel', () => { const p = pointer(); return p.look === 'search' && p; }, 8000).catch(pointer);
-  check('Aimed off the open menu, the pointer draws a short beam and no reticle',
+  const miss = await waitFor(
+    'the pointer off the panel',
+    () => {
+      const p = pointer();
+      return p.look === 'search' && p;
+    },
+    8000,
+  ).catch(pointer);
+  check(
+    'Aimed off the open menu, the pointer draws a short beam and no reticle',
     miss.look === 'search' && miss.beamShown && !miss.reticleShown && miss.hover === null && miss.length < 1,
-    `${miss.look}, beam ${miss.length.toFixed(2)} m, reticle ${miss.reticleShown}, hover ${miss.hover}`);
+    `${miss.look}, beam ${miss.length.toFixed(2)} m, reticle ${miss.reticleShown}, hover ${miss.hover}`,
+  );
 }
 
 const toRig = toOrigin;
 
 /** Calibration's state, and where the head is in hull space. */
-const calState = () => evalInApp('({ step: window.__calibration.step, eye: window.__calibration.eye, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })');
+const calState = () =>
+  evalInApp(
+    '({ step: window.__calibration.step, eye: window.__calibration.eye, sign: window.__calibration.sign, calibrated: window.__body.state.calibratedEye, head: window.__seats.head(), seatEye: window.__seats.eye(window.__seats.mine), status: window.__gameMenu.text("menu-calib-status") })',
+  );
 
 /**
  * 0b. Calibration (F1.2): once the start screen and the menu are out of the
@@ -744,39 +896,75 @@ async function calibrationStep() {
   iwsdk(['xr', 'set-device-state'], {});
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0, y: 1.2, z: 0 } });
   evalInApp('(window.__seats.reseat(), window.__calibration.start(), true)');
-  const asking = await waitFor('the eyes taken', () => {
-    const c = calState();
-    return c.step === 'done' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
-  }, 8000).catch(() => calState());
-  check('Calibration: a seated head held still is taken as the eye height, the eyes land on the seat\'s eye point and the sign says so',
-    asking.step === 'done' && Math.abs(asking.eye - 1.2) < 0.005 && Math.abs(asking.calibrated - 1.2) < 0.005 && Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 && asking.sign.startsWith('Calibrated'),
-    `step ${asking.step}, eyes taken ${asking.eye?.toFixed?.(3)} m, head at ${fmt(asking.head)} for ${fmt(asking.seatEye)}, sign "${asking.sign}"`);
+  const asking = await waitFor(
+    'the eyes taken',
+    () => {
+      const c = calState();
+      return c.step === 'done' && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    },
+    8000,
+  ).catch(() => calState());
+  check(
+    "Calibration: a seated head held still is taken as the eye height, the eyes land on the seat's eye point and the sign says so",
+    asking.step === 'done' &&
+      Math.abs(asking.eye - 1.2) < 0.005 &&
+      Math.abs(asking.calibrated - 1.2) < 0.005 &&
+      Math.abs(asking.head[1] - asking.seatEye[1]) < 0.005 &&
+      asking.sign.startsWith('Calibrated'),
+    `step ${asking.step}, eyes taken ${asking.eye?.toFixed?.(3)} m, head at ${fmt(asking.head)} for ${fmt(asking.seatEye)}, sign "${asking.sign}"`,
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-calibration.png'], {});
-  const gone = await waitFor('the calibration sign to go', () => {
-    const c = calState();
-    return c.step === 'off' && c.sign === '' ? c : null;
-  }, 6000).catch(() => calState());
-  check('Calibration: no reach step; the sign goes by itself and the menu gives the eye height',
+  const gone = await waitFor(
+    'the calibration sign to go',
+    () => {
+      const c = calState();
+      return c.step === 'off' && c.sign === '' ? c : null;
+    },
+    6000,
+  ).catch(() => calState());
+  check(
+    'Calibration: no reach step; the sign goes by itself and the menu gives the eye height',
     gone.step === 'off' && gone.sign === '' && gone.status === `Calibrated: eyes ${asking.eye.toFixed(2)} m above your floor.`,
-    `then ${gone.step}, sign "${gone.sign}", menu says "${gone.status}"`);
+    `then ${gone.step}, sign "${gone.sign}", menu says "${gone.status}"`,
+  );
 
   // Standing mode: calibrated standing, the eyes land on the same point.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0, y: 1.68, z: 0 } });
   evalInApp('(window.__body.choose({ raise: 0, seated: false }), true)');
-  const standing = await waitFor('the standing eyes taken', () => {
-    const c = calState();
-    return c.step === 'done' && Math.abs(c.eye - 1.68) < 0.005 && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
-  }, 8000).catch(() => calState());
-  check('Calibration: standing, choosing standing play calibrates again and the eyes land on the same eye point',
-    standing.step === 'done' && Math.abs(standing.eye - 1.68) < 0.005 && Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 && standing.sign.startsWith('Calibrated'),
-    `step ${standing.step}, eyes taken ${standing.eye?.toFixed?.(3)} m, head at ${fmt(standing.head)} for ${fmt(standing.seatEye)}`);
+  const standing = await waitFor(
+    'the standing eyes taken',
+    () => {
+      const c = calState();
+      return c.step === 'done' && Math.abs(c.eye - 1.68) < 0.005 && Math.abs(c.head[1] - c.seatEye[1]) < 0.005 ? c : null;
+    },
+    8000,
+  ).catch(() => calState());
+  check(
+    'Calibration: standing, choosing standing play calibrates again and the eyes land on the same eye point',
+    standing.step === 'done' &&
+      Math.abs(standing.eye - 1.68) < 0.005 &&
+      Math.abs(standing.head[1] - standing.seatEye[1]) < 0.005 &&
+      standing.sign.startsWith('Calibrated'),
+    `step ${standing.step}, eyes taken ${standing.eye?.toFixed?.(3)} m, head at ${fmt(standing.head)} for ${fmt(standing.seatEye)}`,
+  );
   // Back to seated play with the headset where the later steps put it. The reset
   // lands a frame or more later: wait for it, or on a slow runner the seated eyes are taken at the standing 1.68 m
   // and every later seat check finds the head 8 cm low.
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor('the headset back from standing', () => Math.abs(evalInApp('window.__debug.world.player.head.position.y') - 1.68) > 0.01, 8000).catch(() => null);
+  await waitFor(
+    'the headset back from standing',
+    () => Math.abs(evalInApp('window.__debug.world.player.head.position.y') - 1.68) > 0.01,
+    8000,
+  ).catch(() => null);
   evalInApp('(window.__body.choose({ raise: 0, seated: true }), true)');
-  await waitFor('the seated eyes again', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Math.abs(c.eye - 1.68) > 0.01; }, 8000).catch(() => null);
+  await waitFor(
+    'the seated eyes again',
+    () => {
+      const c = calState();
+      return (c.step === 'done' || c.step === 'off') && Math.abs(c.eye - 1.68) > 0.01;
+    },
+    8000,
+  ).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 6000).catch(() => null);
   await sleep(300);
 }
@@ -787,28 +975,50 @@ async function calibrationStep() {
  * as part 1 leaves them.
  */
 async function playSolo() {
-  await waitFor('the start screen in front of the player', () => {
-    const s = evalInApp('({ visible: window.__startScreen.visible, at: window.__startScreen.position() })');
-    return s.visible && s.at[2] < -0.5;
-  }, 10000).catch(() => null);
+  await waitFor(
+    'the start screen in front of the player',
+    () => {
+      const s = evalInApp('({ visible: window.__startScreen.visible, at: window.__startScreen.position() })');
+      return s.visible && s.at[2] < -0.5;
+    },
+    10000,
+  ).catch(() => null);
   await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));
-  await waitFor('Free drive\'s briefing', () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
+  await waitFor("Free drive's briefing", () => evalInApp('window.__startScreen.page') === 'brief', 5000).catch(() => null);
   await rayClick(elementPosition('start-panel', 'hq-go'), panelYaw('start-panel'));
-  const solo = await waitFor('solo play', () => {
-    const s = evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
-    return s.mode === 'solo' && !s.visible && s;
-  }, 10000).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
+  const solo = await waitFor(
+    'solo play',
+    () => {
+      const s = evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })');
+      return s.mode === 'solo' && !s.visible && s;
+    },
+    10000,
+  ).catch(() => evalInApp('({ mode: window.__startScreen.mode, visible: window.__startScreen.visible })'));
   check('Free drive on HQ starts the game', solo.mode === 'solo' && !solo.visible, JSON.stringify(solo));
   // MOUNT UP fades the view and moves the player from outside the tank into their seat.
-  await waitFor('the player in the seat', () => !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0, 8000).catch(() => null);
+  await waitFor(
+    'the player in the seat',
+    () => !evalInApp('window.__seats.outside.shown') && evalInApp('window.__seats.fade') === 0,
+    8000,
+  ).catch(() => null);
   iwsdk(['xr', 'set-device-state'], {});
-  await waitFor('the eyes taken', () => { const c = calState(); return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye); }, 15000).catch(() => null);
+  await waitFor(
+    'the eyes taken',
+    () => {
+      const c = calState();
+      return (c.step === 'done' || c.step === 'off') && Number.isFinite(c.eye);
+    },
+    15000,
+  ).catch(() => null);
   await waitFor('calibration finished', () => calState().step === 'off', 8000).catch(() => null);
   await sleep(300);
 }
 
 /** Where this player sits: their seat, head and its eye point (hull space), and the play space's height. */
-const seated = () => evalInApp('({ mine: window.__seats.mine, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), rigY: window.__debug.world.player.position.y, offset: window.__body.state.offset, fixes: { ...window.__seats.fixes }, fade: window.__seats.fade })');
+const seated = () =>
+  evalInApp(
+    '({ mine: window.__seats.mine, head: window.__seats.head(), eye: window.__seats.eye(window.__seats.mine), rigY: window.__debug.world.player.position.y, offset: window.__body.state.offset, fixes: { ...window.__seats.fixes }, fade: window.__seats.fade })',
+  );
 const flatGap = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 
 /**
@@ -824,13 +1034,22 @@ async function seatStep() {
   // Wait for the reseat itself (it happens on the next frame), so the checks below count reseats from after it.
   const reseatsBefore = seated().fixes.reseat;
   evalInApp('(window.__seats.reseat(), true)');
-  const start = await waitFor("the driver's seat", () => {
-    const s = seated();
-    return s.mine === 'driver' && s.fixes.reseat > reseatsBefore && flatGap(s.head, s.eye) < 0.01 ? s : null;
-  }, 5000).catch(() => seated());
-  check("Solo, the player sits in the driver's seat with their eyes on its eye point",
-    start.mine === 'driver' && flatGap(start.head, start.eye) < 0.01 && Math.abs(start.head[1] - start.eye[1]) < 0.005 && Math.abs(start.rigY - start.offset) < 1e-6,
-    `${start.mine}, head ${fmt(start.head)}, eye point ${fmt(start.eye)}, floor at ${(start.rigY - start.offset).toFixed(3)} m`);
+  const start = await waitFor(
+    "the driver's seat",
+    () => {
+      const s = seated();
+      return s.mine === 'driver' && s.fixes.reseat > reseatsBefore && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    "Solo, the player sits in the driver's seat with their eyes on its eye point",
+    start.mine === 'driver' &&
+      flatGap(start.head, start.eye) < 0.01 &&
+      Math.abs(start.head[1] - start.eye[1]) < 0.005 &&
+      Math.abs(start.rigY - start.offset) < 1e-6,
+    `${start.mine}, head ${fmt(start.head)}, eye point ${fmt(start.eye)}, floor at ${(start.rigY - start.offset).toFixed(3)} m`,
+  );
   const eye = start.eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0] + 0.1, eye[1] - 0.15, eye[2] - 3]) });
   await sleep(500);
@@ -840,21 +1059,36 @@ async function seatStep() {
   // up to the hood, src/sim/cabin.ts) and 2 cm past black: the view fades to black and the seat stays put; leaning back clears it.
   const lean = 0.26;
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin([eye[0], eye[1], eye[2] - lean]) });
-  const leant = await waitFor('the view to fade', () => {
-    const s = seated();
-    return s.fixes.walls > start.fixes.walls && s.fade > 0.99 ? s : null;
-  }, 5000).catch(() => seated());
-  check('Leaning past the head box fades the view to black, the seat staying where it was',
-    leant.fixes.walls > start.fixes.walls && leant.fade > 0.99 && Math.abs(leant.head[2] - (eye[2] - lean)) < 0.01 && Math.abs(leant.rigY - start.rigY) < 1e-6,
-    `head at ${fmt(leant.head)}, fade ${leant.fade.toFixed(2)}, box edge at z ${(eye[2] - 0.2).toFixed(3)}`);
+  const leant = await waitFor(
+    'the view to fade',
+    () => {
+      const s = seated();
+      return s.fixes.walls > start.fixes.walls && s.fade > 0.99 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    'Leaning past the head box fades the view to black, the seat staying where it was',
+    leant.fixes.walls > start.fixes.walls &&
+      leant.fade > 0.99 &&
+      Math.abs(leant.head[2] - (eye[2] - lean)) < 0.01 &&
+      Math.abs(leant.rigY - start.rigY) < 1e-6,
+    `head at ${fmt(leant.head)}, fade ${leant.fade.toFixed(2)}, box edge at z ${(eye[2] - 0.2).toFixed(3)}`,
+  );
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin([eye[0], eye[1], eye[2] - 0.05]) });
-  const clear = await waitFor('the view to clear', () => {
-    const s = seated();
-    return s.fade === 0 ? s : null;
-  }, 5000).catch(() => seated());
-  check('Leaning back inside the box clears the view, the eyes back where they were',
+  const clear = await waitFor(
+    'the view to clear',
+    () => {
+      const s = seated();
+      return s.fade === 0 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    'Leaning back inside the box clears the view, the eyes back where they were',
     clear.fade === 0 && Math.abs(clear.head[2] - (eye[2] - 0.05)) < 0.01 && clear.fixes.reseat === start.fixes.reseat,
-    `head at ${fmt(clear.head)}, fade ${clear.fade}`);
+    `head at ${fmt(clear.head)}, fade ${clear.fade}`,
+  );
 
   // Out of the seat: the head 1.5 m sideways in the room (stood up and walked, or a long lean; John's play-test,
   // 2026-11-15). The view stays black and the seat stays put however long it is out there; a sign over the black says
@@ -863,44 +1097,75 @@ async function seatStep() {
   const rigBefore = rig();
   const now = iwsdk(['xr', 'get-transform'], { device: 'headset' }).result.position;
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: now.x + 1.5, y: now.y, z: now.z } });
-  const away = await waitFor('the sign over the black', () => {
-    const s = { ...seated(), sign: evalInApp('window.__seats.outSign') };
-    return s.fixes.out > start.fixes.out && s.sign ? s : null;
-  }, 8000).catch(() => ({ ...seated(), sign: evalInApp('window.__seats.outSign') }));
+  const away = await waitFor(
+    'the sign over the black',
+    () => {
+      const s = { ...seated(), sign: evalInApp('window.__seats.outSign') };
+      return s.fixes.out > start.fixes.out && s.sign ? s : null;
+    },
+    8000,
+  ).catch(() => ({ ...seated(), sign: evalInApp('window.__seats.outSign') }));
   await sleep(2500);
   const stillAway = seated();
   const rigAway = rig();
-  check('A head out of the seat keeps the view black and the seat put, with a sign saying how to get back',
-    away.fixes.out > start.fixes.out && away.sign.includes('Back in my seat') && stillAway.fade > 0.99 &&
-      stillAway.fixes.reseat === start.fixes.reseat && flatGap([rigAway[0], 0, rigAway[1]], [rigBefore[0], 0, rigBefore[1]]) < 1e-6,
-    `fade ${stillAway.fade.toFixed(2)}, sign "${away.sign}", ${stillAway.fixes.reseat - start.fixes.reseat} reseat(s), play space moved ${flatGap([rigAway[0], 0, rigAway[1]], [rigBefore[0], 0, rigBefore[1]]).toFixed(3)} m`);
+  check(
+    'A head out of the seat keeps the view black and the seat put, with a sign saying how to get back',
+    away.fixes.out > start.fixes.out &&
+      away.sign.includes('Back in my seat') &&
+      stillAway.fade > 0.99 &&
+      stillAway.fixes.reseat === start.fixes.reseat &&
+      flatGap([rigAway[0], 0, rigAway[1]], [rigBefore[0], 0, rigBefore[1]]) < 1e-6,
+    `fade ${stillAway.fade.toFixed(2)}, sign "${away.sign}", ${stillAway.fixes.reseat - start.fixes.reseat} reseat(s), play space moved ${flatGap([rigAway[0], 0, rigAway[1]], [rigBefore[0], 0, rigBefore[1]]).toFixed(3)} m`,
+  );
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: now });
-  const backIn = await waitFor('the view to clear', () => {
-    const s = { ...seated(), sign: evalInApp('window.__seats.outSign') };
-    return s.fade === 0 && !s.sign ? s : null;
-  }, 5000).catch(() => ({ ...seated(), sign: evalInApp('window.__seats.outSign') }));
+  const backIn = await waitFor(
+    'the view to clear',
+    () => {
+      const s = { ...seated(), sign: evalInApp('window.__seats.outSign') };
+      return s.fade === 0 && !s.sign ? s : null;
+    },
+    5000,
+  ).catch(() => ({ ...seated(), sign: evalInApp('window.__seats.outSign') }));
   const rigBack = rig();
-  check('Leaning back from out of the seat clears the view, the seat where it was',
-    backIn.fade === 0 && !backIn.sign && backIn.fixes.reseat === start.fixes.reseat &&
+  check(
+    'Leaning back from out of the seat clears the view, the seat where it was',
+    backIn.fade === 0 &&
+      !backIn.sign &&
+      backIn.fixes.reseat === start.fixes.reseat &&
       flatGap([rigBack[0], 0, rigBack[1]], [rigBefore[0], 0, rigBefore[1]]) < 1e-6,
-    `fade ${backIn.fade}, sign "${backIn.sign}", ${backIn.fixes.reseat - start.fixes.reseat} reseat(s)`);
+    `fade ${backIn.fade}, sign "${backIn.sign}", ${backIn.fixes.reseat - start.fixes.reseat} reseat(s)`,
+  );
 
   // Out of the seat again: the game menu lifts the black, and its Back in my seat sits the player down where they are.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: now.x + 1.5, y: now.y, z: now.z } });
   await waitFor('the view black', () => seated().fade > 0.99, 5000).catch(() => null);
   evalInApp('(window.__gameMenu.toggle(true), true)');
-  const menuView = await waitFor('the black lifted', () => {
-    const s = seated();
-    return s.fade === 0 ? s : null;
-  }, 5000).catch(() => seated());
+  const menuView = await waitFor(
+    'the black lifted',
+    () => {
+      const s = seated();
+      return s.fade === 0 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
   evalInApp("window.__gameMenu.click('menu-reseat')");
-  const reseated = await waitFor('back in the seat', () => {
-    const s = seated();
-    return s.fixes.reseat > start.fixes.reseat && flatGap(s.head, s.eye) < 0.01 && s.fade === 0 ? s : null;
-  }, 5000).catch(() => seated());
-  check('With the head out of the seat, the game menu lifts the black and Back in my seat sits the player down',
-    menuView.fade === 0 && reseated.fixes.reseat > start.fixes.reseat && flatGap(reseated.head, reseated.eye) < 0.01 && reseated.fade === 0 && !evalInApp('window.__gameMenu.open'),
-    `fade with the menu open ${menuView.fade}, head ${fmt(reseated.head)}, eye point ${fmt(reseated.eye)}`);
+  const reseated = await waitFor(
+    'back in the seat',
+    () => {
+      const s = seated();
+      return s.fixes.reseat > start.fixes.reseat && flatGap(s.head, s.eye) < 0.01 && s.fade === 0 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    'With the head out of the seat, the game menu lifts the black and Back in my seat sits the player down',
+    menuView.fade === 0 &&
+      reseated.fixes.reseat > start.fixes.reseat &&
+      flatGap(reseated.head, reseated.eye) < 0.01 &&
+      reseated.fade === 0 &&
+      !evalInApp('window.__gameMenu.open'),
+    `fade with the menu open ${menuView.fade}, head ${fmt(reseated.head)}, eye point ${fmt(reseated.eye)}`,
+  );
 
   // The headset's own recentre (the reference space's reset event): the player is sat down where their head is.
   const mid = iwsdk(['xr', 'get-transform'], { device: 'headset' }).result.position;
@@ -908,26 +1173,42 @@ async function seatStep() {
   await waitFor('the head moved', () => flatGap(seated().head, reseated.eye) > 0.25, 5000).catch(() => null);
   const before = seated();
   evalInApp('window.__seats.recentre()');
-  const recentred = await waitFor('back in the seat', () => {
-    const s = seated();
-    return s.fixes.recentres > before.fixes.recentres && flatGap(s.head, s.eye) < 0.01 ? s : null;
-  }, 5000).catch(() => seated());
-  check("The headset's recentre puts the player back in the seat",
+  const recentred = await waitFor(
+    'back in the seat',
+    () => {
+      const s = seated();
+      return s.fixes.recentres > before.fixes.recentres && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    "The headset's recentre puts the player back in the seat",
     recentred.fixes.recentres > before.fixes.recentres && flatGap(recentred.head, recentred.eye) < 0.01,
-    `head ${fmt(recentred.head)}, eye point ${fmt(recentred.eye)}, ${recentred.fixes.recentres - before.fixes.recentres} recentre(s)`);
+    `head ${fmt(recentred.head)}, eye point ${fmt(recentred.eye)}, ${recentred.fixes.recentres - before.fixes.recentres} recentre(s)`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 
   await menuButtonPress();
   await menuClick('menu-swap');
-  const gunner = await waitFor("the gunner's seat", () => {
-    const s = seated();
-    return s.mine === 'gunner' && flatGap(s.head, s.eye) < 0.01 ? s : null;
-  }, 5000).catch(() => seated());
+  const gunner = await waitFor(
+    "the gunner's seat",
+    () => {
+      const s = seated();
+      return s.mine === 'gunner' && flatGap(s.head, s.eye) < 0.01 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
   const swapClosed = await waitFor('the menu to close', () => !evalInApp('window.__gameMenu.open'), 3000).catch(() => false);
-  check("The game menu's You → Swap seats sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
-    gunner.mine === 'gunner' && flatGap(gunner.head, gunner.eye) < 0.01 && Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 && Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 && swapClosed,
-    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), menu ${swapClosed ? 'closed' : 'still open'}`);
+  check(
+    "The game menu's You → Swap seats sits the player in the gunner's seat, on the turret basket's floor, and closes the menu",
+    gunner.mine === 'gunner' &&
+      flatGap(gunner.head, gunner.eye) < 0.01 &&
+      Math.abs(gunner.head[1] - gunner.eye[1]) < 0.005 &&
+      Math.abs(gunner.rigY - gunner.offset - 0.75) < 0.01 &&
+      swapClosed,
+    `${gunner.mine}, head ${fmt(gunner.head)}, eye point ${fmt(gunner.eye)}, floor at ${(gunner.rigY - gunner.offset).toFixed(3)} m (the basket's 0.71 and the seat's 4 cm sit-up), menu ${swapClosed ? 'closed' : 'still open'}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   const g = gunner.eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([g[0] - 1.2, g[1] - 0.5, g[2] - 2.5]) });
@@ -943,34 +1224,57 @@ async function seatStep() {
   await sleep(300);
   await menuButtonPress();
   const menuFollows = () => {
-    const s = evalInApp('({ open: window.__gameMenu.open, at: window.__gameMenu.position(), head: window.__seats.head(), mine: window.__seats.mine })');
+    const s = evalInApp(
+      '({ open: window.__gameMenu.open, at: window.__gameMenu.position(), head: window.__seats.head(), mine: window.__seats.mine })',
+    );
     return { ...s, gap: flatGap(s.at, s.head) };
   };
   const opened = menuFollows();
   evalInApp("(window.__seats.ask('driver'), true)");
-  const followed = await waitFor('the menu in front of the driver', () => {
-    const m = menuFollows();
-    return m.mine === 'driver' && m.open && flatGap(m.at, opened.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
-  }, 5000).catch(() => menuFollows());
-  check('A player moved to another seat with the game menu open finds it open in front of them there',
-    opened.open && followed.mine === 'driver' && followed.open && flatGap(followed.at, opened.at) > 0.3 && Math.abs(followed.gap - opened.gap) < 0.05,
-    `${followed.mine}, menu ${followed.open ? 'open' : 'closed'}, moved ${flatGap(followed.at, opened.at).toFixed(2)} m, ${followed.gap.toFixed(2)} m from the head (${opened.gap.toFixed(2)} m when opened)`);
+  const followed = await waitFor(
+    'the menu in front of the driver',
+    () => {
+      const m = menuFollows();
+      return m.mine === 'driver' && m.open && flatGap(m.at, opened.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+    },
+    5000,
+  ).catch(() => menuFollows());
+  check(
+    'A player moved to another seat with the game menu open finds it open in front of them there',
+    opened.open &&
+      followed.mine === 'driver' &&
+      followed.open &&
+      flatGap(followed.at, opened.at) > 0.3 &&
+      Math.abs(followed.gap - opened.gap) < 0.05,
+    `${followed.mine}, menu ${followed.open ? 'open' : 'closed'}, moved ${flatGap(followed.at, opened.at).toFixed(2)} m, ${followed.gap.toFixed(2)} m from the head (${opened.gap.toFixed(2)} m when opened)`,
+  );
 
   // Swap seats from the menu (John's play-test, 1 December 2026): the player moves and the menu closes, so the driver's
   // accelerator, which ignores the trigger while the menu is open, works at once.
   evalInApp("(window.__seats.ask('gunner'), true)");
   // The seat changes at once but the menu follows on the next frame: click it only once it is in front of the gunner.
-  await waitFor("the gunner's seat, the menu in front of them", () => {
-    const m = menuFollows();
-    return m.mine === 'gunner' && m.open && flatGap(m.at, followed.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
-  }, 5000).catch(() => null);
+  await waitFor(
+    "the gunner's seat, the menu in front of them",
+    () => {
+      const m = menuFollows();
+      return m.mine === 'gunner' && m.open && flatGap(m.at, followed.at) > 0.3 && Math.abs(m.gap - opened.gap) < 0.05 ? m : null;
+    },
+    5000,
+  ).catch(() => null);
   await menuClick('menu-swap');
-  const swappedBack = await waitFor("the driver's seat again, the menu closed", () => {
-    const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
-    return s.mine === 'driver' && !s.open ? s : null;
-  }, 5000).catch(() => ({ mine: seated().mine, open: evalInApp('window.__gameMenu.open') }));
-  check("The game menu's Swap seats moves a lone player to the other seat and closes the menu",
-    swappedBack.mine === 'driver' && !swappedBack.open, `${swappedBack.mine}, menu ${swappedBack.open ? 'still open' : 'closed'}`);
+  const swappedBack = await waitFor(
+    "the driver's seat again, the menu closed",
+    () => {
+      const s = { mine: seated().mine, open: evalInApp('window.__gameMenu.open') };
+      return s.mine === 'driver' && !s.open ? s : null;
+    },
+    5000,
+  ).catch(() => ({ mine: seated().mine, open: evalInApp('window.__gameMenu.open') }));
+  check(
+    "The game menu's Swap seats moves a lone player to the other seat and closes the menu",
+    swappedBack.mine === 'driver' && !swappedBack.open,
+    `${swappedBack.mine}, menu ${swappedBack.open ? 'still open' : 'closed'}`,
+  );
   if (swappedBack.open) await menuButtonPress();
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
@@ -981,57 +1285,83 @@ async function sightStep() {
   evalInApp('(window.__sight.goTo(), true)');
   const lens = evalInApp('window.__sight.lens()');
   const behindLens = (head) => (head[0] - lens.at[0]) * lens.facing[0] + (head[2] - lens.at[2]) * lens.facing[2];
-  const there = await waitFor('the eyepiece', () => {
-    const s = seated();
-    return s.mine === 'gunner' && behindLens(s.head) > 0.1 && behindLens(s.head) < 0.2 ? s : null;
-  }, 5000).catch(() => seated());
+  const there = await waitFor(
+    'the eyepiece',
+    () => {
+      const s = seated();
+      return s.mine === 'gunner' && behindLens(s.head) > 0.1 && behindLens(s.head) < 0.2 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
   const head = there.head;
   const behind = behindLens(head);
   const before = evalInApp('window.__sight.state()');
-  check('Practice "Go to it" sits the player in the gunner\'s seat with their head just behind the eyepiece, the sight still closed',
-    there.mine === 'gunner' && behind > 0.1 && behind < 0.2 && !before.open, `${there.mine}, head ${fmt(head)}, lens ${fmt(lens.at)}, ${(behind * 100).toFixed(0)} cm behind, open ${before.open}`);
+  check(
+    'Practice "Go to it" sits the player in the gunner\'s seat with their head just behind the eyepiece, the sight still closed',
+    there.mine === 'gunner' && behind > 0.1 && behind < 0.2 && !before.open,
+    `${there.mine}, head ${fmt(head)}, lens ${fmt(lens.at)}, ${(behind * 100).toFixed(0)} cm behind, open ${before.open}`,
+  );
 
   const along = (d) => lens.at.map((v, i) => v + lens.facing[i] * d);
   const lookDown = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(-20)) });
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.06)) });
   lookDown();
-  const open = await waitFor('the sight to open and render', () => {
-    const s = evalInApp('window.__sight.state()');
-    return s.open && s.renders > before.renders + 5 ? s : null;
-  }, 10000).catch(() => evalInApp('window.__sight.state()'));
+  const open = await waitFor(
+    'the sight to open and render',
+    () => {
+      const s = evalInApp('window.__sight.state()');
+      return s.open && s.renders > before.renders + 5 ? s : null;
+    },
+    10000,
+  ).catch(() => evalInApp('window.__sight.state()'));
   const spread = evalInApp('window.__sight.pictureSpread()');
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-sight.png'], {});
-  check('Leaning in to the eyepiece opens the sight, which renders a picture of the range',
+  check(
+    'Leaning in to the eyepiece opens the sight, which renders a picture of the range',
     open.open && open.renders > before.renders && spread > 20,
-    `open ${open.open}, ${open.renders - before.renders} frames rendered, ${open.size}², ${open.calls} calls, cpu ${open.cpuMs?.toFixed(2)} ms, picture spread ${spread}`);
+    `open ${open.open}, ${open.renders - before.renders} frames rendered, ${open.size}², ${open.calls} calls, cpu ${open.cpuMs?.toFixed(2)} ms, picture spread ${spread}`,
+  );
 
   // Pressed right up to the eyecup (3 cm, inside the headset's 5 cm near
   // plane): the lens moves back into the eyepiece, 7 cm from the eye, and
   // the picture stays (it used to vanish, clipped by the near plane).
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.03)) });
   lookDown();
-  const pressed = await waitFor('the lens to move back', () => {
-    const l = evalInApp('window.__sight.lens()');
-    return l.setback > 0.02 ? l : null;
-  }, 5000).catch(() => evalInApp('window.__sight.lens()'));
+  const pressed = await waitFor(
+    'the lens to move back',
+    () => {
+      const l = evalInApp('window.__sight.lens()');
+      return l.setback > 0.02 ? l : null;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__sight.lens()'));
   const pressedState = evalInApp('window.__sight.state()');
   // The cabin's head box may hold the head a little short of where the headset was put.
   const pressedHead = behindLens(seated().head);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-sight-close.png'], {});
-  check('With the eye pressed to the eyecup the lens moves back past the near plane and the sight stays open',
+  check(
+    'With the eye pressed to the eyecup the lens moves back past the near plane and the sight stays open',
     pressedState.open && pressed.setback > 0.02 && Math.abs(pressedHead + pressed.setback - 0.07) < 0.005,
-    `open ${pressedState.open}, head ${(pressedHead * 100).toFixed(1)} cm behind the eyecup, lens ${(pressed.setback * 100).toFixed(1)} cm back`);
+    `open ${pressedState.open}, head ${(pressedHead * 100).toFixed(1)} cm behind the eyecup, lens ${(pressed.setback * 100).toFixed(1)} cm back`,
+  );
 
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.3)) });
   lookDown();
-  const shut = await waitFor('the sight to close', () => {
-    const s = evalInApp('window.__sight.state()');
-    return !s.open ? s : null;
-  }, 5000).catch(() => evalInApp('window.__sight.state()'));
+  const shut = await waitFor(
+    'the sight to close',
+    () => {
+      const s = evalInApp('window.__sight.state()');
+      return !s.open ? s : null;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__sight.state()'));
   await sleep(1000);
   const later = evalInApp('window.__sight.state()');
-  check('Leaning back closes the sight and it stops rendering',
-    !shut.open && later.renders === shut.renders, `open ${shut.open}, ${later.renders - shut.renders} frames rendered after closing`);
+  check(
+    'Leaning back closes the sight and it stops rendering',
+    !shut.open && later.renders === shut.renders,
+    `open ${shut.open}, ${later.renders - shut.renders} frames rendered after closing`,
+  );
 
   if (EXTRAS) await sightSpikeTools(later);
 
@@ -1051,8 +1381,11 @@ async function sightSpikeTools(later) {
   await sleep(1000);
   const always = evalInApp('window.__sight.state()');
   evalInApp("(window.__sight.setMode('auto'), true)");
-  check('"Draw: always" renders the sight from anywhere, to measure its cost',
-    always.open && always.renders > later.renders, `${always.renders - later.renders} frames rendered from 30 cm away`);
+  check(
+    '"Draw: always" renders the sight from anywhere, to measure its cost',
+    always.open && always.renders > later.renders,
+    `${always.renders - later.renders} frames rendered from 30 cm away`,
+  );
 
   // Drawn in software the page can lag a frame or two behind the button
   // press, so wait for the menu to open and for the size to change.
@@ -1060,12 +1393,21 @@ async function sightSpikeTools(later) {
   await waitFor('the game menu open', () => evalInApp('window.__gameMenu.open'), 5000).catch(() => null);
   await menuClick('menu-sight-size');
   const sizeNow = () => evalInApp("({ size: window.__sight.state().size, label: window.__gameMenu.text('menu-sight-size') })");
-  const sized = await waitFor('the sight size to change', () => { const s = sizeNow(); return s.size !== 512 && s; }, 5000)
-    .catch(() => sizeNow());
+  const sized = await waitFor(
+    'the sight size to change',
+    () => {
+      const s = sizeNow();
+      return s.size !== 512 && s;
+    },
+    5000,
+  ).catch(() => sizeNow());
   await menuButtonPress();
   evalInApp('(window.__sight.setSize(512), true)');
-  check("The game menu's Practice button changes the sight's texture size",
-    sized.size === 1024 && sized.label === '1024 px', `size ${sized.size}, label ${sized.label}`);
+  check(
+    "The game menu's Practice button changes the sight's texture size",
+    sized.size === 1024 && sized.label === '1024 px',
+    `size ${sized.size}, label ${sized.label}`,
+  );
 }
 
 /**
@@ -1092,14 +1434,17 @@ async function loadingAndFiring() {
   await sleep(500);
   const layout = evalInApp('window.__loading.layout()');
   const fresh = drill();
-  check("Practice → Load and fire puts the player in the gunner's seat, every shell in the rack and the breech open",
+  check(
+    "Practice → Load and fire puts the player in the gunner's seat, every shell in the rack and the breech open",
     seatedHere && fresh.owner && fresh.shells.every((s) => s.place === 'rack') && fresh.lever === 0,
-    `seat ${evalInApp('window.__seats.mine')}; shells ${fresh.shells.map((s) => s.place).join(', ')}, lever ${fresh.lever}`);
+    `seat ${evalInApp('window.__seats.mine')}; shells ${fresh.shells.map((s) => s.place).join(', ')}, lever ${fresh.lever}`,
+  );
 
   // Grip poses are where the loading takes hold; put the right one at a point by moving the controller.
   iwsdk(['xr', 'set-transform'], { device: 'controller-right', orientation: { pitch: 0, yaw: 0, roll: 0 } });
   await sleep(200);
-  const gripWorld = () => evalInApp('window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()');
+  const gripWorld = () =>
+    evalInApp('window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()');
   const { result: ctrl } = iwsdk(['xr', 'get-transform'], { device: 'controller-right' });
   const g = toOrigin(gripWorld());
   const off = { x: ctrl.position.x - g.x, y: ctrl.position.y - g.y, z: ctrl.position.z - g.z };
@@ -1108,7 +1453,8 @@ async function loadingAndFiring() {
     iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: { x: o.x + off.x, y: o.y + off.y, z: o.z + off.z }, duration });
     await sleep(duration * 1000 + 400);
   };
-  const squeeze = (on) => iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: on ? 1 : 0 }] });
+  const squeeze = (on) =>
+    iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: on ? 1 : 0 }] });
   const trigger = (on) => iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 0, value: on ? 1 : 0 }] });
   const rest = [layout.eye[0] + 0.15, layout.eye[1] - 0.45, layout.eye[2] - 0.15];
 
@@ -1128,14 +1474,27 @@ async function loadingAndFiring() {
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-loading-breech.png'], {});
   const here = gripWorld();
   await gripTo([here[0], here[1], here[2] - 0.66], 0.6);
-  const rammed = await waitFor('the shell rammed home', () => { const d = drill(); return d.rammed && d.holds.right === -1 && d; }, 4000).catch(() => drill());
+  const rammed = await waitFor(
+    'the shell rammed home',
+    () => {
+      const d = drill();
+      return d.rammed && d.holds.right === -1 && d;
+    },
+    4000,
+  ).catch(() => drill());
   squeeze(false);
-  check('A shell taken from the rack on the turret wall and swung to the breech snaps onto the bore and pushes home',
+  check(
+    'A shell taken from the rack on the turret wall and swung to the breech snaps onto the bore and pushes home',
     took && captured && rammed.rammed && rammed.holds.right === -1,
-    `took ${took}, on the bore ${captured}, depth ${rammed.depth.toFixed(3)} m, rammed ${rammed.rammed}`);
+    `took ${took}, on the bore ${captured}, depth ${rammed.depth.toFixed(3)} m, rammed ${rammed.rammed}`,
+  );
 
   // The lever: take its handle open (up) and pull it back towards the seat a quarter turn.
-  const handleAt = (a) => [layout.pivot[0] + layout.handleX, layout.pivot[1] + layout.leverLength * Math.cos(a), layout.pivot[2] + layout.leverLength * Math.sin(a)];
+  const handleAt = (a) => [
+    layout.pivot[0] + layout.handleX,
+    layout.pivot[1] + layout.leverLength * Math.cos(a),
+    layout.pivot[2] + layout.leverLength * Math.sin(a),
+  ];
   await gripTo(handleAt(0), 0.5);
   squeeze(true);
   const onLever = await waitFor('the lever in the right hand', () => drill().holds.right === -2, 4000).catch(() => false);
@@ -1149,9 +1508,17 @@ async function loadingAndFiring() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([m[0] + 0.1, m[1] - 0.1, m[2]]) });
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-loading-closed.png'], {});
   const stats = evalInApp('({ ...window.__loading.stats })');
-  check('Pulling the lever back closes the breech on the rammed shell; the load counts and waits for the trigger',
-    onLever && loaded && closed.loaded && Math.abs(closed.lever - Math.PI / 2) < 1e-6 && stats.last > 0 && stats.fumbles === 0 && closed.board[2] === 'Loaded AP: fire!',
-    `lever ${closed.lever.toFixed(2)} rad, loads ${stats.loads}, ${stats.last?.toFixed(1)} s, board "${closed.board.join(' | ')}"`);
+  check(
+    'Pulling the lever back closes the breech on the rammed shell; the load counts and waits for the trigger',
+    onLever &&
+      loaded &&
+      closed.loaded &&
+      Math.abs(closed.lever - Math.PI / 2) < 1e-6 &&
+      stats.last > 0 &&
+      stats.fumbles === 0 &&
+      closed.board[2] === 'Loaded AP: fire!',
+    `lever ${closed.lever.toFixed(2)} rad, loads ${stats.loads}, ${stats.last?.toFixed(1)} s, board "${closed.board.join(' | ')}"`,
+  );
 
   // Lay the gun on the 100 m target, take the power grip and pull its trigger.
   evalInApp('(window.__firing.aimAt(0), true)');
@@ -1160,32 +1527,69 @@ async function loadingAndFiring() {
   const fist = evalInApp('window.__ownHands.fist("right")');
   const gripNow = gripWorld();
   const twistHandle = evalInApp(`window.__mechanisms.handle(${JSON.stringify(names.twist)}, 1)`);
-  await gripTo([twistHandle[0] - (fist[0] - gripNow[0]), twistHandle[1] - (fist[1] - gripNow[1]), twistHandle[2] - (fist[2] - gripNow[2])], 0.5);
+  await gripTo(
+    [twistHandle[0] - (fist[0] - gripNow[0]), twistHandle[1] - (fist[1] - gripNow[1]), twistHandle[2] - (fist[2] - gripNow[2])],
+    0.5,
+  );
   squeeze(true);
-  const onGrip = await waitFor('the power grip in the right hand', () => evalInApp(`window.__mechanisms.state(${JSON.stringify(names.twist)})`).heldBy === 'right', 4000).catch(() => false);
+  const onGrip = await waitFor(
+    'the power grip in the right hand',
+    () => evalInApp(`window.__mechanisms.state(${JSON.stringify(names.twist)})`).heldBy === 'right',
+    4000,
+  ).catch(() => false);
   trigger(true);
-  const fired = await waitFor('the gun to fire', () => { const d = drill(); return !d.loaded && d.casings === 1 && d; }, 4000).catch(() => drill());
+  const fired = await waitFor(
+    'the gun to fire',
+    () => {
+      const d = drill();
+      return !d.loaded && d.casings === 1 && d;
+    },
+    4000,
+  ).catch(() => drill());
   trigger(false);
-  const landed = await waitFor('the shot to land', () => { const r = evalInApp('window.__firing.records()'); return r.length === 1 && evalInApp('window.__firing.flying()') === 0 && r[0]; }, 4000).catch(() => null);
-  const after = await waitFor('the gun back in battery and the casing in the bin', () => { const d = drill(); return d.recoil === 0 && d; }, 3000).catch(() => drill());
+  const landed = await waitFor(
+    'the shot to land',
+    () => {
+      const r = evalInApp('window.__firing.records()');
+      return r.length === 1 && evalInApp('window.__firing.flying()') === 0 && r[0];
+    },
+    4000,
+  ).catch(() => null);
+  const after = await waitFor(
+    'the gun back in battery and the casing in the bin',
+    () => {
+      const d = drill();
+      return d.recoil === 0 && d;
+    },
+    3000,
+  ).catch(() => drill());
   // The CLI's calls are slower than the recoil (and the first look can be the frame it fired): read how far it went.
   const recoiled = after.kick;
-  check('The power grip\'s trigger fires the loaded gun: it recoils, the breech opens and the rack refills',
+  check(
+    "The power grip's trigger fires the loaded gun: it recoils, the breech opens and the rack refills",
     onGrip && !fired.loaded && fired.lever === 0 && fired.breechShell === -1 && recoiled > 0 && after.shells[0].place === 'rack',
-    `held ${onGrip}, loaded ${fired.loaded}, lever ${fired.lever.toFixed(2)}, recoil ${(100 * recoiled).toFixed(0)} cm, shell ${after.shells[0].place}`);
+    `held ${onGrip}, loaded ${fired.loaded}, lever ${fired.lever.toFixed(2)}, recoil ${(100 * recoiled).toFixed(0)} cm, shell ${after.shells[0].place}`,
+  );
   const bin = after.casingInBin;
-  check('The casing flies out of the breech into the bin under it',
+  check(
+    'The casing flies out of the breech into the bin under it',
     bin !== null && bin[1] < layout.eye[1] - 1 && after.recoil === 0,
-    `casing at ${bin ? fmt(bin) : 'none'}`);
-  check('The shell flies to the 100 m target and hits it (the host decides)',
+    `casing at ${bin ? fmt(bin) : 'none'}`,
+  );
+  check(
+    'The shell flies to the 100 m target and hits it (the host decides)',
     landed !== null && landed.kind === 'target' && landed.target === 0 && evalInApp('window.__firing.hits()')[0] === 1,
-    landed ? `${landed.line}, after ${landed.time.toFixed(2)} s` : 'no shot recorded');
+    landed ? `${landed.line}, after ${landed.time.toFixed(2)} s` : 'no shot recorded',
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([layout.eye[0], layout.eye[1], layout.eye[2] - 5]) });
   trigger(true);
   await sleep(400);
   trigger(false);
-  check('The trigger with nothing loaded fires nothing', evalInApp('window.__firing.records()').length === 1,
-    `${evalInApp('window.__firing.records()').length} shots`);
+  check(
+    'The trigger with nothing loaded fires nothing',
+    evalInApp('window.__firing.records()').length === 1,
+    `${evalInApp('window.__firing.records()').length} shots`,
+  );
   squeeze(false);
   await sleep(300);
 
@@ -1198,8 +1602,11 @@ async function loadingAndFiring() {
   squeeze(false);
   const dropped = await waitFor('the fumble', () => evalInApp('window.__loading.stats.dropped') === 1, 4000).catch(() => false);
   const back = await waitFor('the dropped shell back in the rack', () => drill().shells[1].place === 'rack', 6000).catch(() => false);
-  check('A shell let go away from the breech counts as a fumble and goes back in the rack', dropped && back,
-    `fumbles ${evalInApp('window.__loading.stats.fumbles')}, shell ${drill().shells[1].place}`);
+  check(
+    'A shell let go away from the breech counts as a fumble and goes back in the rack',
+    dropped && back,
+    `fumbles ${evalInApp('window.__loading.stats.fumbles')}, shell ${drill().shells[1].place}`,
+  );
 
   evalInApp("(window.__loading.reset(), window.__turret.forward(), window.__seats.ask('driver'), true)");
   await sleep(500);
@@ -1219,14 +1626,17 @@ async function mechanismBench() {
   const scene = (key, p) => evalInApp(`window.__mechanisms.toScene(${JSON.stringify(names[key])}, ${JSON.stringify(p)})`);
   const handle = (key, which = 1) => evalInApp(`window.__mechanisms.handle(${JSON.stringify(names[key])}, ${which})`);
   check('Practice > Mechanism kit puts the bench in front of the player', shown, `crank knob at ${fmt(handle('crank'))}`);
-  const squeeze = (value, device = 'controller-right') => iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value }] });
+  const squeeze = (value, device = 'controller-right') =>
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value }] });
   // Where to put the controller so the middle of its fist, where a handle runs through it, is at `p`.
   // The fist's offset from the controller is measured with the hand holding nothing (a held hand is
   // drawn on the handle), and kept while the controller's orientation stays the same.
   let fistOffset = [0, 0, 0];
   const measureFist = () => {
     const fist = evalInApp('window.__ownHands.fist("right")');
-    const grip = evalInApp('window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()');
+    const grip = evalInApp(
+      'window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()',
+    );
     fistOffset = [fist[0] - grip[0], fist[1] - grip[1], fist[2] - grip[2]];
   };
   const gripFor = (p) => toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]);
@@ -1235,7 +1645,14 @@ async function mechanismBench() {
     iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(handle(key)), duration: 0.4 });
     await sleep(600);
     squeeze(1);
-    return waitFor(label, () => { const s = state(key); return s.heldBy === 'right' && s; }, 4000).catch(() => state(key));
+    return waitFor(
+      label,
+      () => {
+        const s = state(key);
+        return s.heldBy === 'right' && s;
+      },
+      4000,
+    ).catch(() => state(key));
   };
   const letGoOf = async (key) => {
     squeeze(0);
@@ -1247,12 +1664,26 @@ async function mechanismBench() {
   const knob = 0.035;
   for (let k = 1; k <= 9; k++) {
     const a = (k * Math.PI) / 4;
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('crank', [-0.09 * Math.sin(a), 0.09 * Math.cos(a), knob])), duration: 0.15 });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: gripFor(scene('crank', [-0.09 * Math.sin(a), 0.09 * Math.cos(a), knob])),
+      duration: 0.15,
+    });
     await sleep(200);
   }
-  const turned = await waitFor('the crank to turn once', () => { const s = state('crank'); return s.turns > 0.9 && s; }, 4000).catch(() => state('crank'));
-  check('A gripped crank follows the hand round a full turn, ticking each quarter', crank.heldBy === 'right' && turned.turns > 0.9 && turned.turns < 1.4 && turned.detents >= 3,
-    `${turned.turns.toFixed(2)} turns, ${turned.detents} ticks`);
+  const turned = await waitFor(
+    'the crank to turn once',
+    () => {
+      const s = state('crank');
+      return s.turns > 0.9 && s;
+    },
+    4000,
+  ).catch(() => state('crank'));
+  check(
+    'A gripped crank follows the hand round a full turn, ticking each quarter',
+    crank.heldBy === 'right' && turned.turns > 0.9 && turned.turns < 1.4 && turned.detents >= 3,
+    `${turned.turns.toFixed(2)} turns, ${turned.detents} ticks`,
+  );
   await letGoOf('crank');
 
   // The notched lever: pushed 12 cm forwards, past its front notch, and let go, it settles into that notch.
@@ -1261,18 +1692,38 @@ async function mechanismBench() {
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('lever', [0, 0.21, -0.12])), duration: 0.4 });
   await waitFor('the lever past its front notch', () => state('lever').angle > 26, 4000).catch(() => false);
   await letGoOf('lever');
-  const settled = await waitFor('the lever to settle', () => { const s = state('lever'); return Math.abs(s.angle - 25) < 0.5 && s; }, 4000).catch(() => state('lever'));
-  check('The notched lever, let go past halfway, settles into the next notch with a tick',
-    Math.abs(settled.angle - 25) < 0.5 && settled.notch === 2 && settled.detents >= 1, `angle ${settled.angle.toFixed(1)}° in notch ${settled.notch + 1}, from ${fmt(leverAt)}`);
+  const settled = await waitFor(
+    'the lever to settle',
+    () => {
+      const s = state('lever');
+      return Math.abs(s.angle - 25) < 0.5 && s;
+    },
+    4000,
+  ).catch(() => state('lever'));
+  check(
+    'The notched lever, let go past halfway, settles into the next notch with a tick',
+    Math.abs(settled.angle - 25) < 0.5 && settled.notch === 2 && settled.detents >= 1,
+    `angle ${settled.angle.toFixed(1)}° in notch ${settled.notch + 1}, from ${fmt(leverAt)}`,
+  );
 
   // The yoke in one hand: the hand swings its right handle 10 cm forwards; the yoke follows at 30°/s.
   await take('yoke', 'the yoke taken hold of');
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('yoke', [0.09, 0, -0.08])), duration: 0.2 });
   await sleep(300);
   const early = state('yoke');
-  const swung = await waitFor('the yoke to catch up', () => { const s = state('yoke'); return s.angle > 35 && s; }, 5000).catch(() => state('yoke'));
-  check('One hand turns the yoke, slower than the hand goes, and feels the strain',
-    early.angle < 35 && Math.max(...early.strain) > 2 && swung.angle > 35 && swung.heldBy === 'right', `${early.angle.toFixed(0)}° then ${swung.angle.toFixed(0)}°, strain ${Math.max(...early.strain).toFixed(0)}°`);
+  const swung = await waitFor(
+    'the yoke to catch up',
+    () => {
+      const s = state('yoke');
+      return s.angle > 35 && s;
+    },
+    5000,
+  ).catch(() => state('yoke'));
+  check(
+    'One hand turns the yoke, slower than the hand goes, and feels the strain',
+    early.angle < 35 && Math.max(...early.strain) > 2 && swung.angle > 35 && swung.heldBy === 'right',
+    `${early.angle.toFixed(0)}° then ${swung.angle.toFixed(0)}°, strain ${Math.max(...early.strain).toFixed(0)}°`,
+  );
   await letGoOf('yoke');
 
   // The twist grip: take hold, roll the wrist 30° about the upright, pull the trigger.
@@ -1281,13 +1732,28 @@ async function mechanismBench() {
   measureFist();
   const twistAt = gripFor(handle('twist'));
   await take('twist', 'the twist grip taken hold of');
-  iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: twistAt, orientation: { pitch: 0, yaw: 30, roll: 0 }, duration: 0.4 });
-  const twisted = await waitFor('the grip to twist', () => { const s = state('twist'); return Math.abs(s.angle) > 15 && s; }, 4000).catch(() => state('twist'));
+  iwsdk(['xr', 'animate-to'], {
+    device: 'controller-right',
+    position: twistAt,
+    orientation: { pitch: 0, yaw: 30, roll: 0 },
+    duration: 0.4,
+  });
+  const twisted = await waitFor(
+    'the grip to twist',
+    () => {
+      const s = state('twist');
+      return Math.abs(s.angle) > 15 && s;
+    },
+    4000,
+  ).catch(() => state('twist'));
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 0, value: 1 }] });
   const fired = await waitFor('the trigger to fire', () => evalInApp('window.__bench.pulls') >= 1, 3000).catch(() => false);
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 0, value: 0 }] });
-  check('The twist grip twists with the wrist and fires with the trigger', Math.abs(twisted.angle) > 15 && fired,
-    `twist ${twisted.angle.toFixed(1)}°, demand ${twisted.demand.toFixed(2)}, pulls ${evalInApp('window.__bench.pulls')}`);
+  check(
+    'The twist grip twists with the wrist and fires with the trigger',
+    Math.abs(twisted.angle) > 15 && fired,
+    `twist ${twisted.angle.toFixed(1)}°, demand ${twisted.demand.toFixed(2)}, pulls ${evalInApp('window.__bench.pulls')}`,
+  );
   await letGoOf('twist');
   iwsdk(['xr', 'set-transform'], { device: 'controller-right', orientation: { pitch: 0, yaw: 0, roll: 0 } });
 
@@ -1304,8 +1770,11 @@ async function mechanismBench() {
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-mechanism-bench.png'], {});
   const lines = evalInApp('window.__bench.lines()');
-  check('A squeeze presses the button while held and turns the switch on until pressed again',
-    pressed.on && pressed.presses >= 1 && !out.on && on.on && on.heldBy === null, `board "${lines.join(' | ')}"`);
+  check(
+    'A squeeze presses the button while held and turns the switch on until pressed again',
+    pressed.on && pressed.presses >= 1 && !out.on && on.on && on.heldBy === null,
+    `board "${lines.join(' | ')}"`,
+  );
   evalInApp('(window.__bench.hide(), true)');
   await waitFor('the bench put away', () => !evalInApp('window.__bench.shown'), 3000).catch(() => false);
   iwsdk(['xr', 'set-device-state'], {});
@@ -1341,7 +1810,13 @@ async function ridingTheTank() {
   await sleep(300);
   const state = () => evalInApp('window.__ride.state()');
   const thumbstick = (device, x, y) =>
-    iwsdk(['xr', 'set-gamepad-state'], { device, axes: [{ index: 0, value: x }, { index: 1, value: y }] });
+    iwsdk(['xr', 'set-gamepad-state'], {
+      device,
+      axes: [
+        { index: 0, value: x },
+        { index: 1, value: y },
+      ],
+    });
   // Seated off the room's middle, looking a little left.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0.3, y: 1.2, z: 0.2 } });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: { x: -0.5, y: 1.2, z: -3 } });
@@ -1349,17 +1824,34 @@ async function ridingTheTank() {
   await menuButtonPress();
   await menuClick('menu-ride-driver');
   evalInApp("(window.__ride.set('tank', 'stick'), window.__ride.set('turret', 'still'), true)");
-  const seated = await waitFor('the driver\'s seat', () => {
-    const s = state();
-    return s.active && Math.hypot(s.head[0] - RIDE.driverEye[0], s.head[2] - RIDE.driverEye[1]) < 0.02 && s;
-  }, 5000).catch(() => state());
-  check('Practice → As driver seats the head at the driver\'s eyes, the cabin hidden',
-    seated.active && seated.seat === 'driver' && !seated.demoShown && seated.worldShown && Math.hypot(seated.head[0] - RIDE.driverEye[0], seated.head[2] - RIDE.driverEye[1]) < 0.02,
-    `riding ${seated.active} as ${seated.seat}, head at ${fmt(seated.head)}, cabin ${seated.demoShown ? 'shown' : 'hidden'}`);
+  const seated = await waitFor(
+    "the driver's seat",
+    () => {
+      const s = state();
+      return s.active && Math.hypot(s.head[0] - RIDE.driverEye[0], s.head[2] - RIDE.driverEye[1]) < 0.02 && s;
+    },
+    5000,
+  ).catch(() => state());
+  check(
+    "Practice → As driver seats the head at the driver's eyes, the cabin hidden",
+    seated.active &&
+      seated.seat === 'driver' &&
+      !seated.demoShown &&
+      seated.worldShown &&
+      Math.hypot(seated.head[0] - RIDE.driverEye[0], seated.head[2] - RIDE.driverEye[1]) < 0.02,
+    `riding ${seated.active} as ${seated.seat}, head at ${fmt(seated.head)}, cabin ${seated.demoShown ? 'shown' : 'hidden'}`,
+  );
 
   // Drive forward: the tank moves through the ground, the hull stays put, the vignette darkens.
   thumbstick('controller-left', 0, -1);
-  const moving = await waitFor('the tank to get going', () => { const s = state(); return s.tank.speed > 1 && s; }, 8000).catch(() => state());
+  const moving = await waitFor(
+    'the tank to get going',
+    () => {
+      const s = state();
+      return s.tank.speed > 1 && s;
+    },
+    8000,
+  ).catch(() => state());
   const placed = evalInApp(`(() => {
     const s = window.__ride.state();
     const w = (v) => v - ${RIDE.tile} * Math.round(v / ${RIDE.tile});
@@ -1371,25 +1863,46 @@ async function ridingTheTank() {
     };
   })()`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-ride-driver.png'], {});
-  check('Driving moves the ground round the hull: the tank\'s spot stays under the hull floor, 10 m ahead stays ahead',
-    moving.tank.odometer > 0.3 && Math.hypot(...placed.floor) < 0.01 && Math.abs(placed.ahead[0]) < 0.05 && Math.abs(placed.ahead[2] + 10) < 0.1,
-    `${moving.tank.speed.toFixed(1)} m/s after ${moving.tank.odometer.toFixed(1)} m, the tank's spot drawn at ${fmt(placed.floor)}, 10 m ahead at ${fmt(placed.ahead)}`);
+  check(
+    "Driving moves the ground round the hull: the tank's spot stays under the hull floor, 10 m ahead stays ahead",
+    moving.tank.odometer > 0.3 &&
+      Math.hypot(...placed.floor) < 0.01 &&
+      Math.abs(placed.ahead[0]) < 0.05 &&
+      Math.abs(placed.ahead[2] + 10) < 0.1,
+    `${moving.tank.speed.toFixed(1)} m/s after ${moving.tank.odometer.toFixed(1)} m, the tank's spot drawn at ${fmt(placed.floor)}, 10 m ahead at ${fmt(placed.ahead)}`,
+  );
   check('The vignette darkens while the tank speeds up', placed.alpha > 0.2, `alpha ${placed.alpha.toFixed(2)}`);
   await menuButtonPress();
   const status = evalInApp('window.__gameMenu.text("menu-ride-status")');
   await menuClick('row-ride-vignette-1');
-  const unshaded = await waitFor('the vignette to go', () => { const s = state(); return !s.vignetteShown && s; }, 3000).catch(() => state());
+  const unshaded = await waitFor(
+    'the vignette to go',
+    () => {
+      const s = state();
+      return !s.vignetteShown && s;
+    },
+    3000,
+  ).catch(() => state());
   // Still moving fast enough that a vignette left on would show (40% at top speed).
-  check('The menu shows the ride and turns the vignette off',
+  check(
+    'The menu shows the ride and turns the vignette off',
     status.startsWith('Riding as driver') && !unshaded.vignette && !unshaded.vignetteShown && unshaded.tank.speed > 5,
-    `"${status}", vignette ${unshaded.vignette ? 'on' : 'off'} (alpha ${unshaded.vignetteAlpha.toFixed(2)}) at ${unshaded.tank.speed.toFixed(1)} m/s`);
+    `"${status}", vignette ${unshaded.vignette ? 'on' : 'off'} (alpha ${unshaded.vignetteAlpha.toFixed(2)}) at ${unshaded.tank.speed.toFixed(1)} m/s`,
+  );
   thumbstick('controller-left', 0, 0);
 
   // The gunner's seat goes round with the turret.
   await menuClick('menu-ride-gunner');
   evalInApp("(window.__ride.set('turret', 'stick'), window.__ride.set('cabin', 'closed'), true)");
   thumbstick('controller-right', 1, 0);
-  const turned = await waitFor('the turret to turn', () => { const s = state(); return s.turret.angle < -0.5 && s; }, 8000).catch(() => state());
+  const turned = await waitFor(
+    'the turret to turn',
+    () => {
+      const s = state();
+      return s.turret.angle < -0.5 && s;
+    },
+    8000,
+  ).catch(() => state());
   thumbstick('controller-right', 0, 0);
   const a = turned.turret.angle;
   const eye = [
@@ -1397,9 +1910,11 @@ async function ridingTheTank() {
     RIDE.turret[1] - RIDE.gunnerEye[0] * Math.sin(a) + RIDE.gunnerEye[1] * Math.cos(a),
   ];
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-ride-gunner-closed.png'], {});
-  check('As gunner, the right stick turns the turret right and the head goes round with it, under the closed roof',
+  check(
+    'As gunner, the right stick turns the turret right and the head goes round with it, under the closed roof',
     turned.seat === 'gunner' && turned.roofShown && Math.hypot(turned.head[0] - eye[0], turned.head[2] - eye[1]) < 0.03,
-    `turret at ${((a * 180) / Math.PI).toFixed(0)}°, head at ${fmt(turned.head)} for the seat at ${fmt(eye)}`);
+    `turret at ${((a * 180) / Math.PI).toFixed(0)}°, head at ${fmt(turned.head)} for the seat at ${fmt(eye)}`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-ride-stop');
@@ -1409,11 +1924,22 @@ async function ridingTheTank() {
     const seat = evalInApp('({ eye: window.__seats.eye(window.__seats.mine), head: window.__seats.head() })');
     return { ...s, gap: Math.hypot(seat.head[0] - seat.eye[0], seat.head[2] - seat.eye[2]) };
   };
-  const stopped = await waitFor('the player back in their seat', () => { const s = backInSeat(); return !s.active && s.gap < 0.02 && s; }, 5000).catch(() => backInSeat());
-  check('Stop ends the ride, brings the cabin back and puts the player back in their seat',
+  const stopped = await waitFor(
+    'the player back in their seat',
+    () => {
+      const s = backInSeat();
+      return !s.active && s.gap < 0.02 && s;
+    },
+    5000,
+  ).catch(() => backInSeat());
+  check(
+    'Stop ends the ride, brings the cabin back and puts the player back in their seat',
     !stopped.active && stopped.demoShown && !stopped.worldShown && stopped.gap < 0.02,
-    `riding ${stopped.active}, cabin ${stopped.demoShown ? 'shown' : 'hidden'}, head ${(stopped.gap * 100).toFixed(1)} cm from the seat's eye point`);
-  evalInApp("(window.__ride.set('vignette', true), window.__ride.set('cabin', 'open'), window.__ride.set('tank', 'route'), window.__ride.set('turret', 'scan'), true)");
+    `riding ${stopped.active}, cabin ${stopped.demoShown ? 'shown' : 'hidden'}, head ${(stopped.gap * 100).toFixed(1)} cm from the seat's eye point`,
+  );
+  evalInApp(
+    "(window.__ride.set('vignette', true), window.__ride.set('cabin', 'open'), window.__ride.set('tank', 'route'), window.__ride.set('turret', 'scan'), true)",
+  );
   // The head was seated off the room's middle, so putting the headset back moves it a lean forwards and
   // left of the driver's eyes, where a window that opens (F1.6 put the driver's periscope there) would,
   // drawn in software, slow the page to a couple of frames a second. Seat it again where the headset now is.
@@ -1442,7 +1968,9 @@ const DRIVE = { tile: 800, front: -3.0, rock: [-10, -45, 1.5] };
 /** Where to put the right controller so the middle of its fist is at `p` (scene space), the hand holding nothing. */
 function rightGripFor(p) {
   const fist = evalInApp('window.__ownHands.fist("right")');
-  const grip = evalInApp('window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()');
+  const grip = evalInApp(
+    'window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()',
+  );
   return toOrigin([p[0] - (fist[0] - grip[0]), p[1] - (fist[1] - grip[1]), p[2] - (fist[2] - grip[2])]);
 }
 
@@ -1513,18 +2041,29 @@ async function driverFeedback() {
 
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
-  evalInApp('(window.__drive.set(null), window.__drive.parkingBrake(false), window.__drive.place(0, 0, 0), window.__drive.engine("stop"), true)');
-  await waitFor('the driver\'s seat', () => station().usable, 5000).catch(() => null);
+  evalInApp(
+    '(window.__drive.set(null), window.__drive.parkingBrake(false), window.__drive.place(0, 0, 0), window.__drive.engine("stop"), true)',
+  );
+  await waitFor("the driver's seat", () => station().usable, 5000).catch(() => null);
 
   // The starter by the index fingertip alone: in front of its cap, then in.
   const starter = evalInApp('window.__driverStation.cap("starter")');
   const pointed = await tipTo('controller-right', on(starter, 0.03));
   await tipTo('controller-right', on(starter, -0.006));
-  const caught = await waitFor('the engine to catch on the fingertip', () => { const t = tank(); return t.running && t; }, 6000).catch(() => tank());
+  const caught = await waitFor(
+    'the engine to catch on the fingertip',
+    () => {
+      const t = tank();
+      return t.running && t;
+    },
+    6000,
+  ).catch(() => tank());
   const pressed = box();
-  check('The starter pressed in by the right index fingertip, without a squeeze, cranks the engine and it catches',
+  check(
+    'The starter pressed in by the right index fingertip, without a squeeze, cranks the engine and it catches',
     pointed && caught.running && pressed.presses.starter >= 1 && evalInApp('window.__mechanisms.holding().right') === null,
-    `fingertip ${pointed ? 'pointing' : 'not pointing'}, ${pressed.presses.starter} press(es), engine ${caught.running ? 'running' : 'stopped'}`);
+    `fingertip ${pointed ? 'pointing' : 'not pointing'}, ${pressed.presses.starter} press(es), engine ${caught.running ? 'running' : 'stopped'}`,
+  );
   await tipTo('controller-right', on(starter, 0.06));
 
   // The battery toggle, flicked up and down by a fingertip (Engine start: Full procedure).
@@ -1534,14 +2073,30 @@ async function driverFeedback() {
   const was = box();
   await tipTo('controller-right', on(battery, 0.012, -0.014));
   await tipTo('controller-right', on(battery, 0.012, 0.016));
-  const up = await waitFor('the battery on', () => { const b = box(); return b.on.battery && b; }, 3000).catch(() => box());
+  const up = await waitFor(
+    'the battery on',
+    () => {
+      const b = box();
+      return b.on.battery && b;
+    },
+    3000,
+  ).catch(() => box());
   await tipTo('controller-right', on(battery, 0.04, 0.016));
   await tipTo('controller-right', on(battery, 0.012, 0.016));
   await tipTo('controller-right', on(battery, 0.012, -0.016));
-  const down = await waitFor('the battery off', () => { const b = box(); return !b.on.battery && b; }, 3000).catch(() => box());
-  check('On the Full procedure the battery toggle flicked up by a fingertip goes on (the lamps light), flicked down goes off',
+  const down = await waitFor(
+    'the battery off',
+    () => {
+      const b = box();
+      return !b.on.battery && b;
+    },
+    3000,
+  ).catch(() => box());
+  check(
+    'On the Full procedure the battery toggle flicked up by a fingertip goes on (the lamps light), flicked down goes off',
     !was.on.battery && up.on.battery && up.lamps.oil && !down.on.battery && down.presses.battery === was.presses.battery + 2,
-    `on ${up.on.battery} (lamps ${up.lamps.oil}), then on ${down.on.battery}, ${down.presses.battery - was.presses.battery} flick(s)`);
+    `on ${up.on.battery} (lamps ${up.lamps.oil}), then on ${down.on.battery}, ${down.presses.battery - was.presses.battery} flick(s)`,
+  );
   await tipTo('controller-right', on(battery, 0.06));
 
   // The choke's T-handle (John, 31 October 2026; on its own plate, gripped both ways, 1 November): a fist draws it half
@@ -1554,14 +2109,27 @@ async function driverFeedback() {
   const depth = 0.016;
   // Grip the handle, then move the controller `by` metres out of the plate, and let go.
   const drawChoke = async (by) => {
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: rightGripFor(evalInApp(`window.__mechanisms.handle(${JSON.stringify(knobName)}, 1)`)), duration: 0.3 });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: rightGripFor(evalInApp(`window.__mechanisms.handle(${JSON.stringify(knobName)}, 1)`)),
+      duration: 0.3,
+    });
     await sleep(600);
     squeeze('controller-right', 1);
-    const held = await waitFor('the right hand on the choke', () => evalInApp('window.__mechanisms.holding().right') === knobName, 3000, 100).catch(() => false);
+    const held = await waitFor(
+      'the right hand on the choke',
+      () => evalInApp('window.__mechanisms.holding().right') === knobName,
+      3000,
+      100,
+    ).catch(() => false);
     const from = iwsdk(['xr', 'get-transform'], { device: 'controller-right' }).result.position;
     const a0 = toOrigin(knob.at);
     const a1 = toOrigin(on(knob, by));
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: { x: from.x + a1.x - a0.x, y: from.y + a1.y - a0.y, z: from.z + a1.z - a0.z }, duration: 0.4 });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: { x: from.x + a1.x - a0.x, y: from.y + a1.y - a0.y, z: from.z + a1.z - a0.z },
+      duration: 0.4,
+    });
     await sleep(700);
     await settle();
     squeeze('controller-right', 0);
@@ -1580,10 +2148,17 @@ async function driverFeedback() {
   await tipTo('controller-right', face(0.06));
   await drawChoke(-share * travel - 0.01);
   const pushed = { box: box(), c: controls() };
-  check('The choke\'s T-handle drawn out by a fist stays half out; a fingertip doesn\'t move it; a fist pushes it back in',
-    tookChoke && share > 0.35 && share < 0.65 && Math.abs(pulled.c.choke - share) < 0.01 && Math.abs(tipped.choke - share) < 0.01 &&
-      pushed.box.choke < 0.05 && pushed.c.choke < 0.05,
-    `out ${(share * 100).toFixed(0)}% (choke ${pulled.c.choke.toFixed(2)}), after a fingertip ${(tipped.choke * 100).toFixed(0)}%, pushed in to ${(pushed.box.choke * 100).toFixed(0)}%`);
+  check(
+    "The choke's T-handle drawn out by a fist stays half out; a fingertip doesn't move it; a fist pushes it back in",
+    tookChoke &&
+      share > 0.35 &&
+      share < 0.65 &&
+      Math.abs(pulled.c.choke - share) < 0.01 &&
+      Math.abs(tipped.choke - share) < 0.01 &&
+      pushed.box.choke < 0.05 &&
+      pushed.c.choke < 0.05,
+    `out ${(share * 100).toFixed(0)}% (choke ${pulled.c.choke.toFixed(2)}), after a fingertip ${(tipped.choke * 100).toFixed(0)}%, pushed in to ${(pushed.box.choke * 100).toFixed(0)}%`,
+  );
   evalInApp('(window.__gameMenu.click("row-engine-1"), window.__drive.engine("start"), true)');
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
@@ -1600,33 +2175,71 @@ async function driverFeedback() {
   await sleep(700);
   await settle();
   const pushedTillers = station();
-  check('With Stick shift the tillers rest against a forward stop: pushed forwards they stay upright and ask nothing',
-    pushedTillers.heldBy.tillerLeft === 'left' && pushedTillers.heldBy.tillerRight === 'right' &&
-      pushedTillers.angles.tillerLeft < 0.5 && pushedTillers.angles.tillerRight < 0.5 && pushedTillers.left === 0 && pushedTillers.right === 0,
-    `held by ${pushedTillers.heldBy.tillerLeft} and ${pushedTillers.heldBy.tillerRight}, at ${pushedTillers.angles.tillerLeft.toFixed(1)}° and ${pushedTillers.angles.tillerRight.toFixed(1)}°, asking ${pushedTillers.left} and ${pushedTillers.right}`);
+  check(
+    'With Stick shift the tillers rest against a forward stop: pushed forwards they stay upright and ask nothing',
+    pushedTillers.heldBy.tillerLeft === 'left' &&
+      pushedTillers.heldBy.tillerRight === 'right' &&
+      pushedTillers.angles.tillerLeft < 0.5 &&
+      pushedTillers.angles.tillerRight < 0.5 &&
+      pushedTillers.left === 0 &&
+      pushedTillers.right === 0,
+    `held by ${pushedTillers.heldBy.tillerLeft} and ${pushedTillers.heldBy.tillerRight}, at ${pushedTillers.angles.tillerLeft.toFixed(1)}° and ${pushedTillers.angles.tillerRight.toFixed(1)}°, asking ${pushedTillers.left} and ${pushedTillers.right}`,
+  );
   handTo('controller-left', handle('tillerLeft', 0));
   handTo('controller-right', handle('tillerRight', 0));
   await sleep(500);
   trigger('controller-right', 1);
-  const onTiller = await waitFor('the accelerator from the hand on the tiller', () => { const c = controls(); return c.accel > 0.9 && c; }, 3000).catch(() => controls());
+  const onTiller = await waitFor(
+    'the accelerator from the hand on the tiller',
+    () => {
+      const c = controls();
+      return c.accel > 0.9 && c;
+    },
+    3000,
+  ).catch(() => controls());
   trigger('controller-right', 0);
   // Holding the tillers, the right stick flicked forwards changes up a gear, and B changes down (John's Rift play-test,
   // 15 November 2026: the Rift's stick changed no gears, A and B did; A and B now work with the tillers held too).
   // Held for two and a half of the slowest recent frames (at least 0.3 s): a shorter push is never seen.
   const hold = () => sleep(Math.max(300, 2.5 * slowestFrameMs()));
-  const stickY = (y) => iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', axes: [{ index: 0, value: 0 }, { index: 1, value: y }] });
+  const stickY = (y) =>
+    iwsdk(['xr', 'set-gamepad-state'], {
+      device: 'controller-right',
+      axes: [
+        { index: 0, value: 0 },
+        { index: 1, value: y },
+      ],
+    });
   const before = station().gear;
   stickY(-1);
   await hold();
   stickY(0);
-  const flicked = await waitFor('the flick to change up', () => { const s = station(); return s.gear === before + 1 && s; }, 3000, 100).catch(() => station());
+  const flicked = await waitFor(
+    'the flick to change up',
+    () => {
+      const s = station();
+      return s.gear === before + 1 && s;
+    },
+    3000,
+    100,
+  ).catch(() => station());
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 4, value: 1 }] });
   await hold();
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 4, value: 0 }] });
-  const pressedB = await waitFor('B to change down', () => { const s = station(); return s.gear === before && s; }, 3000, 100).catch(() => station());
-  check('Holding the tillers, the right stick flicked forwards changes up a gear and B changes down',
+  const pressedB = await waitFor(
+    'B to change down',
+    () => {
+      const s = station();
+      return s.gear === before && s;
+    },
+    3000,
+    100,
+  ).catch(() => station());
+  check(
+    'Holding the tillers, the right stick flicked forwards changes up a gear and B changes down',
     flicked.gear === before + 1 && pressedB.gear === before && pressedB.heldBy.tillerRight === 'right',
-    `lever in ${before}, after the flick ${flicked.gear}, after B ${pressedB.gear}, right tiller held by ${pressedB.heldBy.tillerRight}`);
+    `lever in ${before}, after the flick ${flicked.gear}, after B ${pressedB.gear}, right tiller held by ${pressedB.heldBy.tillerRight}`,
+  );
   squeeze('controller-right', 0);
   await waitFor('the right hand off its tiller', () => station().heldBy.tillerRight === null, 3000, 100).catch(() => null);
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin(on(starter, 0.25)), duration: 0.3 });
@@ -1646,39 +2259,70 @@ async function driverFeedback() {
   const menuOpen = controls();
   trigger('controller-right', 0);
   await menuButtonPress();
-  check('The right trigger works the accelerator from the hand on a tiller, not from a hand off it or with the menu open',
+  check(
+    'The right trigger works the accelerator from the hand on a tiller, not from a hand off it or with the menu open',
     onTiller.accel > 0.9 && offTiller.accel === 0 && menuOpen.accel === 0,
-    `on the tiller ${onTiller.accel.toFixed(2)}, off it (the other on its tiller) ${offTiller.accel.toFixed(2)}, menu open ${menuOpen.accel.toFixed(2)}`);
+    `on the tiller ${onTiller.accel.toFixed(2)}, off it (the other on its tiller) ${offTiller.accel.toFixed(2)}, menu open ${menuOpen.accel.toFixed(2)}`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 
   // The gear indicator, and the hand throttle driving with the accelerator let go.
   const shows = station();
-  check('The gear indicator shows the gear engaged', shows.readout === String(tank().gear) && shows.readout === '2',
-    `indicator "${shows.readout}" in gear ${tank().gear}`);
+  check(
+    'The gear indicator shows the gear engaged',
+    shows.readout === String(tank().gear) && shows.readout === '2',
+    `indicator "${shows.readout}" in gear ${tank().gear}`,
+  );
   evalInApp('(window.__drive.place(0, 0, 0), true)');
   await take('controller-left', 'throttle');
   handTo('controller-left', handle('throttle', 20));
   await sleep(600);
   squeeze('controller-left', 0);
-  const cruising = await waitFor('the tank to cruise on the hand throttle', () => { const t = tank(); return t.speed > 1.2 && t.rpm > 1500 && t; }, 15000).catch(() => tank());
-  check('The hand throttle half open drives the tank in 2nd with the accelerator let go',
+  const cruising = await waitFor(
+    'the tank to cruise on the hand throttle',
+    () => {
+      const t = tank();
+      return t.speed > 1.2 && t.rpm > 1500 && t;
+    },
+    15000,
+  ).catch(() => tank());
+  check(
+    'The hand throttle half open drives the tank in 2nd with the accelerator let go',
     cruising.speed > 1.2 && controls().accel === 0 && cruising.rpm > 1500,
-    `${cruising.speed.toFixed(1)} m/s at ${cruising.rpm.toFixed(0)} rpm, accelerator ${controls().accel}`);
+    `${cruising.speed.toFixed(1)} m/s at ${cruising.rpm.toFixed(0)} rpm, accelerator ${controls().accel}`,
+  );
 
   // Stick shift: from 3rd at speed, 2nd is refused with a grind, the box stays in 3rd and the lever goes back.
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   evalInApp('(window.__drive.set({ gear: 3, accel: 1 }), true)');
-  await waitFor('3rd at speed', () => { const t = tank(); return t.gear === 3 && t.speed > 3.2 && t; }, 15000).catch(() => null);
+  await waitFor(
+    '3rd at speed',
+    () => {
+      const t = tank();
+      return t.gear === 3 && t.speed > 3.2 && t;
+    },
+    15000,
+  ).catch(() => null);
   const ground = station().grinds;
   evalInApp('(window.__drive.set({ gear: 2, accel: 1 }), window.__drive.set(null), true)');
-  const refused = await waitFor('the change down refused', () => { const s = station(); const t = tank(); return s.grinds > ground && { s, t }; }, 3000).catch(() => ({ s: station(), t: tank() }));
+  const refused = await waitFor(
+    'the change down refused',
+    () => {
+      const s = station();
+      const t = tank();
+      return s.grinds > ground && { s, t };
+    },
+    3000,
+  ).catch(() => ({ s: station(), t: tank() }));
   await sleep(500);
   const after = { s: station(), t: tank() };
-  check('With Stick shift a change down too low for the speed grinds: the box stays in 3rd, the indicator says 3 and the lever goes back',
+  check(
+    'With Stick shift a change down too low for the speed grinds: the box stays in 3rd, the indicator says 3 and the lever goes back',
     refused.s.grinds > ground && after.t.gear === 3 && after.s.gear === 3 && after.s.readout === '3',
-    `${after.s.grinds - ground} grind(s), box in ${after.t.gear}, lever in ${after.s.gear}, indicator "${after.s.readout}"`);
+    `${after.s.grinds - ground} grind(s), box in ${after.t.gear}, lever in ${after.s.gear}, indicator "${after.s.readout}"`,
+  );
   await take('controller-left', 'throttle');
   handTo('controller-left', handle('throttle', 0));
   await sleep(600);
@@ -1698,29 +2342,60 @@ async function driverFeedback() {
 async function theClutchDownshift() {
   const tank = () => evalInApp('window.__drive.state()');
   const grinds = () => evalInApp('window.__driverStation.state().grinds');
-  const set = (gear, clutch, accel) => evalInApp(`(window.__drive.set({ mode: 'clutch', gear: ${gear}, clutch: ${clutch}, accel: ${accel} }), true)`);
+  const set = (gear, clutch, accel) =>
+    evalInApp(`(window.__drive.set({ mode: 'clutch', gear: ${gear}, clutch: ${clutch}, accel: ${accel} }), true)`);
   evalInApp("(window.__drive.place(0, 0, 0), window.__drive.engine('start'), true)");
   set(2, 1, 0);
   await waitFor('2nd to go in with the clutch', () => tank().gear === 2, 5000).catch(() => null);
   set(2, 0, 1);
-  await waitFor('2nd to pull up to speed', () => { const t = tank(); return t.speed > 2 && t; }, 15000).catch(() => null);
+  await waitFor(
+    '2nd to pull up to speed',
+    () => {
+      const t = tank();
+      return t.speed > 2 && t;
+    },
+    15000,
+  ).catch(() => null);
   const before = grinds();
   set(1, 1, 0);
-  const first = await waitFor('1st to go in with the clutch held', () => { const t = tank(); return t.gear === 1 && t; }, 5000).catch(() => tank());
+  const first = await waitFor(
+    '1st to go in with the clutch held',
+    () => {
+      const t = tank();
+      return t.gear === 1 && t;
+    },
+    5000,
+  ).catch(() => tank());
   const ground = grinds() - before;
   // Let out at once, while it still rolls too fast for 1st.
   set(1, 0, 0);
-  check('With the Clutch held, 1st goes in at speed without a grind',
-    first.gear === 1 && ground === 0 && first.speed > 1, `gear ${first.gear} at ${first.speed.toFixed(2)} m/s, ${ground} grind(s)`);
-  const crunched = await waitFor('the crunch as the clutch comes out', () => {
-    const t = { ...tank(), sign: evalInApp('window.__drive.sign') };
-    return t.grinding && t;
-  }, 5000).catch(() => ({ ...tank(), sign: evalInApp('window.__drive.sign') }));
-  check('Let out too fast for 1st, the gears crunch and it jumps out of gear, the sign saying clutch in and slow down',
+  check(
+    'With the Clutch held, 1st goes in at speed without a grind',
+    first.gear === 1 && ground === 0 && first.speed > 1,
+    `gear ${first.gear} at ${first.speed.toFixed(2)} m/s, ${ground} grind(s)`,
+  );
+  const crunched = await waitFor(
+    'the crunch as the clutch comes out',
+    () => {
+      const t = { ...tank(), sign: evalInApp('window.__drive.sign') };
+      return t.grinding && t;
+    },
+    5000,
+  ).catch(() => ({ ...tank(), sign: evalInApp('window.__drive.sign') }));
+  check(
+    'Let out too fast for 1st, the gears crunch and it jumps out of gear, the sign saying clutch in and slow down',
     crunched.grinding && crunched.gear === 0 && crunched.sign.includes('clutch in and slow down'),
-    `grinding ${crunched.grinding}, gear ${crunched.gear} at ${crunched.speed.toFixed(2)} m/s, sign "${crunched.sign}"`);
+    `grinding ${crunched.grinding}, gear ${crunched.gear} at ${crunched.speed.toFixed(2)} m/s, sign "${crunched.sign}"`,
+  );
   set(1, 1, 0);
-  const again = await waitFor('1st back in with the clutch', () => { const t = tank(); return t.gear === 1 && !t.grinding && t; }, 5000).catch(() => tank());
+  const again = await waitFor(
+    '1st back in with the clutch',
+    () => {
+      const t = tank();
+      return t.gear === 1 && !t.grinding && t;
+    },
+    5000,
+  ).catch(() => tank());
   check('Clutch back in, 1st goes in again', again.gear === 1 && !again.grinding, `gear ${again.gear}, grinding ${again.grinding}`);
   set(0, 1, 0);
   evalInApp('(window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
@@ -1737,41 +2412,66 @@ async function theClutchDownshift() {
 async function startingTheEngine() {
   // One evaluation, so the voltmeter is read in the same frame as the engine's state: on a slow runner the engine can
   // catch between two evaluations, and a crank seen in one would meet the generator's 28 V in the next.
-  const engine = () => evalInApp(`(() => {
+  const engine = () =>
+    evalInApp(`(() => {
     const { running, cranking, rpm, power, stalls } = window.__drive.state();
     return { running, cranking, rpm, power, stalls, box: window.__driverStation.engine(), volts: window.__driverStation.gauges().volts, zones: window.__driverStation.zones().at };
   })()`);
   const off = engine();
-  check('The tank starts with its engine stopped: the oil and generator lamps lit, the voltmeter at 24 V',
+  check(
+    'The tank starts with its engine stopped: the oil and generator lamps lit, the voltmeter at 24 V',
     !off.running && off.rpm < 50 && off.box.lamps.oil && off.box.lamps.generator && Math.abs(off.volts - 24) < 0.5,
-    `running ${off.running}, ${off.rpm.toFixed(0)} rpm, lamps ${JSON.stringify(off.box.lamps)}, ${off.volts} V`);
-  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(evalInApp('window.__mechanisms.handle(window.__driverStation.engine().names.starter, 1)')) });
+    `running ${off.running}, ${off.rpm.toFixed(0)} rpm, lamps ${JSON.stringify(off.box.lamps)}, ${off.volts} V`,
+  );
+  iwsdk(['xr', 'look-at'], {
+    device: 'headset',
+    target: toOrigin(evalInApp('window.__mechanisms.handle(window.__driverStation.engine().names.starter, 1)')),
+  });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-engine-off.png'], {});
   let cranked = null;
-  const caught = await holdEngineButton('starter', () => {
-    const e = engine();
-    if (e.cranking && cranked === null) cranked = e;
-    return e.running && e;
-  }, 'the engine to catch');
-  check('Held in by a squeeze, the starter cranks the engine (the voltmeter dipping) and it catches',
+  const caught = await holdEngineButton(
+    'starter',
+    () => {
+      const e = engine();
+      if (e.cranking && cranked === null) cranked = e;
+      return e.running && e;
+    },
+    'the engine to catch',
+  );
+  check(
+    'Held in by a squeeze, the starter cranks the engine (the voltmeter dipping) and it catches',
     cranked !== null && cranked.volts < 24 && caught !== null && caught.running,
-    `cranking at ${cranked?.rpm.toFixed(0)} rpm and ${cranked?.volts} V, then ${caught ? `running at ${caught.rpm.toFixed(0)} rpm` : 'never caught'}`);
-  const running = await waitFor('the lamps out and the voltmeter up', () => {
-    const e = engine();
-    return !e.box.lamps.oil && !e.box.lamps.generator && e.volts > 27 && e;
-  }, 4000).catch(() => engine());
-  check('Running, the lamps go out and the voltmeter reads the generator\'s 28 V',
-    running.running && !running.box.lamps.oil && running.volts > 27, `lamps ${JSON.stringify(running.box.lamps)}, ${running.volts.toFixed(1)} V`);
+    `cranking at ${cranked?.rpm.toFixed(0)} rpm and ${cranked?.volts} V, then ${caught ? `running at ${caught.rpm.toFixed(0)} rpm` : 'never caught'}`,
+  );
+  const running = await waitFor(
+    'the lamps out and the voltmeter up',
+    () => {
+      const e = engine();
+      return !e.box.lamps.oil && !e.box.lamps.generator && e.volts > 27 && e;
+    },
+    4000,
+  ).catch(() => engine());
+  check(
+    "Running, the lamps go out and the voltmeter reads the generator's 28 V",
+    running.running && !running.box.lamps.oil && running.volts > 27,
+    `lamps ${JSON.stringify(running.box.lamps)}, ${running.volts.toFixed(1)} V`,
+  );
   // The gauges' coloured bands (docs/gauge-zones.md): stopped, the oil in the red and the voltmeter on the battery's amber;
   // running (once the revs have risen to idle), both green.
-  const banded = await waitFor('the oil and volts bands green', () => {
-    const e = engine();
-    return e.zones.oil === 'normal' && e.zones.volts === 'normal' && e;
-  }, 3000).catch(() => engine());
-  check('The bands say what the readings mean: oil red and volts amber stopped, both green running',
+  const banded = await waitFor(
+    'the oil and volts bands green',
+    () => {
+      const e = engine();
+      return e.zones.oil === 'normal' && e.zones.volts === 'normal' && e;
+    },
+    3000,
+  ).catch(() => engine());
+  check(
+    'The bands say what the readings mean: oil red and volts amber stopped, both green running',
     off.zones.oil === 'danger' && off.zones.volts === 'caution' && banded.zones.oil === 'normal' && banded.zones.volts === 'normal',
-    `stopped oil ${off.zones.oil}, volts ${off.zones.volts}; running (${banded.rpm.toFixed(0)} rpm) oil ${banded.zones.oil}, volts ${banded.zones.volts}`);
+    `stopped oil ${off.zones.oil}, volts ${off.zones.volts}; running (${banded.rpm.toFixed(0)} rpm) oil ${banded.zones.oil}, volts ${banded.zones.volts}`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 }
@@ -1779,7 +2479,13 @@ async function startingTheEngine() {
 async function drivingTheTank() {
   const state = () => evalInApp('window.__drive.state()');
   const thumbstick = (device, x, y) =>
-    iwsdk(['xr', 'set-gamepad-state'], { device, axes: [{ index: 0, value: x }, { index: 1, value: y }] });
+    iwsdk(['xr', 'set-gamepad-state'], {
+      device,
+      axes: [
+        { index: 0, value: x },
+        { index: 1, value: y },
+      ],
+    });
   const sticks = (left, right) => {
     thumbstick('controller-left', 0, -left);
     thumbstick('controller-right', 0, -right);
@@ -1788,17 +2494,31 @@ async function drivingTheTank() {
   await sleep(300);
   await menuButtonPress();
   await practice('drive');
-  const seated = await waitFor('the driver\'s seat and the sign', () => {
-    const s = evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })');
-    return s.seat === 'driver' && s.sign.startsWith('Start the engine') && s;
-  }, 5000).catch(() => evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })'));
-  check('Practice → Drive the tank puts the player in the driver\'s seat with a sign saying how to start the engine (F1.17)',
-    seated.seat === 'driver' && seated.driver === 'me' && seated.sign.startsWith('Start the engine'), `seat ${seated.seat}, sign "${seated.sign}"`);
+  const seated = await waitFor(
+    "the driver's seat and the sign",
+    () => {
+      const s = evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })');
+      return s.seat === 'driver' && s.sign.startsWith('Start the engine') && s;
+    },
+    5000,
+  ).catch(() => evalInApp('({ seat: window.__seats.mine, sign: window.__drive.sign, driver: window.__drive.driver() })'));
+  check(
+    "Practice → Drive the tank puts the player in the driver's seat with a sign saying how to start the engine (F1.17)",
+    seated.seat === 'driver' && seated.driver === 'me' && seated.sign.startsWith('Start the engine'),
+    `seat ${seated.seat}, sign "${seated.sign}"`,
+  );
   evalInApp('(window.__drive.reset(), true)');
   await startingTheEngine();
 
   sticks(1, 1);
-  const moving = await waitFor('the tank to get going', () => { const s = state(); return s.speed > 1.5 && s; }, 10000).catch(() => state());
+  const moving = await waitFor(
+    'the tank to get going',
+    () => {
+      const s = state();
+      return s.speed > 1.5 && s;
+    },
+    10000,
+  ).catch(() => state());
   const placed = evalInApp(`(() => {
     const s = window.__drive.state();
     const w = (v) => v - ${DRIVE.tile} * Math.round(v / ${DRIVE.tile});
@@ -1811,19 +2531,45 @@ async function drivingTheTank() {
     };
   })()`);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-drive.png'], {});
-  check('Both sticks forwards drive the tank straight ahead and the ground moves round the hull',
-    moving.speed > 1.5 && moving.z < -0.5 && Math.abs(moving.yawRate) < 1e-3 && Math.hypot(...placed.floor) < 0.01 && Math.abs(placed.ahead[0]) < 0.05 && Math.abs(placed.ahead[2] + 10) < 0.1,
-    `${moving.speed.toFixed(1)} m/s at ${moving.rpm.toFixed(0)} rpm after ${moving.odometer.toFixed(1)} m, the tank's spot drawn at ${fmt(placed.floor)}, 10 m ahead at ${fmt(placed.ahead)}`);
-  check("The vignette darkens as the tank pulls away, and the range's 100 m target comes nearer as it drives at it",
+  check(
+    'Both sticks forwards drive the tank straight ahead and the ground moves round the hull',
+    moving.speed > 1.5 &&
+      moving.z < -0.5 &&
+      Math.abs(moving.yawRate) < 1e-3 &&
+      Math.hypot(...placed.floor) < 0.01 &&
+      Math.abs(placed.ahead[0]) < 0.05 &&
+      Math.abs(placed.ahead[2] + 10) < 0.1,
+    `${moving.speed.toFixed(1)} m/s at ${moving.rpm.toFixed(0)} rpm after ${moving.odometer.toFixed(1)} m, the tank's spot drawn at ${fmt(placed.floor)}, 10 m ahead at ${fmt(placed.ahead)}`,
+  );
+  check(
+    "The vignette darkens as the tank pulls away, and the range's 100 m target comes nearer as it drives at it",
     placed.alpha > 0.1 && placed.range < 100 - moving.odometer + 1,
-    `alpha ${placed.alpha.toFixed(2)}, the 100 m target drawn ${placed.range.toFixed(1)} m away after ${moving.odometer.toFixed(1)} m`);
+    `alpha ${placed.alpha.toFixed(2)}, the 100 m target drawn ${placed.range.toFixed(1)} m away after ${moving.odometer.toFixed(1)} m`,
+  );
 
   sticks(1, 0);
-  const turning = await waitFor('the tank to turn right', () => { const s = state(); return s.yawRate < -0.1 && s; }, 6000).catch(() => state());
-  check('One stick forwards turns the tank the other way', turning.yawRate < -0.1 && turning.leftTrack > turning.rightTrack,
-    `turning ${((turning.yawRate * 180) / Math.PI).toFixed(1)}°/s, tracks ${turning.leftTrack.toFixed(2)} and ${turning.rightTrack.toFixed(2)} m/s`);
+  const turning = await waitFor(
+    'the tank to turn right',
+    () => {
+      const s = state();
+      return s.yawRate < -0.1 && s;
+    },
+    6000,
+  ).catch(() => state());
+  check(
+    'One stick forwards turns the tank the other way',
+    turning.yawRate < -0.1 && turning.leftTrack > turning.rightTrack,
+    `turning ${((turning.yawRate * 180) / Math.PI).toFixed(1)}°/s, tracks ${turning.leftTrack.toFixed(2)} and ${turning.rightTrack.toFixed(2)} m/s`,
+  );
   sticks(0, 0);
-  const stopped = await waitFor('the tank to stop', () => { const s = state(); return Math.abs(s.speed) < 0.01 && Math.abs(s.yawRate) < 0.01 && s; }, 10000).catch(() => state());
+  const stopped = await waitFor(
+    'the tank to stop',
+    () => {
+      const s = state();
+      return Math.abs(s.speed) < 0.01 && Math.abs(s.yawRate) < 0.01 && s;
+    },
+    10000,
+  ).catch(() => state());
   check('Letting go of the sticks stops the tank', Math.abs(stopped.speed) < 0.01, `${stopped.speed.toFixed(2)} m/s`);
 
   // The automatic box (F1.16, the default) changes up by itself as the tank speeds up. From the start, facing up the road:
@@ -1831,9 +2577,19 @@ async function drivingTheTank() {
   evalInApp('(window.__drive.place(0, 0, 0), true)');
   await sleep(300);
   sticks(1, 1);
-  const upshifted = await waitFor('the automatic box to change up', () => { const s = state(); return s.gear >= 3 && s; }, 15000).catch(() => state());
-  check('With the automatic box the tank changes up by itself as it speeds up', upshifted.gear >= 3 && !upshifted.grinding,
-    `${upshifted.speed.toFixed(1)} m/s in gear ${upshifted.gear} at ${upshifted.rpm.toFixed(0)} rpm at ${upshifted.x.toFixed(1)}, ${upshifted.z.toFixed(1)} heading ${((upshifted.heading * 180) / Math.PI).toFixed(0)}°, sign "${evalInApp('window.__drive.sign')}", controls ${JSON.stringify(evalInApp('window.__drive.controls()'))}`);
+  const upshifted = await waitFor(
+    'the automatic box to change up',
+    () => {
+      const s = state();
+      return s.gear >= 3 && s;
+    },
+    15000,
+  ).catch(() => state());
+  check(
+    'With the automatic box the tank changes up by itself as it speeds up',
+    upshifted.gear >= 3 && !upshifted.grinding,
+    `${upshifted.speed.toFixed(1)} m/s in gear ${upshifted.gear} at ${upshifted.rpm.toFixed(0)} rpm at ${upshifted.x.toFixed(1)}, ${upshifted.z.toFixed(1)} heading ${((upshifted.heading * 180) / Math.PI).toFixed(0)}°, sign "${evalInApp('window.__drive.sign')}", controls ${JSON.stringify(evalInApp('window.__drive.controls()'))}`,
+  );
   sticks(0, 0);
   await waitFor('the tank to stop again', () => Math.abs(state().speed) < 0.01, 15000).catch(() => null);
 
@@ -1856,44 +2612,91 @@ async function drivingTheTank() {
   await menuClick('row-gearbox-2');
   await menuButtonPress();
   await pressA();
-  const grinding = await waitFor('the gears to grind', () => {
-    const s = { ...state(), sign: evalInApp('window.__drive.sign'), lever: evalInApp('window.__driverStation.state().gear') };
-    return s.grinding && s;
-  }, 5000).catch(() => ({ ...state(), sign: evalInApp('window.__drive.sign'), lever: evalInApp('window.__driverStation.state().gear') }));
-  check('With the Clutch, A moves the gear lever into 1st, and without the clutch it grinds: out of gear, with a sign',
+  const grinding = await waitFor(
+    'the gears to grind',
+    () => {
+      const s = { ...state(), sign: evalInApp('window.__drive.sign'), lever: evalInApp('window.__driverStation.state().gear') };
+      return s.grinding && s;
+    },
+    5000,
+  ).catch(() => ({ ...state(), sign: evalInApp('window.__drive.sign'), lever: evalInApp('window.__driverStation.state().gear') }));
+  check(
+    'With the Clutch, A moves the gear lever into 1st, and without the clutch it grinds: out of gear, with a sign',
     grinding.grinding && grinding.gear === 0 && grinding.lever === 1 && grinding.sign.startsWith('Gears grinding'),
-    `lever in ${grinding.lever}, gear ${grinding.gear}, sign "${grinding.sign}"`);
+    `lever in ${grinding.lever}, gear ${grinding.gear}, sign "${grinding.sign}"`,
+  );
   await button('controller-left', 0, 1);
   await waitFor('1st to go in', () => state().gear === 1, 5000).catch(() => null);
   await pressA();
-  const second = await waitFor('2nd to go in', () => { const s = state(); return s.gear === 2 && s; }, 5000).catch(() => state());
+  const second = await waitFor(
+    '2nd to go in',
+    () => {
+      const s = state();
+      return s.gear === 2 && s;
+    },
+    5000,
+  ).catch(() => state());
   check('Holding the clutch, the gear goes in and A changes up', second.gear === 2 && !second.grinding, `gear ${second.gear}`);
   await button('controller-right', 0, 1);
   await button('controller-left', 0, 0);
-  const pulling = await waitFor('the accelerator to pull away', () => { const s = state(); return s.speed > 1 && s; }, 8000).catch(() => state());
-  check('Letting out the clutch with the right trigger (the accelerator) down pulls away in 2nd', pulling.speed > 1 && pulling.gear === 2,
-    `${pulling.speed.toFixed(2)} m/s in gear ${pulling.gear} at ${pulling.rpm.toFixed(0)} rpm${pulling.bogging ? ', bogging' : ''}, controls ${JSON.stringify(evalInApp('window.__drive.controls()'))}`);
+  const pulling = await waitFor(
+    'the accelerator to pull away',
+    () => {
+      const s = state();
+      return s.speed > 1 && s;
+    },
+    8000,
+  ).catch(() => state());
+  check(
+    'Letting out the clutch with the right trigger (the accelerator) down pulls away in 2nd',
+    pulling.speed > 1 && pulling.gear === 2,
+    `${pulling.speed.toFixed(2)} m/s in gear ${pulling.gear} at ${pulling.rpm.toFixed(0)} rpm${pulling.bogging ? ', bogging' : ''}, controls ${JSON.stringify(evalInApp('window.__drive.controls()'))}`,
+  );
   await button('controller-right', 0, 0);
   sticks(-1, -1);
-  const braked = await waitFor('the brakes to stop the tank', () => { const s = state(); return Math.abs(s.speed) < 0.01 && s; }, 8000).catch(() => state());
+  const braked = await waitFor(
+    'the brakes to stop the tank',
+    () => {
+      const s = state();
+      return Math.abs(s.speed) < 0.01 && s;
+    },
+    8000,
+  ).catch(() => state());
   check('Both sticks pulled back brake it to a stop', Math.abs(braked.speed) < 0.01, `${braked.speed.toFixed(2)} m/s`);
   sticks(0, 0);
   // Stopped in 2nd with the clutch out, the engine labours and stalls (F1.17); with the clutch held the starter restarts it.
-  const stalled = await waitFor('the engine to stall', () => {
-    const s = { ...state(), sign: evalInApp('window.__drive.sign') };
-    return !s.running && s;
-  }, 8000).catch(() => ({ ...state(), sign: evalInApp('window.__drive.sign') }));
-  check('Stopped in gear with the clutch out, the engine stalls, with a sign saying why',
+  const stalled = await waitFor(
+    'the engine to stall',
+    () => {
+      const s = { ...state(), sign: evalInApp('window.__drive.sign') };
+      return !s.running && s;
+    },
+    8000,
+  ).catch(() => ({ ...state(), sign: evalInApp('window.__drive.sign') }));
+  check(
+    'Stopped in gear with the clutch out, the engine stalls, with a sign saying why',
     !stalled.running && stalled.stallCause === 'bog' && stalled.sign.startsWith('Engine stalled'),
-    `running ${stalled.running}, cause ${stalled.stallCause}, ${stalled.stalls} stall(s), sign "${stalled.sign}"`);
+    `running ${stalled.running}, cause ${stalled.stallCause}, ${stalled.stalls} stall(s), sign "${stalled.sign}"`,
+  );
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 0, value: 1 }] });
-  const restarted = await holdEngineButton('starter', () => { const s = state(); return s.running && s; }, 'the engine to restart');
-  check('With the clutch held, the starter restarts it in gear', restarted !== null && restarted.gear === 2, `${restarted ? `running in gear ${restarted.gear}` : 'not running'}`);
+  const restarted = await holdEngineButton(
+    'starter',
+    () => {
+      const s = state();
+      return s.running && s;
+    },
+    'the engine to restart',
+  );
+  check(
+    'With the clutch held, the starter restarts it in gear',
+    restarted !== null && restarted.gear === 2,
+    `${restarted ? `running in gear ${restarted.gear}` : 'not running'}`,
+  );
   await menuButtonPress();
   // The menu's Driving line ticks on only while the menu is open.
   await sleep(700);
   const status = evalInApp('window.__gameMenu.text("menu-drive-status")');
-  check('The menu\'s Driving line says the gear', status.includes('2nd gear'), `"${status}"`);
+  check("The menu's Driving line says the gear", status.includes('2nd gear'), `"${status}"`);
   await menuClick('row-gearbox-0');
   await menuButtonPress();
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 0, value: 0 }] });
@@ -1903,26 +2706,42 @@ async function drivingTheTank() {
   const stopAt = rz + rr - DRIVE.front;
   evalInApp(`(window.__drive.place(${rx}, ${stopAt + 6}, 0), true)`);
   sticks(1, 1);
-  const bumped = await waitFor('the tank to stop at the boulder', () => {
-    const s = state();
-    return s.touching && Math.abs(s.speed) < 0.1 && s;
-  }, 15000).catch(() => state());
+  const bumped = await waitFor(
+    'the tank to stop at the boulder',
+    () => {
+      const s = state();
+      return s.touching && Math.abs(s.speed) < 0.1 && s;
+    },
+    15000,
+  ).catch(() => state());
   sticks(0, 0);
-  check('Driven at the boulder, the tank stops against it without going in',
+  check(
+    'Driven at the boulder, the tank stops against it without going in',
     bumped.touching && Math.abs(bumped.speed) < 0.1 && bumped.z > stopAt - 0.02 && bumped.z < stopAt + 0.3,
-    `stopped at z ${bumped.z.toFixed(2)} for the boulder's edge at ${stopAt.toFixed(2)}, ${bumped.speed.toFixed(2)} m/s, ${bumped.bumps} bump(s)`);
+    `stopped at z ${bumped.z.toFixed(2)} for the boulder's edge at ${stopAt.toFixed(2)}, ${bumped.speed.toFixed(2)} m/s, ${bumped.bumps} bump(s)`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-drive-reset');
   await menuButtonPress();
   const atStart = () => ({ ...state(), ranges: evalInApp('window.__range.targets().map((t, i) => window.__range.drawnRange(i))') });
-  const home = await waitFor('the tank back at its start', () => {
-    const s = atStart();
-    return Math.hypot(s.x, s.z) < 0.01 && Math.abs(s.ranges[0] - 100) < 3 && s;
-  }, 5000).catch(() => atStart());
-  check('Back to start parks the tank where it began, with the three targets back at 100, 250 and 500 m, its engine stopped and cold (F1.17)',
-    Math.hypot(home.x, home.z) < 0.01 && home.speed === 0 && [100, 250, 500].every((r, i) => Math.abs(home.ranges[i] - r) < 3) && !home.running && home.coolant < 20,
-    `at ${home.x.toFixed(2)}, ${home.z.toFixed(2)}, targets drawn at ${home.ranges.map((r) => r.toFixed(1)).join(', ')} m, engine ${home.running ? 'running' : 'off'} at ${home.coolant.toFixed(0)} °C`);
+  const home = await waitFor(
+    'the tank back at its start',
+    () => {
+      const s = atStart();
+      return Math.hypot(s.x, s.z) < 0.01 && Math.abs(s.ranges[0] - 100) < 3 && s;
+    },
+    5000,
+  ).catch(() => atStart());
+  check(
+    'Back to start parks the tank where it began, with the three targets back at 100, 250 and 500 m, its engine stopped and cold (F1.17)',
+    Math.hypot(home.x, home.z) < 0.01 &&
+      home.speed === 0 &&
+      [100, 250, 500].every((r, i) => Math.abs(home.ranges[i] - r) < 3) &&
+      !home.running &&
+      home.coolant < 20,
+    `at ${home.x.toFixed(2)}, ${home.z.toFixed(2)}, targets drawn at ${home.ranges.map((r) => r.toFixed(1)).join(', ')} m, engine ${home.running ? 'running' : 'off'} at ${home.coolant.toFixed(0)} °C`,
+  );
   // The rest of the test drives: start it again as a Practice shortcut does.
   evalInApp("(window.__drive.engine('start'), true)");
   iwsdk(['xr', 'set-device-state'], {});
@@ -1937,26 +2756,46 @@ async function drivingTheTank() {
  *     naming it.
  */
 async function theTestRange() {
-  const range = () => evalInApp('({ targets: window.__range.targets(), markers: window.__range.markers(), fog: window.__range.fog(), tank: window.__range.tank() })');
+  const range = () =>
+    evalInApp(
+      '({ targets: window.__range.targets(), markers: window.__range.markers(), fog: window.__range.fog(), tank: window.__range.tank() })',
+    );
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp('(window.__drive.reset(), true)');
-  const laid = await waitFor('the range laid out round the parked tank', () => {
-    const r = range();
-    return Math.hypot(r.tank.x, r.tank.z) < 0.5 && r;
-  }, 5000).catch(() => range());
-  check('The range stands three targets at 100, 250 and 500 m, with a marker every 100 m up the road',
-    laid.targets.map((t) => t.range).join() === '100,250,500' && laid.markers.join() === '100,200,300,400,500,600' &&
-      laid.tank.nearest === 0 && Math.abs(laid.tank.distance - 100) < 12,
-    `targets ${laid.targets.map((t) => `${t.kind} at ${t.range} m`).join(', ')}; nearest ${Math.round(laid.tank.distance)} m away; markers ${laid.markers.join(', ')} m`);
+  const laid = await waitFor(
+    'the range laid out round the parked tank',
+    () => {
+      const r = range();
+      return Math.hypot(r.tank.x, r.tank.z) < 0.5 && r;
+    },
+    5000,
+  ).catch(() => range());
+  check(
+    'The range stands three targets at 100, 250 and 500 m, with a marker every 100 m up the road',
+    laid.targets.map((t) => t.range).join() === '100,250,500' &&
+      laid.markers.join() === '100,200,300,400,500,600' &&
+      laid.tank.nearest === 0 &&
+      Math.abs(laid.tank.distance - 100) < 12,
+    `targets ${laid.targets.map((t) => `${t.kind} at ${t.range} m`).join(', ')}; nearest ${Math.round(laid.tank.distance)} m away; markers ${laid.markers.join(', ')} m`,
+  );
   // The map framework (F5.12, docs/map-framework.md): the page starts on the training area, today's world.
   const map = evalInApp('window.__map.state()');
-  check('The crew is on the training area, the repeating map with the range (the biathlon has its own map since F5.13)',
-    map.id === 'training' && map.repeats && map.size === 800 && map.fixtures.join() === 'range' && map.obstacles > 50 && map.maps.includes('training') &&
+  check(
+    'The crew is on the training area, the repeating map with the range (the biathlon has its own map since F5.13)',
+    map.id === 'training' &&
+      map.repeats &&
+      map.size === 800 &&
+      map.fixtures.join() === 'range' &&
+      map.obstacles > 50 &&
+      map.maps.includes('training') &&
       map.maps.includes('biathlon'),
-    `${map.name} (${map.id}), ${map.size} m ${map.repeats ? 'repeating' : 'finite'}, ${map.fixtures.join(' and ')}, ${map.obstacles} obstacles; maps ${map.maps.join(', ')}`);
-  check('The fog is on, thick enough to hide the ground\'s drawn edge and thin enough to leave the 500 m target clear',
+    `${map.name} (${map.id}), ${map.size} m ${map.repeats ? 'repeating' : 'finite'}, ${map.fixtures.join(' and ')}, ${map.obstacles} obstacles; maps ${map.maps.join(', ')}`,
+  );
+  check(
+    "The fog is on, thick enough to hide the ground's drawn edge and thin enough to leave the 500 m target clear",
     laid.fog.on && laid.fog.at500 < 0.25 && laid.fog.far < 800 && laid.fog.limit > 650 && laid.fog.limit < 750,
-    `fog ${laid.fog.near}–${laid.fog.far} m, ${(laid.fog.at500 * 100).toFixed(0)}% of the 500 m target, seen to about ${Math.round(laid.fog.limit)} m`);
+    `fog ${laid.fog.near}–${laid.fog.far} m, ${(laid.fog.at500 * 100).toFixed(0)}% of the 500 m target, seen to about ${Math.round(laid.fog.limit)} m`,
+  );
 
   // Look down the range from the gunner's seat and photograph it.
   evalInApp("(window.__seats.ask('gunner'), true)");
@@ -1966,8 +2805,14 @@ async function theTestRange() {
   // The fog is a live setting: off and on again from the menu.
   await menuButtonPress();
   await menuClick('row-fog-1');
-  const fogOff = await waitFor('the fog off', () => { const f = evalInApp('window.__range.fog()'); return !f.on && f; }, 5000)
-    .catch(() => evalInApp('window.__range.fog()'));
+  const fogOff = await waitFor(
+    'the fog off',
+    () => {
+      const f = evalInApp('window.__range.fog()');
+      return !f.on && f;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__range.fog()'));
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-range-clear.png'], {});
   check("The menu's Range fog setting clears the air at once", fogOff.on === false, `fog ${fogOff.on ? 'on' : 'off'}`);
   await menuClick('row-fog-0');
@@ -1977,20 +2822,48 @@ async function theTestRange() {
   const interior = () => evalInApp('window.__interior.state()');
   const shutFirst = interior();
   await menuClick('row-hatches-0');
-  const opened = await waitFor('the hatches open', () => { const s = interior(); return s.lids.driver && s.lids.gunner && s; }, 5000).catch(() => interior());
+  const opened = await waitFor(
+    'the hatches open',
+    () => {
+      const s = interior();
+      return s.lids.driver && s.lids.gunner && s;
+    },
+    5000,
+  ).catch(() => interior());
   await menuClick('row-hatches-3');
-  const shut = await waitFor('the hatches shut', () => { const s = interior(); return !s.lids.driver && !s.lids.gunner && s; }, 5000).catch(() => interior());
-  check("The hatches start shut, and the menu's Open hatches opens both lids to let the daylight in, and shuts them again",
-    !shutFirst.lids.driver && !shutFirst.lids.gunner && opened.lids.driver && opened.lids.gunner && opened.look.driverHatch && opened.look.gunnerHatch &&
-      !shut.lids.driver && !shut.lids.gunner && !shut.look.driverHatch && !shut.look.gunnerHatch,
-    `first ${JSON.stringify(shutFirst.lids)}, opened ${JSON.stringify(opened.lids)}, shut ${JSON.stringify(shut.lids)}`);
+  const shut = await waitFor(
+    'the hatches shut',
+    () => {
+      const s = interior();
+      return !s.lids.driver && !s.lids.gunner && s;
+    },
+    5000,
+  ).catch(() => interior());
+  check(
+    "The hatches start shut, and the menu's Open hatches opens both lids to let the daylight in, and shuts them again",
+    !shutFirst.lids.driver &&
+      !shutFirst.lids.gunner &&
+      opened.lids.driver &&
+      opened.lids.gunner &&
+      opened.look.driverHatch &&
+      opened.look.gunnerHatch &&
+      !shut.lids.driver &&
+      !shut.lids.gunner &&
+      !shut.look.driverHatch &&
+      !shut.look.gunnerHatch,
+    `first ${JSON.stringify(shutFirst.lids)}, opened ${JSON.stringify(opened.lids)}, shut ${JSON.stringify(shut.lids)}`,
+  );
 
   // Practice → Up the range: parked 200 m up the road facing the far target.
   await practice('upTheRange');
-  const up = await waitFor('the tank parked up the range', () => {
-    const r = range();
-    return r.tank.nearest === 1 && Math.abs(r.tank.distance - 51) < 10 && r;
-  }, 8000).catch(() => range());
+  const up = await waitFor(
+    'the tank parked up the range',
+    () => {
+      const r = range();
+      return r.tank.nearest === 1 && Math.abs(r.tank.distance - 51) < 10 && r;
+    },
+    8000,
+  ).catch(() => range());
   const facing = evalInApp('window.__drive.state()');
   const toTarget = [up.targets[2].x - up.tank.x, up.targets[2].z - up.tank.z];
   const forward = [-Math.sin(facing.heading), -Math.cos(facing.heading)];
@@ -1998,18 +2871,31 @@ async function theTestRange() {
   const aligned = (forward[0] * toTarget[0] + forward[1] * toTarget[1]) / length;
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-range-up.png'], {});
-  check('Practice → Up the range parks the tank 200 m up the road facing the far target, the gun target nearest',
-    up.tank.nearest === 1 && Math.abs(up.tank.distance - 51) < 10 && Math.abs(up.tank.x) < 1 && aligned > 0.99 && facing.speed === 0 &&
+  check(
+    'Practice → Up the range parks the tank 200 m up the road facing the far target, the gun target nearest',
+    up.tank.nearest === 1 &&
+      Math.abs(up.tank.distance - 51) < 10 &&
+      Math.abs(up.tank.x) < 1 &&
+      aligned > 0.99 &&
+      facing.speed === 0 &&
       Math.abs(length - 300) < 10,
-    `parked ${Math.round(length)} m from the ${up.targets[2].range} m target and ${Math.round(up.tank.distance)} m from the ${up.targets[1].range} m one, at x ${up.tank.x.toFixed(1)}, facing the far one within ${(Math.acos(Math.min(1, aligned)) * 180 / Math.PI).toFixed(1)}°`);
+    `parked ${Math.round(length)} m from the ${up.targets[2].range} m target and ${Math.round(up.tank.distance)} m from the ${up.targets[1].range} m one, at x ${up.tank.x.toFixed(1)}, facing the far one within ${((Math.acos(Math.min(1, aligned)) * 180) / Math.PI).toFixed(1)}°`,
+  );
   // The menu's line redraws twice a second while it is open.
   await menuButtonPress();
-  const status = await waitFor('the range line to name the target ahead', () => {
-    const text = evalInApp("window.__gameMenu.text('menu-range-status')");
-    return text.includes(`${up.targets[1].range} m`) ? text : null;
-  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-range-status')"));
-  check("The menu's range line names the nearest target and how far the fog lets the crew see",
-    status.includes(`${up.targets[1].range} m`) && /fog to about \d+ m/.test(status), `"${status}"`);
+  const status = await waitFor(
+    'the range line to name the target ahead',
+    () => {
+      const text = evalInApp("window.__gameMenu.text('menu-range-status')");
+      return text.includes(`${up.targets[1].range} m`) ? text : null;
+    },
+    5000,
+  ).catch(() => evalInApp("window.__gameMenu.text('menu-range-status')"));
+  check(
+    "The menu's range line names the nearest target and how far the fog lets the crew see",
+    status.includes(`${up.targets[1].range} m`) && /fog to about \d+ m/.test(status),
+    `"${status}"`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.reset(), true)');
   evalInApp("(window.__seats.ask('driver'), true)");
@@ -2033,7 +2919,7 @@ async function comfortAndStats() {
   const GEAR = 1; // FUMBLE_GROUPS' 'gear', src/sim/play-stats.ts
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp("(window.__seats.ask('driver'), window.__drive.set(null), window.__drive.reset(), window.__stats.clear(), true)");
-  await waitFor('the driver\'s seat', () => station().usable, 5000).catch(() => false);
+  await waitFor("the driver's seat", () => station().usable, 5000).catch(() => false);
   await sleep(300);
 
   // The vignette's strength.
@@ -2041,26 +2927,48 @@ async function comfortAndStats() {
   await menuClick('row-vignette-3');
   const strong = evalInApp("window.__gameMenu.selected('row-vignette-3')");
   evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
-  const dark = await waitFor('the strong vignette', () => { const a = evalInApp('window.__drive.vignetteAlpha'); return a > 0.55 && a; }, 6000).catch(() => evalInApp('window.__drive.vignetteAlpha'));
-  check('Comfort → Vignette → Strong darkens the view further than Normal can while the tank pulls away',
-    strong && dark > 0.55, `selected ${strong}, alpha ${dark.toFixed(2)} (normal tops out at 0.5)`);
+  const dark = await waitFor(
+    'the strong vignette',
+    () => {
+      const a = evalInApp('window.__drive.vignetteAlpha');
+      return a > 0.55 && a;
+    },
+    6000,
+  ).catch(() => evalInApp('window.__drive.vignetteAlpha'));
+  check(
+    'Comfort → Vignette → Strong darkens the view further than Normal can while the tank pulls away',
+    strong && dark > 0.55,
+    `selected ${strong}, alpha ${dark.toFixed(2)} (normal tops out at 0.5)`,
+  );
   await menuClick('row-vignette-0');
-  const clear = await waitFor('the vignette to go', () => { const a = evalInApp('window.__drive.vignetteAlpha'); return a < 0.01 && { a, speed: evalInApp('window.__drive.state().speed') }; }, 4000)
-    .catch(() => ({ a: evalInApp('window.__drive.vignetteAlpha'), speed: evalInApp('window.__drive.state().speed') }));
-  check('Vignette → Off leaves the view clear while the tank still drives', clear.a < 0.01 && clear.speed > 1,
-    `alpha ${clear.a.toFixed(3)} at ${clear.speed.toFixed(1)} m/s`);
+  const clear = await waitFor(
+    'the vignette to go',
+    () => {
+      const a = evalInApp('window.__drive.vignetteAlpha');
+      return a < 0.01 && { a, speed: evalInApp('window.__drive.state().speed') };
+    },
+    4000,
+  ).catch(() => ({ a: evalInApp('window.__drive.vignetteAlpha'), speed: evalInApp('window.__drive.state().speed') }));
+  check(
+    'Vignette → Off leaves the view clear while the tank still drives',
+    clear.a < 0.01 && clear.speed > 1,
+    `alpha ${clear.a.toFixed(3)} at ${clear.speed.toFixed(1)} m/s`,
+  );
   await menuClick('row-vignette-2');
   // Reduced bumps.
   await menuClick('row-bumps-1');
   const bumps = await waitFor('reduced bumps', () => evalInApp('window.__drive.bumps') === 'reduced', 3000).catch(() => false);
-  check('Comfort → Bumps → Reduced makes the tank ride on reduced bumps', bumps && evalInApp("window.__gameMenu.selected('row-bumps-1')"),
-    `the tank rides on ${evalInApp('window.__drive.bumps')} bumps`);
+  check(
+    'Comfort → Bumps → Reduced makes the tank ride on reduced bumps',
+    bumps && evalInApp("window.__gameMenu.selected('row-bumps-1')"),
+    `the tank rides on ${evalInApp('window.__drive.bumps')} bumps`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.set(null), true)');
 
   // A range run, in the driver's seat.
   evalInApp('(window.__rangeRun.start(), true)');
-  await waitFor('the run\'s clock to run', () => evalInApp('window.__stats.counting'), 8000).catch(() => false);
+  await waitFor("the run's clock to run", () => evalInApp('window.__stats.counting'), 8000).catch(() => false);
   // With the automatic box the lever can't be taken hold of (F1.16): drive on the Clutch.
   evalInApp("(window.__drive.set({ mode: 'clutch' }), true)");
   await sleep(300);
@@ -2069,14 +2977,32 @@ async function comfortAndStats() {
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin([handle[0] + 0.14, handle[1], handle[2]]), duration: 0.3 });
   await sleep(600);
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 1 }] });
-  const missed = await waitFor('the miss counted', () => { const t = tally(); return t.fumbles[GEAR] > 0 && t; }, 3000, 100).catch(() => tally());
+  const missed = await waitFor(
+    'the miss counted',
+    () => {
+      const t = tally();
+      return t.fumbles[GEAR] > 0 && t;
+    },
+    3000,
+    100,
+  ).catch(() => tally());
   const holding = evalInApp('window.__mechanisms.holding().right');
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 0 }] });
-  check('During a run, a squeeze that misses the gear lever is a fumble against it',
-    missed.fumbles[GEAR] === 1 && holding === null, `fumbles ${JSON.stringify(missed.fumbles)}, right hand holding ${holding}`);
+  check(
+    'During a run, a squeeze that misses the gear lever is a fumble against it',
+    missed.fumbles[GEAR] === 1 && holding === null,
+    `fumbles ${JSON.stringify(missed.fumbles)}, right hand holding ${holding}`,
+  );
   // Shifting without the clutch grinds.
   evalInApp("(window.__drive.set({ mode: 'clutch', clutch: 0, gear: 2 }), true)");
-  const ground = await waitFor('a grind counted', () => { const t = tally(); return t.grinds > 0 && t; }, 4000).catch(() => tally());
+  const ground = await waitFor(
+    'a grind counted',
+    () => {
+      const t = tally();
+      return t.grinds > 0 && t;
+    },
+    4000,
+  ).catch(() => tally());
   evalInApp("(window.__drive.set({ mode: 'clutch', clutch: 1, gear: 0 }), true)");
   check('A grind during the run is counted', ground.grinds >= 1, `${ground.grinds} grinds`);
   evalInApp('(window.__drive.set(null), true)');
@@ -2087,22 +3013,46 @@ async function comfortAndStats() {
   await menuClick('menu-queasy');
   const marks = evalInApp("window.__stats.rows().filter((r) => r.kind === 'queasy')");
   const run = evalInApp('window.__rangeRun.state()');
-  check('I feel queasy marks the moment in the stats with the run and its clock',
+  check(
+    'I feel queasy marks the moment in the stats with the run and its clock',
     marks.length === 1 && marks[0].run === run.id && marks[0].time > 0 && marks[0].seat === 'driver',
-    JSON.stringify(marks.map((m) => ({ run: m.run, time: m.time, seat: m.seat }))));
+    JSON.stringify(marks.map((m) => ({ run: m.run, time: m.time, seat: m.seat }))),
+  );
   await menuClick('menu-run-stop');
-  const row = await waitFor('the run\'s row', () => evalInApp("window.__stats.rows().find((r) => r.kind === 'run') ?? null"), 4000).catch(() => null);
-  const line = await waitFor('the menu line', () => { const t = evalInApp("window.__gameMenu.text('menu-stats-status')"); return t.startsWith('Last: run') && t; }, 3000)
-    .catch(() => evalInApp("window.__gameMenu.text('menu-stats-status')"));
+  const row = await waitFor("the run's row", () => evalInApp("window.__stats.rows().find((r) => r.kind === 'run') ?? null"), 4000).catch(
+    () => null,
+  );
+  const line = await waitFor(
+    'the menu line',
+    () => {
+      const t = evalInApp("window.__gameMenu.text('menu-stats-status')");
+      return t.startsWith('Last: run') && t;
+    },
+    3000,
+  ).catch(() => evalInApp("window.__gameMenu.text('menu-stats-status')"));
   const csv = evalInApp('window.__stats.csv()').trim().split('\n');
-  check('Stopping the run writes its row: stopped, the miss, the grind, the queasy mark and time in the driver\'s seat',
-    row !== null && row.run === run.id && row.result === 'stopped' && row.fumbles[GEAR] === 1 && row.grinds >= 1 && row.queasy === 1 && row.driver > 1 &&
+  check(
+    "Stopping the run writes its row: stopped, the miss, the grind, the queasy mark and time in the driver's seat",
+    row !== null &&
+      row.run === run.id &&
+      row.result === 'stopped' &&
+      row.fumbles[GEAR] === 1 &&
+      row.grinds >= 1 &&
+      row.queasy === 1 &&
+      row.driver > 1 &&
       row.bumps === 'reduced',
-    row ? `run ${row.run} ${row.result} at ${row.time.toFixed(1)} s, gear fumbles ${row.fumbles[GEAR]}, grinds ${row.grinds}, queasy ${row.queasy}, driver ${row.driver.toFixed(1)} s, bumps ${row.bumps}` : 'no row');
-  check("The menu's stats line and the CSV show it",
-    /^Last: run \d+ stopped at \d:\d\d\.\d, 0 shots, \d+ grinds?, 1 fumble \(most: gear\)/.test(line) && csv[0].startsWith('kind,run,at,seat') &&
-      csv.filter((l) => l.startsWith('run,')).length === 1 && csv.at(-1).startsWith('visit,'),
-    `"${line}"; CSV ${csv.length - 1} rows`);
+    row
+      ? `run ${row.run} ${row.result} at ${row.time.toFixed(1)} s, gear fumbles ${row.fumbles[GEAR]}, grinds ${row.grinds}, queasy ${row.queasy}, driver ${row.driver.toFixed(1)} s, bumps ${row.bumps}`
+      : 'no row',
+  );
+  check(
+    "The menu's stats line and the CSV show it",
+    /^Last: run \d+ stopped at \d:\d\d\.\d, 0 shots, \d+ grinds?, 1 fumble \(most: gear\)/.test(line) &&
+      csv[0].startsWith('kind,run,at,seat') &&
+      csv.filter((l) => l.startsWith('run,')).length === 1 &&
+      csv.at(-1).startsWith('visit,'),
+    `"${line}"; CSV ${csv.length - 1} rows`,
+  );
   await menuClick('row-bumps-0');
   await menuButtonPress();
   evalInApp('(window.__stats.clear(), window.__drive.set(null), window.__drive.reset(), true)');
@@ -2129,7 +3079,8 @@ async function theRangeRun() {
   // The page notes the run, the sign, the clocks and the tank the first time it sees the countdown: on a slow
   // runner the ray click and each call to the page take long enough for the 3 s countdown to be over before
   // the test could look.
-  const read = '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), tank: window.__drive.state() })';
+  const read =
+    '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), tank: window.__drive.state() })';
   evalInApp(`(() => {
     window.__countdownSeen = null;
     const id = setInterval(() => {
@@ -2145,74 +3096,152 @@ async function theRangeRun() {
   const seen = await waitFor('the countdown', () => evalInApp('window.__countdownSeen'), 8000).catch(() => evalInApp(read));
   const { r: counting, sign, clocks, tank } = seen;
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-run-countdown.png'], {});
-  check('Practice → Range run → Start parks the tank at the start and counts down on a sign and the run clock',
-    counting.phase === 'running' && counting.clock < 0 && /^Range run: [123]$/.test(sign) && clocks[0] === 'Get ready' && Math.hypot(tank.x, tank.z) < 0.5,
-    `clock ${counting.clock.toFixed(1)} s, sign "${sign}", clock board "${clocks.join(' | ')}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`);
-  const going = await waitFor('the clock to run', () => { const r = run(); return r.clock > 0.5 && r; }, 6000).catch(() => run());
+  check(
+    'Practice → Range run → Start parks the tank at the start and counts down on a sign and the run clock',
+    counting.phase === 'running' &&
+      counting.clock < 0 &&
+      /^Range run: [123]$/.test(sign) &&
+      clocks[0] === 'Get ready' &&
+      Math.hypot(tank.x, tank.z) < 0.5,
+    `clock ${counting.clock.toFixed(1)} s, sign "${sign}", clock board "${clocks.join(' | ')}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`,
+  );
+  const going = await waitFor(
+    'the clock to run',
+    () => {
+      const r = run();
+      return r.clock > 0.5 && r;
+    },
+    6000,
+  ).catch(() => run());
   const shown = evalInApp('window.__rangeRun.clock()');
-  check('After the countdown the clock runs and the clocks in both seats show it',
+  check(
+    'After the countdown the clock runs and the clocks in both seats show it',
     going.clock > 0.5 && /^\d+:\d\d\.\d$/.test(shown[1]) && shown[2] === 'Targets 0/3   Shots 0',
-    `clock ${going.clock.toFixed(1)} s, board "${shown.join(' | ')}"`);
+    `clock ${going.clock.toFixed(1)} s, board "${shown.join(' | ')}"`,
+  );
 
   // Practice → Ready to fire → 100 m: alone, into the gunner's seat, laid and loaded.
   await menuButtonPress();
   await menuClick('menu-ready-0');
-  const ready = await waitFor('laid and loaded', () => evalInApp('window.__rangeRun.pending') === -1 && evalInApp('window.__loading.state().loaded') && evalInApp('window.__seats.mine') === 'gunner', 6000).catch(() => false);
+  const ready = await waitFor(
+    'laid and loaded',
+    () =>
+      evalInApp('window.__rangeRun.pending') === -1 &&
+      evalInApp('window.__loading.state().loaded') &&
+      evalInApp('window.__seats.mine') === 'gunner',
+    6000,
+  ).catch(() => false);
   const predicted = evalInApp('window.__firing.predict()');
-  check('Practice → Ready to fire → 100 m puts a solo player in the gunner\'s seat with the gun laid on the target and loaded',
+  check(
+    "Practice → Ready to fire → 100 m puts a solo player in the gunner's seat with the gun laid on the target and loaded",
     ready && predicted.kind === 'target' && predicted.target === 0,
-    `seat ${evalInApp('window.__seats.mine')}, loaded ${evalInApp('window.__loading.state().loaded')}, the shot would: ${predicted.line}`);
+    `seat ${evalInApp('window.__seats.mine')}, loaded ${evalInApp('window.__loading.state().loaded')}, the shot would: ${predicted.line}`,
+  );
   const shots0 = evalInApp('window.__firing.records().length');
   evalInApp('(window.__turret.pullTrigger(), true)');
-  const one = await waitFor('the first target counted', () => { const r = run(); return r.targets === 1 && r; }, 5000).catch(() => run());
+  const one = await waitFor(
+    'the first target counted',
+    () => {
+      const r = run();
+      return r.targets === 1 && r;
+    },
+    5000,
+  ).catch(() => run());
   const flags1 = evalInApp('window.__rangeRun.flags()');
-  check('The trigger hits the 100 m target: its flag goes up and the run counts one target and one shot',
-    one.targets === 1 && one.shots === 1 && one.hitAt[0] > 0 && flags1.join() === 'true,false,false' && one.assisted &&
+  check(
+    'The trigger hits the 100 m target: its flag goes up and the run counts one target and one shot',
+    one.targets === 1 &&
+      one.shots === 1 &&
+      one.hitAt[0] > 0 &&
+      flags1.join() === 'true,false,false' &&
+      one.assisted &&
       evalInApp('window.__firing.records().length') === shots0 + 1,
-    `${one.targets} targets, ${one.shots} shots, flags ${flags1.join(', ')}, assisted ${one.assisted}`);
+    `${one.targets} targets, ${one.shots} shots, flags ${flags1.join(', ')}, assisted ${one.assisted}`,
+  );
   // The flag stands by the target in the world as drawn.
   const flagAt = evalInApp('window.__rangeRun.flagAt(0)');
   const target = evalInApp('window.__range.targets()[0]');
-  check('The hit flag stands beside the target, away from the road',
+  check(
+    'The hit flag stands beside the target, away from the road',
     flagAt !== null && Math.abs(flagAt[2] - target.z) < 0.01 && flagAt[0] < target.x - 1.5,
-    `flag at ${flagAt ? fmt(flagAt) : 'none'}, target at ${target.x}, ${target.z}`);
+    `flag at ${flagAt ? fmt(flagAt) : 'none'}, target at ${target.x}, ${target.z}`,
+  );
 
   for (const i of [1, 2]) {
     evalInApp(`(window.__rangeRun.ready(${i}), true)`);
-    await waitFor(`laid and loaded on target ${i}`, () => evalInApp('window.__rangeRun.pending') === -1 && evalInApp('window.__loading.state().loaded'), 6000).catch(() => false);
+    await waitFor(
+      `laid and loaded on target ${i}`,
+      () => evalInApp('window.__rangeRun.pending') === -1 && evalInApp('window.__loading.state().loaded'),
+      6000,
+    ).catch(() => false);
     await sleep(200);
     evalInApp('(window.__turret.pullTrigger(), true)');
     await waitFor(`target ${i} counted`, () => run().targets === i + 1, 5000).catch(() => null);
   }
-  const done = await waitFor('the run done', () => { const r = run(); return r.phase === 'done' && r; }, 5000).catch(() => run());
+  const done = await waitFor(
+    'the run done',
+    () => {
+      const r = run();
+      return r.phase === 'done' && r;
+    },
+    5000,
+  ).catch(() => run());
   const doneSign = evalInApp('window.__rangeRun.sign');
   const doneClock = evalInApp('window.__rangeRun.clock()');
   evalInApp('(window.__turret.forward(), true)');
-  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(evalInApp('window.__loading.layout()').rack[0].map((v, k) => v + [0, 0.45, 0][k])) });
+  iwsdk(['xr', 'look-at'], {
+    device: 'headset',
+    target: toOrigin(evalInApp('window.__loading.layout()').rack[0].map((v, k) => v + [0, 0.45, 0][k])),
+  });
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-run-done.png'], {});
-  check('The third hit stops the clock on the crew\'s time, marked assisted, with a sign',
-    done.phase === 'done' && done.targets === 3 && done.shots === 3 && done.time > 0 && done.assisted && done.best < 0 &&
-      evalInApp('window.__rangeRun.flags()').every(Boolean) && /^Three targets in \d:\d\d\.\d, 3 shots/.test(doneSign) &&
+  check(
+    "The third hit stops the clock on the crew's time, marked assisted, with a sign",
+    done.phase === 'done' &&
+      done.targets === 3 &&
+      done.shots === 3 &&
+      done.time > 0 &&
+      done.assisted &&
+      done.best < 0 &&
+      evalInApp('window.__rangeRun.flags()').every(Boolean) &&
+      /^Three targets in \d:\d\d\.\d, 3 shots/.test(doneSign) &&
       doneClock[0] === 'Three hits (assisted)',
-    `${done.targets} targets in ${done.time.toFixed(1)} s, ${done.shots} shots, sign "${doneSign}", board "${doneClock.join(' | ')}"`);
+    `${done.targets} targets in ${done.time.toFixed(1)} s, ${done.shots} shots, sign "${doneSign}", board "${doneClock.join(' | ')}"`,
+  );
 
   // Look ahead again (the menu opens where the head looks), then open it: it redraws its lines as it opens.
   const eye = evalInApp('window.__loading.layout()').eye;
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1], eye[2] - 5]) });
   await sleep(300);
   await menuButtonPress();
-  const menuLine = await waitFor('the menu to say the time', () => {
-    const text = evalInApp("window.__gameMenu.text('menu-run-status')");
-    return text.startsWith('Three targets in') ? text : null;
-  }, 3000).catch(() => evalInApp("window.__gameMenu.text('menu-run-status')"));
-  check("The menu's range run line gives the run's time and shots",
-    /^Three targets in \d:\d\d\.\d, 3 shots \(assisted\)\./.test(menuLine), `"${menuLine}"`);
+  const menuLine = await waitFor(
+    'the menu to say the time',
+    () => {
+      const text = evalInApp("window.__gameMenu.text('menu-run-status')");
+      return text.startsWith('Three targets in') ? text : null;
+    },
+    3000,
+  ).catch(() => evalInApp("window.__gameMenu.text('menu-run-status')"));
+  check(
+    "The menu's range run line gives the run's time and shots",
+    /^Three targets in \d:\d\d\.\d, 3 shots \(assisted\)\./.test(menuLine),
+    `"${menuLine}"`,
+  );
   await menuClick('menu-run-stop');
-  const stopped = await waitFor('the run stopped', () => { const r = run(); return r.phase === 'idle' && r; }, 4000).catch(() => run());
+  const stopped = await waitFor(
+    'the run stopped',
+    () => {
+      const r = run();
+      return r.phase === 'idle' && r;
+    },
+    4000,
+  ).catch(() => run());
   await menuButtonPress();
-  check('Stop ends the run and takes the flags down', stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean),
-    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}`);
+  check(
+    'Stop ends the run and takes the flags down',
+    stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean),
+    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}`,
+  );
   evalInApp("(window.__loading.reset(), window.__turret.forward(), window.__drive.reset(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
@@ -2238,44 +3267,66 @@ async function layingWithTheSight() {
   await menuClick('menu-sight-go');
   const lens0 = sight('lens()');
   const behindLens = (head, lens) => (head[0] - lens.at[0]) * lens.facing[0] + (head[2] - lens.at[2]) * lens.facing[2];
-  const there = await waitFor('the eyepiece', () => {
-    const s = seated();
-    const lens = sight('lens()');
-    return s.mine === 'gunner' && behindLens(s.head, lens) > 0.1 && behindLens(s.head, lens) < 0.2 ? s : null;
-  }, 5000).catch(() => seated());
-  check('Practice → Gunsight → Go to it sits the player in the gunner\'s seat just behind the eyepiece',
-    there.mine === 'gunner', `${there.mine}, head ${fmt(there.head)}, lens ${fmt(lens0.at)}`);
+  const there = await waitFor(
+    'the eyepiece',
+    () => {
+      const s = seated();
+      const lens = sight('lens()');
+      return s.mine === 'gunner' && behindLens(s.head, lens) > 0.1 && behindLens(s.head, lens) < 0.2 ? s : null;
+    },
+    5000,
+  ).catch(() => seated());
+  check(
+    "Practice → Gunsight → Go to it sits the player in the gunner's seat just behind the eyepiece",
+    there.mine === 'gunner',
+    `${there.mine}, head ${fmt(there.head)}, lens ${fmt(lens0.at)}`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-sight-lay-2');
-  const laid = await waitFor('the gun laid on the far target', () => {
-    const e = sight('error(2)');
-    return Math.abs(e.across) < 0.05 && Math.abs(e.up) < 0.05 && e;
-  }, 5000).catch(() => sight('error(2)'));
+  const laid = await waitFor(
+    'the gun laid on the far target',
+    () => {
+      const e = sight('error(2)');
+      return Math.abs(e.across) < 0.05 && Math.abs(e.up) < 0.05 && e;
+    },
+    5000,
+  ).catch(() => sight('error(2)'));
   const drawn = sight('drawnError(2)');
   const status = sight('state()').status;
   const turret = evalInApp('window.__turret.state()');
-  check('Lay on → 500 m turns the turret and gun so the far target, 300 m off up the range, sits on its range mark',
+  check(
+    'Lay on → 500 m turns the turret and gun so the far target, 300 m off up the range, sits on its range mark',
     Math.abs(laid.across) < 0.05 && Math.abs(laid.up) < 0.05 && Math.abs(laid.range - 300) < 10 && status.includes('500 m target'),
-    `${fmtError(laid)}; turret ${turret.yawDeg.toFixed(2)}°, gun ${turret.elevationDeg.toFixed(2)}°; "${status}"`);
-  check('The sight camera as drawn sees the far target on its mark too',
-    Math.abs(drawn.across) < 0.3 && Math.abs(drawn.up) < 0.3 && Math.abs(drawn.range - laid.range) < 1, fmtError(drawn));
+    `${fmtError(laid)}; turret ${turret.yawDeg.toFixed(2)}°, gun ${turret.elevationDeg.toFixed(2)}°; "${status}"`,
+  );
+  check(
+    'The sight camera as drawn sees the far target on its mark too',
+    Math.abs(drawn.across) < 0.3 && Math.abs(drawn.up) < 0.3 && Math.abs(drawn.range - laid.range) < 1,
+    fmtError(drawn),
+  );
 
   // Elevate the gun 10° more: the sight's view tilts with it, the eyepiece stays where it was.
   const before = { lens: sight('lens()'), view: sight('view()') };
   evalInApp(`(window.__turret.set({ elevation: ${turret.elevationDeg + 10} }), true)`);
-  const raised = await waitFor('the gun raised', () => {
-    const t = evalInApp('window.__turret.state()');
-    return t.elevationDeg > turret.elevationDeg + 9.9 && t;
-  }, 4000).catch(() => evalInApp('window.__turret.state()'));
+  const raised = await waitFor(
+    'the gun raised',
+    () => {
+      const t = evalInApp('window.__turret.state()');
+      return t.elevationDeg > turret.elevationDeg + 9.9 && t;
+    },
+    4000,
+  ).catch(() => evalInApp('window.__turret.state()'));
   await sleep(200);
   const after = { lens: sight('lens()'), view: sight('view()') };
   evalInApp('(window.__turret.set(null), true)');
   const pitch = (v) => (Math.asin(v.looking[1]) * 180) / Math.PI;
   const lensMoved = Math.hypot(...after.lens.at.map((v, i) => v - before.lens.at[i]));
-  check('Elevating the gun tilts the sight\'s view with it, while the eyepiece stays still',
+  check(
+    "Elevating the gun tilts the sight's view with it, while the eyepiece stays still",
     raised.elevationDeg > turret.elevationDeg + 9.9 && Math.abs(pitch(after.view) - pitch(before.view) - 10) < 0.5 && lensMoved < 0.002,
-    `view ${pitch(before.view).toFixed(2)}° to ${pitch(after.view).toFixed(2)}°, eyepiece moved ${(lensMoved * 1000).toFixed(1)} mm`);
+    `view ${pitch(before.view).toFixed(2)}° to ${pitch(after.view).toFixed(2)}°, eyepiece moved ${(lensMoved * 1000).toFixed(1)} mm`,
+  );
 
   // Lay again and lean in: the far target in the picture.
   evalInApp('(window.__sight.lay(2), true)');
@@ -2284,30 +3335,61 @@ async function layingWithTheSight() {
   const rendersBefore = sight('state()').renders;
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(lens.at.map((v, i) => v + lens.facing[i] * 0.06)) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(lens.at.map((v, i) => v - lens.facing[i] * 20)) });
-  const open = await waitFor('the sight to open', () => {
-    const s = sight('state()');
-    return s.open && s.renders > rendersBefore + 5 ? s : null;
-  }, 10000).catch(() => sight('state()'));
+  const open = await waitFor(
+    'the sight to open',
+    () => {
+      const s = sight('state()');
+      return s.open && s.renders > rendersBefore + 5 ? s : null;
+    },
+    10000,
+  ).catch(() => sight('state()'));
   await sleep(500);
   const spread = sight('pictureSpread()');
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-gunsight-500m.png'], {});
-  check('Leaning in to the laid sight renders the range',
-    open.open && spread > 20, `open ${open.open}, ${open.renders - rendersBefore} frames, picture spread ${spread}, ${open.calls} calls, ${Math.round(open.triangles / 1000)}k triangles`);
+  check(
+    'Leaning in to the laid sight renders the range',
+    open.open && spread > 20,
+    `open ${open.open}, ${open.renders - rendersBefore} frames, picture spread ${spread}, ${open.calls} calls, ${Math.round(open.triangles / 1000)}k triangles`,
+  );
 
   // The crank drill (docs/turret.md "Laying blind"): the gun put off a board, then laid back on (here by Practice's lay), timed.
   await menuButtonPress();
   await menuClick('menu-sight-drill');
   const started = sight('drill.state()');
   evalInApp(`(window.__sight.lay(${started.target}), true)`);
-  const drilled = await waitFor('the drill laid', () => { const d = sight('drill.state()'); return !d.running && d.result && d; }, 8000).catch(() => sight('drill.state()'));
+  const drilled = await waitFor(
+    'the drill laid',
+    () => {
+      const d = sight('drill.state()');
+      return !d.running && d.result && d;
+    },
+    8000,
+  ).catch(() => sight('drill.state()'));
   const drillSaid = sight('state()').status;
-  check('Practice → Sights → Crank drill puts the gun 12 mils left and 30 low of a board, and times it laid back on',
-    started.running && Math.abs(started.error.across - 12) < 2 && Math.abs(started.error.up + 30) < 2 && drilled.result?.laid === true && drillSaid.startsWith('Laid in'),
-    `started ${started.error.across.toFixed(1)} mils across, ${started.error.up.toFixed(1)} up on board ${started.target}; "${drillSaid}"`);
+  check(
+    'Practice → Sights → Crank drill puts the gun 12 mils left and 30 low of a board, and times it laid back on',
+    started.running &&
+      Math.abs(started.error.across - 12) < 2 &&
+      Math.abs(started.error.up + 30) < 2 &&
+      drilled.result?.laid === true &&
+      drillSaid.startsWith('Laid in'),
+    `started ${started.error.across.toFixed(1)} mils across, ${started.error.up.toFixed(1)} up on board ${started.target}; "${drillSaid}"`,
+  );
 
   evalInApp("(window.__sight.lay('ahead'), true)");
-  const ahead = await waitFor('the turret ahead', () => { const t = evalInApp('window.__turret.state()'); return Math.abs(t.yaw) < 1e-6 && t; }, 4000).catch(() => evalInApp('window.__turret.state()'));
-  check('Lay on → Ahead turns the turret and gun straight ahead', Math.abs(ahead.yaw) < 1e-6 && ahead.elevation === 0, `turret ${ahead.yawDeg.toFixed(2)}°, gun ${ahead.elevationDeg.toFixed(2)}°`);
+  const ahead = await waitFor(
+    'the turret ahead',
+    () => {
+      const t = evalInApp('window.__turret.state()');
+      return Math.abs(t.yaw) < 1e-6 && t;
+    },
+    4000,
+  ).catch(() => evalInApp('window.__turret.state()'));
+  check(
+    'Lay on → Ahead turns the turret and gun straight ahead',
+    Math.abs(ahead.yaw) < 1e-6 && ahead.elevation === 0,
+    `turret ${ahead.yawDeg.toFixed(2)}°, gun ${ahead.elevationDeg.toFixed(2)}°`,
+  );
   evalInApp('(window.__drive.reset(), true)');
   evalInApp("(window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
@@ -2346,7 +3428,11 @@ async function thePeriscopes() {
     fistOffset = fist.map((v, i) => v - near[i]);
   };
   const handTo = (p, duration = 0.4) => {
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]), duration });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]),
+      duration,
+    });
   };
   const behindLens = (head, lens) => (head[0] - lens.at[0]) * lens.facing[0] + (head[2] - lens.at[2]) * lens.facing[2];
   const flatAngle = (a, b) => Math.atan2(a[2] * b[0] - a[0] * b[2], a[0] * b[0] + a[2] * b[2]) * (180 / Math.PI);
@@ -2359,32 +3445,49 @@ async function thePeriscopes() {
     evalInApp(`(window.__periscope.${id}.turn(0), true)`);
     await menuButtonPress();
     await menuClick(`menu-periscope-${id}`);
-    const there = await waitFor(`the ${label} periscope's window`, () => {
-      const s = seated();
-      const lens = scope('lens()');
-      return s.mine === id && behindLens(s.head, lens) > 0.1 && behindLens(s.head, lens) < 0.2 ? s : null;
-    }, 8000).catch(() => seated());
+    const there = await waitFor(
+      `the ${label} periscope's window`,
+      () => {
+        const s = seated();
+        const lens = scope('lens()');
+        return s.mine === id && behindLens(s.head, lens) > 0.1 && behindLens(s.head, lens) < 0.2 ? s : null;
+      },
+      8000,
+    ).catch(() => seated());
     const lens0 = scope('lens()');
     // Tipped 15° towards the seat since John found 30° too steep (2026-11-08, docs/crew-heights.md).
-    check(`Sights → Periscopes → ${id === 'driver' ? "Driver's" : "Gunner's"} sits the player in the ${label} seat just behind its window, above the eyes and facing down to them`,
-      there.mine === id && behindLens(there.head, lens0) > 0.1 && behindLens(there.head, lens0) < 0.2 && lens0.at[1] - there.eye[1] > 0.07 && lens0.facing[1] < -0.2 && lens0.facing[1] > -0.3,
-      `${there.mine}, head ${fmt(there.head)}, eye point ${fmt(there.eye)}, window ${fmt(lens0.at)}`);
+    check(
+      `Sights → Periscopes → ${id === 'driver' ? "Driver's" : "Gunner's"} sits the player in the ${label} seat just behind its window, above the eyes and facing down to them`,
+      there.mine === id &&
+        behindLens(there.head, lens0) > 0.1 &&
+        behindLens(there.head, lens0) < 0.2 &&
+        lens0.at[1] - there.eye[1] > 0.07 &&
+        lens0.facing[1] < -0.2 &&
+        lens0.facing[1] > -0.3,
+      `${there.mine}, head ${fmt(there.head)}, eye point ${fmt(there.eye)}, window ${fmt(lens0.at)}`,
+    );
 
     // Sit up and lean in, looking up into the window (it faces down towards the seat): it opens on the view.
     const rendersBefore = scope('state()').renders;
     iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(lens0.at.map((v, i) => v + lens0.facing[i] * 0.06)) });
     iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(lens0.at.map((v, i) => v - lens0.facing[i] * 20)) });
-    const open = await waitFor(`the ${label} periscope to open`, () => {
-      const s = scope('state()');
-      return s.open && s.renders > rendersBefore + 5 ? s : null;
-    }, 10000).catch(() => scope('state()'));
+    const open = await waitFor(
+      `the ${label} periscope to open`,
+      () => {
+        const s = scope('state()');
+        return s.open && s.renders > rendersBefore + 5 ? s : null;
+      },
+      10000,
+    ).catch(() => scope('state()'));
     await sleep(500);
     const spread = scope('pictureSpread()');
     const sightOpen = evalInApp('window.__sight.state().open');
     iwsdk(['browser', 'screenshot', '--output-file', `artifacts/xr-periscope-${id}-ahead.png`], {});
-    check(`Sitting up to the ${label} periscope's window renders the view ahead${id === 'gunner' ? ', the gunsight under it shut' : ''}`,
+    check(
+      `Sitting up to the ${label} periscope's window renders the view ahead${id === 'gunner' ? ', the gunsight under it shut' : ''}`,
       open.open && spread > 20 && !sightOpen,
-      `open ${open.open}, ${open.renders - rendersBefore} frames, picture spread ${spread}, ${open.calls} calls, ${Math.round(open.triangles / 1000)}k triangles, gunsight ${sightOpen ? 'open' : 'shut'}`);
+      `open ${open.open}, ${open.renders - rendersBefore} frames, picture spread ${spread}, ${open.calls} calls, ${Math.round(open.triangles / 1000)}k triangles, gunsight ${sightOpen ? 'open' : 'shut'}`,
+    );
 
     // The right hand on the crank's knob, turned anticlockwise (as the player sees it) a full turn for the driver's, half for the gunner's.
     const turns = id === 'driver' ? 1 : 0.5;
@@ -2394,7 +3497,15 @@ async function thePeriscopes() {
     handTo(knob(start));
     await sleep(600);
     squeeze(1);
-    const held = await waitFor(`a hand on the ${label} crank`, () => { const s = scope('state()'); return s.held && s; }, 3000, 100).catch(() => scope('state()'));
+    const held = await waitFor(
+      `a hand on the ${label} crank`,
+      () => {
+        const s = scope('state()');
+        return s.held && s;
+      },
+      3000,
+      100,
+    ).catch(() => scope('state()'));
     check(`Squeezing at the ${label} periscope's crank takes hold of it`, held.held === true, `held ${held.held}`);
     const before = { lens: scope('lens()'), view: scope('view()') };
     for (let deg = 30; deg <= 360 * turns; deg += 30) {
@@ -2402,14 +3513,23 @@ async function thePeriscopes() {
       await sleep(450);
     }
     const want = 90 * turns;
-    const turned = await waitFor(`the ${label} periscope turned ${want}° left`, () => { const s = scope('state()'); return Math.abs(s.angleDeg - want) < 4 && s; }, 6000).catch(() => scope('state()'));
+    const turned = await waitFor(
+      `the ${label} periscope turned ${want}° left`,
+      () => {
+        const s = scope('state()');
+        return Math.abs(s.angleDeg - want) < 4 && s;
+      },
+      6000,
+    ).catch(() => scope('state()'));
     squeeze(0);
     const after = { lens: scope('lens()'), view: scope('view()'), head: scope('head()') };
     const lensMoved = Math.hypot(...after.lens.at.map((v, i) => v - before.lens.at[i]));
     const swung = flatAngle(before.view.looking, after.view.looking);
-    check(`${turns === 1 ? 'A turn' : 'Half a turn'} of the crank turns the ${label} periscope ${want}° left: the view and the head on the roof with it, the window still`,
+    check(
+      `${turns === 1 ? 'A turn' : 'Half a turn'} of the crank turns the ${label} periscope ${want}° left: the view and the head on the roof with it, the window still`,
       Math.abs(turned.angleDeg - want) < 4 && Math.abs(swung - want) < 5 && lensMoved < 0.002,
-      `${turned.angleDeg.toFixed(1)}° (${turned.status}), crank ${(turned.crankDeg - start).toFixed(0)}°, view swung ${swung.toFixed(1)}°, head facing ${fmt(after.head.facing)}, window moved ${(lensMoved * 1000).toFixed(1)} mm`);
+      `${turned.angleDeg.toFixed(1)}° (${turned.status}), crank ${(turned.crankDeg - start).toFixed(0)}°, view swung ${swung.toFixed(1)}°, head facing ${fmt(after.head.facing)}, window moved ${(lensMoved * 1000).toFixed(1)} mm`,
+    );
     iwsdk(['browser', 'screenshot', '--output-file', `artifacts/xr-periscope-${id}-left.png`], {});
     if (id === 'driver') {
       // Turned blind like the gun's cranks (John, 2026-11-22): with the eye at the window, the right hand's squeeze
@@ -2418,7 +3538,15 @@ async function thePeriscopes() {
       handTo(knob(turned.crankDeg).map((v, i) => v + (i === 1 ? 0.15 : 0)));
       await sleep(600);
       squeeze(1);
-      const blind = await waitFor('the crank taken blind', () => { const s = scope('state()'); return s.held && s; }, 3000, 100).catch(() => scope('state()'));
+      const blind = await waitFor(
+        'the crank taken blind',
+        () => {
+          const s = scope('state()');
+          return s.held && s;
+        },
+        3000,
+        100,
+      ).catch(() => scope('state()'));
       squeeze(0);
       await waitFor('the crank let go', () => !scope('state()').held, 3000, 100).catch(() => false);
       iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(lens0.at.map((v, i) => v + lens0.facing[i] * 0.35)) });
@@ -2427,9 +3555,11 @@ async function thePeriscopes() {
       await sleep(Math.max(800, 2 * slowestFrameMs()));
       const away = scope('state()');
       squeeze(0);
-      check(`With the eye at the ${label} periscope, a right-hand squeeze 15 cm from its crank takes it (and not with the eye away)`,
+      check(
+        `With the eye at the ${label} periscope, a right-hand squeeze 15 cm from its crank takes it (and not with the eye away)`,
         blind.held === true && !away.open && !away.held,
-        `at the window: held ${blind.held}; away: open ${away.open}, held ${away.held}`);
+        `at the window: held ${blind.held}; away: open ${away.open}, held ${away.held}`,
+      );
     }
     iwsdk(['xr', 'set-device-state'], {});
     await sleep(300);
@@ -2439,14 +3569,20 @@ async function thePeriscopes() {
   await menuButtonPress();
   await menuClick('menu-periscope-ahead');
   await menuButtonPress();
-  const ahead = await waitFor('both periscopes ahead', () => {
-    const d = evalInApp('window.__periscope.driver.state()');
-    const g = evalInApp('window.__periscope.gunner.state()');
-    return Math.abs(d.angleDeg) < 0.01 && Math.abs(g.angleDeg) < 0.01 && { d, g };
-  }, 4000).catch(() => ({ d: evalInApp('window.__periscope.driver.state()'), g: evalInApp('window.__periscope.gunner.state()') }));
-  check('Sights → Periscopes → Ahead turns both straight ahead',
+  const ahead = await waitFor(
+    'both periscopes ahead',
+    () => {
+      const d = evalInApp('window.__periscope.driver.state()');
+      const g = evalInApp('window.__periscope.gunner.state()');
+      return Math.abs(d.angleDeg) < 0.01 && Math.abs(g.angleDeg) < 0.01 && { d, g };
+    },
+    4000,
+  ).catch(() => ({ d: evalInApp('window.__periscope.driver.state()'), g: evalInApp('window.__periscope.gunner.state()') }));
+  check(
+    'Sights → Periscopes → Ahead turns both straight ahead',
     Math.abs(ahead.d.angleDeg) < 0.01 && Math.abs(ahead.g.angleDeg) < 0.01,
-    `driver's ${ahead.d.angleDeg.toFixed(2)}°, gunner's ${ahead.g.angleDeg.toFixed(2)}°, "${evalInApp('window.__periscope.status()')}"`);
+    `driver's ${ahead.d.angleDeg.toFixed(2)}°, gunner's ${ahead.g.angleDeg.toFixed(2)}°, "${evalInApp('window.__periscope.status()')}"`,
+  );
   evalInApp('(window.__seats.reseat(), true)');
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
@@ -2471,7 +3607,9 @@ async function layingTheGun() {
   let fistOffset = [0, 0, 0];
   const measureFist = () => {
     const fist = evalInApp('window.__ownHands.fist("right")');
-    const grip = evalInApp('window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()');
+    const grip = evalInApp(
+      'window.__debug.world.player.gripSpaces.right.getWorldPosition(window.__debug.world.player.position.clone()).toArray()',
+    );
     fistOffset = [fist[0] - grip[0], fist[1] - grip[1], fist[2] - grip[2]];
   };
   const gripFor = (p) => toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]);
@@ -2480,7 +3618,14 @@ async function layingTheGun() {
     iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(handle(key, which)), duration: 0.4 });
     await sleep(600);
     squeeze(1);
-    return waitFor(`the ${key} taken hold of`, () => { const s = state(key); return s.heldBy === 'right' && s; }, 4000).catch(() => state(key));
+    return waitFor(
+      `the ${key} taken hold of`,
+      () => {
+        const s = state(key);
+        return s.heldBy === 'right' && s;
+      },
+      4000,
+    ).catch(() => state(key));
   };
   const letGoOf = async (key) => {
     squeeze(0);
@@ -2491,12 +3636,19 @@ async function layingTheGun() {
   await sleep(300);
   await menuButtonPress();
   await practice('gunner');
-  const seated = await waitFor('the gunner\'s seat and the sign', () => {
-    const s = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })');
-    return s.seat === 'gunner' && s.sign.startsWith('Laying') && s;
-  }, 5000).catch(() => evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })'));
-  check('Practice → Lay the gun puts the player in the gunner\'s seat with a sign saying how to lay the gun',
-    seated.seat === 'gunner' && seated.owner && seated.sign.startsWith('Laying'), `seat ${seated.seat}, sign "${seated.sign}"`);
+  const seated = await waitFor(
+    "the gunner's seat and the sign",
+    () => {
+      const s = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })');
+      return s.seat === 'gunner' && s.sign.startsWith('Laying') && s;
+    },
+    5000,
+  ).catch(() => evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign, owner: window.__turret.owner() })'));
+  check(
+    "Practice → Lay the gun puts the player in the gunner's seat with a sign saying how to lay the gun",
+    seated.seat === 'gunner' && seated.owner && seated.sign.startsWith('Laying'),
+    `seat ${seated.seat}, sign "${seated.sign}"`,
+  );
   evalInApp('(window.__turret.forward(), true)');
   await sleep(300);
 
@@ -2508,21 +3660,42 @@ async function layingTheGun() {
   const held = await take('twist');
   const headBefore = evalInApp('window.__turret.headInTurret()');
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripAt, orientation: { pitch: 0, yaw: 35, roll: 0 }, duration: 0.4 });
-  const traversing = await waitFor('the turret to traverse left', () => {
-    const s = turret();
-    return s.yawDeg > 8 && s.rateDeg > 4 && s;
-  }, 8000).catch(() => turret());
-  const turning = evalInApp('({ head: window.__turret.headInTurret(), drawn: window.__turret.drawn(), alpha: window.__drive.vignetteAlpha, grip: window.__mechanisms.state(window.__turret.names.twist) })');
+  const traversing = await waitFor(
+    'the turret to traverse left',
+    () => {
+      const s = turret();
+      return s.yawDeg > 8 && s.rateDeg > 4 && s;
+    },
+    8000,
+  ).catch(() => turret());
+  const turning = evalInApp(
+    '({ head: window.__turret.headInTurret(), drawn: window.__turret.drawn(), alpha: window.__drive.vignetteAlpha, grip: window.__mechanisms.state(window.__turret.names.twist) })',
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-turret.png'], {});
-  check('Twisting the power grip left traverses the turret left, at about the idle rate',
-    held.heldBy === 'right' && traversing.yawDeg > 8 && traversing.rateDeg > 4 && traversing.rateDeg < 9 && Math.abs(turning.drawn.yaw - traversing.yawDeg) < 3,
-    `turret ${traversing.yawDeg.toFixed(1)}° at ${traversing.rateDeg.toFixed(1)}°/s (drawn ${turning.drawn.yaw.toFixed(1)}°), grip ${turning.grip.angle.toFixed(1)}°`);
-  check('The gunner turns with the basket: the head stays put in the turret, and the vignette darkens',
+  check(
+    'Twisting the power grip left traverses the turret left, at about the idle rate',
+    held.heldBy === 'right' &&
+      traversing.yawDeg > 8 &&
+      traversing.rateDeg > 4 &&
+      traversing.rateDeg < 9 &&
+      Math.abs(turning.drawn.yaw - traversing.yawDeg) < 3,
+    `turret ${traversing.yawDeg.toFixed(1)}° at ${traversing.rateDeg.toFixed(1)}°/s (drawn ${turning.drawn.yaw.toFixed(1)}°), grip ${turning.grip.angle.toFixed(1)}°`,
+  );
+  check(
+    'The gunner turns with the basket: the head stays put in the turret, and the vignette darkens',
     Math.hypot(turning.head[0] - headBefore[0], turning.head[2] - headBefore[2]) < 0.03 && turning.alpha > 0.05,
-    `head moved ${(100 * Math.hypot(turning.head[0] - headBefore[0], turning.head[2] - headBefore[2])).toFixed(1)} cm in the turret, vignette ${turning.alpha.toFixed(2)}`);
+    `head moved ${(100 * Math.hypot(turning.head[0] - headBefore[0], turning.head[2] - headBefore[2])).toFixed(1)} cm in the turret, vignette ${turning.alpha.toFixed(2)}`,
+  );
   await letGoOf('twist');
   iwsdk(['xr', 'set-transform'], { device: 'controller-right', orientation: { pitch: 0, yaw: 0, roll: 0 } });
-  const stopped = await waitFor('the turret to stop', () => { const s = turret(); return s.rate === 0 && s; }, 4000).catch(() => turret());
+  const stopped = await waitFor(
+    'the turret to stop',
+    () => {
+      const s = turret();
+      return s.rate === 0 && s;
+    },
+    4000,
+  ).catch(() => turret());
   check('Let go, the power grip springs back and the turret stops', stopped.rate === 0, `${stopped.rateDeg.toFixed(2)}°/s`);
 
   // The crank: once round anticlockwise traverses 2° left.
@@ -2532,13 +3705,27 @@ async function layingTheGun() {
   const knob = 0.03;
   for (let k = 1; k <= 9; k++) {
     const a = (k * Math.PI) / 4;
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('crank', [-r * Math.sin(a), r * Math.cos(a), knob])), duration: 0.15 });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: gripFor(scene('crank', [-r * Math.sin(a), r * Math.cos(a), knob])),
+      duration: 0.15,
+    });
     await sleep(200);
   }
-  const cranked = await waitFor('the crank to turn once', () => { const s = state('crank'); return s.turns > 0.9 && s; }, 4000).catch(() => state('crank'));
+  const cranked = await waitFor(
+    'the crank to turn once',
+    () => {
+      const s = state('crank');
+      return s.turns > 0.9 && s;
+    },
+    4000,
+  ).catch(() => state('crank'));
   const afterCrank = turret().yawDeg;
-  check('A turn of the crank traverses the turret about 2° left',
-    cranked.turns > 0.9 && afterCrank - yaw0 > 1.6 && afterCrank - yaw0 < 2.9, `${cranked.turns.toFixed(2)} turns: ${yaw0.toFixed(2)}° to ${afterCrank.toFixed(2)}°`);
+  check(
+    'A turn of the crank traverses the turret about 2° left',
+    cranked.turns > 0.9 && afterCrank - yaw0 > 1.6 && afterCrank - yaw0 < 2.9,
+    `${cranked.turns.toFixed(2)} turns: ${yaw0.toFixed(2)}° to ${afterCrank.toFixed(2)}°`,
+  );
   await letGoOf('crank');
 
   // The elevation handwheel: taken by its handle and turned once clockwise as the gunner sees it from the seat (its top
@@ -2549,32 +3736,73 @@ async function layingTheGun() {
   const out = 0.03;
   for (let k = 1; k <= 24; k++) {
     const a = (k * Math.PI) / 12;
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('elevation', [-rr * Math.sin(a), rr * Math.cos(a), out])), duration: 0.15 });
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: gripFor(scene('elevation', [-rr * Math.sin(a), rr * Math.cos(a), out])),
+      duration: 0.15,
+    });
     await sleep(200);
   }
-  const raised = await waitFor('the gun to rise', () => { const s = turret(); return s.elevationDeg - e0 > 0.6 && s; }, 4000).catch(() => turret());
+  const raised = await waitFor(
+    'the gun to rise',
+    () => {
+      const s = turret();
+      return s.elevationDeg - e0 > 0.6 && s;
+    },
+    4000,
+  ).catch(() => turret());
   const drawn = evalInApp('window.__turret.drawn()');
-  check('A turn clockwise of the elevation handwheel raises the gun about 0.75°',
+  check(
+    'A turn clockwise of the elevation handwheel raises the gun about 0.75°',
     raised.elevationDeg - e0 > 0.6 && raised.elevationDeg - e0 < 0.9 && Math.abs(drawn.elevation - raised.elevationDeg) < 0.05,
-    `gun ${e0.toFixed(2)}° to ${raised.elevationDeg.toFixed(2)}°, drawn ${drawn.elevation.toFixed(2)}°`);
+    `gun ${e0.toFixed(2)}° to ${raised.elevationDeg.toFixed(2)}°, drawn ${drawn.elevation.toFixed(2)}°`,
+  );
   // The trigger bar on its handle pulls like the power grip's trigger.
   const pressesBefore = state('elevation').presses;
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 0, value: 1 }] });
-  const pulled = await waitFor('the trigger bar pulled', () => { const s = state('elevation'); return s.firing && s; }, 3000, 100).catch(() => state('elevation'));
+  const pulled = await waitFor(
+    'the trigger bar pulled',
+    () => {
+      const s = state('elevation');
+      return s.firing && s;
+    },
+    3000,
+    100,
+  ).catch(() => state('elevation'));
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: 0, value: 0 }] });
-  const eased = await waitFor('the trigger bar let go', () => { const s = state('elevation'); return !s.firing && s; }, 3000, 100).catch(() => state('elevation'));
-  check("The trigger on the elevation handwheel's handle pulls while it is held",
-    pulled.firing && !eased.firing && eased.presses === pressesBefore + 1, `firing ${pulled.firing} then ${eased.firing}, presses ${pressesBefore} to ${eased.presses}`);
+  const eased = await waitFor(
+    'the trigger bar let go',
+    () => {
+      const s = state('elevation');
+      return !s.firing && s;
+    },
+    3000,
+    100,
+  ).catch(() => state('elevation'));
+  check(
+    "The trigger on the elevation handwheel's handle pulls while it is held",
+    pulled.firing && !eased.firing && eased.presses === pressesBefore + 1,
+    `firing ${pulled.firing} then ${eased.firing}, presses ${pressesBefore} to ${eased.presses}`,
+  );
 
   // Laying blind (docs/turret.md): the hand wandering 7 cm out along the handle's axle, off its end, buzzes and turns nothing.
   const driftsBefore = state('elevation').drifts;
   const gunBefore = turret().elevationDeg;
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('elevation', [0, rr, 0.06 + 0.07])), duration: 0.3 });
-  const drifted = await waitFor('the drift buzz', () => { const s = state('elevation'); return s.drifts > driftsBefore && s; }, 4000).catch(() => state('elevation'));
+  const drifted = await waitFor(
+    'the drift buzz',
+    () => {
+      const s = state('elevation');
+      return s.drifts > driftsBefore && s;
+    },
+    4000,
+  ).catch(() => state('elevation'));
   const gunDrifted = turret().elevationDeg;
-  check('A hand holding the elevation handle and wandering off it feels a buzz, still holds it, and turns nothing',
+  check(
+    'A hand holding the elevation handle and wandering off it feels a buzz, still holds it, and turns nothing',
     drifted.drifts > driftsBefore && drifted.heldBy === 'right' && Math.abs(gunDrifted - gunBefore) < 0.01,
-    `${drifted.drifts - driftsBefore} buzzes, held by ${drifted.heldBy}, gun ${gunBefore.toFixed(3)}° to ${gunDrifted.toFixed(3)}°`);
+    `${drifted.drifts - driftsBefore} buzzes, held by ${drifted.heldBy}, gun ${gunBefore.toFixed(3)}° to ${gunDrifted.toFixed(3)}°`,
+  );
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(scene('elevation', [0, rr, out])), duration: 0.3 });
   await sleep(500);
   // A grip eased off to a third holds on.
@@ -2605,11 +3833,28 @@ async function layingTheGun() {
   const elevationKnob = handle('elevation');
   const aboveKnob = [elevationKnob[0], elevationKnob[1] + 0.15, elevationKnob[2]];
   await fistTo(aboveKnob);
-  const away = await waitFor('the hand seen away from the handle', () => { const s = state('elevation'); return !s.touching[1] && s; }, 5000).catch(() => state('elevation'));
+  const away = await waitFor(
+    'the hand seen away from the handle',
+    () => {
+      const s = state('elevation');
+      return !s.touching[1] && s;
+    },
+    5000,
+  ).catch(() => state('elevation'));
   await fistTo(elevationKnob);
-  const tapped = await waitFor('the touch tap', () => { const s = state('elevation'); return s.taps > tapsBefore && s; }, 5000).catch(() => state('elevation'));
-  check('An open hand coming onto the elevation handle feels a tap', tapped.taps > tapsBefore && tapped.heldBy === null,
-    `${tapped.taps - tapsBefore} taps, away ${away.touching[1] ? 'not seen' : 'seen'} (${Number(away.off?.[1]).toFixed(3)} m off), then ${Number(tapped.off?.[1]).toFixed(3)} m off`);
+  const tapped = await waitFor(
+    'the touch tap',
+    () => {
+      const s = state('elevation');
+      return s.taps > tapsBefore && s;
+    },
+    5000,
+  ).catch(() => state('elevation'));
+  check(
+    'An open hand coming onto the elevation handle feels a tap',
+    tapped.taps > tapsBefore && tapped.heldBy === null,
+    `${tapped.taps - tapsBefore} taps, away ${away.touching[1] ? 'not seen' : 'seen'} (${Number(away.off?.[1]).toFixed(3)} m off), then ${Number(tapped.off?.[1]).toFixed(3)} m off`,
+  );
 
   // With the eye at the sight, the right hand's squeeze 15 cm above the traverse crank's knob takes it; away from the sight it doesn't.
   const crankKnob = handle('crank');
@@ -2626,10 +3871,19 @@ async function layingTheGun() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(lens.at.map((v, i) => v - lens.facing[i] * 20)) });
   await waitFor('the eye at the sight', () => evalInApp('window.__sight.state()').open, 6000).catch(() => null);
   squeeze(1);
-  const blindTaken = await waitFor('the crank taken blind', () => { const s = state('crank'); return s.heldBy === 'right' && s; }, 3000).catch(() => state('crank'));
-  check('With the eye at the sight, a right-hand squeeze 15 cm from the traverse crank takes it (and not with the eye away)',
+  const blindTaken = await waitFor(
+    'the crank taken blind',
+    () => {
+      const s = state('crank');
+      return s.heldBy === 'right' && s;
+    },
+    3000,
+  ).catch(() => state('crank'));
+  check(
+    'With the eye at the sight, a right-hand squeeze 15 cm from the traverse crank takes it (and not with the eye away)',
     notTaken.crank === null && notTaken.holding !== names.crank && blindTaken.heldBy === 'right',
-    `away: ${notTaken.crank ?? 'not taken'}; at the sight: held by ${blindTaken.heldBy}`);
+    `away: ${notTaken.crank ?? 'not taken'}; at the sight: held by ${blindTaken.heldBy}`,
+  );
   await letGoOf('crank');
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
@@ -2639,11 +3893,20 @@ async function layingTheGun() {
   await menuButtonPress();
   await practice('turretForward');
   await menuButtonPress();
-  const home = await waitFor('the turret forward', () => { const s = turret(); return Math.abs(s.yaw) < 1e-6 && s.elevation === 0 && s; }, 5000).catch(() => turret());
+  const home = await waitFor(
+    'the turret forward',
+    () => {
+      const s = turret();
+      return Math.abs(s.yaw) < 1e-6 && s.elevation === 0 && s;
+    },
+    5000,
+  ).catch(() => turret());
   const headHome = evalInApp('window.__turret.headInTurret()');
-  check('Forward turns the turret and the gun straight ahead, with the gunner still in the seat',
+  check(
+    'Forward turns the turret and the gun straight ahead, with the gunner still in the seat',
     Math.abs(home.yaw) < 1e-6 && home.elevation === 0 && Math.hypot(headHome[0] - headBefore[0], headHome[2] - headBefore[2]) < 0.05,
-    `turret ${home.yawDeg.toFixed(2)}°, gun ${home.elevationDeg.toFixed(2)}°`);
+    `turret ${home.yawDeg.toFixed(2)}°, gun ${home.elevationDeg.toFixed(2)}°`,
+  );
   // Back in the driver's seat for what follows.
   evalInApp("(window.__seats.ask('driver'), true)");
   await sleep(500);
@@ -2668,9 +3931,13 @@ async function tankSounds() {
   const h = before.heard;
   // The drive's sounds (gears, the engine catching and stalling) are
   // checked at the end of part 2.
-  check('Loading and firing were heard: a shell rammed, the breech closing, the shot and its casing',
+  check(
+    'Loading and firing were heard: a shell rammed, the breech closing, the shot and its casing',
     h.ram >= 1 && h.breech >= 1 && h.shot >= 1 && h.casing >= 1,
-    `${Object.entries(h).map(([id, n]) => `${id} ${n}`).join(', ')}; audio ${before.context}`);
+    `${Object.entries(h)
+      .map(([id, n]) => `${id} ${n}`)
+      .join(', ')}; audio ${before.context}`,
+  );
 
   iwsdk(['xr', 'set-device-state'], {});
   // Warm, so the engine is running whichever steps ran before (part 3 on
@@ -2679,21 +3946,45 @@ async function tankSounds() {
   await sleep(400);
   const idle = audio();
   evalInApp('(window.__drive.set({ left: 1, right: 1, gear: 1, throttle: 0 }), true)');
-  const driving = await waitFor('the engine note to climb', () => { const a = audio(); return a.engineHz > 80 && a.rumble > 0.2 && a; }, 8000)
-    .catch(() => audio());
+  const driving = await waitFor(
+    'the engine note to climb',
+    () => {
+      const a = audio();
+      return a.engineHz > 80 && a.rumble > 0.2 && a;
+    },
+    8000,
+  ).catch(() => audio());
   evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
-  check("Driving off raises the multibank's beat (40 Hz a bank at idle, 130 flat out) and its roar, the gears whine and each track rumbles and clatters",
-    idle.engineHz >= 39 && idle.engineHz < 60 && idle.rumble < 0.01 && idle.finalDrive === 0
-      && driving.engineHz > 80 && driving.engineHz <= 131 && driving.load > 0.5 && driving.roar > idle.roar * 2
-      && driving.finalDrive > 0 && driving.rumble > 0.2 && driving.leftHz > 3 && driving.rightHz > 3,
-    `engine ${idle.engineHz.toFixed(0)} Hz at idle, ${driving.engineHz.toFixed(0)} Hz driving (throttle ${driving.load.toFixed(2)}, roar ${idle.roar.toFixed(2)} to ${driving.roar.toFixed(2)}); `
-      + `final drives ${driving.finalDrive.toFixed(2)}, rumble ${driving.rumble.toFixed(2)}, links ${driving.leftHz.toFixed(1)} and ${driving.rightHz.toFixed(1)} a second`);
+  check(
+    "Driving off raises the multibank's beat (40 Hz a bank at idle, 130 flat out) and its roar, the gears whine and each track rumbles and clatters",
+    idle.engineHz >= 39 &&
+      idle.engineHz < 60 &&
+      idle.rumble < 0.01 &&
+      idle.finalDrive === 0 &&
+      driving.engineHz > 80 &&
+      driving.engineHz <= 131 &&
+      driving.load > 0.5 &&
+      driving.roar > idle.roar * 2 &&
+      driving.finalDrive > 0 &&
+      driving.rumble > 0.2 &&
+      driving.leftHz > 3 &&
+      driving.rightHz > 3,
+    `engine ${idle.engineHz.toFixed(0)} Hz at idle, ${driving.engineHz.toFixed(0)} Hz driving (throttle ${driving.load.toFixed(2)}, roar ${idle.roar.toFixed(2)} to ${driving.roar.toFixed(2)}); ` +
+      `final drives ${driving.finalDrive.toFixed(2)}, rumble ${driving.rumble.toFixed(2)}, links ${driving.leftHz.toFixed(1)} and ${driving.rightHz.toFixed(1)} a second`,
+  );
 
   // What each track is on (docs/audio.md, "What the tracks run on"): the tank put on the road up the range, astride
   // its east edge, on the grass beside it and on the course's gravel (on the biathlon ground since F5.13), facing north each time.
   const groundAt = async (x, z, want) => {
     evalInApp(`(window.__drive.place(${x}, ${z}, 0), true)`);
-    return waitFor(`the tracks on ${want}`, () => { const a = audio(); return `${a.ground.left}/${a.ground.right}` === want && a; }, 5000).catch(() => audio());
+    return waitFor(
+      `the tracks on ${want}`,
+      () => {
+        const a = audio();
+        return `${a.ground.left}/${a.ground.right}` === want && a;
+      },
+      5000,
+    ).catch(() => audio());
   };
   const onRoad = await groundAt(0, -100, 'dirt/dirt');
   const astride = await groundAt(4, -100, 'dirt/grass');
@@ -2701,97 +3992,217 @@ async function tankSounds() {
   await toMap('biathlon');
   const onGravel = await groundAt(320, -150, 'gravel/gravel');
   const grounds = [onRoad, astride, onGrass, onGravel].map((a) => `${a.ground.left}/${a.ground.right}`);
-  check('Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
-    grounds.join(' ') === 'dirt/dirt dirt/grass grass/grass gravel/gravel'
-      && astride.top.left === onRoad.top.left && astride.top.right === onGrass.top.right && astride.gritHz.left > astride.gritHz.right * 1.5
-      && onGrass.top.left < onRoad.top.left * 0.7 && onGravel.top.left > onRoad.top.left && onGravel.gritHz.left > onRoad.gritHz.left * 1.5,
-    `${grounds.join(', ')}; clink ${onGrass.top.left.toFixed(2)} on grass, ${onRoad.top.left.toFixed(2)} on dirt, ${onGravel.top.left.toFixed(2)} on gravel; `
-      + `the ground's noise about ${onGrass.gritHz.left.toFixed(0)}, ${onRoad.gritHz.left.toFixed(0)} and ${onGravel.gritHz.left.toFixed(0)} Hz`);
+  check(
+    'Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
+    grounds.join(' ') === 'dirt/dirt dirt/grass grass/grass gravel/gravel' &&
+      astride.top.left === onRoad.top.left &&
+      astride.top.right === onGrass.top.right &&
+      astride.gritHz.left > astride.gritHz.right * 1.5 &&
+      onGrass.top.left < onRoad.top.left * 0.7 &&
+      onGravel.top.left > onRoad.top.left &&
+      onGravel.gritHz.left > onRoad.gritHz.left * 1.5,
+    `${grounds.join(', ')}; clink ${onGrass.top.left.toFixed(2)} on grass, ${onRoad.top.left.toFixed(2)} on dirt, ${onGravel.top.left.toFixed(2)} on gravel; ` +
+      `the ground's noise about ${onGrass.gritHz.left.toFixed(0)}, ${onRoad.gritHz.left.toFixed(0)} and ${onGravel.gritHz.left.toFixed(0)} Hz`,
+  );
   // Driving up the course's east side: the gravel crunches under both tracks.
   evalInApp('(window.__drive.set({ left: 1, right: 1, gear: 1, throttle: 0 }), true)');
-  const crunching = await waitFor('the gravel to crunch', () => { const a = audio(); return a.grit.left > 0.1 && a.grit.right > 0.1 && a; }, 8000).catch(() => audio());
+  const crunching = await waitFor(
+    'the gravel to crunch',
+    () => {
+      const a = audio();
+      return a.grit.left > 0.1 && a.grit.right > 0.1 && a;
+    },
+    8000,
+  ).catch(() => audio());
   evalInApp('(window.__drive.set(null), true)');
   await toMap('training');
   evalInApp('(window.__drive.reset(), true)');
-  check("Driving on the gravel, the ground's own noise comes in under both tracks",
-    crunching.ground.left === 'gravel' && crunching.ground.right === 'gravel' && crunching.grit.left > 0.1 && crunching.grit.right > 0.1 && onGravel.grit.left === 0,
-    `standing ${onGravel.grit.left.toFixed(2)}, driving ${crunching.grit.left.toFixed(2)} and ${crunching.grit.right.toFixed(2)} on ${crunching.ground.left}`);
+  check(
+    "Driving on the gravel, the ground's own noise comes in under both tracks",
+    crunching.ground.left === 'gravel' &&
+      crunching.ground.right === 'gravel' &&
+      crunching.grit.left > 0.1 &&
+      crunching.grit.right > 0.1 &&
+      onGravel.grit.left === 0,
+    `standing ${onGravel.grit.left.toFixed(2)}, driving ${crunching.grit.left.toFixed(2)} and ${crunching.grit.right.toFixed(2)} on ${crunching.ground.left}`,
+  );
 
   // A hard turn at speed: the tracks strain, the outer one most (the sideways push that, past THROW_WARN, puts up the
   // driver's sign), and the pins squeak far more often than driving straight. The run through held at its left turn at
   // speed, so slow frames can't miss it.
   const squeaks0 = audio().squeaks;
   evalInApp('(window.__audio.tour(25.6, true), true)');
-  const straining = await waitFor('the tracks to strain in the turn', () => { const a = audio(); return a.strain > 0.8 && a.squeaks > squeaks0 && a; }, 10000)
-    .catch(() => audio());
+  const straining = await waitFor(
+    'the tracks to strain in the turn',
+    () => {
+      const a = audio();
+      return a.strain > 0.8 && a.squeaks > squeaks0 && a;
+    },
+    10000,
+  ).catch(() => audio());
   evalInApp('(window.__audio.state().tour && window.__audio.tour(), true)');
-  check('Driving straight the pins squeak now and then; in a hard turn at speed the tracks strain, the outer one most, and squeak far more',
-    driving.strain === 0 && driving.squeakRate > 0.2 && driving.squeakRate < 1
-      && straining.strain > 0.8 && straining.strainSides.right > straining.strainSides.left && straining.squeakRate > driving.squeakRate * 3 && straining.squeaks > squeaks0,
-    `straight: strain ${driving.strain.toFixed(2)}, ${driving.squeakRate.toFixed(2)} squeaks a second; turning: push ${straining.side.toFixed(2)} m/s², `
-      + `strain ${straining.strain.toFixed(2)} (left ${straining.strainSides.left.toFixed(2)}, right ${straining.strainSides.right.toFixed(2)}), `
-      + `${straining.squeakRate.toFixed(2)} squeaks a second, ${straining.squeaks - squeaks0} heard`);
+  check(
+    'Driving straight the pins squeak now and then; in a hard turn at speed the tracks strain, the outer one most, and squeak far more',
+    driving.strain === 0 &&
+      driving.squeakRate > 0.2 &&
+      driving.squeakRate < 1 &&
+      straining.strain > 0.8 &&
+      straining.strainSides.right > straining.strainSides.left &&
+      straining.squeakRate > driving.squeakRate * 3 &&
+      straining.squeaks > squeaks0,
+    `straight: strain ${driving.strain.toFixed(2)}, ${driving.squeakRate.toFixed(2)} squeaks a second; turning: push ${straining.side.toFixed(2)} m/s², ` +
+      `strain ${straining.strain.toFixed(2)} (left ${straining.strainSides.left.toFixed(2)}, right ${straining.strainSides.right.toFixed(2)}), ` +
+      `${straining.squeakRate.toFixed(2)} squeaks a second, ${straining.squeaks - squeaks0} heard`,
+  );
 
   // The gunner's traverse crank ticks as it turns: 0.3 of a turn a second, as a slow hand would (by the clock,
   // since a timer only gets a turn between the emulator's slow frames).
-  evalInApp('(window.__crankAt = performance.now(), window.__crankTimer = setInterval(() => { const now = performance.now(); window.__turret.crank(0.3 * (now - window.__crankAt) / 1000); window.__crankAt = now; }, 30), true)');
-  const ticking = await waitFor('the crank to tick', () => { const a = audio(); return a.handHz > 1 && a; }, 8000).catch(() => audio());
+  evalInApp(
+    '(window.__crankAt = performance.now(), window.__crankTimer = setInterval(() => { const now = performance.now(); window.__turret.crank(0.3 * (now - window.__crankAt) / 1000); window.__crankAt = now; }, 30), true)',
+  );
+  const ticking = await waitFor(
+    'the crank to tick',
+    () => {
+      const a = audio();
+      return a.handHz > 1 && a;
+    },
+    8000,
+  ).catch(() => audio());
   evalInApp('(clearInterval(window.__crankTimer), true)');
-  const quiet = await waitFor('the crank to fall quiet', () => { const a = audio(); return a.handHz < 0.5 && a; }, 8000).catch(() => audio());
+  const quiet = await waitFor(
+    'the crank to fall quiet',
+    () => {
+      const a = audio();
+      return a.handHz < 0.5 && a;
+    },
+    8000,
+  ).catch(() => audio());
   const ear = ticking.ear;
-  check("The handwheels' gears tick while the crank turns, and the sounds are heard from the player's head in the tank",
+  check(
+    "The handwheels' gears tick while the crank turns, and the sounds are heard from the player's head in the tank",
     ticking.handHz > 1 && quiet.handHz < 0.5 && Math.abs(ear[0]) < 1.2 && ear[1] > 0.8 && ear[1] < 2.6 && Math.abs(ear[2]) < 2.6,
-    `${ticking.handHz.toFixed(1)} ticks a second turning, ${quiet.handHz.toFixed(1)} after; ear at (${ear.map((v) => v.toFixed(2)).join(', ')})`);
+    `${ticking.handHz.toFixed(1)} ticks a second turning, ${quiet.handHz.toFixed(1)} after; ear at (${ear.map((v) => v.toFixed(2)).join(', ')})`,
+  );
 
   await menuButtonPress();
   const heard0 = audio().heard;
   await menuClick('menu-audio-play');
-  const played = await waitFor('every short sound played', () => {
-    const now = audio().heard;
-    return Object.keys(now).every((id) => now[id] > heard0[id]) && now;
-  }, 16000).catch(() => audio().heard);
+  const played = await waitFor(
+    'every short sound played',
+    () => {
+      const now = audio().heard;
+      return Object.keys(now).every((id) => now[id] > heard0[id]) && now;
+    },
+    16000,
+  ).catch(() => audio().heard);
   const line = evalInApp("window.__gameMenu.text('menu-audio-status')");
-  check('Practice → Tank sounds → Play each plays every short sound, and the menu says whether sound is on',
+  check(
+    'Practice → Tank sounds → Play each plays every short sound, and the menu says whether sound is on',
     Object.keys(played).every((id) => played[id] > heard0[id]) && line.length > 0,
-    `${Object.keys(played).filter((id) => played[id] > heard0[id]).join(', ')}; "${line}"`);
+    `${Object.keys(played)
+      .filter((id) => played[id] > heard0[id])
+      .join(', ')}; "${line}"`,
+  );
 
   // Run through: the tour takes the engine up out of gear within a few seconds; pressed again, it stops. The rev
   // standing still lasts about 3 s of the tour's wall clock, which a slow runner's ray click (up to 3 s held) and
   // polls through the CLI can step right over, so the page itself keeps the highest standing reading it sees.
-  evalInApp('(window.__tourPeak = null, window.__tourTimer = setInterval(() => { const a = window.__audio.state(); '
-    + 'if (a.tour && a.rumble < 0.01 && !(window.__tourPeak && window.__tourPeak.engineHz >= a.engineHz)) window.__tourPeak = a; }, 50), true)');
+  evalInApp(
+    '(window.__tourPeak = null, window.__tourTimer = setInterval(() => { const a = window.__audio.state(); ' +
+      'if (a.tour && a.rumble < 0.01 && !(window.__tourPeak && window.__tourPeak.engineHz >= a.engineHz)) window.__tourPeak = a; }, 50), true)',
+  );
   await menuClick('menu-audio-tour');
-  const touring = await waitFor('the tour to rev the engine', () => { const a = evalInApp('window.__tourPeak'); return a && a.engineHz > 100 && a; }, 12000)
-    .catch(() => evalInApp('window.__tourPeak') ?? audio());
+  const touring = await waitFor(
+    'the tour to rev the engine',
+    () => {
+      const a = evalInApp('window.__tourPeak');
+      return a && a.engineHz > 100 && a;
+    },
+    12000,
+  ).catch(() => evalInApp('window.__tourPeak') ?? audio());
   evalInApp('(clearInterval(window.__tourTimer), true)');
   const tourLine = evalInApp("window.__gameMenu.text('menu-audio-status')");
   await menuClick('menu-audio-tour');
-  const toured = await waitFor('the tour to stop', () => { const a = audio(); return !a.tour && a.engineHz < 60 && a; }, 8000).catch(() => audio());
-  check('Practice → Tank sounds → Run through revs the engine with the tank standing still, and stops when pressed again',
+  const toured = await waitFor(
+    'the tour to stop',
+    () => {
+      const a = audio();
+      return !a.tour && a.engineHz < 60 && a;
+    },
+    8000,
+  ).catch(() => audio());
+  check(
+    'Practice → Tank sounds → Run through revs the engine with the tank standing still, and stops when pressed again',
     touring.tour && touring.engineHz > 100 && touring.rumble < 0.01 && !toured.tour && toured.engineHz < 60,
-    `touring: engine ${touring.engineHz.toFixed(0)} Hz, "${tourLine}"; after: ${toured.tour ? 'still touring' : 'stopped'}, engine ${toured.engineHz.toFixed(0)} Hz`);
+    `touring: engine ${touring.engineHz.toFixed(0)} Hz, "${tourLine}"; after: ${toured.tour ? 'still touring' : 'stopped'}, engine ${toured.engineHz.toFixed(0)} Hz`,
+  );
 
   // The volume sliders (docs/volume.md): - steps Master down a tenth, a touch at the track's left end turns it off
   // (the audio stopped), at its right end full again; a touch half way along Engine turns the engine's group down to
   // a quarter of its gain and leaves Effects alone.
   await menuClick('vol-sound-down');
-  const stepped = await waitFor('Master down a step', () => { const a = audio(); return a.sound === 0.9 && a; }, 5000).catch(() => audio());
+  const stepped = await waitFor(
+    'Master down a step',
+    () => {
+      const a = audio();
+      return a.sound === 0.9 && a;
+    },
+    5000,
+  ).catch(() => audio());
   const steppedText = evalInApp("window.__gameMenu.text('vol-sound-value')");
   await menuTouch('vol-sound-track', 0.01);
-  const off = await waitFor('the sounds off', () => { const a = audio(); return a.sound === 0 && a.context === 'suspended' && a; }, 5000).catch(() => audio());
+  const off = await waitFor(
+    'the sounds off',
+    () => {
+      const a = audio();
+      return a.sound === 0 && a.context === 'suspended' && a;
+    },
+    5000,
+  ).catch(() => audio());
   const offText = evalInApp("window.__gameMenu.text('vol-sound-value')");
   await menuTouch('vol-sound-track', 0.99);
-  const on = await waitFor('the sounds back on', () => { const a = audio(); return a.sound === 1 && a; }, 5000).catch(() => audio());
+  const on = await waitFor(
+    'the sounds back on',
+    () => {
+      const a = audio();
+      return a.sound === 1 && a;
+    },
+    5000,
+  ).catch(() => audio());
   await menuTouch('vol-enginevol-track', 0.5);
-  const half = await waitFor('the engine at half', () => { const a = audio(); return Math.abs(a.engineVolume - 0.25) < 0.02 && a; }, 5000).catch(() => audio());
+  const half = await waitFor(
+    'the engine at half',
+    () => {
+      const a = audio();
+      return Math.abs(a.engineVolume - 0.25) < 0.02 && a;
+    },
+    5000,
+  ).catch(() => audio());
   const halfText = evalInApp("window.__gameMenu.text('vol-enginevol-value')");
   await menuTouch('vol-enginevol-track', 0.99);
-  const engineBack = await waitFor('the engine back to full', () => { const a = audio(); return a.engineVolume > 0.98 && a; }, 5000).catch(() => audio());
-  check('Sound and view → the volume sliders: - steps Master down, its track turns the sound off and full again, and Engine half way quarters only the engine',
-    stepped.sound === 0.9 && steppedText === '90%' && off.sound === 0 && offText === 'Off' && off.context === 'suspended' && on.sound === 1
-      && Math.abs(half.engineVolume - 0.25) < 0.02 && half.effectsVolume > 0.98 && halfText === '50%' && engineBack.engineVolume > 0.98,
-    `master ${stepped.sound} ("${steppedText}"), then ${off.sound} ("${offText}", ${off.context}), then ${on.sound} (${on.context}); `
-      + `engine slider "${halfText}": gains engine ${half.engineVolume.toFixed(3)}, effects ${half.effectsVolume.toFixed(3)}; back ${engineBack.engineVolume.toFixed(3)}`);
+  const engineBack = await waitFor(
+    'the engine back to full',
+    () => {
+      const a = audio();
+      return a.engineVolume > 0.98 && a;
+    },
+    5000,
+  ).catch(() => audio());
+  check(
+    'Sound and view → the volume sliders: - steps Master down, its track turns the sound off and full again, and Engine half way quarters only the engine',
+    stepped.sound === 0.9 &&
+      steppedText === '90%' &&
+      off.sound === 0 &&
+      offText === 'Off' &&
+      off.context === 'suspended' &&
+      on.sound === 1 &&
+      Math.abs(half.engineVolume - 0.25) < 0.02 &&
+      half.effectsVolume > 0.98 &&
+      halfText === '50%' &&
+      engineBack.engineVolume > 0.98,
+    `master ${stepped.sound} ("${steppedText}"), then ${off.sound} ("${offText}", ${off.context}), then ${on.sound} (${on.context}); ` +
+      `engine slider "${halfText}": gains engine ${half.engineVolume.toFixed(3)}, effects ${half.effectsVolume.toFixed(3)}; back ${engineBack.engineVolume.toFixed(3)}`,
+  );
   await menuButtonPress();
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -2826,8 +4237,15 @@ async function driverStation() {
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   evalInApp('(window.__drive.set(null), window.__drive.reset(), true)');
-  const usable = await waitFor('the driver\'s seat', () => { const s = station(); return s.usable && s; }, 5000).catch(() => station());
-  check('In the driver\'s seat the station\'s controls can be used', usable.usable, JSON.stringify(usable.angles));
+  const usable = await waitFor(
+    "the driver's seat",
+    () => {
+      const s = station();
+      return s.usable && s;
+    },
+    5000,
+  ).catch(() => station());
+  check("In the driver's seat the station's controls can be used", usable.usable, JSON.stringify(usable.angles));
 
   // Both tillers forwards.
   await take('controller-left', 'tillerLeft');
@@ -2835,37 +4253,78 @@ async function driverStation() {
   const held = station();
   // The second glove is still closing on its handle a frame or two after the grab.
   const gloves = () => evalInApp('[window.__ownHands.locked("left"), window.__ownHands.locked("right")]');
-  const locked = await waitFor('both gloves on the tillers', () => { const g = gloves(); return g[0] > 0.9 && g[1] > 0.9 && g; }, 3000, 100).catch(() => gloves());
-  check('Squeezing at the tillers takes hold of both, the gloves closed on them',
+  const locked = await waitFor(
+    'both gloves on the tillers',
+    () => {
+      const g = gloves();
+      return g[0] > 0.9 && g[1] > 0.9 && g;
+    },
+    3000,
+    100,
+  ).catch(() => gloves());
+  check(
+    'Squeezing at the tillers takes hold of both, the gloves closed on them',
     held.heldBy.tillerLeft === 'left' && held.heldBy.tillerRight === 'right' && locked[0] > 0.9 && locked[1] > 0.9,
-    `held by ${held.heldBy.tillerLeft} and ${held.heldBy.tillerRight}, gloves ${locked.map((v) => v.toFixed(2)).join(' and ')} on`);
+    `held by ${held.heldBy.tillerLeft} and ${held.heldBy.tillerRight}, gloves ${locked.map((v) => v.toFixed(2)).join(' and ')} on`,
+  );
   handTo('controller-right', handle('tillerRight', 25));
   handTo('controller-left', handle('tillerLeft', 25));
-  const pushed = await waitFor('both tillers forwards', () => { const s = station(); return s.left > 0.8 && s.right > 0.8 && s; }, 5000).catch(() => station());
+  const pushed = await waitFor(
+    'both tillers forwards',
+    () => {
+      const s = station();
+      return s.left > 0.8 && s.right > 0.8 && s;
+    },
+    5000,
+  ).catch(() => station());
   // The CLI moves one controller after the other: start the run once both are forwards.
   evalInApp('(window.__drive.reset(), true)');
-  const driving = await waitFor('the tank to drive on the tillers', () => { const t = tank(); return t.speed > 1.5 && t; }, 10000).catch(() => tank());
+  const driving = await waitFor(
+    'the tank to drive on the tillers',
+    () => {
+      const t = tank();
+      return t.speed > 1.5 && t;
+    },
+    10000,
+  ).catch(() => tank());
   const readings = gauges();
-  check('Both tillers pushed forwards drive the tank straight ahead',
+  check(
+    'Both tillers pushed forwards drive the tank straight ahead',
     pushed.tillersHeld && driving.speed > 1.5 && Math.abs(driving.yawRate) < 0.02,
-    `tillers ${pushed.left.toFixed(2)} and ${pushed.right.toFixed(2)} (${pushed.angles.tillerLeft.toFixed(1)}° and ${pushed.angles.tillerRight.toFixed(1)}°), ${driving.speed.toFixed(1)} m/s`);
-  check('The gauges read the tank: speed and RPM up, coolant, oil and fuel in range',
-    Math.abs(readings.speed - driving.speed * 3.6) < 2 && readings.rpm > 1500 && readings.coolant > 10 && readings.coolant < 120 && readings.oil > 2 && readings.fuel > 0.9,
-    `${readings.speed.toFixed(1)} km/h, ${readings.rpm.toFixed(0)} rpm, ${readings.coolant.toFixed(0)} °C, ${readings.oil.toFixed(1)} bar, fuel ${readings.fuel.toFixed(2)}`);
+    `tillers ${pushed.left.toFixed(2)} and ${pushed.right.toFixed(2)} (${pushed.angles.tillerLeft.toFixed(1)}° and ${pushed.angles.tillerRight.toFixed(1)}°), ${driving.speed.toFixed(1)} m/s`,
+  );
+  check(
+    'The gauges read the tank: speed and RPM up, coolant, oil and fuel in range',
+    Math.abs(readings.speed - driving.speed * 3.6) < 2 &&
+      readings.rpm > 1500 &&
+      readings.coolant > 10 &&
+      readings.coolant < 120 &&
+      readings.oil > 2 &&
+      readings.fuel > 0.9,
+    `${readings.speed.toFixed(1)} km/h, ${readings.rpm.toFixed(0)} rpm, ${readings.coolant.toFixed(0)} °C, ${readings.oil.toFixed(1)} bar, fuel ${readings.fuel.toFixed(2)}`,
+  );
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin([-0.35, 1.55, -1.45]) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([-0.45, 0.95, -2.2]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-driver-station.png'], {});
   squeeze('controller-left', 0);
   squeeze('controller-right', 0);
-  const stopped = await waitFor('the tank to stop', () => {
-    const s = station();
-    const t = tank();
-    return !s.tillersHeld && Math.abs(s.angles.tillerLeft) < 1 && Math.abs(s.angles.tillerRight) < 1 && Math.abs(t.speed) < 0.01 && { s, t };
-  }, 10000).catch(() => ({ s: station(), t: tank() }));
-  check('Let go, the tillers spring back upright and the tank stops',
+  const stopped = await waitFor(
+    'the tank to stop',
+    () => {
+      const s = station();
+      const t = tank();
+      return (
+        !s.tillersHeld && Math.abs(s.angles.tillerLeft) < 1 && Math.abs(s.angles.tillerRight) < 1 && Math.abs(t.speed) < 0.01 && { s, t }
+      );
+    },
+    10000,
+  ).catch(() => ({ s: station(), t: tank() }));
+  check(
+    'Let go, the tillers spring back upright and the tank stops',
     !stopped.s.tillersHeld && Math.abs(stopped.s.angles.tillerLeft) < 1 && Math.abs(stopped.t.speed) < 0.01,
-    `tillers at ${stopped.s.angles.tillerLeft.toFixed(1)}° and ${stopped.s.angles.tillerRight.toFixed(1)}°, ${stopped.t.speed.toFixed(2)} m/s`);
+    `tillers at ${stopped.s.angles.tillerLeft.toFixed(1)}° and ${stopped.s.angles.tillerRight.toFixed(1)}°, ${stopped.t.speed.toFixed(2)} m/s`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
 
@@ -2894,31 +4353,71 @@ async function driverStation() {
   handTo('controller-left', handle('gear', 8), 0.3);
   // Read in one go: the station counts a grind on the frame the tank starts grinding.
   const both = () => evalInApp('({ s: window.__driverStation.state(), t: window.__drive.state(), sign: window.__drive.sign })');
-  const grinding = await waitFor('the gears to grind', () => {
-    const b = both();
-    return b.t.grinding && b.s.gear === 3 && b.s.grinds > before.grinds && b;
-  }, 6000).catch(() => both());
-  check('With the Clutch, moving the gear lever from 2nd to 3rd without the clutch grinds the gears',
-    onLever.heldBy.gear === 'left' && grinding.t.grinding && grinding.t.gear === 0 && grinding.s.grinds > before.grinds && grinding.sign.startsWith('Gears grinding'),
-    `lever held by ${onLever.heldBy.gear} at ${grinding.s.angles.gear.toFixed(1)}° (gear ${grinding.s.gear}), box in gear ${grinding.t.gear}, ${grinding.s.grinds - before.grinds} grind(s), sign "${grinding.sign}"`);
+  const grinding = await waitFor(
+    'the gears to grind',
+    () => {
+      const b = both();
+      return b.t.grinding && b.s.gear === 3 && b.s.grinds > before.grinds && b;
+    },
+    6000,
+  ).catch(() => both());
+  check(
+    'With the Clutch, moving the gear lever from 2nd to 3rd without the clutch grinds the gears',
+    onLever.heldBy.gear === 'left' &&
+      grinding.t.grinding &&
+      grinding.t.gear === 0 &&
+      grinding.s.grinds > before.grinds &&
+      grinding.sign.startsWith('Gears grinding'),
+    `lever held by ${onLever.heldBy.gear} at ${grinding.s.angles.gear.toFixed(1)}° (gear ${grinding.s.gear}), box in gear ${grinding.t.gear}, ${grinding.s.grinds - before.grinds} grind(s), sign "${grinding.sign}"`,
+  );
   trigger('controller-left', 1);
-  const shifted = await waitFor('3rd to go in', () => { const t = tank(); return t.gear === 3 && !t.grinding && t; }, 6000).catch(() => tank());
-  check('The clutch (left trigger) in, 3rd goes in', shifted.gear === 3 && !shifted.grinding && station().shifts > before.shifts,
-    `gear ${shifted.gear}, ${station().shifts - before.shifts} shift(s)`);
+  const shifted = await waitFor(
+    '3rd to go in',
+    () => {
+      const t = tank();
+      return t.gear === 3 && !t.grinding && t;
+    },
+    6000,
+  ).catch(() => tank());
+  check(
+    'The clutch (left trigger) in, 3rd goes in',
+    shifted.gear === 3 && !shifted.grinding && station().shifts > before.shifts,
+    `gear ${shifted.gear}, ${station().shifts - before.shifts} shift(s)`,
+  );
   // The clutch pedal goes down with it (John's headset note, 20 November 2026).
-  const pedal = await waitFor('the clutch pedal down', () => { const s = station(); return s.pedals.clutch > 0.5 && s; }, 3000).catch(() => station());
-  check('The clutch pedal is drawn pressed while the clutch (left trigger) is held', pedal.pedals.clutch > 0.5,
-    `clutch pedal ${pedal.pedals.clutch.toFixed(2)}, accelerator ${pedal.pedals.accelerator.toFixed(2)}`);
+  const pedal = await waitFor(
+    'the clutch pedal down',
+    () => {
+      const s = station();
+      return s.pedals.clutch > 0.5 && s;
+    },
+    3000,
+  ).catch(() => station());
+  check(
+    'The clutch pedal is drawn pressed while the clutch (left trigger) is held',
+    pedal.pedals.clutch > 0.5,
+    `clutch pedal ${pedal.pedals.clutch.toFixed(2)}, accelerator ${pedal.pedals.accelerator.toFixed(2)}`,
+  );
   // Back past 2nd, let go near 1st: it drops into its notch and 1st goes in.
   handTo('controller-left', handle('gear', 0), 0.3);
   await sleep(400);
   handTo('controller-left', handle('gear', -10), 0.3);
   await sleep(500);
   squeeze('controller-left', 0);
-  const first = await waitFor('1st', () => { const s = station(); const t = tank(); return t.gear === 1 && Math.abs(s.angles.gear + 8) < 1 && { s, t }; }, 6000)
-    .catch(() => ({ s: station(), t: tank() }));
-  check('The gear lever let go near 1st drops into its notch and 1st goes in', first.t.gear === 1 && Math.abs(first.s.angles.gear + 8) < 1,
-    `lever at ${first.s.angles.gear.toFixed(1)}°, gear ${first.t.gear}`);
+  const first = await waitFor(
+    '1st',
+    () => {
+      const s = station();
+      const t = tank();
+      return t.gear === 1 && Math.abs(s.angles.gear + 8) < 1 && { s, t };
+    },
+    6000,
+  ).catch(() => ({ s: station(), t: tank() }));
+  check(
+    'The gear lever let go near 1st drops into its notch and 1st goes in',
+    first.t.gear === 1 && Math.abs(first.s.angles.gear + 8) < 1,
+    `lever at ${first.s.angles.gear.toFixed(1)}°, gear ${first.t.gear}`,
+  );
   trigger('controller-left', 0);
   evalInApp('(window.__gameMenu.click("row-gearbox-0"), true)');
   iwsdk(['xr', 'set-device-state'], {});
@@ -2931,12 +4430,21 @@ async function driverStation() {
   handTo('controller-left', handle('throttle', 40));
   await sleep(600);
   squeeze('controller-left', 0);
-  const revving = await waitFor('the idle to rise', () => { const t = tank(); return t.rpm > 1400 && t; }, 6000).catch(() => tank());
+  const revving = await waitFor(
+    'the idle to rise',
+    () => {
+      const t = tank();
+      return t.rpm > 1400 && t;
+    },
+    6000,
+  ).catch(() => tank());
   await sleep(500);
   const left = station();
-  check('The hand throttle pushed forwards raises the idle and stays there when let go',
+  check(
+    'The hand throttle pushed forwards raises the idle and stays there when let go',
     left.throttle > 0.95 && left.angles.throttle > 38 && revving.rpm > 1400 && Math.abs(revving.speed) < 0.01,
-    `throttle ${left.throttle.toFixed(2)} at ${left.angles.throttle.toFixed(1)}°, ${revving.rpm.toFixed(0)} rpm at ${revving.speed.toFixed(2)} m/s`);
+    `throttle ${left.throttle.toFixed(2)} at ${left.angles.throttle.toFixed(1)}°, ${revving.rpm.toFixed(0)} rpm at ${revving.speed.toFixed(2)} m/s`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
   await take('controller-left', 'throttle');
@@ -2951,34 +4459,54 @@ async function driverStation() {
   evalInApp('(window.__drive.parkingBrake(false), window.__drive.place(0, 0, 0), true)');
   await take('controller-left', 'brake');
   handTo('controller-left', handle('brake', 0), 0.5);
-  const braked = await waitFor('the parking brake on', () => { const s = station(); return s.parkingBrake && s; }, 4000).catch(() => station());
+  const braked = await waitFor(
+    'the parking brake on',
+    () => {
+      const s = station();
+      return s.parkingBrake && s;
+    },
+    4000,
+  ).catch(() => station());
   squeeze('controller-left', 0);
   await sleep(300);
   const lamp = () => evalInApp('window.__driverStation.engine().lamps.brake');
-  check('The parking brake lever pulled up by the left hand ratchets on and lights its lamp',
+  check(
+    'The parking brake lever pulled up by the left hand ratchets on and lights its lamp',
     braked.parkingBrake && braked.angles.brake < 20 && lamp(),
-    `lever at ${braked.angles.brake.toFixed(1)}°, ${braked.parkingBrake ? 'on' : 'off'}, lamp ${lamp()}`);
+    `lever at ${braked.angles.brake.toFixed(1)}°, ${braked.parkingBrake ? 'on' : 'off'}, lamp ${lamp()}`,
+  );
   evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
   await sleep(1500);
   const against = evalInApp('({ t: window.__drive.state(), sign: window.__drive.sign })');
   evalInApp('(window.__drive.set(null), true)');
   // No pop-up says so any more (John, 4 December 2026): the lever and its lamp do.
-  check('With the parking brake on the tillers don\'t move the tank, and no pop-up says so',
+  check(
+    "With the parking brake on the tillers don't move the tank, and no pop-up says so",
     Math.abs(against.t.speed) < 0.01 && against.t.running && !against.sign.includes('Parking brake'),
-    `${against.t.speed.toFixed(2)} m/s, sign "${against.sign}"`);
+    `${against.t.speed.toFixed(2)} m/s, sign "${against.sign}"`,
+  );
   await take('controller-left', 'brake');
   handTo('controller-left', handle('brake', 30), 0.4);
   await sleep(700);
   const ratcheted = station();
   trigger('controller-left', 1);
   handTo('controller-left', handle('brake', 35), 0.4);
-  const off = await waitFor('the parking brake off', () => { const s = station(); return !s.parkingBrake && s.angles.brake > 30 && s; }, 4000).catch(() => station());
+  const off = await waitFor(
+    'the parking brake off',
+    () => {
+      const s = station();
+      return !s.parkingBrake && s.angles.brake > 30 && s;
+    },
+    4000,
+  ).catch(() => station());
   trigger('controller-left', 0);
   squeeze('controller-left', 0);
   await sleep(300);
-  check('Pushed down, the ratchet holds it until the trigger frees it, squeezing the release latch; then it goes down and the lamp goes out',
+  check(
+    'Pushed down, the ratchet holds it until the trigger frees it, squeezing the release latch; then it goes down and the lamp goes out',
     ratcheted.parkingBrake && ratcheted.latch < 0.5 && !off.parkingBrake && off.latch > 0.5 && !lamp(),
-    `pushed without the trigger ${ratcheted.angles.brake.toFixed(1)}° (${ratcheted.parkingBrake ? 'on' : 'off'}, latch ${ratcheted.latch.toFixed(2)}), with it ${off.angles.brake.toFixed(1)}° (latch ${off.latch.toFixed(2)}), lamp ${lamp()}`);
+    `pushed without the trigger ${ratcheted.angles.brake.toFixed(1)}° (${ratcheted.parkingBrake ? 'on' : 'off'}, latch ${ratcheted.latch.toFixed(2)}), with it ${off.angles.brake.toFixed(1)}° (latch ${off.latch.toFixed(2)}), lamp ${lamp()}`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
 }
 
@@ -3018,18 +4546,21 @@ async function main() {
     } catch (recoverError) {
       console.log(`Recover: ${recoverError.message}`);
     }
-    await waitFor('managed browser', () => iwsdk(['dev', 'status']).state?.browserCommandReady === true, 180000, 2000)
-      .catch((waitError) => {
+    await waitFor('managed browser', () => iwsdk(['dev', 'status']).state?.browserCommandReady === true, 180000, 2000).catch(
+      (waitError) => {
         console.log(`Runtime: ${lifecycle()}`);
         throw waitError;
-      });
+      },
+    );
     iwsdk(['browser', 'reload'], {});
   }
   if (process.env.THROTTLE) {
     // Slow the page's CPU, to see how the checks fare on a slow CI runner.
     const file = 'artifacts/.throttle.mjs';
-    writeFileSync(`${ROOT}/${file}`,
-      `export default async function run({ cdp }) {\n  await cdp.send('Emulation.setCPUThrottlingRate', { rate: ${Number(process.env.THROTTLE)} });\n  return true;\n}\n`);
+    writeFileSync(
+      `${ROOT}/${file}`,
+      `export default async function run({ cdp }) {\n  await cdp.send('Emulation.setCPUThrottlingRate', { rate: ${Number(process.env.THROTTLE)} });\n  return true;\n}\n`,
+    );
     try {
       iwsdk(['browser', 'run', file]);
     } finally {
@@ -3081,10 +4612,20 @@ async function theFieldMenu() {
     iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 4, value: 0 }] });
     await sleep(300);
   };
-  const hq = () => evalInApp('({ page: window.__startScreen.page, visible: window.__startScreen.visible, tab: window.__startScreen.tab, dev: window.__gameMenu.open, crew: window.__startScreen.text("field-crew") })');
+  const hq = () =>
+    evalInApp(
+      '({ page: window.__startScreen.page, visible: window.__startScreen.visible, tab: window.__startScreen.tab, dev: window.__gameMenu.open, crew: window.__startScreen.text("field-crew") })',
+    );
   evalInApp('(window.__settings.devmenu = false, true)');
   await press('controller-left');
-  const field = await waitFor('the field menu', () => { const s = hq(); return s.page === 'field' && s.visible ? s : null; }, 5000).catch(() => hq());
+  const field = await waitFor(
+    'the field menu',
+    () => {
+      const s = hq();
+      return s.page === 'field' && s.visible ? s : null;
+    },
+    5000,
+  ).catch(() => hq());
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-field-menu.png'], {});
   await rayClick(elementPosition('start-panel', 'field-settings'), panelYaw('start-panel'));
   const settingsPage = hq();
@@ -3097,12 +4638,24 @@ async function theFieldMenu() {
   await press('controller-left');
   const shut = hq();
   // Put the vignette back as it was, and Y back on the Dev menu for the steps after.
-  evalInApp(`(() => { const s = window.__startScreen; s.y(); s.click('field-settings'); const i = [0, 0.3, 0.5, 0.8].indexOf(${before}); if (i >= 0) s.click('set-row-0-' + i); s.y(); window.__settings.devmenu = true; return true; })()`);
-  check('Y opens the field menu in front of the player, its Settings set the vignette, B goes back and Y shuts it',
-    field.page === 'field' && field.visible && !field.dev && field.crew === 'Playing alone.' &&
-      settingsPage.page === 'settings' && settingsPage.tab === 'comfort' && light.v === 0.3 && light.lit &&
-      backed.page === 'field' && shut.page === null && !shut.visible,
-    `${JSON.stringify(field)}, then ${JSON.stringify(settingsPage)}, vignette ${JSON.stringify(light)}, after B ${backed.page}, after Y ${shut.page}`);
+  evalInApp(
+    `(() => { const s = window.__startScreen; s.y(); s.click('field-settings'); const i = [0, 0.3, 0.5, 0.8].indexOf(${before}); if (i >= 0) s.click('set-row-0-' + i); s.y(); window.__settings.devmenu = true; return true; })()`,
+  );
+  check(
+    'Y opens the field menu in front of the player, its Settings set the vignette, B goes back and Y shuts it',
+    field.page === 'field' &&
+      field.visible &&
+      !field.dev &&
+      field.crew === 'Playing alone.' &&
+      settingsPage.page === 'settings' &&
+      settingsPage.tab === 'comfort' &&
+      light.v === 0.3 &&
+      light.lit &&
+      backed.page === 'field' &&
+      shut.page === null &&
+      !shut.visible,
+    `${JSON.stringify(field)}, then ${JSON.stringify(settingsPage)}, vignette ${JSON.stringify(light)}, after B ${backed.page}, after Y ${shut.page}`,
+  );
 }
 
 async function partOne() {
@@ -3110,20 +4663,48 @@ async function partOne() {
   await theFieldMenu();
   await calibrationStep();
   const ownHands = evalInApp('({ shown: window.__ownHands.shown(), right: window.__ownHands.position("right") })');
-  check('This player sees their own hands', ownHands.shown.length === 2, `shown: ${ownHands.shown.join(', ') || 'none'}, right at ${fmt(ownHands.right)}`);
+  check(
+    'This player sees their own hands',
+    ownHands.shown.length === 2,
+    `shown: ${ownHands.shown.join(', ') || 'none'}, right at ${fmt(ownHands.right)}`,
+  );
   // 1a. Phase 3 posed hands: the fingers follow the controller's trigger,
   //     grip and touch sensors. A picture of each named pose, held up in
   //     front of the face against the sky.
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0.5, y: 1.6, z: 0 } });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: { x: 2, y: 1.75, z: 0 } });
-  iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: { x: 0.8, y: 1.6, z: 0.09 }, orientation: { pitch: -45, yaw: 0, roll: 0 } });
-  iwsdk(['xr', 'set-transform'], { device: 'controller-left', position: { x: 0.8, y: 1.6, z: -0.09 }, orientation: { pitch: -45, yaw: 0, roll: 0 } });
+  iwsdk(['xr', 'set-transform'], {
+    device: 'controller-right',
+    position: { x: 0.8, y: 1.6, z: 0.09 },
+    orientation: { pitch: -45, yaw: 0, roll: 0 },
+  });
+  iwsdk(['xr', 'set-transform'], {
+    device: 'controller-left',
+    position: { x: 0.8, y: 1.6, z: -0.09 },
+    orientation: { pitch: -45, yaw: 0, roll: 0 },
+  });
   const handPoses = {
     // Trigger (0) and thumbstick (2) touch sensors, trigger and grip (1) pulls.
-    flat: [{ index: 0, value: 0, touched: false }, { index: 1, value: 0 }, { index: 2, value: 0, touched: false }],
-    fist: [{ index: 0, value: 1, touched: true }, { index: 1, value: 1 }, { index: 2, value: 0, touched: true }],
-    point: [{ index: 0, value: 0, touched: false }, { index: 1, value: 1 }, { index: 2, value: 0, touched: true }],
-    'thumbs-up': [{ index: 0, value: 1, touched: true }, { index: 1, value: 1 }, { index: 2, value: 0, touched: false }],
+    flat: [
+      { index: 0, value: 0, touched: false },
+      { index: 1, value: 0 },
+      { index: 2, value: 0, touched: false },
+    ],
+    fist: [
+      { index: 0, value: 1, touched: true },
+      { index: 1, value: 1 },
+      { index: 2, value: 0, touched: true },
+    ],
+    point: [
+      { index: 0, value: 0, touched: false },
+      { index: 1, value: 1 },
+      { index: 2, value: 0, touched: true },
+    ],
+    'thumbs-up': [
+      { index: 0, value: 1, touched: true },
+      { index: 1, value: 1 },
+      { index: 2, value: 0, touched: false },
+    ],
   };
   // Touch something first: until a controller reports a touch, its sensors
   // count as unknown and the hand rests on the controller.
@@ -3134,17 +4715,34 @@ async function partOne() {
   for (const [name, buttons] of Object.entries(handPoses)) {
     iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons });
     iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons });
-    const seen = await waitFor(`the ${name} pose`, () => {
-      const p = evalInApp('[window.__ownHands.pose("left"), window.__ownHands.pose("right")]');
-      return p[0] === name && p[1] === name && p;
-    }, 5000).catch(() => evalInApp('[window.__ownHands.pose("left"), window.__ownHands.pose("right")]'));
+    const seen = await waitFor(
+      `the ${name} pose`,
+      () => {
+        const p = evalInApp('[window.__ownHands.pose("left"), window.__ownHands.pose("right")]');
+        return p[0] === name && p[1] === name && p;
+      },
+      5000,
+    ).catch(() => evalInApp('[window.__ownHands.pose("left"), window.__ownHands.pose("right")]'));
     posesSeen.push(`${name}: ${seen.join('/')}`);
     iwsdk(['browser', 'screenshot', '--output-file', `artifacts/xr-hands-${name}.png`], {});
   }
-  check('The controllers pose the hands: flat, fist, pointing and thumbs-up',
-    posesSeen.every((line) => { const [name, seen] = line.split(': '); return seen === `${name}/${name}`; }), posesSeen.join(', '));
+  check(
+    'The controllers pose the hands: flat, fist, pointing and thumbs-up',
+    posesSeen.every((line) => {
+      const [name, seen] = line.split(': ');
+      return seen === `${name}/${name}`;
+    }),
+    posesSeen.join(', '),
+  );
   for (const device of ['controller-right', 'controller-left']) {
-    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: 0, value: 0, touched: false }, { index: 1, value: 0 }, { index: 2, value: 0, touched: false }] });
+    iwsdk(['xr', 'set-gamepad-state'], {
+      device,
+      buttons: [
+        { index: 0, value: 0, touched: false },
+        { index: 1, value: 0 },
+        { index: 2, value: 0, touched: false },
+      ],
+    });
   }
   iwsdk(['xr', 'set-device-state'], {});
 
@@ -3153,25 +4751,45 @@ async function partOne() {
   // 1c. Eye height (F1.2): the menu's +5 cm raises the eyes above the
   //     driver's eye point, hands too; standing up out of the chair fades
   //     the view under the roof.
-  const bodyState = () => evalInApp('({ ...window.__body.state, head: window.__seats.head(), eye: window.__seats.eye("driver"), roof: window.__seats.fixes.roof, fade: window.__seats.fade, hand: window.__ownHands.position("right") })');
+  const bodyState = () =>
+    evalInApp(
+      '({ ...window.__body.state, head: window.__seats.head(), eye: window.__seats.eye("driver"), roof: window.__seats.fixes.roof, fade: window.__seats.fade, hand: window.__ownHands.position("right") })',
+    );
   const level = bodyState();
   evalInApp('(window.__body.choose({ raise: 0.05, seated: true }), true)');
-  const raised = await waitFor('the eyes 5 cm up', () => { const b = bodyState(); return Math.abs(b.head[1] - (b.eye[1] + 0.05)) < 0.005 && b; }, 5000).catch(() => bodyState());
-  check("The menu's eye height raises the eyes 5 cm above the seat's eye point, hands too",
+  const raised = await waitFor(
+    'the eyes 5 cm up',
+    () => {
+      const b = bodyState();
+      return Math.abs(b.head[1] - (b.eye[1] + 0.05)) < 0.005 && b;
+    },
+    5000,
+  ).catch(() => bodyState());
+  check(
+    "The menu's eye height raises the eyes 5 cm above the seat's eye point, hands too",
     Math.abs(raised.head[1] - (raised.eye[1] + 0.05)) < 0.005 && Math.abs(raised.hand[1] - level.hand[1] - 0.05) < 0.005,
-    `head at ${raised.head[1].toFixed(3)} m for ${(raised.eye[1] + 0.05).toFixed(3)}, right hand ${(raised.hand[1] - level.hand[1]).toFixed(3)} m higher`);
+    `head at ${raised.head[1].toFixed(3)} m for ${(raised.eye[1] + 0.05).toFixed(3)}, right hand ${(raised.hand[1] - level.hand[1]).toFixed(3)} m higher`,
+  );
   evalInApp('(window.__body.choose({ raise: 0, seated: true }), true)');
   const now1c = iwsdk(['xr', 'get-transform'], { device: 'headset' }).result.position;
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: now1c.x, y: now1c.y + 0.32, z: now1c.z } });
   // Mirrors the driver's headUp in src/sim/cabin.ts: the hull roof (1.8 m) less EYE_CLEARANCE (9 cm); black 4 cm above.
   const top = 1.8 - 0.09;
-  const stood = await waitFor('the view to fade under the roof', () => { const b = bodyState(); return b.roof > level.roof && b.fade > 0.99 && b; }, 5000).catch(() => bodyState());
-  check('Standing up out of the seat fades the view under the roof, the seat staying where it was',
+  const stood = await waitFor(
+    'the view to fade under the roof',
+    () => {
+      const b = bodyState();
+      return b.roof > level.roof && b.fade > 0.99 && b;
+    },
+    5000,
+  ).catch(() => bodyState());
+  check(
+    'Standing up out of the seat fades the view under the roof, the seat staying where it was',
     stood.roof > level.roof && stood.fade > 0.99 && Math.abs(stood.head[1] - (level.head[1] + 0.32)) < 0.005,
-    `head at ${stood.head[1].toFixed(3)} m, roof stop at ${top.toFixed(3)} m, fade ${stood.fade.toFixed(2)}, ${stood.roof - level.roof} time(s)`);
+    `head at ${stood.head[1].toFixed(3)} m, roof stop at ${top.toFixed(3)} m, fade ${stood.fade.toFixed(2)}, ${stood.roof - level.roof} time(s)`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
   await sleep(300);
-
 
   // 2. The frame-rate system ran when the session started.
   const rateLog = await waitFor(
@@ -3190,9 +4808,10 @@ async function partOne() {
   check(
     'Platform report lists the session',
     platform !== null && platform.hzSource === 'reported' && platform.canSetRate && platform.inputs.some((i) => i.includes('controller')),
-    platform ? `${platform.hz} Hz ${platform.hzSource}, multiview ${platform.multiview}, layers ${platform.layers}, ${platform.buffer}, [${platform.inputs.join('; ')}], features [${platform.features.join(', ')}]` : 'none',
+    platform
+      ? `${platform.hz} Hz ${platform.hzSource}, multiview ${platform.multiview}, layers ${platform.layers}, ${platform.buffer}, [${platform.inputs.join('; ')}], features [${platform.features.join(', ')}]`
+      : 'none',
   );
-
 
   // 2c. Spike S1, the gunsight: Practice "Go to it" puts the head just
   //     behind the eyepiece; leaning in to 6 cm opens it and the second
@@ -3213,27 +4832,44 @@ async function partOne() {
   const pinching = () => evalInApp('({ ...window.__grip.state.right })');
   const open = pinching();
   iwsdk(['xr', 'set-select-value'], { device: 'hand-right', value: 1 });
-  const pinched = await waitFor('the pinch to grip', () => {
-    const g = pinching();
-    return g.pressed ? g : null;
-  }, 3000).catch(() => pinching());
+  const pinched = await waitFor(
+    'the pinch to grip',
+    () => {
+      const g = pinching();
+      return g.pressed ? g : null;
+    },
+    3000,
+  ).catch(() => pinching());
   iwsdk(['xr', 'set-select-value'], { device: 'hand-right', value: 0 });
-  const letGo = await waitFor('the grip to let go', () => {
-    const g = pinching();
-    return !g.pressed ? g : null;
-  }, 3000).catch(() => pinching());
-  check('A tracked hand grips with a pinch and lets go', !open.pressed && pinched.pressed && pinched.hand && !letGo.pressed,
-    `before ${JSON.stringify(open)}, pinched ${JSON.stringify(pinched)}, released ${JSON.stringify(letGo)}`);
+  const letGo = await waitFor(
+    'the grip to let go',
+    () => {
+      const g = pinching();
+      return !g.pressed ? g : null;
+    },
+    3000,
+  ).catch(() => pinching());
+  check(
+    'A tracked hand grips with a pinch and lets go',
+    !open.pressed && pinched.pressed && pinched.hand && !letGo.pressed,
+    `before ${JSON.stringify(open)}, pinched ${JSON.stringify(pinched)}, released ${JSON.stringify(letGo)}`,
+  );
   await sleep(500);
   const handOffset = (side) => {
     const { result } = iwsdk(['xr', 'get-transform'], { device: `hand-${side}` });
-    const grip = evalInApp(`window.__debug.world.player.gripSpaces.${side}.getWorldPosition(window.__debug.world.player.position.clone()).toArray()`);
+    const grip = evalInApp(
+      `window.__debug.world.player.gripSpaces.${side}.getWorldPosition(window.__debug.world.player.position.clone()).toArray()`,
+    );
     const o = toOrigin(grip);
     return { x: result.position.x - o.x, y: result.position.y - o.y, z: result.position.z - o.z };
   };
   const handTo = (side, target, duration, offset) => {
     const o = toOrigin(target);
-    iwsdk(['xr', 'animate-to'], { device: `hand-${side}`, position: { x: o.x + offset.x, y: o.y + offset.y, z: o.z + offset.z }, duration });
+    iwsdk(['xr', 'animate-to'], {
+      device: `hand-${side}`,
+      position: { x: o.x + offset.x, y: o.y + offset.y, z: o.z + offset.z },
+      duration,
+    });
   };
   const rightOffset = handOffset('right');
   // 6a. Spike S3 with tracked hands: a pinch at the handle takes hold of a
@@ -3246,12 +4882,28 @@ async function partOne() {
   iwsdk(['xr', 'set-select-value'], { device: 'hand-right', value: 1 });
   await sleep(300);
   handTo('right', [handHandle[0], handHandle[1], handHandle[2] - 0.12], 0.5, rightOffset);
-  const pinchedTiller = await waitFor('the tiller to follow the tracked hand', () => { const t = tillers(); return t.right.angle > 10 && t; }, 5000).catch(() => tillers());
+  const pinchedTiller = await waitFor(
+    'the tiller to follow the tracked hand',
+    () => {
+      const t = tillers();
+      return t.right.angle > 10 && t;
+    },
+    5000,
+  ).catch(() => tillers());
   iwsdk(['xr', 'set-select-value'], { device: 'hand-right', value: 0 });
-  const unpinched = await waitFor('the tracked hand to let go', () => { const t = tillers(); return t.right.heldBy === null && t; }, 3000).catch(() => tillers());
-  check('A pinching tracked hand works a tiller and lets go with the pinch',
+  const unpinched = await waitFor(
+    'the tracked hand to let go',
+    () => {
+      const t = tillers();
+      return t.right.heldBy === null && t;
+    },
+    3000,
+  ).catch(() => tillers());
+  check(
+    'A pinching tracked hand works a tiller and lets go with the pinch',
     pinchedTiller.right.heldBy === 'right' && pinchedTiller.right.angle > 10 && unpinched.right.heldBy === null,
-    `held by ${pinchedTiller.right.heldBy} at ${pinchedTiller.right.angle.toFixed(1)}°, then ${unpinched.right.heldBy ?? 'let go'}`);
+    `held by ${pinchedTiller.right.heldBy} at ${pinchedTiller.right.angle.toFixed(1)}°, then ${unpinched.right.heldBy ?? 'let go'}`,
+  );
   evalInApp('(window.__lever.hide(), true)');
   await sleep(300);
   iwsdk(['xr', 'set-input-mode'], { mode: 'controller' });
@@ -3301,29 +4953,60 @@ async function leverTestAndBench() {
   await menuClick('menu-levers');
   iwsdk(['xr', 'set-device-state'], {});
   const leverShown = await waitFor('the lever test rig', () => evalInApp('window.__lever.shown'), 5000).catch(() => false);
-  check('Practice > Lever test puts the tillers in front of the player', leverShown, `handles at ${fmt(evalInApp('window.__lever.handle("left")'))} and ${fmt(evalInApp('window.__lever.handle("right")'))}`);
+  check(
+    'Practice > Lever test puts the tillers in front of the player',
+    leverShown,
+    `handles at ${fmt(evalInApp('window.__lever.handle("left")'))} and ${fmt(evalInApp('window.__lever.handle("right")'))}`,
+  );
   const tillers = () => evalInApp('window.__lever.tillers()');
   const handleR = evalInApp('window.__lever.handle("right")');
   const at = (p, dz, dy = 0) => toOrigin([p[0], p[1] + dy, p[2] + dz]);
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, 0), duration: 0.4 });
   await sleep(600);
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 1 }] });
-  const gripped = await waitFor('the right tiller gripped', () => {
-    const t = tillers();
-    return t.right.heldBy === 'right' && evalInApp('window.__ownHands.locked("right")') > 0.9 && t;
-  }, 5000).catch(() => tillers());
-  check('Squeezing at a tiller’s handle takes hold of it, the drawn hand closed on it', gripped.right.heldBy === 'right', `held by ${gripped.right.heldBy}, angle ${gripped.right.angle.toFixed(1)}°`);
+  const gripped = await waitFor(
+    'the right tiller gripped',
+    () => {
+      const t = tillers();
+      return t.right.heldBy === 'right' && evalInApp('window.__ownHands.locked("right")') > 0.9 && t;
+    },
+    5000,
+  ).catch(() => tillers());
+  check(
+    'Squeezing at a tiller’s handle takes hold of it, the drawn hand closed on it',
+    gripped.right.heldBy === 'right',
+    `held by ${gripped.right.heldBy}, angle ${gripped.right.angle.toFixed(1)}°`,
+  );
   // 15 cm forwards at the handle's height is about 21° round the pivot.
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, -0.15), duration: 0.5 });
-  const pushed = await waitFor('the tiller to follow', () => { const t = tillers(); return t.right.angle > 15 && t; }, 5000).catch(() => tillers());
-  check('The tiller follows the hand forwards', pushed.right.angle > 15 && pushed.right.angle < 25 && pushed.right.demand > 0.5,
-    `angle ${pushed.right.angle.toFixed(1)}°, demand ${pushed.right.demand.toFixed(2)}`);
+  const pushed = await waitFor(
+    'the tiller to follow',
+    () => {
+      const t = tillers();
+      return t.right.angle > 15 && t;
+    },
+    5000,
+  ).catch(() => tillers());
+  check(
+    'The tiller follows the hand forwards',
+    pushed.right.angle > 15 && pushed.right.angle < 25 && pushed.right.demand > 0.5,
+    `angle ${pushed.right.angle.toFixed(1)}°, demand ${pushed.right.demand.toFixed(2)}`,
+  );
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, -0.32), duration: 0.5 });
-  const limited = await waitFor('the tiller at its limit', () => { const t = tillers(); return t.right.overshoot > 8 && t; }, 5000).catch(() => tillers());
+  const limited = await waitFor(
+    'the tiller at its limit',
+    () => {
+      const t = tillers();
+      return t.right.overshoot > 8 && t;
+    },
+    5000,
+  ).catch(() => tillers());
   const gapAtLimit = evalInApp('window.__lever.handleGap("right", window.__ownHands.fist("right"))');
-  check('Pushed past its limit, the tiller stops there with a tick and the drawn hand stays on the handle',
+  check(
+    'Pushed past its limit, the tiller stops there with a tick and the drawn hand stays on the handle',
     Math.abs(limited.right.angle - 25) < 0.5 && limited.right.limits >= 1 && limited.right.heldBy === 'right' && gapAtLimit < 0.02,
-    `angle ${limited.right.angle.toFixed(1)}°, hand ${limited.right.overshoot.toFixed(1)}° past it, ${limited.right.limits} limit tick(s), drawn fist ${(gapAtLimit * 100).toFixed(1)} cm from the handle`);
+    `angle ${limited.right.angle.toFixed(1)}°, hand ${limited.right.overshoot.toFixed(1)}° past it, ${limited.right.limits} limit tick(s), drawn fist ${(gapAtLimit * 100).toFixed(1)} cm from the handle`,
+  );
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0.6, y: 1.5, z: 0.3 } });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(evalInApp('window.__lever.handle("right")')) });
   await sleep(300);
@@ -3331,9 +5014,19 @@ async function leverTestAndBench() {
   iwsdk(['xr', 'set-device-state'], {});
   // Pull the hand 45 cm back off the handle with the grip still squeezed.
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, 0.3, 0.2), duration: 0.4 });
-  const slipped = await waitFor('the hand to let go', () => { const t = tillers(); return t.right.heldBy === null && Math.abs(t.right.angle) < 1 && t; }, 5000).catch(() => tillers());
-  check('A hand pulled well off the tiller lets go, and the tiller springs back upright',
-    slipped.right.heldBy === null && Math.abs(slipped.right.angle) < 1, `held by ${slipped.right.heldBy}, angle ${slipped.right.angle.toFixed(1)}°`);
+  const slipped = await waitFor(
+    'the hand to let go',
+    () => {
+      const t = tillers();
+      return t.right.heldBy === null && Math.abs(t.right.angle) < 1 && t;
+    },
+    5000,
+  ).catch(() => tillers());
+  check(
+    'A hand pulled well off the tiller lets go, and the tiller springs back upright',
+    slipped.right.heldBy === null && Math.abs(slipped.right.angle) < 1,
+    `held by ${slipped.right.heldBy}, angle ${slipped.right.angle.toFixed(1)}°`,
+  );
   iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value: 0 }] });
   await sleep(300);
   // Both tillers forwards: the tank drives straight up the lane.
@@ -3342,23 +5035,49 @@ async function leverTestAndBench() {
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, 0), duration: 0.4 });
   iwsdk(['xr', 'animate-to'], { device: 'controller-left', position: at(handleL, 0), duration: 0.4 });
   await sleep(600);
-  for (const device of ['controller-right', 'controller-left']) iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 1 }] });
+  for (const device of ['controller-right', 'controller-left'])
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 1 }] });
   await sleep(300);
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: at(handleR, -0.25), duration: 0.4 });
   iwsdk(['xr', 'animate-to'], { device: 'controller-left', position: at(handleL, -0.25), duration: 0.4 });
   // The CLI moves one controller after the other, so the tank turns while
   // only one tiller is forwards: start the lane again once both are.
-  await waitFor('both tillers forwards', () => { const t = tillers(); return t.left.demand > 0.9 && t.right.demand > 0.9; }, 5000).catch(() => false);
+  await waitFor(
+    'both tillers forwards',
+    () => {
+      const t = tillers();
+      return t.left.demand > 0.9 && t.right.demand > 0.9;
+    },
+    5000,
+  ).catch(() => false);
   evalInApp('(window.__lever.resetLane(), true)');
-  const driven = await waitFor('the tank to drive up the lane', () => { const l = evalInApp('window.__lever.lane()'); return l.y > 4 && l; }, 10000).catch(() => evalInApp('window.__lever.lane()'));
-  check('Both tillers forwards drive the tank straight up the lane', driven.started && driven.y > 4 && Math.abs(driven.heading) < 0.1 && !driven.off,
-    `tank at ${driven.x.toFixed(2)}, ${driven.y.toFixed(2)} m heading ${((driven.heading * 180) / Math.PI).toFixed(1)}° after ${driven.time.toFixed(1)} s`);
+  const driven = await waitFor(
+    'the tank to drive up the lane',
+    () => {
+      const l = evalInApp('window.__lever.lane()');
+      return l.y > 4 && l;
+    },
+    10000,
+  ).catch(() => evalInApp('window.__lever.lane()'));
+  check(
+    'Both tillers forwards drive the tank straight up the lane',
+    driven.started && driven.y > 4 && Math.abs(driven.heading) < 0.1 && !driven.off,
+    `tank at ${driven.x.toFixed(2)}, ${driven.y.toFixed(2)} m heading ${((driven.heading * 180) / Math.PI).toFixed(1)}° after ${driven.time.toFixed(1)} s`,
+  );
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: { x: 0, y: 1.6, z: 0 } });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: { x: 0, y: 0.9, z: -0.8 } });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-lever-lane.png'], {});
-  for (const device of ['controller-right', 'controller-left']) iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 0 }] });
-  const released = await waitFor('both tillers let go', () => { const t = tillers(); return !t.left.heldBy && !t.right.heldBy && t; }, 3000).catch(() => tillers());
+  for (const device of ['controller-right', 'controller-left'])
+    iwsdk(['xr', 'set-gamepad-state'], { device, buttons: [{ index: SQUEEZE, value: 0 }] });
+  const released = await waitFor(
+    'both tillers let go',
+    () => {
+      const t = tillers();
+      return !t.left.heldBy && !t.right.heldBy && t;
+    },
+    3000,
+  ).catch(() => tillers());
   check('Letting go of both grips lets go of both tillers', !released.left.heldBy && !released.right.heldBy);
   iwsdk(['xr', 'set-device-state'], {});
 
@@ -3386,20 +5105,36 @@ async function theTrainingPath() {
   evalInApp('(window.__training.clear(), window.__drive.set(null), window.__gameMenu.toggle(true), true)');
   const before = engineSetting();
   await menuClick('menu-lesson-d1');
-  const on = await waitFor('lesson D1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const on = await waitFor(
+    'lesson D1 under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    20000,
+  ).catch(() => training());
   const board = evalInApp('window.__crewBoard.text()');
-  check('Training → Engine starts lesson D1 in the driver\'s seat, the engine off, its first step on the crew board',
-    on.lesson === 'd1' && on.step === 0 && on.probe.seat === 'driver' && !on.probe.running && board.objective.startsWith('Training: Start the engine (1 of') &&
-      board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
-    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, running ${on.probe.running}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  check(
+    "Training → Engine starts lesson D1 in the driver's seat, the engine off, its first step on the crew board",
+    on.lesson === 'd1' &&
+      on.step === 0 &&
+      on.probe.seat === 'driver' &&
+      !on.probe.running &&
+      board.objective.startsWith('Training: Start the engine (1 of') &&
+      board.tasks[0]?.text === on.do &&
+      !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, running ${on.probe.running}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`,
+  );
   await sleep(300);
   const marker = training().marker;
   const starter = evalInApp("window.__mechanisms.handle('driver-starter')");
   const gap = Math.hypot(marker.at[0] - starter[0], marker.at[2] - starter[2]);
   const above = marker.at[1] - starter[1];
-  check('An arrow points down at the starter button, just above it',
+  check(
+    'An arrow points down at the starter button, just above it',
     marker.shown && on.target === 'driver-starter' && gap < 0.01 && above > 0.02 && above < 0.06,
-    `shown ${marker.shown}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+    `shown ${marker.shown}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(starter) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-starter.png'], {});
@@ -3407,19 +5142,49 @@ async function theTrainingPath() {
   // Worked through the drive's test controls, each step ticks off on its own.
   const stepTo = async (index, controls) => {
     evalInApp(`(window.__drive.set(${JSON.stringify(controls)}), true)`);
-    return waitFor(`training step ${index + 1}`, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 20000).catch(() => training());
+    return waitFor(
+      `training step ${index + 1}`,
+      () => {
+        const t = training();
+        return (t.step >= index || t.phase === 'done') && t;
+      },
+      20000,
+    ).catch(() => training());
   };
   evalInApp('(window.__drive.set({ starter: true }), true)');
-  const resting = await waitFor('the starter step done, resting', () => { const t = training(); return (t.resting || t.step >= 1) && t; }, 20000).catch(() => training());
+  const resting = await waitFor(
+    'the starter step done, resting',
+    () => {
+      const t = training();
+      return (t.resting || t.step >= 1) && t;
+    },
+    20000,
+  ).catch(() => training());
   const restBoard = evalInApp('window.__crewBoard.text()');
-  check('Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
-    resting.resting && resting.step === 0 && !resting.marker.shown && restBoard.tasks.length === 2 && restBoard.tasks[0].done && restBoard.tasks[1].text.startsWith('Why:'),
-    `resting ${resting.resting}, step ${resting.step}, arrow ${resting.marker.shown}, board ${restBoard.tasks.map((t) => `${t.done ? '~' : ''}${t.text}`).join(' | ')}`);
+  check(
+    'Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
+    resting.resting &&
+      resting.step === 0 &&
+      !resting.marker.shown &&
+      restBoard.tasks.length === 2 &&
+      restBoard.tasks[0].done &&
+      restBoard.tasks[1].text.startsWith('Why:'),
+    `resting ${resting.resting}, step ${resting.step}, arrow ${resting.marker.shown}, board ${restBoard.tasks.map((t) => `${t.done ? '~' : ''}${t.text}`).join(' | ')}`,
+  );
   await stepTo(1, { starter: true });
-  const full = await waitFor('the full procedure tried, the engine stopped', () => { const t = training(); return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t; }, 20000).catch(() => training());
-  check('The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
+  const full = await waitFor(
+    'the full procedure tried, the engine stopped',
+    () => {
+      const t = training();
+      return engineSetting() === 'full' && !t.probe.running && t.target === 'driver-battery' && t;
+    },
+    20000,
+  ).catch(() => training());
+  check(
+    'The starter catches the engine; the next step tries the full procedure with the engine stopped, the arrow on the battery switch',
     full.step === 1 && engineSetting() === 'full' && !full.probe.running && full.target === 'driver-battery',
-    `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`);
+    `step ${full.step}, setting ${engineSetting()}, running ${full.probe.running}, target ${full.target}`,
+  );
   await stepTo(2, { battery: true });
   await stepTo(3, { battery: true, ignition: true });
   await stepTo(4, { battery: true, ignition: true, choke: 1 });
@@ -3427,22 +5192,38 @@ async function theTrainingPath() {
   await stepTo(6, { battery: true, ignition: true, choke: 0.5 });
   const done = await stepTo(7, { battery: true, ignition: true, choke: 0 });
   const doneBoard = evalInApp('window.__crewBoard.text()');
-  check('Battery, ignition, choke out, starter, half choke, choke in: the lesson is done, kept, and the engine runs',
-    done.phase === 'done' && done.done.includes('d1') && done.skipped === 0 && done.probe.running && doneBoard.tasks[0]?.text.startsWith('Done in'),
-    `phase ${done.phase}, step ${done.step}, done [${done.done}], skipped ${done.skipped}, running ${done.probe.running}, board ${doneBoard.tasks.map((t) => t.text).join(' | ')}`);
-  check('The engine start setting goes back to the player\'s own', engineSetting() === before, `${engineSetting()} (was ${before})`);
+  check(
+    'Battery, ignition, choke out, starter, half choke, choke in: the lesson is done, kept, and the engine runs',
+    done.phase === 'done' &&
+      done.done.includes('d1') &&
+      done.skipped === 0 &&
+      done.probe.running &&
+      doneBoard.tasks[0]?.text.startsWith('Done in'),
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], skipped ${done.skipped}, running ${done.probe.running}, board ${doneBoard.tasks.map((t) => t.text).join(' | ')}`,
+  );
+  check("The engine start setting goes back to the player's own", engineSetting() === before, `${engineSetting()} (was ${before})`);
 
   // The Training page offers the lesson's choice: picking one keeps it.
   evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
   await sleep(Math.max(600, 3 * slowestFrameMs()));
-  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), full: window.__gameMenu.text('row-trainchoice-2') })");
+  const offered = evalInApp(
+    "({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), full: window.__gameMenu.text('row-trainchoice-2') })",
+  );
   await menuClick('row-trainchoice-2');
   const chosen = await waitFor('Full procedure chosen', () => engineSetting() === 'full', 5000).catch(() => false);
-  check('Training then offers Your engine start; choosing Full procedure keeps it',
+  check(
+    'Training then offers Your engine start; choosing Full procedure keeps it',
     offered.row && offered.label === 'Your engine start' && offered.full === 'Full procedure' && chosen,
-    `${JSON.stringify(offered)}, setting ${engineSetting()}`);
-  evalInApp(`(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`);
-  check('Stop puts the Training page back', engineSetting() === before && training().phase === 'idle', `setting ${engineSetting()}, phase ${training().phase}`);
+    `${JSON.stringify(offered)}, setting ${engineSetting()}`,
+  );
+  evalInApp(
+    `(window.__gameMenu.click('row-trainchoice-${before === 'running' ? 0 : before === 'starter' ? 1 : 2}'), window.__training.stop(), window.__drive.set(null), window.__gameMenu.toggle(false), true)`,
+  );
+  check(
+    'Stop puts the Training page back',
+    engineSetting() === before && training().phase === 'idle',
+    `setting ${engineSetting()}, phase ${training().phase}`,
+  );
 }
 
 /**
@@ -3460,55 +5241,104 @@ async function theCommanderCourse() {
   const training = () => evalInApp('window.__training.state()');
   // Where a cabin object is in the world; the script names are fixed, so no value is built into the code.
   const WORLD_OF = {
-    compass: "(() => { const o = window.__debug.world.scene.getObjectByName('Compass gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
+    compass:
+      "(() => { const o = window.__debug.world.scene.getObjectByName('Compass gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
     card: "(() => { const o = window.__debug.world.scene.getObjectByName('Callout Card gunner'); o.updateWorldMatrix(true, false); const m = o.matrixWorld.elements; return [m[12], m[13], m[14]]; })()",
   };
   const worldOf = (which) => evalInApp(WORLD_OF[which]);
-  const stepTo = (index, label) => waitFor(label, () => { const t = training(); return (t.step >= index || t.phase === 'done') && t; }, 15000, 100).catch(() => training());
+  const stepTo = (index, label) =>
+    waitFor(
+      label,
+      () => {
+        const t = training();
+        return (t.step >= index || t.phase === 'done') && t;
+      },
+      15000,
+      100,
+    ).catch(() => training());
   iwsdk(['xr', 'set-device-state'], {});
-  evalInApp('(window.__turret.set(null), window.__drive.set(null), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
+  evalInApp(
+    '(window.__turret.set(null), window.__drive.set(null), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)',
+  );
   const cardBefore = evalInApp('window.__settings.card');
   await sleep(Math.max(600, 3 * slowestFrameMs()));
   await menuClick('menu-lesson-c1');
-  const on = await waitFor('lesson C1 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const on = await waitFor(
+    'lesson C1 under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    20000,
+  ).catch(() => training());
   const board = evalInApp('window.__crewBoard.text()');
-  check('Training → Directions starts lesson C1 in the gunner\'s seat, the gun ahead, its first step on the crew board',
-    on.lesson === 'c1' && on.step === 0 && on.probe.seat === 'gunner' && Math.abs(on.probe.commander.turretYaw) < 0.02 && board.objective.startsWith('Training: Directions (1 of 6)'),
-    `phase ${on.phase}, seat ${on.probe.seat}, turret ${on.probe.commander.turretYaw?.toFixed?.(3)}, board "${board.objective}"`);
+  check(
+    "Training → Directions starts lesson C1 in the gunner's seat, the gun ahead, its first step on the crew board",
+    on.lesson === 'c1' &&
+      on.step === 0 &&
+      on.probe.seat === 'gunner' &&
+      Math.abs(on.probe.commander.turretYaw) < 0.02 &&
+      board.objective.startsWith('Training: Directions (1 of 6)'),
+    `phase ${on.phase}, seat ${on.probe.seat}, turret ${on.probe.commander.turretYaw?.toFixed?.(3)}, board "${board.objective}"`,
+  );
   await sleep(300);
   const compass = worldOf('compass');
   const marker = training().marker;
-  check('An arrow points down at the gunner\'s compass, just above it',
-    marker.shown && Math.hypot(marker.at[0] - compass[0], marker.at[2] - compass[2]) < 0.01 && marker.at[1] - compass[1] > 0.04 && marker.at[1] - compass[1] < 0.12,
-    `shown ${marker.shown}, marker ${fmt(marker.at)}, compass ${fmt(compass)}`);
+  check(
+    "An arrow points down at the gunner's compass, just above it",
+    marker.shown &&
+      Math.hypot(marker.at[0] - compass[0], marker.at[2] - compass[2]) < 0.01 &&
+      marker.at[1] - compass[1] > 0.04 &&
+      marker.at[1] - compass[1] < 0.12,
+    `shown ${marker.shown}, marker ${fmt(marker.at)}, compass ${fmt(compass)}`,
+  );
   // Eyes at the seat, looking at the compass.
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(compass) });
   const looked = await stepTo(1, 'the compass looked at');
-  check('Looking at the compass for a second ticks the first step off', looked.step === 1, `step ${looked.step}, looking ${looked.probe.commander.looking}`);
+  check(
+    'Looking at the compass for a second ticks the first step off',
+    looked.step === 1,
+    `step ${looked.step}, looking ${looked.probe.commander.looking}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.2, eye[2] - 1]) });
   evalInApp('(window.__turret.aim(-90, 0), true)');
   const east = await stepTo(2, 'the gun on 090');
   evalInApp('(window.__turret.aim(90, 0), true)');
-  const nine = await stepTo(3, 'the gun on 9 o\'clock');
+  const nine = await stepTo(3, "the gun on 9 o'clock");
   evalInApp('(window.__turret.aim(0, 0), true)');
-  const twelve = await stepTo(4, 'the gun on 12 o\'clock');
-  check('The gun laid to 090 on the compass, then 9 and 12 o\'clock from the hull, ticks each step off',
-    east.step >= 2 && nine.step >= 3 && twelve.step === 4, `steps ${east.step}, ${nine.step}, ${twelve.step}; bearing ${east.probe.commander.gunBearing.toFixed(1)}`);
+  const twelve = await stepTo(4, "the gun on 12 o'clock");
+  check(
+    "The gun laid to 090 on the compass, then 9 and 12 o'clock from the hull, ticks each step off",
+    east.step >= 2 && nine.step >= 3 && twelve.step === 4,
+    `steps ${east.step}, ${nine.step}, ${twelve.step}; bearing ${east.probe.commander.gunBearing.toFixed(1)}`,
+  );
   await sleep(300);
   const card = worldOf('card');
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(card) });
   await sleep(Math.max(600, 2 * slowestFrameMs()));
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-card.png'], {});
-  const off = await waitFor('the card tried off', () => { const t = training(); return t.step === 5 && evalInApp('window.__settings.card') === false && t; }, 15000, 100).catch(() => training());
+  const off = await waitFor(
+    'the card tried off',
+    () => {
+      const t = training();
+      return t.step === 5 && evalInApp('window.__settings.card') === false && t;
+    },
+    15000,
+    100,
+  ).catch(() => training());
   const done = await stepTo(6, 'lesson C1 done');
-  check('Reading the callout card ticks off; the last step tries it off; done, it is back and the lesson kept',
+  check(
+    'Reading the callout card ticks off; the last step tries it off; done, it is back and the lesson kept',
     off.step === 5 && done.phase === 'done' && done.done.includes('c1') && evalInApp('window.__settings.card') === cardBefore,
-    `step ${off.step}, phase ${done.phase}, done [${done.done}], card ${evalInApp('window.__settings.card')} (was ${cardBefore})`);
+    `step ${off.step}, phase ${done.phase}, done [${done.done}], card ${evalInApp('window.__settings.card')} (was ${cardBefore})`,
+  );
   evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
   await sleep(Math.max(600, 3 * slowestFrameMs()));
-  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label') })");
+  const offered = evalInApp(
+    "({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label') })",
+  );
   check('Training then offers Your callout card', offered.row && offered.label === 'Your callout card', JSON.stringify(offered));
 
   // C3: orders to the driver on the map, Easy then Realistic.
@@ -3519,8 +5349,16 @@ async function theCommanderCourse() {
   evalInApp("(window.__mapCase.holdFor('right'), true)");
   const held = await stepTo(1, 'the map taken');
   evalInApp('(window.__mapCase.touch(15, -398), true)');
-  const easy = await stepTo(2, 'Easy\'s order');
-  const real = await waitFor('Realistic tried', () => { const t = training(); return t.step === 2 && !t.entering && evalInApp('window.__navigator.state().mode') === 'real'; }, 8000, 100).catch(() => false);
+  const easy = await stepTo(2, "Easy's order");
+  const real = await waitFor(
+    'Realistic tried',
+    () => {
+      const t = training();
+      return t.step === 2 && !t.entering && evalInApp('window.__navigator.state().mode') === 'real';
+    },
+    8000,
+    100,
+  ).catch(() => false);
   evalInApp('(window.__mapCase.touch(0, 0), true)');
   const fixed = await stepTo(3, 'the fix');
   evalInApp('(window.__mapCase.touch(50, -320), true)');
@@ -3528,10 +5366,23 @@ async function theCommanderCourse() {
   const order = evalInApp('window.__navigator.state().lastOrder');
   evalInApp('(window.__mapCase.holdFor(null), true)');
   const ordered = await stepTo(5, 'lesson C3 done');
-  check('Orders: the map taken, Easy\'s touch on the 400 m marker, Realistic\'s fix and the leg to the house, the map put back',
-    held.step >= 1 && easy.step >= 2 && real && fixed.step >= 3 && leg.step >= 4 && /steer \d{3}°, \d+ m$/.test(order) && ordered.phase === 'done' && ordered.done.includes('c3'),
-    `steps ${held.step}, ${easy.step}, ${fixed.step}, ${leg.step}; real ${real}; "${order}"; phase ${ordered.phase}`);
-  check('Map orders go back to the player\'s own', evalInApp('window.__settings.mapnav') === mapnavBefore, `${evalInApp('window.__settings.mapnav')} (was ${mapnavBefore})`);
+  check(
+    "Orders: the map taken, Easy's touch on the 400 m marker, Realistic's fix and the leg to the house, the map put back",
+    held.step >= 1 &&
+      easy.step >= 2 &&
+      real &&
+      fixed.step >= 3 &&
+      leg.step >= 4 &&
+      /steer \d{3}°, \d+ m$/.test(order) &&
+      ordered.phase === 'done' &&
+      ordered.done.includes('c3'),
+    `steps ${held.step}, ${easy.step}, ${fixed.step}, ${leg.step}; real ${real}; "${order}"; phase ${ordered.phase}`,
+  );
+  check(
+    "Map orders go back to the player's own",
+    evalInApp('window.__settings.mapnav') === mapnavBefore,
+    `${evalInApp('window.__settings.mapnav')} (was ${mapnavBefore})`,
+  );
   evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -3550,58 +5401,123 @@ async function theGunnerCourse() {
   evalInApp('(window.__training.clear(), window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
   await sleep(Math.max(600, 3 * slowestFrameMs()));
   await menuClick('menu-lesson-g3');
-  const on = await waitFor('lesson G3 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const on = await waitFor(
+    'lesson G3 under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    20000,
+  ).catch(() => training());
   const board = evalInApp('window.__crewBoard.text()');
-  check('Training → Load, fire starts lesson G3 in the gunner\'s seat, the breech open, its first step on the crew board',
-    on.lesson === 'g3' && on.step === 0 && on.probe.seat === 'gunner' && !on.probe.loaded && !on.probe.inBreech &&
-      board.objective.startsWith('Training: Load and fire (1 of') && board.tasks[0]?.text === on.do && !evalInApp('window.__gameMenu.open'),
-    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, loaded ${on.probe.loaded}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`);
+  check(
+    "Training → Load, fire starts lesson G3 in the gunner's seat, the breech open, its first step on the crew board",
+    on.lesson === 'g3' &&
+      on.step === 0 &&
+      on.probe.seat === 'gunner' &&
+      !on.probe.loaded &&
+      !on.probe.inBreech &&
+      board.objective.startsWith('Training: Load and fire (1 of') &&
+      board.tasks[0]?.text === on.do &&
+      !evalInApp('window.__gameMenu.open'),
+    `phase ${on.phase}, step ${on.step}, seat ${on.probe.seat}, loaded ${on.probe.loaded}, board "${board.objective}" / ${board.tasks.map((t) => t.text).join(' | ')}`,
+  );
   await sleep(300);
   const marker = training().marker;
-  const shell = evalInApp("(() => { const o = window.__debug.world.scene.getObjectByName('Shell 1'); o.updateWorldMatrix(true, false); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); return o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld).toArray(); })()");
+  const shell = evalInApp(
+    "(() => { const o = window.__debug.world.scene.getObjectByName('Shell 1'); o.updateWorldMatrix(true, false); if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); return o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld).toArray(); })()",
+  );
   const gap = Math.hypot(marker.at[0] - shell[0], marker.at[2] - shell[2]);
   const above = marker.at[1] - shell[1];
-  check('An arrow points down at a shell in the rack, just above it',
+  check(
+    'An arrow points down at a shell in the rack, just above it',
     marker.shown && on.target === 'Shell 1' && gap < 0.01 && above > 0.02 && above < 0.06,
-    `shown ${marker.shown}, at the sight ${training().probe.atSight}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`);
+    `shown ${marker.shown}, at the sight ${training().probe.atSight}, ${(gap * 100).toFixed(1)} cm across, ${(above * 100).toFixed(1)} cm above`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(shell) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-rack.png'], {});
 
   // A Practice load goes straight to loaded: each loading step counts the ones after it, so they tick off one a frame.
   evalInApp("(window.__loading.loadNow('ap'), true)");
-  const loaded = await waitFor('the loading steps ticked off', () => { const t = training(); return t.step >= 4 && t; }, 10000).catch(() => training());
-  check('A Practice load ticks off take, breech, ram and close in turn; the next step lays on the 100 m tank with the handwheel',
+  const loaded = await waitFor(
+    'the loading steps ticked off',
+    () => {
+      const t = training();
+      return t.step >= 4 && t;
+    },
+    10000,
+  ).catch(() => training());
+  check(
+    'A Practice load ticks off take, breech, ram and close in turn; the next step lays on the 100 m tank with the handwheel',
     loaded.step === 4 && loaded.probe.loaded && loaded.target === 'turret-elevation',
-    `step ${loaded.step}, loaded ${loaded.probe.loaded}, target ${loaded.target}`);
+    `step ${loaded.step}, loaded ${loaded.probe.loaded}, target ${loaded.target}`,
+  );
   evalInApp('(window.__sight.lay(0), true)');
-  const laid = await waitFor('laid on the 100 m tank', () => { const t = training(); return t.step >= 5 && t; }, 10000).catch(() => training());
-  check('Laid on the 100 m tank by the sight\'s sums, the step ticks off; the last says to fire',
+  const laid = await waitFor(
+    'laid on the 100 m tank',
+    () => {
+      const t = training();
+      return t.step >= 5 && t;
+    },
+    10000,
+  ).catch(() => training());
+  check(
+    "Laid on the 100 m tank by the sight's sums, the step ticks off; the last says to fire",
     laid.step === 5 && Math.abs(laid.probe.across[0]) <= 1 && Math.abs(laid.probe.up[0]) <= 1 && laid.target === 'turret-twist',
-    `step ${laid.step}, ${laid.probe.across[0]?.toFixed(2)} mils across, ${laid.probe.up[0]?.toFixed(2)} up, target ${laid.target}`);
+    `step ${laid.step}, ${laid.probe.across[0]?.toFixed(2)} mils across, ${laid.probe.up[0]?.toFixed(2)} up, target ${laid.target}`,
+  );
   evalInApp('(window.__turret.pullTrigger(), true)');
-  const done = await waitFor('lesson G3 done', () => { const t = training(); return t.phase === 'done' && t; }, 10000).catch(() => training());
-  check('The trigger fires the gun: the shot ticks the last step off and the lesson is done and kept',
+  const done = await waitFor(
+    'lesson G3 done',
+    () => {
+      const t = training();
+      return t.phase === 'done' && t;
+    },
+    10000,
+  ).catch(() => training());
+  check(
+    'The trigger fires the gun: the shot ticks the last step off and the lesson is done and kept',
     done.phase === 'done' && done.done.includes('g3') && done.skipped === 0 && done.probe.shots > on.probe.shots,
-    `phase ${done.phase}, step ${done.step}, done [${done.done}], shots ${on.probe.shots} → ${done.probe.shots}`);
+    `phase ${done.phase}, step ${done.step}, done [${done.done}], shots ${on.probe.shots} → ${done.probe.shots}`,
+  );
 
   // The sight (G2) tries Hull in sights each way, then offers it.
   const hullmark = () => Boolean(evalInApp('window.__settings.hullmark'));
   const before = hullmark();
   evalInApp("(window.__training.start('g2'), true)");
-  const g2 = await waitFor('lesson G2 under way', () => { const t = training(); return t.phase === 'on' && t; }, 20000).catch(() => training());
+  const g2 = await waitFor(
+    'lesson G2 under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    20000,
+  ).catch(() => training());
   for (let i = g2.step; i < g2.steps - 1; i++) evalInApp('(window.__training.skip(), true)');
   const without = await waitFor('Hull in sights off', () => !hullmark() && training().step === g2.steps - 1, 5000).catch(() => false);
-  check('The sight\'s last step tries the sight without the hull mark', without && !hullmark(), `step ${training().step} of ${g2.steps}, hull mark ${hullmark()}`);
+  check(
+    "The sight's last step tries the sight without the hull mark",
+    without && !hullmark(),
+    `step ${training().step} of ${g2.steps}, hull mark ${hullmark()}`,
+  );
   evalInApp('(window.__training.skip(), true)');
   await waitFor('lesson G2 done', () => training().phase === 'done', 5000).catch(() => false);
-  check('Done, Hull in sights goes back to the player\'s own', hullmark() === before && training().phase === 'done', `hull mark ${hullmark()} (was ${before}), phase ${training().phase}`);
+  check(
+    "Done, Hull in sights goes back to the player's own",
+    hullmark() === before && training().phase === 'done',
+    `hull mark ${hullmark()} (was ${before}), phase ${training().phase}`,
+  );
   evalInApp('(window.__gameMenu.toggle(true), window.__gameMenu.showTab("training"), true)');
   await sleep(Math.max(600, 3 * slowestFrameMs()));
-  const offered = evalInApp("({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), on: window.__gameMenu.text('row-trainchoice-0'), off: window.__gameMenu.text('row-trainchoice-1') })");
-  check('Training then offers Your hull in sights: On or Off',
+  const offered = evalInApp(
+    "({ row: window.__gameMenu.shown('row-trainchoice'), label: window.__gameMenu.text('row-trainchoice-label'), on: window.__gameMenu.text('row-trainchoice-0'), off: window.__gameMenu.text('row-trainchoice-1') })",
+  );
+  check(
+    'Training then offers Your hull in sights: On or Off',
     offered.row && offered.label === 'Your hull in sights' && offered.on === 'On' && offered.off === 'Off',
-    JSON.stringify(offered));
+    JSON.stringify(offered),
+  );
   evalInApp('(window.__training.stop(), window.__gameMenu.toggle(false), true)');
 }
 
@@ -3654,36 +5570,76 @@ async function theDamage() {
   // The enemy tanks' shells in the step before did what damage they did (a driver hit twice can't be hit again, and
   // a knocked-out tank says nothing of a new hit): this step starts from a mended tank, whatever came before it.
   evalInApp('(window.__damage.repair(), true)');
-  await waitFor('a mended tank', () => { const d = damage(); return d.hits === 0 && d.driver === 0 && d.gunner === 0 && !d.out; }, 5000).catch(() => null);
+  await waitFor(
+    'a mended tank',
+    () => {
+      const d = damage();
+      return d.hits === 0 && d.driver === 0 && d.gunner === 0 && !d.out;
+    },
+    5000,
+  ).catch(() => null);
   await sleep(500);
 
   await menuButtonPress();
   await menuClick('menu-damage-crew');
   const seat = evalInApp('window.__seats.mine');
-  const hurt = await waitFor('the wound', () => { const d = damage(); return d[seat] === 1 && d.dark > 0 && d; }, 5000).catch(() => damage());
+  const hurt = await waitFor(
+    'the wound',
+    () => {
+      const d = damage();
+      return d[seat] === 1 && d.dark > 0 && d;
+    },
+    5000,
+  ).catch(() => damage());
   const hurtSign = evalInApp('window.__damage.sign');
-  check('Combat → Damage → Me: this player\'s crewman is wounded, the view flashes red and dims, and the sign says so',
+  check(
+    "Combat → Damage → Me: this player's crewman is wounded, the view flashes red and dims, and the sign says so",
     hurt[seat] === 1 && hurt.dark > 0 && new RegExp(`${seat} hit`).test(hurtSign),
-    `seat ${seat}, wounds ${hurt[seat]}, dark ${hurt.dark?.toFixed?.(2)}, sign "${hurtSign}"`);
+    `seat ${seat}, wounds ${hurt[seat]}, dark ${hurt.dark?.toFixed?.(2)}, sign "${hurtSign}"`,
+  );
   await waitFor('the view to clear', () => damage().dark === 0, 10000).catch(() => null);
   await menuClick('menu-damage-repair');
   await waitFor('the wound mended', () => damage().hits === 0, 5000).catch(() => null);
 
   await menuClick('menu-damage-engine');
-  const weak = await waitFor('the engine damaged', () => damage().engine === 1, 5000).then(() => tank()).catch(() => tank());
+  const weak = await waitFor('the engine damaged', () => damage().engine === 1, 5000)
+    .then(() => tank())
+    .catch(() => tank());
   await menuClick('menu-damage-engine');
-  const dead = await waitFor('the engine knocked out', () => { const t = tank(); return !t.running && t.stallCause === 'hit' && t; }, 5000).catch(() => tank());
-  check('Hit engine: once it runs on damaged; twice it stops, knocked out',
-    weak.running && dead.running === false && dead.stallCause === 'hit' && /engine knocked out/i.test(evalInApp("window.__gameMenu.text('menu-damage-status')") ?? ''),
-    `once running ${weak.running}, twice running ${dead.running} (${dead.stallCause}), "${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`);
+  const dead = await waitFor(
+    'the engine knocked out',
+    () => {
+      const t = tank();
+      return !t.running && t.stallCause === 'hit' && t;
+    },
+    5000,
+  ).catch(() => tank());
+  check(
+    'Hit engine: once it runs on damaged; twice it stops, knocked out',
+    weak.running &&
+      dead.running === false &&
+      dead.stallCause === 'hit' &&
+      /engine knocked out/i.test(evalInApp("window.__gameMenu.text('menu-damage-status')") ?? ''),
+    `once running ${weak.running}, twice running ${dead.running} (${dead.stallCause}), "${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`,
+  );
   evalInApp('(window.__drive.set({ start: "starter", starter: true }), true)');
   await sleep(4000);
   const still = tank().running;
   evalInApp('(window.__drive.set(null), true)');
   await menuClick('menu-damage-repair');
-  const fixed = await waitFor('the engine running again', () => { const t = tank(); return t.running && damage().hits === 0 && t; }, 5000).catch(() => tank());
-  check('A knocked-out engine won\'t start; Repair mends it and starts it again', !still && fixed.running && damage().engine === 0,
-    `started on the starter ${still}, after Repair running ${fixed.running}, "${evalInApp('window.__damage.sign')}"`);
+  const fixed = await waitFor(
+    'the engine running again',
+    () => {
+      const t = tank();
+      return t.running && damage().hits === 0 && t;
+    },
+    5000,
+  ).catch(() => tank());
+  check(
+    "A knocked-out engine won't start; Repair mends it and starts it again",
+    !still && fixed.running && damage().engine === 0,
+    `started on the starter ${still}, after Repair running ${fixed.running}, "${evalInApp('window.__damage.sign')}"`,
+  );
 
   await menuClick('menu-damage-track');
   await waitFor('the track broken', () => damage().immobile !== '', 5000).catch(() => null);
@@ -3693,8 +5649,11 @@ async function theDamage() {
   await sleep(3000);
   const held = tank();
   evalInApp('(window.__drive.set(null), true)');
-  check('Track: the tank won\'t move under full throttle', Math.hypot(held.x - at.x, held.z - at.z) < 0.3,
-    `moved ${Math.hypot(held.x - at.x, held.z - at.z).toFixed(2)} m, "${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`);
+  check(
+    "Track: the tank won't move under full throttle",
+    Math.hypot(held.x - at.x, held.z - at.z) < 0.3,
+    `moved ${Math.hypot(held.x - at.x, held.z - at.z).toFixed(2)} m, "${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-damage-turret');
@@ -3708,8 +5667,11 @@ async function theDamage() {
   evalInApp('(window.__turret.set(null), window.__turret.crank(1), true)');
   await sleep(500);
   const yaw2 = evalInApp('window.__turret.state().yaw');
-  check('Turret: the power traverse does nothing, the hand crank still turns it',
-    owner && Math.abs(yaw1 - yaw0) < 1e-3 && Math.abs(yaw2 - yaw1) > 0.01, `power ${(yaw1 - yaw0).toFixed(4)} rad, crank ${(yaw2 - yaw1).toFixed(3)} rad`);
+  check(
+    'Turret: the power traverse does nothing, the hand crank still turns it',
+    owner && Math.abs(yaw1 - yaw0) < 1e-3 && Math.abs(yaw2 - yaw1) > 0.01,
+    `power ${(yaw1 - yaw0).toFixed(4)} rad, crank ${(yaw2 - yaw1).toFixed(3)} rad`,
+  );
   evalInApp('(window.__turret.forward(), window.__damage.repair(), true)');
   await sleep(500);
 
@@ -3720,27 +5682,64 @@ async function theDamage() {
   for (let n = 0; n < 8 && !struck; n++) {
     const before = damage().hits;
     evalInApp('(window.__enemy.fireNow(0), true)');
-    struck = await waitFor("gun A's hit taken", () => { const d = damage(); return d.hits > before && d; }, 2500).catch(() => null);
+    struck = await waitFor(
+      "gun A's hit taken",
+      () => {
+        const d = damage();
+        return d.hits > before && d;
+      },
+      2500,
+    ).catch(() => null);
   }
   const line = evalInApp('window.__damage.sign');
-  check("An enemy gun's hit is taken when the shell gets there, and the sign says where and what it did",
-    struck !== null && struck.last !== null && /^(Bounced off|Through|Struck)/.test(line), `"${line}", ${evalInApp("window.__gameMenu.text('menu-damage-status')")}`);
+  check(
+    "An enemy gun's hit is taken when the shell gets there, and the sign says where and what it did",
+    struck !== null && struck.last !== null && /^(Bounced off|Through|Struck)/.test(line),
+    `"${line}", ${evalInApp("window.__gameMenu.text('menu-damage-status')")}`,
+  );
 
   // Knocked out: the guns hold their fire.
-  evalInApp('(window.__damage.repair(), [0, 1, 2].forEach(() => window.__damage.take({ zone: "hull-side", through: true, armour: 38, pen: 110, effects: [], right: true })), true)');
-  const out = await waitFor('knocked out', () => { const d = damage(); return d.out && d; }, 3000).catch(() => damage());
-  const outSign = await waitFor('the knock-out sign', () => /^Knocked out/.test(evalInApp('window.__damage.sign')) && evalInApp('window.__damage.sign'), 3000).catch(() => evalInApp('window.__damage.sign'));
+  evalInApp(
+    '(window.__damage.repair(), [0, 1, 2].forEach(() => window.__damage.take({ zone: "hull-side", through: true, armour: 38, pen: 110, effects: [], right: true })), true)',
+  );
+  const out = await waitFor(
+    'knocked out',
+    () => {
+      const d = damage();
+      return d.out && d;
+    },
+    3000,
+  ).catch(() => damage());
+  const outSign = await waitFor(
+    'the knock-out sign',
+    () => /^Knocked out/.test(evalInApp('window.__damage.sign')) && evalInApp('window.__damage.sign'),
+    3000,
+  ).catch(() => evalInApp('window.__damage.sign'));
   const shots = evalInApp('window.__enemy.state().shots');
   await sleep(6000);
   const later = evalInApp('window.__enemy.state().shots');
-  check('Three hits through the armour knock the tank out: its engine stops, the guns hold their fire, and the sign says so',
-    out.out && !tank().running && later === shots && /^Knocked out/.test(outSign), `shots ${shots} → ${later}, sign "${outSign}"`);
+  check(
+    'Three hits through the armour knock the tank out: its engine stops, the guns hold their fire, and the sign says so',
+    out.out && !tank().running && later === shots && /^Knocked out/.test(outSign),
+    `shots ${shots} → ${later}, sign "${outSign}"`,
+  );
   // Stop the guns first: repaired, the tank is a target again, and on a slow runner gun A's next shell can land before the check reads.
   evalInApp('(window.__enemy.stop(), true)');
   await menuButtonPress();
   await menuClick('menu-damage-repair');
-  const mended = await waitFor('repaired', () => { const d = damage(); return !d.out && d.hits === 0 && tank().running && d; }, 5000).catch(() => damage());
-  check('Damage → Repair puts it all right', !mended.out && mended.hits === 0, `"${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`);
+  const mended = await waitFor(
+    'repaired',
+    () => {
+      const d = damage();
+      return !d.out && d.hits === 0 && tank().running && d;
+    },
+    5000,
+  ).catch(() => damage());
+  check(
+    'Damage → Repair puts it all right',
+    !mended.out && mended.hits === 0,
+    `"${evalInApp("window.__gameMenu.text('menu-damage-status')")}"`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.reset("keep"), true)');
 }
@@ -3761,14 +5760,29 @@ async function theEnemyTanks() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-tanks-meet-0');
-  const met = await waitFor('the tanks drawn and tank A halted for the tank', () => {
-    const e = enemy();
-    const t = evalInApp('window.__drive.state()');
-    return e.present[A] && e.guns[A].drawn && e.guns[B].drawn && !e.faceOff[A] && Math.abs(t.z + 230) < 1 && e.guns[A].sees && !e.guns[A].moving && e;
-  }, 15000).catch(() => enemy());
-  check('Combat → Enemy tanks → Meet A: both tanks are drawn, and tank A sees the tank and halts for it',
+  const met = await waitFor(
+    'the tanks drawn and tank A halted for the tank',
+    () => {
+      const e = enemy();
+      const t = evalInApp('window.__drive.state()');
+      return (
+        e.present[A] &&
+        e.guns[A].drawn &&
+        e.guns[B].drawn &&
+        !e.faceOff[A] &&
+        Math.abs(t.z + 230) < 1 &&
+        e.guns[A].sees &&
+        !e.guns[A].moving &&
+        e
+      );
+    },
+    15000,
+  ).catch(() => enemy());
+  check(
+    'Combat → Enemy tanks → Meet A: both tanks are drawn, and tank A sees the tank and halts for it',
     met.guns[A].drawn && met.guns[B].drawn && met.guns[A].sees && !met.guns[A].moving && !met.faceOff[A],
-    `drawn ${met.guns[A].drawn}/${met.guns[B].drawn}, A sees ${met.guns[A].sees}, moving ${met.guns[A].moving}, at (${Math.round(met.guns[A].x)}, ${Math.round(met.guns[A].z)}), "${evalInApp("window.__gameMenu.text('menu-tanks-status')")}"`);
+    `drawn ${met.guns[A].drawn}/${met.guns[B].drawn}, A sees ${met.guns[A].sees}, moving ${met.guns[A].moving}, at (${Math.round(met.guns[A].x)}, ${Math.round(met.guns[A].z)}), "${evalInApp("window.__gameMenu.text('menu-tanks-status')")}"`,
+  );
   evalInApp(`(window.__enemy.hold(${A}, true), true)`);
 
   // Tank A fires until it hits.
@@ -3779,14 +5793,31 @@ async function theEnemyTanks() {
     evalInApp(`(window.__enemy.fireNow(${A}), true)`);
     fired++;
     // Tank B may fire too: take tank A's shot.
-    const shot = await waitFor("tank A's shot to strike", () => evalInApp('window.__enemy.shots()').slice(before).find((x) => x.gun === 3), 5000).catch(() => null);
+    const shot = await waitFor(
+      "tank A's shot to strike",
+      () =>
+        evalInApp('window.__enemy.shots()')
+          .slice(before)
+          .find((x) => x.gun === 3),
+      5000,
+    ).catch(() => null);
     if (shot?.hit) hit = shot;
     else await sleep(800);
   }
   // Read the sign as soon as the hit lands: tank B's own firing puts its sign up over it a moment later.
-  const hitSign = hit ? await waitFor('the hit on the sign', () => /^Hit! Tank A/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000, 100).catch(() => evalInApp('window.__enemy.sign')) : '';
-  check("Tank A's shells strike the tank, and a hit is called on the sign",
-    hit !== null && /^Hit! Tank A, \d+ o'clock, \d+ m$/.test(hitSign), `${fired} shots, sign "${hitSign}"`);
+  const hitSign = hit
+    ? await waitFor(
+        'the hit on the sign',
+        () => /^Hit! Tank A/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'),
+        5000,
+        100,
+      ).catch(() => evalInApp('window.__enemy.sign'))
+    : '';
+  check(
+    "Tank A's shells strike the tank, and a hit is called on the sign",
+    hit !== null && /^Hit! Tank A, \d+ o'clock, \d+ m$/.test(hitSign),
+    `${fired} shots, sign "${hitSign}"`,
+  );
 
   // HE on its armour does nothing; AP knocks it out.
   const target = evalInApp('window.__firing.enemyFirst') + A;
@@ -3799,14 +5830,30 @@ async function theEnemyTanks() {
   };
   const he = await fireAt('he');
   await sleep(1500);
-  check('HE on tank A bursts on its armour to no effect', he?.counted === -1 && /no effect on its armour/.test(he?.line ?? '') && enemy().alive[A],
-    he ? `"${he.line}"` : 'no shot');
+  check(
+    'HE on tank A bursts on its armour to no effect',
+    he?.counted === -1 && /no effect on its armour/.test(he?.line ?? '') && enemy().alive[A],
+    he ? `"${he.line}"` : 'no shot',
+  );
   const ap = await fireAt('ap');
-  const out = await waitFor('tank A knocked out', () => { const e = enemy(); return !e.alive[A] && e; }, 10000).catch(() => enemy());
-  const outSign = await waitFor('the knock-out on the sign', () => /^Tank A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign'));
-  check('AP on tank A knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
+  const out = await waitFor(
+    'tank A knocked out',
+    () => {
+      const e = enemy();
+      return !e.alive[A] && e;
+    },
+    10000,
+  ).catch(() => enemy());
+  const outSign = await waitFor(
+    'the knock-out on the sign',
+    () => /^Tank A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__enemy.sign'));
+  check(
+    'AP on tank A knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
     !out.alive[A] && out.alive[B] && out.guns[A].drawn && out.faceOff[A] && ap?.counted === target && /^Tank A knocked out/.test(outSign),
-    `${ap ? `"${ap.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`);
+    `${ap ? `"${ap.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`,
+  );
 
   // Back at the start, out of its sight, tank B drives along its route.
   evalInApp('window.__drive.place(0, 0, 0)');
@@ -3815,14 +5862,27 @@ async function theEnemyTanks() {
   const from = enemy().guns[B];
   await sleep(3000);
   const to = enemy().guns[B];
-  check('Out of its sight, tank B drives along its route', to.moving && Math.hypot(to.x - from.x, to.z - from.z) > 0.5,
-    `moved ${Math.hypot(to.x - from.x, to.z - from.z).toFixed(1)} m, along ${from.along.toFixed(1)} → ${to.along.toFixed(1)} m`);
+  check(
+    'Out of its sight, tank B drives along its route',
+    to.moving && Math.hypot(to.x - from.x, to.z - from.z) > 0.5,
+    `moved ${Math.hypot(to.x - from.x, to.z - from.z).toFixed(1)} m, along ${from.along.toFixed(1)} → ${to.along.toFixed(1)} m`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-tanks-stop');
-  const stopped = await waitFor('the tanks gone', () => { const e = enemy(); return !e.present[A] && !e.present[B] && !e.guns[A].drawn && !e.guns[B].drawn && e; }, 5000).catch(() => enemy());
-  check('Enemy tanks → Stop takes the tanks away', !stopped.present[B] && stopped.faceOff[B] && !stopped.guns[B].drawn,
-    `"${evalInApp("window.__gameMenu.text('menu-tanks-status')")}"`);
+  const stopped = await waitFor(
+    'the tanks gone',
+    () => {
+      const e = enemy();
+      return !e.present[A] && !e.present[B] && !e.guns[A].drawn && !e.guns[B].drawn && e;
+    },
+    5000,
+  ).catch(() => enemy());
+  check(
+    'Enemy tanks → Stop takes the tanks away',
+    !stopped.present[B] && stopped.faceOff[B] && !stopped.guns[B].drawn,
+    `"${evalInApp("window.__gameMenu.text('menu-tanks-status')")}"`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.reset("keep"), true)');
 }
@@ -3842,32 +5902,66 @@ async function theEngineHeat() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-heat-hot');
-  const hot = await waitFor('the engine hot', () => { const s = tank(); return s.running && s.coolant >= 112 && box().lamps.temp && s; }, 8000).catch(() => tank());
+  const hot = await waitFor(
+    'the engine hot',
+    () => {
+      const s = tank();
+      return s.running && s.coolant >= 112 && box().lamps.temp && s;
+    },
+    8000,
+  ).catch(() => tank());
   await sleep(1500);
   const zone = evalInApp('window.__driverStation.zones().at.coolant');
   const status = evalInApp("window.__gameMenu.text('menu-heat-status')");
   const sign = evalInApp('window.__drive.sign');
-  check('Combat → Engine heat → Hot: the driver sees the TEMP lamp lit, the coolant gauge in the red, the engine knocking and a sign to idle it',
-    hot.running && hot.coolant >= 112 && box().lamps.temp && zone === 'danger' && tank().rough && evalInApp('window.__seats.mine') === 'driver' &&
-      /^Engine overheating/.test(sign) && /knocking/.test(status ?? ''),
-    `seat ${evalInApp('window.__seats.mine')}, ${Math.round(hot.coolant)} °C, lamp ${box().lamps.temp}, gauge ${zone}, rough ${tank().rough}, sign "${sign}", menu "${status}"`);
+  check(
+    'Combat → Engine heat → Hot: the driver sees the TEMP lamp lit, the coolant gauge in the red, the engine knocking and a sign to idle it',
+    hot.running &&
+      hot.coolant >= 112 &&
+      box().lamps.temp &&
+      zone === 'danger' &&
+      tank().rough &&
+      evalInApp('window.__seats.mine') === 'driver' &&
+      /^Engine overheating/.test(sign) &&
+      /knocking/.test(status ?? ''),
+    `seat ${evalInApp('window.__seats.mine')}, ${Math.round(hot.coolant)} °C, lamp ${box().lamps.temp}, gauge ${zone}, rough ${tank().rough}, sign "${sign}", menu "${status}"`,
+  );
   await menuButtonPress();
 
   // Hotter than the stall point and labouring flat out in 1st: it dies within HEAT_STALL_SECONDS (8 s).
   const stalls = tank().stalls;
   evalInApp('(window.__drive.coolant(125), window.__drive.set({ mode: "stick", gear: 1, accel: 1 }), true)');
-  const stalled = await waitFor('the engine to stall from the heat', () => { const s = tank(); return !s.running && s.stalls > stalls && s; }, 15000).catch(() => tank());
+  const stalled = await waitFor(
+    'the engine to stall from the heat',
+    () => {
+      const s = tank();
+      return !s.running && s.stalls > stalls && s;
+    },
+    15000,
+  ).catch(() => tank());
   await sleep(500);
   const why = evalInApp('window.__drive.sign');
-  check('Held too hot, the engine stalls from the heat and the driver is told to let it cool',
+  check(
+    'Held too hot, the engine stalls from the heat and the driver is told to let it cool',
     !stalled.running && stalled.stallCause === 'heat' && /^Engine stalled\. Overheated/.test(why),
-    `running ${stalled.running}, cause ${stalled.stallCause}, sign "${why}"`);
+    `running ${stalled.running}, cause ${stalled.stallCause}, sign "${why}"`,
+  );
   evalInApp('(window.__drive.set(null), true)');
   await menuButtonPress();
   await menuClick('menu-heat-normal');
-  const normal = await waitFor('the engine back to normal', () => { const s = tank(); return s.running && s.coolant < 100 && !box().lamps.temp && s; }, 8000).catch(() => tank());
-  check('Engine heat → Normal starts it again, warm, with the TEMP lamp out',
-    normal.running && normal.coolant < 100 && !box().lamps.temp, `running ${normal.running}, ${Math.round(normal.coolant)} °C, lamp ${box().lamps.temp}`);
+  const normal = await waitFor(
+    'the engine back to normal',
+    () => {
+      const s = tank();
+      return s.running && s.coolant < 100 && !box().lamps.temp && s;
+    },
+    8000,
+  ).catch(() => tank());
+  check(
+    'Engine heat → Normal starts it again, warm, with the TEMP lamp out',
+    normal.running && normal.coolant < 100 && !box().lamps.temp,
+    `running ${normal.running}, ${Math.round(normal.coolant)} °C, lamp ${box().lamps.temp}`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.reset("keep"), true)');
 }
@@ -3887,15 +5981,21 @@ async function theEnemyGuns() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-enemy-meet-0');
-  const met = await waitFor('the guns drawn and the tank where gun A sees it', () => {
-    const e = enemy();
-    const t = evalInApp('window.__drive.state()');
-    return e.on && e.guns.slice(0, 3).every((g) => g.drawn) && e.faceOff.slice(0, 3).every((off) => !off) && Math.abs(t.z + 80) < 1 && e;
-  }, 10000).catch(() => enemy());
+  const met = await waitFor(
+    'the guns drawn and the tank where gun A sees it',
+    () => {
+      const e = enemy();
+      const t = evalInApp('window.__drive.state()');
+      return e.on && e.guns.slice(0, 3).every((g) => g.drawn) && e.faceOff.slice(0, 3).every((off) => !off) && Math.abs(t.z + 80) < 1 && e;
+    },
+    10000,
+  ).catch(() => enemy());
   const sees = evalInApp('window.__enemy.canSee(0)');
-  check('Combat → Enemy guns → Meet A: the three guns are drawn, their shields there to hit, and gun A sees the tank',
+  check(
+    'Combat → Enemy guns → Meet A: the three guns are drawn, their shields there to hit, and gun A sees the tank',
     met.on && met.guns.slice(0, 3).every((g) => g.drawn) && met.faceOff.slice(0, 3).every((off) => !off) && sees,
-    `on ${met.on}, drawn ${met.guns.map((g) => g.drawn).join('/')}, gun A sees ${sees}, "${evalInApp("window.__gameMenu.text('menu-enemy-status')")}"`);
+    `on ${met.on}, drawn ${met.guns.map((g) => g.drawn).join('/')}, gun A sees ${sees}, "${evalInApp("window.__gameMenu.text('menu-enemy-status')")}"`,
+  );
 
   // Gun A fires until it hits (each shot corrects the last).
   let hit = null;
@@ -3904,17 +6004,29 @@ async function theEnemyGuns() {
     const before = evalInApp('window.__enemy.shots().length');
     evalInApp('(window.__enemy.fireNow(0), true)');
     fired++;
-    const shot = await waitFor("gun A's shot to strike", () => {
-      const s = evalInApp('window.__enemy.shots()');
-      return s.length > before && s[s.length - 1];
-    }, 5000).catch(() => null);
+    const shot = await waitFor(
+      "gun A's shot to strike",
+      () => {
+        const s = evalInApp('window.__enemy.shots()');
+        return s.length > before && s[s.length - 1];
+      },
+      5000,
+    ).catch(() => null);
     if (shot?.hit) hit = shot;
     await sleep(800);
   }
-  const hitSign = hit ? await waitFor('the hit on the sign', () => /^Hit! Gun A/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign')) : '';
-  check("Gun A's shells strike the tank, and a hit is counted and called on the sign",
+  const hitSign = hit
+    ? await waitFor(
+        'the hit on the sign',
+        () => /^Hit! Gun A/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'),
+        5000,
+      ).catch(() => evalInApp('window.__enemy.sign'))
+    : '';
+  check(
+    "Gun A's shells strike the tank, and a hit is counted and called on the sign",
     hit !== null && enemy().hits >= 1 && /^Hit! Gun A, \d+ o'clock, \d+ m$/.test(hitSign),
-    `${fired} shots, hits ${enemy().hits}, sign "${hitSign}"`);
+    `${fired} shots, hits ${enemy().hits}, sign "${hitSign}"`,
+  );
 
   // John's play test (14 November 2026): the notice follows the tank. Turned 90° left where it stands, gun A
   // moves from 10 o'clock round to 1, on the sign that is up; the gunner is told which way to traverse.
@@ -3922,19 +6034,31 @@ async function theEnemyGuns() {
   for (let n = 0; n < 6 && hit && !fresh; n++) {
     const hits = enemy().hits;
     evalInApp('(window.__enemy.fireNow(0), true)');
-    fresh = await waitFor('a fresh hit on the sign', () => enemy().hits > hits && /^Hit! Gun A/.test(evalInApp('window.__enemy.sign')), 3000, 50).catch(() => false);
+    fresh = await waitFor(
+      'a fresh hit on the sign',
+      () => enemy().hits > hits && /^Hit! Gun A/.test(evalInApp('window.__enemy.sign')),
+      3000,
+      50,
+    ).catch(() => false);
   }
-  const before = evalInApp("({ sign: window.__enemy.sign, line: window.__enemy.signLine, mine: window.__seats.mine })");
+  const before = evalInApp('({ sign: window.__enemy.sign, line: window.__enemy.signLine, mine: window.__seats.mine })');
   evalInApp('(window.__drive.place(0, -80, Math.PI / 2), true)');
-  const turned = await waitFor('the notice to follow the tank', () => {
-    const s = evalInApp("({ sign: window.__enemy.sign, line: window.__enemy.signLine })");
-    return / 1 o'clock/.test(s.sign) && s;
-  }, 3000, 50).catch(() => evalInApp("({ sign: window.__enemy.sign, line: window.__enemy.signLine })"));
+  const turned = await waitFor(
+    'the notice to follow the tank',
+    () => {
+      const s = evalInApp('({ sign: window.__enemy.sign, line: window.__enemy.signLine })');
+      return / 1 o'clock/.test(s.sign) && s;
+    },
+    3000,
+    50,
+  ).catch(() => evalInApp('({ sign: window.__enemy.sign, line: window.__enemy.signLine })'));
   evalInApp('(window.__drive.place(0, -80, 0), window.__damage.repair(), true)');
   const lineOk = before.mine === 'gunner' ? /^(Traverse (left|right) \d+°|Dead ahead of your gun)$/.test(turned.line) : turned.line === '';
-  check("The enemy notice's clock follows the tank as it turns, and only the gunner is told which way to traverse",
+  check(
+    "The enemy notice's clock follows the tank as it turns, and only the gunner is told which way to traverse",
     !hit || (fresh && / 10 o'clock/.test(before.sign) && / 1 o'clock/.test(turned.sign) && lineOk),
-    `${before.mine}: "${before.sign}" / "${before.line}" then turned "${turned.sign}" / "${turned.line}"`);
+    `${before.mine}: "${before.sign}" / "${before.line}" then turned "${turned.sign}" / "${turned.line}"`,
+  );
 
   // The gunner's AP on gun A's shield.
   const records = evalInApp('window.__firing.records().length');
@@ -3942,26 +6066,57 @@ async function theEnemyGuns() {
   evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${gunA}, 'ap'), true)`);
   await sleep(300);
   evalInApp("(window.__firing.fire('ap'), true)");
-  const out = await waitFor('gun A knocked out', () => { const e = enemy(); return !e.alive[0] && e; }, 10000).catch(() => enemy());
+  const out = await waitFor(
+    'gun A knocked out',
+    () => {
+      const e = enemy();
+      return !e.alive[0] && e;
+    },
+    10000,
+  ).catch(() => enemy());
   const shot = evalInApp('window.__firing.records()')[records];
-  const outSign = await waitFor('the knock-out on the sign', () => /^Gun A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'), 5000).catch(() => evalInApp('window.__enemy.sign'));
-  check('AP on gun A\'s shield knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so',
-    !out.alive[0] && out.alive[1] && out.alive[2] && out.guns[0].drawn && out.faceOff[0] && shot?.counted === gunA && /^Gun A knocked out/.test(outSign),
-    `${shot ? `"${shot.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`);
+  const outSign = await waitFor(
+    'the knock-out on the sign',
+    () => /^Gun A knocked out/.test(evalInApp('window.__enemy.sign')) && evalInApp('window.__enemy.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__enemy.sign'));
+  check(
+    "AP on gun A's shield knocks it out: its wreck is drawn, shells pass where it stood, and the sign says so",
+    !out.alive[0] &&
+      out.alive[1] &&
+      out.alive[2] &&
+      out.guns[0].drawn &&
+      out.faceOff[0] &&
+      shot?.counted === gunA &&
+      /^Gun A knocked out/.test(outSign),
+    `${shot ? `"${shot.line}"` : 'no shot'}, alive ${out.alive.join('/')}, sign "${outSign}"`,
+  );
 
   // Smoke between the tank and gun B hides it from the gun.
   evalInApp('window.__drive.place(0, -160, 0)');
   await sleep(500);
   const bSees = evalInApp('window.__enemy.canSee(1)');
   evalInApp('(window.__smoke.lay(-45, 0, -265), true)');
-  const hidden = await waitFor('the smoke to hide the tank from gun B', () => !evalInApp('window.__enemy.canSee(1)'), 20000).catch(() => false);
+  const hidden = await waitFor('the smoke to hide the tank from gun B', () => !evalInApp('window.__enemy.canSee(1)'), 20000).catch(
+    () => false,
+  );
   check('Smoke laid between the tank and gun B hides the tank from it', bSees && hidden, `sees before ${bSees}, hidden ${hidden}`);
 
   await menuButtonPress();
   await menuClick('menu-enemy-stop');
-  const stopped = await waitFor('the guns gone', () => { const e = enemy(); return !e.on && e.guns.every((g) => !g.drawn) && e; }, 5000).catch(() => enemy());
-  check('Enemy guns → Stop takes the guns away and their shields with them', !stopped.on && stopped.faceOff.every(Boolean),
-    `"${evalInApp("window.__gameMenu.text('menu-enemy-status')")}"`);
+  const stopped = await waitFor(
+    'the guns gone',
+    () => {
+      const e = enemy();
+      return !e.on && e.guns.every((g) => !g.drawn) && e;
+    },
+    5000,
+  ).catch(() => enemy());
+  check(
+    'Enemy guns → Stop takes the guns away and their shields with them',
+    !stopped.on && stopped.faceOff.every(Boolean),
+    `"${evalInApp("window.__gameMenu.text('menu-enemy-status')")}"`,
+  );
   await menuButtonPress();
   evalInApp('(window.__drive.reset("keep"), true)');
 }
@@ -3981,44 +6136,91 @@ async function theAmmunition() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-rack-he');
-  const allHe = await waitFor('the rack all HE', () => { const s = loading(); return s.kinds.every((k) => k === 'he') && s; }, 5000).catch(() => loading());
-  check('Combat → Ammunition rack → All HE fills every rack slot with HE, and the button shows it',
+  const allHe = await waitFor(
+    'the rack all HE',
+    () => {
+      const s = loading();
+      return s.kinds.every((k) => k === 'he') && s;
+    },
+    5000,
+  ).catch(() => loading());
+  check(
+    'Combat → Ammunition rack → All HE fills every rack slot with HE, and the button shows it',
     allHe.rack === 'he' && allHe.kinds.every((k) => k === 'he') && evalInApp("window.__gameMenu.selected('menu-rack-he')"),
-    `rack ${allHe.rack}: ${allHe.kinds.join(', ')}`);
+    `rack ${allHe.rack}: ${allHe.kinds.join(', ')}`,
+  );
   await menuClick('menu-rack-mixed');
-  const mixed = await waitFor('the mixed rack', () => { const s = loading(); return s.rack === 'mixed' && s; }, 5000).catch(() => loading());
+  const mixed = await waitFor(
+    'the mixed rack',
+    () => {
+      const s = loading();
+      return s.rack === 'mixed' && s;
+    },
+    5000,
+  ).catch(() => loading());
   check('Mixed puts back AP in the lower row, HE and smoke above', mixed.kinds.join() === 'ap,ap,he,smoke', mixed.kinds.join(', '));
 
   await menuClick('menu-ammo-ready-he');
-  const ready = await waitFor('laid on the gun and loaded with HE', () => evalInApp('window.__rangeRun.pending') === -1 && loading().loaded && loading().loadedRound === 'he' && evalInApp('window.__seats.mine') === 'gunner', 8000).catch(() => false);
+  const ready = await waitFor(
+    'laid on the gun and loaded with HE',
+    () =>
+      evalInApp('window.__rangeRun.pending') === -1 &&
+      loading().loaded &&
+      loading().loadedRound === 'he' &&
+      evalInApp('window.__seats.mine') === 'gunner',
+    8000,
+  ).catch(() => false);
   const predicted = evalInApp("window.__firing.predict('he')");
-  check('Combat → Ready on the gun → HE seats a solo player as gunner, loaded with HE and laid for its drop on the 250 m gun',
+  check(
+    'Combat → Ready on the gun → HE seats a solo player as gunner, loaded with HE and laid for its drop on the 250 m gun',
     ready && predicted.kind === 'target' && predicted.target === 1,
-    `seat ${evalInApp('window.__seats.mine')}, loaded ${loading().loadedRound}, the shot would: ${predicted.line}; board "${loading().board[2]}"`);
+    `seat ${evalInApp('window.__seats.mine')}, loaded ${loading().loadedRound}, the shot would: ${predicted.line}; board "${loading().board[2]}"`,
+  );
   const fireAndWait = async (label) => {
     const n = evalInApp('window.__firing.records().length');
     evalInApp('(window.__turret.pullTrigger(), true)');
-    return waitFor(label, () => { const r = evalInApp('window.__firing.records()'); return r.length > n && evalInApp('window.__firing.flying()') === 0 && r[r.length - 1]; }, 6000).catch(() => null);
+    return waitFor(
+      label,
+      () => {
+        const r = evalInApp('window.__firing.records()');
+        return r.length > n && evalInApp('window.__firing.flying()') === 0 && r[r.length - 1];
+      },
+      6000,
+    ).catch(() => null);
   };
   const hits0 = evalInApp('window.__firing.hits()[1]');
   const he = await fireAndWait('the HE round to land');
-  check('The HE round hits the gun', he !== null && he.ammo === 'he' && he.counted === 1 && evalInApp('window.__firing.hits()[1]') === hits0 + 1,
-    he ? `"${he.line}"` : 'no shot');
+  check(
+    'The HE round hits the gun',
+    he !== null && he.ammo === 'he' && he.counted === 1 && evalInApp('window.__firing.hits()[1]') === hits0 + 1,
+    he ? `"${he.line}"` : 'no shot',
+  );
 
   // Laid 3 m right of the gun's middle and down at its foot: it bursts on the ground beside it.
   evalInApp("(window.__loading.loadNow('he'), window.__firing.aimAt(1, 'he', 3, -1.15), true)");
   await sleep(300);
   const blast = await fireAndWait('the HE round to burst beside the gun');
-  check("An HE round bursting on the ground beside the gun counts by its blast",
+  check(
+    'An HE round bursting on the ground beside the gun counts by its blast',
     blast !== null && blast.kind === 'ground' && blast.counted === 1 && /^HE burst \d m from the 250 m gun: hit$/.test(blast.line),
-    blast ? `"${blast.line}"` : 'no shot');
+    blast ? `"${blast.line}"` : 'no shot',
+  );
 
   await menuButtonPress();
   await menuClick('menu-ammo-ready-smoke');
-  await waitFor('loaded with smoke', () => evalInApp('window.__rangeRun.pending') === -1 && loading().loadedRound === 'smoke', 8000).catch(() => null);
+  await waitFor('loaded with smoke', () => evalInApp('window.__rangeRun.pending') === -1 && loading().loadedRound === 'smoke', 8000).catch(
+    () => null,
+  );
   const clouds0 = evalInApp('window.__smoke.clouds().length');
   const smoke = await fireAndWait('the smoke round to land');
-  const grown = await waitFor('the screen to grow', () => { const c = evalInApp('window.__smoke.clouds()'); return c.length > clouds0 && c[c.length - 1].radius > 8 && c[c.length - 1]; }, 15000).catch(() => null);
+  const grown = await waitFor(
+    'the screen to grow',
+    () => {
+      const c = evalInApp('window.__smoke.clouds()');
+      return c.length > clouds0 && c[c.length - 1].radius > 8 && c[c.length - 1];
+    },
+    15000,
+  ).catch(() => null);
   // From the muzzle's height at the tank to the gun's middle, world space.
   const hidden = evalInApp(`(() => {
     const t = window.__drive.state();
@@ -4030,25 +6232,46 @@ async function theAmmunition() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0] + 2, eye[1], eye[2] - 30]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-smoke-screen.png'], {});
-  check('A smoke round on the gun counts no hit and lays a screen that grows and hides the gun',
+  check(
+    'A smoke round on the gun counts no hit and lays a screen that grows and hides the gun',
     smoke !== null && smoke.ammo === 'smoke' && smoke.counted === -1 && grown !== null && hidden,
-    `${smoke ? `"${smoke.line}"` : 'no shot'}, cloud ${grown ? `radius ${grown.radius.toFixed(1)} m at (${grown.x.toFixed(0)}, ${grown.z.toFixed(0)})` : 'none'}, hides the gun ${hidden}`);
+    `${smoke ? `"${smoke.line}"` : 'no shot'}, cloud ${grown ? `radius ${grown.radius.toFixed(1)} m at (${grown.x.toFixed(0)}, ${grown.z.toFixed(0)})` : 'none'}, hides the gun ${hidden}`,
+  );
 
   // The bank stays where it landed: its upwind end holds while the wind draws it out downwind.
   const upwind = (c) => {
     const n = Math.hypot(c.x - c.laidX, c.z - c.laidZ) || 1;
     return [c.x - ((c.x - c.laidX) / n) * c.halfLength, c.z - ((c.z - c.laidZ) / n) * c.halfLength];
   };
-  const last = () => { const c = evalInApp('window.__smoke.clouds()'); return c[c.length - 1]; };
+  const last = () => {
+    const c = evalInApp('window.__smoke.clouds()');
+    return c[c.length - 1];
+  };
   // Fully grown first (4 s): while it grows its upwind edge spreads too.
-  const before = await waitFor('the bank fully grown', () => { const c = last(); return c && c.age > 4.5 && c; }, 20000).catch(() => last());
-  await waitFor('the wind to draw the bank out', () => { const c = last(); return c && c.halfLength > before.halfLength + 2 && c; }, 20000).catch(() => null);
+  const before = await waitFor(
+    'the bank fully grown',
+    () => {
+      const c = last();
+      return c && c.age > 4.5 && c;
+    },
+    20000,
+  ).catch(() => last());
+  await waitFor(
+    'the wind to draw the bank out',
+    () => {
+      const c = last();
+      return c && c.halfLength > before.halfLength + 2 && c;
+    },
+    20000,
+  ).catch(() => null);
   const after = last();
   const held = Math.hypot(upwind(after)[0] - upwind(before)[0], upwind(after)[1] - upwind(before)[1]);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-smoke-stretched.png'], {});
-  check('The smoke bank stays where it landed, its upwind end put, while the wind draws it out downwind',
+  check(
+    'The smoke bank stays where it landed, its upwind end put, while the wind draws it out downwind',
     after.halfLength > before.halfLength + 2 && held < 0.5,
-    `half length ${before.halfLength.toFixed(1)} → ${after.halfLength.toFixed(1)} m over ${(after.age - before.age).toFixed(1)} s, upwind end moved ${held.toFixed(2)} m`);
+    `half length ${before.halfLength.toFixed(1)} → ${after.halfLength.toFixed(1)} m over ${(after.age - before.age).toFixed(1)} s, upwind end moved ${held.toFixed(2)} m`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
 }
 
@@ -4073,27 +6296,50 @@ async function theBiathlonRace() {
   evalInApp('(window.__rangeRun.pickRanges(true), true)');
   await menuButtonPress();
   await menuClick('menu-race-start');
-  const started = await waitFor('the race counting down at the course start', () => {
-    const s = run();
-    const t = tank();
-    return s.mode === 'biathlon' && s.phase === 'running' && Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && s;
-  }, 10000).catch(() => run());
-  const rack = await waitFor("the line's three rounds in the rack", () => {
-    const p = places();
-    return p.filter((x) => x === 'spent').length === 1 && p;
-  }, 8000).catch(() => places());
-  check('Practice → Biathlon race → Start parks the tank short of the course\'s start line and counts down, three rounds in the rack',
-    started.mode === 'biathlon' && started.phase === 'running' && started.rounds === 3 && started.laps === 0 &&
-      evalInApp('window.__rangeRun.rounds()') === 3 && rack.filter((x) => x === 'rack').length === 3,
-    `${started.mode} ${started.phase}, clock ${started.clock?.toFixed(1)}, rounds ${started.rounds}, rack ${rack.join('/')}, "${started.line}"`);
+  const started = await waitFor(
+    'the race counting down at the course start',
+    () => {
+      const s = run();
+      const t = tank();
+      return s.mode === 'biathlon' && s.phase === 'running' && Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && s;
+    },
+    10000,
+  ).catch(() => run());
+  const rack = await waitFor(
+    "the line's three rounds in the rack",
+    () => {
+      const p = places();
+      return p.filter((x) => x === 'spent').length === 1 && p;
+    },
+    8000,
+  ).catch(() => places());
+  check(
+    "Practice → Biathlon race → Start parks the tank short of the course's start line and counts down, three rounds in the rack",
+    started.mode === 'biathlon' &&
+      started.phase === 'running' &&
+      started.rounds === 3 &&
+      started.laps === 0 &&
+      evalInApp('window.__rangeRun.rounds()') === 3 &&
+      rack.filter((x) => x === 'rack').length === 3,
+    `${started.mode} ${started.phase}, clock ${started.clock?.toFixed(1)}, rounds ${started.rounds}, rack ${rack.join('/')}, "${started.line}"`,
+  );
   const ranges = started.ranges ?? [];
   const drawn = evalInApp('window.__rangeRun.boardAt(4)');
   const layout = evalInApp('window.__course.layout().boards[4]');
-  check("The race stands each line's boards at a range of its own picking: line 1 350 to 450 m, line 2 450 to 550 m, drawn there",
-    ranges.length === 2 && ranges[0] >= 350 && ranges[0] <= 450 && ranges[1] >= 450 && ranges[1] <= 550 && ranges.every((r) => r % 10 === 0) &&
-      JSON.stringify(evalInApp('window.__rangeRun.ranges()')) === JSON.stringify(ranges) && drawn !== null &&
-      Math.hypot(drawn[0] - 320, drawn[2] + 170) > ranges[1] - 1 && Math.abs(Math.hypot(layout.x - 320, layout.z + 170) - ranges[1]) < 1,
-    `ranges ${ranges.join(' and ')} m, board 5 drawn at (${drawn?.map((v) => v.toFixed(0)).join(', ')})`);
+  check(
+    "The race stands each line's boards at a range of its own picking: line 1 350 to 450 m, line 2 450 to 550 m, drawn there",
+    ranges.length === 2 &&
+      ranges[0] >= 350 &&
+      ranges[0] <= 450 &&
+      ranges[1] >= 450 &&
+      ranges[1] <= 550 &&
+      ranges.every((r) => r % 10 === 0) &&
+      JSON.stringify(evalInApp('window.__rangeRun.ranges()')) === JSON.stringify(ranges) &&
+      drawn !== null &&
+      Math.hypot(drawn[0] - 320, drawn[2] + 170) > ranges[1] - 1 &&
+      Math.abs(Math.hypot(layout.x - 320, layout.z + 170) - ranges[1]) < 1,
+    `ranges ${ranges.join(' and ')} m, board 5 drawn at (${drawn?.map((v) => v.toFixed(0)).join(', ')})`,
+  );
   // Go! (the run's clock steps at most 0.25 s a frame, so a slow runner takes a while over the countdown).
   await waitFor('Go', () => run().clock >= 0.2, 60000).catch(() => null);
 
@@ -4104,59 +6350,100 @@ async function theBiathlonRace() {
   let flagsBefore = [];
   for (let k = 0; k < 3; k++) {
     if (k > 0) evalInApp('(window.__rangeRun.readyLine(0), true)');
-    const loaded = await waitFor(`laid on board ${k + 1} and loaded`, () => {
-      const l = evalInApp('window.__loading.state()');
-      return l.loaded && evalInApp('window.__rangeRun.lineNow()') === 0 && evalInApp('window.__seats.mine') === 'gunner' && l;
-    }, 15000).catch(() => null);
+    const loaded = await waitFor(
+      `laid on board ${k + 1} and loaded`,
+      () => {
+        const l = evalInApp('window.__loading.state()');
+        return l.loaded && evalInApp('window.__rangeRun.lineNow()') === 0 && evalInApp('window.__seats.mine') === 'gunner' && l;
+      },
+      15000,
+    ).catch(() => null);
     if (loaded === null) break;
     if (k === 0) flagsBefore = evalInApp('window.__rangeRun.boardFlags()');
     evalInApp('(window.__turret.pullTrigger(), true)');
-    const down = await waitFor(`board ${k + 1} down`, () => {
-      const s = run();
-      return s.boardAt[k] >= 0 && evalInApp('window.__firing.flying()') === 0 && s;
-    }, 15000).catch(() => null);
+    const down = await waitFor(
+      `board ${k + 1} down`,
+      () => {
+        const s = run();
+        return s.boardAt[k] >= 0 && evalInApp('window.__firing.flying()') === 0 && s;
+      },
+      15000,
+    ).catch(() => null);
     fallen.push(down !== null);
   }
-  const shot = await waitFor('the line shot clean', () => {
-    const s = run();
-    return s.closed === 1 && s.owed === 0 && s;
-  }, 10000).catch(() => run());
+  const shot = await waitFor(
+    'the line shot clean',
+    () => {
+      const s = run();
+      return s.closed === 1 && s.owed === 0 && s;
+    },
+    10000,
+  ).catch(() => run());
   const covers = evalInApp('window.__rangeRun.covers()');
-  check('Ready line 1 lays and loads in firing box 1; each round fired brings a line 1 board down under its cover; the third shoots the line clean',
-    fallen.length === 3 && fallen.every(Boolean) && shot.closed === 1 && shot.owed === 0 && shot.rounds === 0 && shot.shots === 3 &&
-      covers.slice(0, 3).every(Boolean) && !covers.slice(3).some(Boolean) && evalInApp('window.__rangeRun.coverAt(0)') !== null,
-    `boards down ${fallen.join('/')}, covers ${covers.join('/')}, rounds ${shot.rounds}, owed ${shot.owed}, note "${shot.note}", "${shot.line}"`);
+  check(
+    'Ready line 1 lays and loads in firing box 1; each round fired brings a line 1 board down under its cover; the third shoots the line clean',
+    fallen.length === 3 &&
+      fallen.every(Boolean) &&
+      shot.closed === 1 &&
+      shot.owed === 0 &&
+      shot.rounds === 0 &&
+      shot.shots === 3 &&
+      covers.slice(0, 3).every(Boolean) &&
+      !covers.slice(3).some(Boolean) &&
+      evalInApp('window.__rangeRun.coverAt(0)') !== null,
+    `boards down ${fallen.join('/')}, covers ${covers.join('/')}, rounds ${shot.rounds}, owed ${shot.owed}, note "${shot.note}", "${shot.line}"`,
+  );
   const flagsAfter = evalInApp('window.__rangeRun.boardFlags()');
-  check('A yellow flag stands over line 1\'s first board before the first round, and a green one over each board once the line is shot clean; line 2 has none',
+  check(
+    "A yellow flag stands over line 1's first board before the first round, and a green one over each board once the line is shot clean; line 2 has none",
     flagsBefore.join() === 'aim,none,none,none,none,none' && flagsAfter.join() === 'hit,hit,hit,none,none,none',
-    `before ${flagsBefore.join('/')}, after ${flagsAfter.join('/')}`);
-  const sign = await waitFor('the line\'s sign', () => { const t = evalInApp('window.__rangeRun.sign'); return t === 'Line 1: clean!' && t; }, 5000)
-    .catch(() => evalInApp('window.__rangeRun.sign'));
-  const empty = await waitFor('the rack empty', () => {
-    const l = evalInApp('window.__loading.state()');
-    return l.shells.every((x) => x.place === 'spent') && /No rounds left$/.test(l.board[2]) && l;
-  }, 8000).catch(() => evalInApp('window.__loading.state()'));
+    `before ${flagsBefore.join('/')}, after ${flagsAfter.join('/')}`,
+  );
+  const sign = await waitFor(
+    "the line's sign",
+    () => {
+      const t = evalInApp('window.__rangeRun.sign');
+      return t === 'Line 1: clean!' && t;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__rangeRun.sign'));
+  const empty = await waitFor(
+    'the rack empty',
+    () => {
+      const l = evalInApp('window.__loading.state()');
+      return l.shells.every((x) => x.place === 'spent') && /No rounds left$/.test(l.board[2]) && l;
+    },
+    8000,
+  ).catch(() => evalInApp('window.__loading.state()'));
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-race-line.png'], {});
-  check('With the line shot a sign says so, the rack is empty and the loading board says no rounds are left',
+  check(
+    'With the line shot a sign says so, the rack is empty and the loading board says no rounds are left',
     sign === 'Line 1: clean!' && empty.shells.every((x) => x.place === 'spent') && /No rounds left$/.test(empty.board[2]),
-    `sign "${sign}", rack ${empty.shells.map((x) => x.place).join('/')}, board "${empty.board[2]}"`);
+    `sign "${sign}", rack ${empty.shells.map((x) => x.place).join('/')}, board "${empty.board[2]}"`,
+  );
 
   // The boards are at 1 o'clock, and the seated gunner turns with the turret: face forward again for the menu's ray.
   evalInApp('(window.__turret.forward(), true)');
   await sleep(500);
   await menuButtonPress();
   await menuClick('menu-race-stop');
-  const stopped = await waitFor('the race stopped, the rack full', () => {
-    const s = run();
-    return s.phase === 'idle' && places().every((x) => x !== 'spent') && evalInApp('window.__rangeRun.rounds()') === null && s;
-  }, 8000).catch(() => run());
+  const stopped = await waitFor(
+    'the race stopped, the rack full',
+    () => {
+      const s = run();
+      return s.phase === 'idle' && places().every((x) => x !== 'spent') && evalInApp('window.__rangeRun.rounds()') === null && s;
+    },
+    8000,
+  ).catch(() => run());
   const after = evalInApp('window.__rangeRun.covers()');
-  check('Biathlon race → Stop ends the race: the covers come down and the rack is full again',
+  check(
+    'Biathlon race → Stop ends the race: the covers come down and the rack is full again',
     stopped.phase === 'idle' && !after.some(Boolean) && places().every((x) => x === 'rack'),
-    `${stopped.phase}, covers ${after.join('/')}, rack ${places().join('/')}`);
+    `${stopped.phase}, covers ${after.join('/')}, rack ${places().join('/')}`,
+  );
   await menuButtonPress();
   evalInApp("(window.__rangeRun.pickRanges(false), window.__drive.reset(), window.__turret.forward(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
@@ -4192,16 +6479,30 @@ async function theConvoySeat() {
   const downEye = evalInApp('window.__seats.eye("driver")');
   await menuButtonPress();
   await practice('headOut');
-  const up = await waitFor('the seat raised and the view clear', () => {
-    const c = convoy();
-    const s = seated();
-    return c.shown && s.fade === 0 && s.head[1] > roofTop + 0.01 && { c, s };
-  }, 10000).catch(() => ({ c: convoy(), s: seated() }));
-  const looks = evalInApp('({ lid: window.__interior.state().lids.driver, scope: window.__periscope.driver.head().at, eye: window.__seats.eye("driver") })');
-  check('Practice → Head out raises the driver\'s seat: the eyes come up over the roof in the hatch, the lid lies open, the periscope is down, the view clear',
-    up.c.shown && up.s.mine === 'driver' && up.s.head[1] > roofTop + 0.01 && up.s.fade === 0 && looks.lid && looks.scope[1] < roofTop + 0.04 &&
-      looks.eye[1] - downEye[1] > 0.25 && flatGap(up.s.head, looks.eye) < 0.08,
-    `seat ${up.s.mine}, head ${fmt(up.s.head)}, eye point ${fmt(looks.eye)} (down ${fmt(downEye)}), fade ${up.s.fade}, lid open ${looks.lid}, periscope head at ${looks.scope[1].toFixed(3)}`);
+  const up = await waitFor(
+    'the seat raised and the view clear',
+    () => {
+      const c = convoy();
+      const s = seated();
+      return c.shown && s.fade === 0 && s.head[1] > roofTop + 0.01 && { c, s };
+    },
+    10000,
+  ).catch(() => ({ c: convoy(), s: seated() }));
+  const looks = evalInApp(
+    '({ lid: window.__interior.state().lids.driver, scope: window.__periscope.driver.head().at, eye: window.__seats.eye("driver") })',
+  );
+  check(
+    "Practice → Head out raises the driver's seat: the eyes come up over the roof in the hatch, the lid lies open, the periscope is down, the view clear",
+    up.c.shown &&
+      up.s.mine === 'driver' &&
+      up.s.head[1] > roofTop + 0.01 &&
+      up.s.fade === 0 &&
+      looks.lid &&
+      looks.scope[1] < roofTop + 0.04 &&
+      looks.eye[1] - downEye[1] > 0.25 &&
+      flatGap(up.s.head, looks.eye) < 0.08,
+    `seat ${up.s.mine}, head ${fmt(up.s.head)}, eye point ${fmt(looks.eye)} (down ${fmt(downEye)}), fade ${up.s.fade}, lid open ${looks.lid}, periscope head at ${looks.scope[1].toFixed(3)}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([looks.eye[0], looks.eye[1] - 0.4, looks.eye[2] - 6]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-convoy.png'], {});
@@ -4212,10 +6513,23 @@ async function theConvoySeat() {
   await take('controller-right', 'tillerRight');
   handTo('controller-left', handle('tillerLeft', -15));
   handTo('controller-right', handle('tillerRight', -15));
-  const pulled = await waitFor('both tillers pulled back by their convoy grips', () => { const s = station(); return s.left < -0.4 && s.right < -0.4 && s; }, 5000).catch(() => station());
-  check('Raised, both hands take the tillers by their convoy grips, up where the hands rest, and pull them back',
-    pulled.heldBy.tillerLeft === 'left' && pulled.heldBy.tillerRight === 'right' && pulled.left < -0.4 && pulled.right < -0.4 && looks.eye[1] - gripAt[1] < 0.55,
-    `held by ${pulled.heldBy.tillerLeft} and ${pulled.heldBy.tillerRight}, tillers ${pulled.left.toFixed(2)} and ${pulled.right.toFixed(2)}, grip ${(looks.eye[1] - gripAt[1]).toFixed(2)} m under the eyes`);
+  const pulled = await waitFor(
+    'both tillers pulled back by their convoy grips',
+    () => {
+      const s = station();
+      return s.left < -0.4 && s.right < -0.4 && s;
+    },
+    5000,
+  ).catch(() => station());
+  check(
+    'Raised, both hands take the tillers by their convoy grips, up where the hands rest, and pull them back',
+    pulled.heldBy.tillerLeft === 'left' &&
+      pulled.heldBy.tillerRight === 'right' &&
+      pulled.left < -0.4 &&
+      pulled.right < -0.4 &&
+      looks.eye[1] - gripAt[1] < 0.55,
+    `held by ${pulled.heldBy.tillerLeft} and ${pulled.heldBy.tillerRight}, tillers ${pulled.left.toFixed(2)} and ${pulled.right.toFixed(2)}, grip ${(looks.eye[1] - gripAt[1]).toFixed(2)} m under the eyes`,
+  );
   squeeze('controller-left', 0);
   squeeze('controller-right', 0);
   iwsdk(['xr', 'set-device-state'], {});
@@ -4225,28 +6539,50 @@ async function theConvoySeat() {
   evalInApp('(window.__turret.forward(), true)');
   await sleep(200);
   evalInApp('(window.__turret.crank(10), true)');
-  const turned = await waitFor('the turret turned 20° left', () => {
-    const t = evalInApp('({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops })');
-    return t.yaw > 19 && t;
-  }, 3000, 100).catch(() => evalInApp('({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops })'));
-  check('Head out, the crank still turns the turret 20° left, past the driver\'s hatch (the gun stop is off)',
-    turned.yaw > 19 && turned.stops === 0, `turret ${turned.yaw.toFixed(1)}° left, stops ${turned.stops}`);
+  const turned = await waitFor(
+    'the turret turned 20° left',
+    () => {
+      const t = evalInApp('({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops })');
+      return t.yaw > 19 && t;
+    },
+    3000,
+    100,
+  ).catch(() => evalInApp('({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops })'));
+  check(
+    "Head out, the crank still turns the turret 20° left, past the driver's hatch (the gun stop is off)",
+    turned.yaw > 19 && turned.stops === 0,
+    `turret ${turned.yaw.toFixed(1)}° left, stops ${turned.stops}`,
+  );
   evalInApp('(window.__turret.forward(), true)');
 
   await menuButtonPress();
   await practice('headOut');
-  const down = await waitFor('the seat lowered', () => { const c = convoy(); const s = seated(); return !c.shown && s.fade === 0 && s.head[1] < roofTop - 0.1 && { c, s }; }, 10000)
-    .catch(() => ({ c: convoy(), s: seated() }));
+  const down = await waitFor(
+    'the seat lowered',
+    () => {
+      const c = convoy();
+      const s = seated();
+      return !c.shown && s.fade === 0 && s.head[1] < roofTop - 0.1 && { c, s };
+    },
+    10000,
+  ).catch(() => ({ c: convoy(), s: seated() }));
   // Raising the seat opened the hatch (docs/hatches.md): it stays open until its lever shuts it ("Lower seat ... Close hatch").
-  check('Head out again lowers the seat: the eyes back under the roof, the hatch left open for its latch to shut',
-    !down.c.shown && down.s.head[1] < roofTop - 0.1 && evalInApp('window.__interior.state().lids.driver') && evalInApp('window.__hatches.state().wanted.driver'),
-    `head ${fmt(down.s.head)}, lid open ${evalInApp('window.__interior.state().lids.driver')}`);
+  check(
+    'Head out again lowers the seat: the eyes back under the roof, the hatch left open for its latch to shut',
+    !down.c.shown &&
+      down.s.head[1] < roofTop - 0.1 &&
+      evalInApp('window.__interior.state().lids.driver') &&
+      evalInApp('window.__hatches.state().wanted.driver'),
+    `head ${fmt(down.s.head)}, lid open ${evalInApp('window.__interior.state().lids.driver')}`,
+  );
 
   // The seat lever, right of the cushion: drawn leaning forward where the hand finds it; pull it back to raise the seat, and again to lower it.
   const resting = convoy();
-  check('The seat lever is drawn leaning forward at rest, where its grip is',
-    Math.abs(resting.drawn - resting.lever) < 0.01 && resting.lever > 40 * Math.PI / 180,
-    `lever ${(resting.lever * 180 / Math.PI).toFixed(1)}°, drawn ${(resting.drawn * 180 / Math.PI).toFixed(1)}°`);
+  check(
+    'The seat lever is drawn leaning forward at rest, where its grip is',
+    Math.abs(resting.drawn - resting.lever) < 0.01 && resting.lever > (40 * Math.PI) / 180,
+    `lever ${((resting.lever * 180) / Math.PI).toFixed(1)}°, drawn ${((resting.drawn * 180) / Math.PI).toFixed(1)}°`,
+  );
   const settled = [];
   for (const want of [true, false]) {
     const lever = evalInApp('window.__convoy.lever()');
@@ -4255,18 +6591,31 @@ async function theConvoySeat() {
     squeeze('controller-right', 1);
     await waitFor('the hand on the seat lever', () => convoy().held, 3000, 100).catch(() => {});
     handTo('controller-right', [lever[0], lever[1] + 0.045, lever[2] + 0.085]);
-    const moved = await waitFor(`the seat ${want ? 'up' : 'down'} by its lever`, () => { const c = convoy(); return c.shown === want && c; }, 8000).catch(() => convoy());
+    const moved = await waitFor(
+      `the seat ${want ? 'up' : 'down'} by its lever`,
+      () => {
+        const c = convoy();
+        return c.shown === want && c;
+      },
+      8000,
+    ).catch(() => convoy());
     squeeze('controller-right', 0);
-    check(`Pulling the seat lever back ${want ? 'raises' : 'lowers'} the seat, the lever drawn where the hand has it`, moved.shown === want && Math.abs(moved.drawn - moved.lever) < 0.01, `lever ${(moved.lever * 180 / Math.PI).toFixed(1)}°, drawn ${(moved.drawn * 180 / Math.PI).toFixed(1)}°, held ${moved.held}, seat ${moved.shown ? 'up' : 'down'}`);
+    check(
+      `Pulling the seat lever back ${want ? 'raises' : 'lowers'} the seat, the lever drawn where the hand has it`,
+      moved.shown === want && Math.abs(moved.drawn - moved.lever) < 0.01,
+      `lever ${((moved.lever * 180) / Math.PI).toFixed(1)}°, drawn ${((moved.drawn * 180) / Math.PI).toFixed(1)}°, held ${moved.held}, seat ${moved.shown ? 'up' : 'down'}`,
+    );
     iwsdk(['xr', 'set-device-state'], {});
     await waitFor('the view clear', () => seated().fade === 0, 5000).catch(() => {});
     // One pull, one move: the seat moving under the hand still holding the lever doesn't move it back.
     await sleep(1000);
     settled.push(convoy());
   }
-  check('Each pull of the seat lever moves the seat once: it stays where the pull left it once let go',
+  check(
+    'Each pull of the seat lever moves the seat once: it stays where the pull left it once let go',
     settled[0].wanted && settled[0].shown && !settled[1].wanted && !settled[1].shown,
-    `after raising: wanted ${settled[0].wanted}, shown ${settled[0].shown}; after lowering: wanted ${settled[1].wanted}, shown ${settled[1].shown}`);
+    `after raising: wanted ${settled[0].wanted}, shown ${settled[0].shown}; after lowering: wanted ${settled[1].wanted}, shown ${settled[1].shown}`,
+  );
 }
 
 /**
@@ -4287,18 +6636,26 @@ async function theHatchLatches() {
   /** Take `hatch`'s latch with `device`'s hand and move it to `toDeg`; let go once its hatch is as wanted. */
   const work = async (device, hatch, toDeg, open) => {
     const side = device === 'controller-left' ? 'left' : 'right';
-    const grip = () => evalInApp(`(() => { const s = window.__debug.world.player.gripSpaces.${side}; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`);
+    const grip = () =>
+      evalInApp(
+        `(() => { const s = window.__debug.world.player.gripSpaces.${side}; s.updateWorldMatrix(true, false); return s.getWorldPosition(s.position.clone()).toArray(); })()`,
+      );
     // Squeeze only once the hand has stopped on the handle: taken on the way there, the latch keeps the hand's angle
     // off it (the kit never makes a lever jump to the hand). The grip pose ends a few cm off the point it is sent to.
     let sent = latch(hatch);
     handTo(device, sent);
     let last = null;
-    await waitFor(`the ${side} hand still at the ${hatch}'s hatch latch`, () => {
-      const g = grip();
-      const still = last !== null && Math.hypot(g[0] - last[0], g[1] - last[1], g[2] - last[2]) < 0.001;
-      last = g;
-      return still && Math.hypot(g[0] - sent[0], g[1] - sent[1], g[2] - sent[2]) < 0.08;
-    }, 10000, 1000).catch(() => {});
+    await waitFor(
+      `the ${side} hand still at the ${hatch}'s hatch latch`,
+      () => {
+        const g = grip();
+        const still = last !== null && Math.hypot(g[0] - last[0], g[1] - last[1], g[2] - last[2]) < 0.001;
+        last = g;
+        return still && Math.hypot(g[0] - sent[0], g[1] - sent[1], g[2] - sent[2]) < 0.08;
+      },
+      10000,
+      1000,
+    ).catch(() => {});
     squeeze(device, 1);
     await waitFor(`the hand on the ${hatch}'s hatch latch`, () => hatches().held[hatch], 3000, 100).catch(() => {});
     const held = hatches().held[hatch];
@@ -4314,16 +6671,37 @@ async function theHatchLatches() {
       sent = [sent[0] + b[0] - a[0], sent[1] + b[1] - a[1], sent[2] + b[2] - a[2]];
       handTo(device, sent, 0.3);
       trace.push(`${now.toFixed(0)}→${next.toFixed(0)}`);
-      await waitFor(`the ${hatch}'s hatch latch on to ${next.toFixed(0)}°`, () => Math.abs(deg(hatches().latches[hatch]) - next) < 4, 5000, 200).catch(() => {});
+      await waitFor(
+        `the ${hatch}'s hatch latch on to ${next.toFixed(0)}°`,
+        () => Math.abs(deg(hatches().latches[hatch]) - next) < 4,
+        5000,
+        200,
+      ).catch(() => {});
     }
-    const moved = await waitFor(`the ${hatch}'s hatch ${open ? 'open' : 'shut'}`, () => { const h = hatches(); return h.wanted[hatch] === open && h; }, 5000).catch(() => hatches());
+    const moved = await waitFor(
+      `the ${hatch}'s hatch ${open ? 'open' : 'shut'}`,
+      () => {
+        const h = hatches();
+        return h.wanted[hatch] === open && h;
+      },
+      5000,
+    ).catch(() => hatches());
     squeeze(device, 0);
     iwsdk(['xr', 'set-device-state'], {});
-    const swung = await waitFor(`the ${hatch}'s lid ${open ? 'open' : 'shut'} and its latch in its notch`, () => {
-      const h = hatches();
-      const l = lids();
-      return h.lids[hatch] === (open ? 1 : 0) && l.lids[hatch] === open && !h.held[hatch] && Math.abs(h.latches[hatch] - (open ? 90 : 0) * Math.PI / 180) < 0.01 && { h, l };
-    }, 5000).catch(() => ({ h: hatches(), l: lids() }));
+    const swung = await waitFor(
+      `the ${hatch}'s lid ${open ? 'open' : 'shut'} and its latch in its notch`,
+      () => {
+        const h = hatches();
+        const l = lids();
+        return (
+          h.lids[hatch] === (open ? 1 : 0) &&
+          l.lids[hatch] === open &&
+          !h.held[hatch] &&
+          Math.abs(h.latches[hatch] - ((open ? 90 : 0) * Math.PI) / 180) < 0.01 && { h, l }
+        );
+      },
+      5000,
+    ).catch(() => ({ h: hatches(), l: lids() }));
     return { held, moved, swung, trace: trace.join(' ') };
   };
 
@@ -4331,17 +6709,30 @@ async function theHatchLatches() {
   await sleep(300);
   const start = hatches();
   const shut = await work('controller-left', 'driver', 3, false);
-  check("Turning the driver's hatch latch back along the rim shuts their hatch: the lid swings shut, the daylight goes, the latch left in its notch",
-    start.wanted.driver && shut.held && !shut.moved.wanted.driver && !shut.swung.l.lids.driver && !shut.swung.l.look.driverHatch &&
-      Math.abs(shut.swung.h.drawn.driver - shut.swung.h.latches.driver) < 0.01 && shut.swung.h.choice !== 'both',
-    `held ${shut.held}, wanted ${shut.moved.wanted.driver}, lid ${shut.swung.h.lids.driver}, latch ${deg(shut.swung.h.latches.driver).toFixed(1)}° (drawn ${deg(shut.swung.h.drawn.driver).toFixed(1)}°), menu shows ${shut.swung.h.choice}; steps ${shut.trace}`);
+  check(
+    "Turning the driver's hatch latch back along the rim shuts their hatch: the lid swings shut, the daylight goes, the latch left in its notch",
+    start.wanted.driver &&
+      shut.held &&
+      !shut.moved.wanted.driver &&
+      !shut.swung.l.lids.driver &&
+      !shut.swung.l.look.driverHatch &&
+      Math.abs(shut.swung.h.drawn.driver - shut.swung.h.latches.driver) < 0.01 &&
+      shut.swung.h.choice !== 'both',
+    `held ${shut.held}, wanted ${shut.moved.wanted.driver}, lid ${shut.swung.h.lids.driver}, latch ${deg(shut.swung.h.latches.driver).toFixed(1)}° (drawn ${deg(shut.swung.h.drawn.driver).toFixed(1)}°), menu shows ${shut.swung.h.choice}; steps ${shut.trace}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(latch('driver')) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-driver.png'], {});
   const opened = await work('controller-left', 'driver', 87, true);
-  check("Turning it out from the hatch opens it again: the lid swings aside and the daylight comes in",
-    opened.held && opened.moved.wanted.driver && opened.swung.l.lids.driver && opened.swung.l.look.driverHatch && opened.swung.h.lids.driver === 1,
-    `held ${opened.held}, wanted ${opened.moved.wanted.driver}, lid ${opened.swung.h.lids.driver}, latch ${deg(opened.swung.h.latches.driver).toFixed(1)}°; steps ${opened.trace}`);
+  check(
+    'Turning it out from the hatch opens it again: the lid swings aside and the daylight comes in',
+    opened.held &&
+      opened.moved.wanted.driver &&
+      opened.swung.l.lids.driver &&
+      opened.swung.l.look.driverHatch &&
+      opened.swung.h.lids.driver === 1,
+    `held ${opened.held}, wanted ${opened.moved.wanted.driver}, lid ${opened.swung.h.lids.driver}, latch ${deg(opened.swung.h.latches.driver).toFixed(1)}°; steps ${opened.trace}`,
+  );
 
   // Head out, the hatch can't be shut under the driver's head.
   evalInApp('(window.__convoy.headOut(true), true)');
@@ -4349,8 +6740,11 @@ async function theHatchLatches() {
   const refused = evalInApp("window.__hatches.set('driver', false)");
   await sleep(500);
   const stillOpen = hatches();
-  check("With the seat raised, the driver's hatch won't shut",
-    refused === false && stillOpen.open.driver && stillOpen.lids.driver === 1, `set gave ${refused}, open ${stillOpen.open.driver}, lid ${stillOpen.lids.driver}`);
+  check(
+    "With the seat raised, the driver's hatch won't shut",
+    refused === false && stillOpen.open.driver && stillOpen.lids.driver === 1,
+    `set gave ${refused}, open ${stillOpen.open.driver}, lid ${stillOpen.lids.driver}`,
+  );
   evalInApp('(window.__convoy.headOut(false), true)');
   await waitFor('the seat lowered', () => !evalInApp('window.__convoy.state().shown') && seated().fade === 0, 10000).catch(() => {});
 
@@ -4363,10 +6757,16 @@ async function theHatchLatches() {
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hatch-gunner.png'], {});
   const gunnerShut = await work('controller-left', 'gunner', 3, false);
-  check("In the gunner's seat, their hatch latch turned out opens their hatch and turned back shuts it",
-    gunnerOpen.held && gunnerOpen.swung.l.lids.gunner && gunnerOpen.swung.l.look.gunnerHatch && gunnerShut.held && !gunnerShut.swung.l.lids.gunner &&
+  check(
+    "In the gunner's seat, their hatch latch turned out opens their hatch and turned back shuts it",
+    gunnerOpen.held &&
+      gunnerOpen.swung.l.lids.gunner &&
+      gunnerOpen.swung.l.look.gunnerHatch &&
+      gunnerShut.held &&
+      !gunnerShut.swung.l.lids.gunner &&
       !gunnerShut.swung.l.look.gunnerHatch,
-    `opened: held ${gunnerOpen.held}, lid ${gunnerOpen.swung.h.lids.gunner}; shut: held ${gunnerShut.held}, lid ${gunnerShut.swung.h.lids.gunner}; steps ${gunnerOpen.trace} / ${gunnerShut.trace}`);
+    `opened: held ${gunnerOpen.held}, lid ${gunnerOpen.swung.h.lids.gunner}; shut: held ${gunnerShut.held}, lid ${gunnerShut.swung.h.lids.gunner}; steps ${gunnerOpen.trace} / ${gunnerShut.trace}`,
+  );
   // Leave both hatches shut, as the game starts, and the driver's seat.
   evalInApp("(window.__hatches.set('driver', false), window.__seats.ask('driver'), true)");
   await waitFor("the driver's seat again", () => seated().mine === 'driver' && seated().fade === 0, 8000).catch(() => {});
@@ -4392,9 +6792,13 @@ async function partThree() {
   // The driving steps' sounds (the rest are checked in part 5 with the
   // tank's sounds).
   const heard = evalInApp('window.__audio.state().heard');
-  check('The drive was heard: gears going in, the engine catching and stalling',
+  check(
+    'The drive was heard: gears going in, the engine catching and stalling',
     heard.clunk >= 1 && heard.catch >= 1 && heard.stall >= 1,
-    Object.entries(heard).map(([id, n]) => `${id} ${n}`).join(', '));
+    Object.entries(heard)
+      .map(([id, n]) => `${id} ${n}`)
+      .join(', '),
+  );
 
   // 6zh. The map-reading course (F2.12).
   await theMapCourse();
@@ -4458,66 +6862,121 @@ async function theCaptureTheFlag() {
   await menuClick('menu-ctf-size-3');
   // Base guns are off by default since 2026-12-12 (docs/ctf.md, "Breaking a defence"): on for this practice's check.
   await menuClick('menu-ctf-guns-on');
-  const sized = await waitFor('3 a side, guns on', () => ctf().settings.size === 3 && ctf().settings.guns === true && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'), 5000).catch(() => false);
+  const sized = await waitFor(
+    '3 a side, guns on',
+    () => ctf().settings.size === 3 && ctf().settings.guns === true && evalInApp('window.__gameMenu.selected("menu-ctf-size-3")'),
+    5000,
+  ).catch(() => false);
   await menuClick('menu-ctf-practice-their-flag');
-  const on = await waitFor('the match on, by their flag', () => {
-    const s = ctf();
-    const m = evalInApp('window.__map.state()');
-    return m.drawn === 'two-farms' && s.phase === 'on' && s.size === 3 && s;
-  }, 60000, 500).catch(() => ctf());
+  const on = await waitFor(
+    'the match on, by their flag',
+    () => {
+      const s = ctf();
+      const m = evalInApp('window.__map.state()');
+      return m.drawn === 'two-farms' && s.phase === 'on' && s.size === 3 && s;
+    },
+    60000,
+    500,
+  ).catch(() => ctf());
   const tank = evalInApp('window.__drive.state()');
   const theirs = on.flags?.[1] ?? { x: 0, z: 0 };
   const near = Math.hypot(tank.x - theirs.x, tank.z - theirs.z);
   const guns = (on.drawn?.guns ?? []).map((g) => `${g.team}${g.alive ? '+' : '-'}`).join(',');
-  check('Missions → Team size 3 → Flag practice → At their flag: the tank parked by their flag on Two Farms, both masts flying, our guns in, theirs out',
-    sized !== false && on.phase === 'on' && near < 30 && on.flags[1].at === 'home' && on.drawn.mastFlag.every(Boolean) && guns === '0+,0+,1-,1-',
-    `phase ${on.phase}, ${near.toFixed(1)} m from their flag, masts ${on.drawn?.mastFlag}, guns ${guns}, "${on.line}"`);
+  check(
+    'Missions → Team size 3 → Flag practice → At their flag: the tank parked by their flag on Two Farms, both masts flying, our guns in, theirs out',
+    sized !== false &&
+      on.phase === 'on' &&
+      near < 30 &&
+      on.flags[1].at === 'home' &&
+      on.drawn.mastFlag.every(Boolean) &&
+      guns === '0+,0+,1-,1-',
+    `phase ${on.phase}, ${near.toFixed(1)} m from their flag, masts ${on.drawn?.mastFlag}, guns ${guns}, "${on.line}"`,
+  );
 
   // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
   evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
   // On the way, the zone and the countdown (docs/ctf-zone.md): the board counts the take down, the flag comes down its mast and the ring fills.
-  const taking = await waitFor('the take counted down', () => {
-    const s = ctf();
-    const first = evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""');
-    return s.flags[1].by === 0 && s.drawn.flagDown[1] > 0.2 && s.drawn.ringFill[1] > 0 && /^Taking their flag: [1-5] s, stay halted$/.test(first) ? { s, first } : null;
-  }, 15000, 100).catch(() => ({ s: ctf(), first: evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""') }));
-  check('Halted in their ring, the board counts the take down, the flag comes down its mast and the ring fills with our colour',
-    taking.s.flags[1].by === 0 && taking.s.drawn.flagDown[1] > 0.2 && taking.s.drawn.ringFill[1] > 0 && /^Taking their flag/.test(taking.first),
-    `by ${taking.s.flags[1].by}, progress ${taking.s.flags[1].progress.toFixed(2)}, flag down ${taking.s.drawn.flagDown[1].toFixed(2)} m, fill ${taking.s.drawn.ringFill[1]}, board "${taking.first}"`);
-  const aboard = await waitFor('their flag aboard', () => {
-    const s = ctf();
-    return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
-  }, 20000, 250).catch(() => ctf());
+  const taking = await waitFor(
+    'the take counted down',
+    () => {
+      const s = ctf();
+      const first = evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""');
+      return s.flags[1].by === 0 &&
+        s.drawn.flagDown[1] > 0.2 &&
+        s.drawn.ringFill[1] > 0 &&
+        /^Taking their flag: [1-5] s, stay halted$/.test(first)
+        ? { s, first }
+        : null;
+    },
+    15000,
+    100,
+  ).catch(() => ({ s: ctf(), first: evalInApp('window.__crewBoard.text().tasks[0]?.text ?? ""') }));
+  check(
+    'Halted in their ring, the board counts the take down, the flag comes down its mast and the ring fills with our colour',
+    taking.s.flags[1].by === 0 &&
+      taking.s.drawn.flagDown[1] > 0.2 &&
+      taking.s.drawn.ringFill[1] > 0 &&
+      /^Taking their flag/.test(taking.first),
+    `by ${taking.s.flags[1].by}, progress ${taking.s.flags[1].progress.toFixed(2)}, flag down ${taking.s.drawn.flagDown[1].toFixed(2)} m, fill ${taking.s.drawn.ringFill[1]}, board "${taking.first}"`,
+  );
+  const aboard = await waitFor(
+    'their flag aboard',
+    () => {
+      const s = ctf();
+      return s.flags[1].at === 'carried' && s.flags[1].carrier === 0 && s;
+    },
+    20000,
+    250,
+  ).catch(() => ctf());
   // The board's log is capped, so the newest few calls, not a slice from an old length.
   const said = evalInApp('window.__crewBoard.calls().slice(-6).map((c) => c.text)');
-  check('Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
+  check(
+    'Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
     aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
-    `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`);
+    `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`,
+  );
   // The commander's calls for them (asked for whether or not this page's audio runs): the brief as it began, then the flag.
-  const asked = await waitFor('the commander asked to call the flag', () => {
-    const keys = evalInApp('window.__commander.askedKeys()');
-    return keys.includes('ctf-brief') && keys.includes('ctf-flag-aboard') ? keys : null;
-  }, 5000).catch(() => evalInApp('window.__commander.askedKeys()'));
-  check('The commander calls the brief as the match begins and "Flag\'s aboard!" as it comes aboard',
+  const asked = await waitFor(
+    'the commander asked to call the flag',
+    () => {
+      const keys = evalInApp('window.__commander.askedKeys()');
+      return keys.includes('ctf-brief') && keys.includes('ctf-flag-aboard') ? keys : null;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__commander.askedKeys()'));
+  check(
+    'The commander calls the brief as the match begins and "Flag\'s aboard!" as it comes aboard',
     asked.indexOf('ctf-brief') >= 0 && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'),
-    `asked [${asked.join(', ')}]`);
+    `asked [${asked.join(', ')}]`,
+  );
   // The carrier's smoke mortar (docs/ctf.md, "Getting away"): two clouds laid by the tank as the flag came aboard, drawn on this page.
-  const smoked = await waitFor('the carrier\'s smoke drawn', () => {
-    const t = evalInApp('window.__drive.state()');
-    const near = evalInApp('window.__smoke.clouds()').filter((c) => Math.hypot(c.laidX - t.x, c.laidZ - t.z) < 45);
-    return ctf().smoke.length >= 6 && near.length >= 2 ? near : null;
-  }, 5000).catch(() => null);
-  check('Taking the flag fires the carrier\'s smoke mortar: two clouds laid by the tank, drawn on the page', smoked !== null,
-    smoked ? '' : `match smoke [${ctf().smoke.join(', ')}], clouds ${JSON.stringify(evalInApp('window.__smoke.clouds()'))}`);
+  const smoked = await waitFor(
+    "the carrier's smoke drawn",
+    () => {
+      const t = evalInApp('window.__drive.state()');
+      const near = evalInApp('window.__smoke.clouds()').filter((c) => Math.hypot(c.laidX - t.x, c.laidZ - t.z) < 45);
+      return ctf().smoke.length >= 6 && near.length >= 2 ? near : null;
+    },
+    5000,
+  ).catch(() => null);
+  check(
+    "Taking the flag fires the carrier's smoke mortar: two clouds laid by the tank, drawn on the page",
+    smoked !== null,
+    smoked ? '' : `match smoke [${ctf().smoke.join(', ')}], clouds ${JSON.stringify(evalInApp('window.__smoke.clouds()'))}`,
+  );
 
   // Wrecks (docs/ctf.md): the row on the Missions page, and the crew's replaced tank leaving smaller remains.
   await menuButtonPress();
   evalInApp("window.__gameMenu.showTab('missions')");
   await sleep(Math.max(600, 3 * slowestFrameMs()));
   const missions = evalInApp("window.__debug.world.getSceneObject('menu-panel').getElementById('page-missions').size.value[1]");
-  const lit = evalInApp('window.__gameMenu.selected("menu-ctf-remains-on")') && !evalInApp('window.__gameMenu.selected("menu-ctf-remains-off")');
-  check(`The Missions page, with its Wrecks row, fits the menu's ${PAGES_HEIGHT} px page height; Leave remains lit`,
-    missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true, `${Math.round(missions)} px, lit ${lit}`);
+  const lit =
+    evalInApp('window.__gameMenu.selected("menu-ctf-remains-on")') && !evalInApp('window.__gameMenu.selected("menu-ctf-remains-off")');
+  check(
+    `The Missions page, with its Wrecks row, fits the menu's ${PAGES_HEIGHT} px page height; Leave remains lit`,
+    missions <= PAGES_HEIGHT + 0.5 && lit && ctf().settings.remains === true,
+    `${Math.round(missions)} px, lit ${lit}`,
+  );
   await menuButtonPress();
   const knocked = evalInApp('window.__drive.state()');
   // What the crew is told from here (docs/ctf.md, "What the crew is told"): the calls asked and the board's notes after these.
@@ -4525,60 +6984,131 @@ async function theCaptureTheFlag() {
   const boardBefore = evalInApp('Math.max(0, ...window.__crewBoard.calls().map((c) => c.id))');
   // Disabled (docs/ctf.md, "Disabled"): a track broken, the tank fights on and its 30 s clock runs; knocked out meanwhile, the clock runs on from the disablement.
   evalInApp("(window.__damage.test('track'), true)");
-  const disabled = await waitFor('the crew\'s tank disabled', () => { const s = ctf(); return s.crewDown > 2 && s; }, 8000, 200).catch(() => ctf());
+  const disabled = await waitFor(
+    "the crew's tank disabled",
+    () => {
+      const s = ctf();
+      return s.crewDown > 2 && s;
+    },
+    8000,
+    200,
+  ).catch(() => ctf());
   const asked2 = evalInApp('window.__commander.askedKeys()');
-  check('A broken track disables the crew\'s tank: still fighting, its 30 s to a new tank running, on the board and called',
-    disabled.crewDown > 2 && disabled.crewOut === false && evalInApp('window.__damage.state().out') === false && asked2.includes('ctf-disabled'),
-    `crew down ${disabled.crewDown}, out ${disabled.crewOut}, asked [${asked2.join(', ')}]`);
+  check(
+    "A broken track disables the crew's tank: still fighting, its 30 s to a new tank running, on the board and called",
+    disabled.crewDown > 2 &&
+      disabled.crewOut === false &&
+      evalInApp('window.__damage.state().out') === false &&
+      asked2.includes('ctf-disabled'),
+    `crew down ${disabled.crewDown}, out ${disabled.crewOut}, asked [${asked2.join(', ')}]`,
+  );
   const disabledAt = disabled.time - disabled.crewDown;
   for (let k = 0; k < 4 && !evalInApp('window.__damage.state().out'); k++) evalInApp("(window.__damage.test('engine'), true)");
-  const out = await waitFor('the crew\'s tank knocked out', () => { const s = ctf(); return s.crewOut && s; }, 5000, 100).catch(() => ctf());
-  const back = await waitFor("the crew's replacement tank", () => { const s = ctf(); return s.wrecks.length === 4 && s.crewDown < 0 && s; }, 60000, 500).catch(() => ctf());
-  check('Knocked out after the disablement, the new tank still comes 30 s from the disablement',
+  const out = await waitFor(
+    "the crew's tank knocked out",
+    () => {
+      const s = ctf();
+      return s.crewOut && s;
+    },
+    5000,
+    100,
+  ).catch(() => ctf());
+  const back = await waitFor(
+    "the crew's replacement tank",
+    () => {
+      const s = ctf();
+      return s.wrecks.length === 4 && s.crewDown < 0 && s;
+    },
+    60000,
+    500,
+  ).catch(() => ctf());
+  check(
+    'Knocked out after the disablement, the new tank still comes 30 s from the disablement',
     out.crewOut === true && out.crewDown > disabled.crewDown && back.crewDown < 0 && back.time - disabledAt < 33,
-    `knocked out ${out.crewOut} at ${out.crewDown?.toFixed(1)} s down, back ${(back.time - disabledAt).toFixed(1)} s after the disablement`);
+    `knocked out ${out.crewOut} at ${out.crewDown?.toFixed(1)} s down, back ${(back.time - disabledAt).toFixed(1)} s after the disablement`,
+  );
   // Nothing of stalling or restarting with the engine or tank knocked out, and the knock-out and new tank said by capture the flag alone.
-  const asksSince = () => evalInApp('window.__commander.askedKeys()').slice(-Math.max(1, evalInApp('window.__commander.asked()') - askedBefore));
-  const keysSince = await waitFor('the new tank called', () => { const k = asksSince(); return k.includes('ctf-back-in') && k; }, 3000, 100).catch(() => asksSince());
+  const asksSince = () =>
+    evalInApp('window.__commander.askedKeys()').slice(-Math.max(1, evalInApp('window.__commander.asked()') - askedBefore));
+  const keysSince = await waitFor(
+    'the new tank called',
+    () => {
+      const k = asksSince();
+      return k.includes('ctf-back-in') && k;
+    },
+    3000,
+    100,
+  ).catch(() => asksSince());
   const notesSince = evalInApp(`window.__crewBoard.calls().filter((c) => c.id > ${boardBefore}).map((c) => c.text)`);
   const noisy = notesSince.filter((t) => /Engine stalled|Engine knocked out|It won't fire|Repaired:|Repair to fight on/.test(t));
-  check('Knocked out in capture the flag, nothing is said of stalling or restarting, and only capture the flag says the knock-out and the new tank',
-    noisy.length === 0 && !keysSince.some((k) => k === 'stalled' || k === 'lost' || k === 'repaired') && keysSince.includes('ctf-knocked-out') && keysSince.includes('ctf-back-in'),
-    `asked [${keysSince.join(', ')}], noisy notes [${noisy.join(' | ')}]`);
-  const remainsDrawn = await waitFor('the remains drawn', () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1, 5000).catch(() => false);
+  check(
+    'Knocked out in capture the flag, nothing is said of stalling or restarting, and only capture the flag says the knock-out and the new tank',
+    noisy.length === 0 &&
+      !keysSince.some((k) => k === 'stalled' || k === 'lost' || k === 'repaired') &&
+      keysSince.includes('ctf-knocked-out') &&
+      keysSince.includes('ctf-back-in'),
+    `asked [${keysSince.join(', ')}], noisy notes [${noisy.join(' | ')}]`,
+  );
+  const remainsDrawn = await waitFor(
+    'the remains drawn',
+    () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1,
+    5000,
+  ).catch(() => false);
   const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
   const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);
   // (Whole wrecks are only the AI tanks still down, so their count is logged, not checked.)
-  check("Knocked out, the crew's tank comes back and leaves smaller remains where it was",
+  check(
+    "Knocked out, the crew's tank comes back and leaves smaller remains where it was",
     back.wrecks.length === 4 && back.wrecks[3] === 0 && where < 5 && remainsDrawn === true,
-    `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`);
+    `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-ctf-stop');
-  const gone = await waitFor('the match stopped', () => { const s = ctf(); return s.phase === 'off' && s; }, 8000).catch(() => ctf());
+  const gone = await waitFor(
+    'the match stopped',
+    () => {
+      const s = ctf();
+      return s.phase === 'off' && s;
+    },
+    8000,
+  ).catch(() => ctf());
   const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
-  check('Stop ends the match: every AI tank and gun goes, their flag back on its mast',
+  check(
+    'Stop ends the match: every AI tank and gun goes, their flag back on its mast',
     gone.phase === 'off' && hulls === 0 && gone.drawn.guns.every((g) => !g.alive) && gone.drawn.mastFlag.every(Boolean),
-    `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`);
+    `phase ${gone.phase}, enemy hulls ${hulls}, guns ${gone.drawn.guns.map((g) => g.alive)}, masts ${gone.drawn.mastFlag}`,
+  );
 
   // The spawns (docs/ctf-spawns.md): a full match at 5 a side starts one tank at each side spawn and three at the back, the crew's at the rear of that column.
   await menuClick('menu-ctf-size-5');
   await menuClick('menu-ctf-start');
-  const started = await waitFor('a 5-a-side match on', () => {
-    const s = ctf();
-    // Fight ids 0 to 9 are the tanks (10 to 13 the base guns); read as soon as they're placed, before they drive far.
-    const tanks = evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10);
-    return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
-  }, 20000, 100).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
+  const started = await waitFor(
+    'a 5-a-side match on',
+    () => {
+      const s = ctf();
+      // Fight ids 0 to 9 are the tanks (10 to 13 the base guns); read as soon as they're placed, before they drive far.
+      const tanks = evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10);
+      return s.phase === 'on' && s.size === 5 && tanks.length === 10 && tanks;
+    },
+    20000,
+    100,
+  ).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
   const crewTank = evalInApp('window.__drive.state()');
   const spawnsOf = (team) => {
     const s = team === 0 ? 1 : -1;
-    const spots = [[0, 730], [-330, 660], [330, 660]].map(([x, z]) => [s * x, s * z]);
+    const spots = [
+      [0, 730],
+      [-330, 660],
+      [330, 660],
+    ].map(([x, z]) => [s * x, s * z]);
     return spots.map(([x, z]) => started.filter((u) => u.team === team && Math.hypot(u.x - x, u.z - z) < 70).length).join('/');
   };
-  check('Start at 5 a side: each team 3 at the back spawn, 1 at each side spawn, the crew at the rear of the back column',
+  check(
+    'Start at 5 a side: each team 3 at the back spawn, 1 at each side spawn, the crew at the rear of the back column',
     spawnsOf(0) === '3/1/1' && spawnsOf(1) === '3/1/1' && Math.hypot(crewTank.x, crewTank.z - 730) < 2,
-    `south ${spawnsOf(0)}, north ${spawnsOf(1)}, crew at (${crewTank.x.toFixed(1)}, ${crewTank.z.toFixed(1)})`);
+    `south ${spawnsOf(0)}, north ${spawnsOf(1)}, crew at (${crewTank.x.toFixed(1)}, ${crewTank.z.toFixed(1)})`,
+  );
   // Start closed the menu.
   await menuButtonPress();
   await menuClick('menu-ctf-stop');
@@ -4602,51 +7132,93 @@ async function theSkirmish() {
   evalInApp('(window.__damage.repair(), true)');
   await menuButtonPress();
   await menuClick('menu-skirmish-size-2');
-  const sized = await waitFor('2 a side', () => sk().size === 2 && evalInApp('window.__gameMenu.selected("menu-skirmish-size-2")'), 5000).catch(() => false);
+  const sized = await waitFor(
+    '2 a side',
+    () => sk().size === 2 && evalInApp('window.__gameMenu.selected("menu-skirmish-size-2")'),
+    5000,
+  ).catch(() => false);
   await menuClick('menu-skirmish-contact');
-  const on = await waitFor('the skirmish on', () => {
-    const s = sk();
-    const m = evalInApp('window.__map.state()');
-    return m.drawn === 'two-farms' && m.phase === 'shown' && (s.phase === 'hold' || s.phase === 'meet') && s.drawn.length === 3 && s;
-  }, 60000, 500).catch(() => sk());
+  const on = await waitFor(
+    'the skirmish on',
+    () => {
+      const s = sk();
+      const m = evalInApp('window.__map.state()');
+      return m.drawn === 'two-farms' && m.phase === 'shown' && (s.phase === 'hold' || s.phase === 'meet') && s.drawn.length === 3 && s;
+    },
+    60000,
+    500,
+  ).catch(() => sk());
   const hulls = evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count ?? -1");
   const allyHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
   const names = (on.drawn ?? []).map((d) => d.name).join(',');
-  check('Battle → Skirmish → 2 a side → Contact: Baker on our side, Tank A and B against us, drawn (the enemies instanced), their faces targets',
-    sized !== false && names === 'Baker,Tank A,Tank B' && on.drawn.filter((d) => d.enemy).length === 2 && hulls === 2 && allyHulls === 1
-      && on.faces.filter((f) => !f.off).length === 2,
-    `size ${on.size}, phase ${on.phase}, drawn ${names}, enemy hulls ${hulls}, ally hulls ${allyHulls}, faces on ${on.faces?.filter((f) => !f.off).length}`);
+  check(
+    'Battle → Skirmish → 2 a side → Contact: Baker on our side, Tank A and B against us, drawn (the enemies instanced), their faces targets',
+    sized !== false &&
+      names === 'Baker,Tank A,Tank B' &&
+      on.drawn.filter((d) => d.enemy).length === 2 &&
+      hulls === 2 &&
+      allyHulls === 1 &&
+      on.faces.filter((f) => !f.off).length === 2,
+    `size ${on.size}, phase ${on.phase}, drawn ${names}, enemy hulls ${hulls}, ally hulls ${allyHulls}, faces on ${on.faces?.filter((f) => !f.off).length}`,
+  );
 
   // Baker (id 1) sees Tank A (id 5) and fires until a hit knocks it out (each shot a die roll).
   const baker = 1;
   const tankA = 5;
-  const aliveA = () => { const f = sk().fight; return f.alive[f.ids.indexOf(tankA)]; };
+  const aliveA = () => {
+    const f = sk().fight;
+    return f.alive[f.ids.indexOf(tankA)];
+  };
   evalInApp(`(window.__units.fightSpot(${baker}, ${tankA}), true)`);
   for (let n = 0; n < 60 && aliveA(); n++) {
     evalInApp(`(window.__units.fightFire(${baker}, ${tankA}), true)`);
     await sleep(100);
   }
-  const out = await waitFor('Tank A knocked out', () => {
-    const s = sk();
-    const shot = evalInApp('window.__units.fightShots()').filter((x) => x.by === baker && x.at === tankA).pop();
-    return !aliveA() && s.drawn.find((d) => d.id === tankA)?.alive === false && shot && { s, shot };
-  }, 10000).catch(() => null);
+  const out = await waitFor(
+    'Tank A knocked out',
+    () => {
+      const s = sk();
+      const shot = evalInApp('window.__units.fightShots()')
+        .filter((x) => x.by === baker && x.at === tankA)
+        .pop();
+      return !aliveA() && s.drawn.find((d) => d.id === tankA)?.alive === false && shot && { s, shot };
+    },
+    10000,
+  ).catch(() => null);
   // Contact closed the menu: open it again to read the line (it is written while the menu is open).
   await menuButtonPress();
-  const line = await waitFor("the menu's line counting it", () => {
-    const t = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
-    return /them 1\b.*allies 1 knocked out/.test(t) && t;
-  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-skirmish-status')"));
-  check("Baker fires on Tank A until a hit knocks it out, drawn a wreck; the menu's line counts it",
-    out !== null && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 && /them 1\b.*allies 1 knocked out/.test(line),
-    out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`);
+  const line = await waitFor(
+    "the menu's line counting it",
+    () => {
+      const t = evalInApp("window.__gameMenu.text('menu-skirmish-status')");
+      return /them 1\b.*allies 1 knocked out/.test(t) && t;
+    },
+    5000,
+  ).catch(() => evalInApp("window.__gameMenu.text('menu-skirmish-status')"));
+  check(
+    "Baker fires on Tank A until a hit knocks it out, drawn a wreck; the menu's line counts it",
+    out !== null &&
+      evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 &&
+      /them 1\b.*allies 1 knocked out/.test(line),
+    out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`,
+  );
 
   await menuClick('menu-skirmish-stop');
-  const gone = await waitFor('the skirmish stopped', () => { const s = sk(); return s.phase === 'off' && s.drawn.length === 0 && s; }, 8000).catch(() => sk());
-  check('Stop takes every AI tank away',
-    gone.phase === 'off' && evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count") === 0
-      && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
-    `phase ${gone.phase}, drawn ${gone.drawn?.length}`);
+  const gone = await waitFor(
+    'the skirmish stopped',
+    () => {
+      const s = sk();
+      return s.phase === 'off' && s.drawn.length === 0 && s;
+    },
+    8000,
+  ).catch(() => sk());
+  check(
+    'Stop takes every AI tank away',
+    gone.phase === 'off' &&
+      evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Hulls')?.count") === 0 &&
+      evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
+    `phase ${gone.phase}, drawn ${gone.drawn?.length}`,
+  );
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }
@@ -4663,25 +7235,44 @@ async function theTwoFarms() {
   await menuButtonPress();
   await menuClick('row-map-5');
   await menuButtonPress();
-  const there = await waitFor('the Two Farms map drawn', () => {
-    const s = map();
-    return s.drawn === 'two-farms' && s.phase === 'shown' && s;
-  }, 240000, 500).catch(() => map());
+  const there = await waitFor(
+    'the Two Farms map drawn',
+    () => {
+      const s = map();
+      return s.drawn === 'two-farms' && s.phase === 'shown' && s;
+    },
+    240000,
+    500,
+  ).catch(() => map());
   const tank = evalInApp('window.__drive.state()');
-  check('Practice → Map → Farms builds Two Farms, the tank on the south start line behind its farm, facing north',
-    there.id === 'two-farms' && !there.repeats && there.size === 1920 && there.gen === before.gen + 1 && Math.hypot(tank.x, tank.z - 730) < 1 && Math.abs(tank.heading) < 0.01,
-    `${there.id} (${there.size} m), ${Math.round(there.triangles)} triangles, switch ${there.gen}; tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}) heading ${tank.heading.toFixed(2)}`);
+  check(
+    'Practice → Map → Farms builds Two Farms, the tank on the south start line behind its farm, facing north',
+    there.id === 'two-farms' &&
+      !there.repeats &&
+      there.size === 1920 &&
+      there.gen === before.gen + 1 &&
+      Math.hypot(tank.x, tank.z - 730) < 1 &&
+      Math.abs(tank.heading) < 0.01,
+    `${there.id} (${there.size} m), ${Math.round(there.triangles)} triangles, switch ${there.gen}; tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}) heading ${tank.heading.toFixed(2)}`,
+  );
   await sleep(600);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-two-farms.png'], {});
   // The east ford: the river's middle at x 440 is about 67 m south of the map's middle.
   evalInApp('(window.__drive.place(440, 67, 0), true)');
-  const wading = await waitFor('the tracks in the ford', () => {
-    const t = evalInApp('window.__drive.state()');
-    return t.water > 0.5 && t;
-  }, 20000, 300).catch(() => evalInApp('window.__drive.state()'));
-  check('Parked in the east ford, the tank stands in its water',
+  const wading = await waitFor(
+    'the tracks in the ford',
+    () => {
+      const t = evalInApp('window.__drive.state()');
+      return t.water > 0.5 && t;
+    },
+    20000,
+    300,
+  ).catch(() => evalInApp('window.__drive.state()'));
+  check(
+    'Parked in the east ford, the tank stands in its water',
     wading.water > 0.5 && Math.hypot(wading.x - 440, wading.z - 67) < 1,
-    `tracks ${(wading.water * 100).toFixed(0)}% in water at (${wading.x.toFixed(0)}, ${wading.z.toFixed(0)})`);
+    `tracks ${(wading.water * 100).toFixed(0)}% in water at (${wading.x.toFixed(0)}, ${wading.z.toFixed(0)})`,
+  );
   evalInApp('(window.__drive.reset(), true)');
 }
 
@@ -4701,61 +7292,136 @@ async function theHullDirection() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__periscope.gunner.turn(0), true)');
   await sleep(300);
   const ahead = marks();
-  check('With the turret forward both gunner\'s lenses show the hull nose up',
-    ahead.shown && ahead.lenses.sight?.noseHour === 12 && ahead.lenses.periscope?.noseHour === 12 && Math.abs(ahead.lenses.sight.hullDeg) < 0.5,
-    JSON.stringify(ahead.lenses));
+  check(
+    "With the turret forward both gunner's lenses show the hull nose up",
+    ahead.shown &&
+      ahead.lenses.sight?.noseHour === 12 &&
+      ahead.lenses.periscope?.noseHour === 12 &&
+      Math.abs(ahead.lenses.sight.hullDeg) < 0.5,
+    JSON.stringify(ahead.lenses),
+  );
   await menuButtonPress();
   await menuClick('menu-hull-3');
-  const turning = await waitFor('the turret turning by itself', () => { const s = marks(); return s.traversing && s.turretDeg < -5 && s; }, 8000).catch(() => marks());
+  const turning = await waitFor(
+    'the turret turning by itself',
+    () => {
+      const s = marks();
+      return s.traversing && s.turretDeg < -5 && s;
+    },
+    8000,
+  ).catch(() => marks());
   const sign = evalInApp('window.__turret.sign');
-  check("Sights → Hull outline → Turret to 3 turns the turret by itself, the mark's hull turning the other way with it",
+  check(
+    "Sights → Hull outline → Turret to 3 turns the turret by itself, the mark's hull turning the other way with it",
     turning.traversing && Math.abs(turning.lenses.sight.hullDeg + turning.turretDeg) < 1 && sign.startsWith('Turret to 3'),
-    `turret ${turning.turretDeg.toFixed(1)}°, hull on the mark ${turning.lenses.sight.hullDeg.toFixed(1)}°, sign "${sign}"`);
-  const there = await waitFor("the turret at 3 o'clock", () => { const s = marks(); return !s.traversing && Math.abs(s.turretDeg + 90) < 0.1 && s; }, 20000).catch(() => marks());
+    `turret ${turning.turretDeg.toFixed(1)}°, hull on the mark ${turning.lenses.sight.hullDeg.toFixed(1)}°, sign "${sign}"`,
+  );
+  const there = await waitFor(
+    "the turret at 3 o'clock",
+    () => {
+      const s = marks();
+      return !s.traversing && Math.abs(s.turretDeg + 90) < 0.1 && s;
+    },
+    20000,
+  ).catch(() => marks());
   const seat = evalInApp('window.__seats.mine');
-  check("At 3 o'clock the gunsight's mark shows the hull's nose at 9 o'clock, the gun up",
-    seat === 'gunner' && there.lenses.sight.noseHour === 9 && Math.abs(there.lenses.sight.hullDeg - 90) < 0.5 && Math.abs(there.lenses.sight.gunDeg) < 0.01,
-    `seat ${seat}, turret ${there.turretDeg.toFixed(2)}°, ${JSON.stringify(there.lenses.sight)}`);
+  check(
+    "At 3 o'clock the gunsight's mark shows the hull's nose at 9 o'clock, the gun up",
+    seat === 'gunner' &&
+      there.lenses.sight.noseHour === 9 &&
+      Math.abs(there.lenses.sight.hullDeg - 90) < 0.5 &&
+      Math.abs(there.lenses.sight.gunDeg) < 0.01,
+    `seat ${seat}, turret ${there.turretDeg.toFixed(2)}°, ${JSON.stringify(there.lenses.sight)}`,
+  );
 
   // Lean in to the sight and look through it.
   const lens = evalInApp('window.__sight.lens()');
   const along = (d) => lens.at.map((v, i) => v + lens.facing[i] * d);
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.06)) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(-20)) });
-  const open = await waitFor('the sight open', () => { const s = marks(); return s.lenses.sight.open && s; }, 10000).catch(() => marks());
+  const open = await waitFor(
+    'the sight open',
+    () => {
+      const s = marks();
+      return s.lenses.sight.open && s;
+    },
+    10000,
+  ).catch(() => marks());
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hull-direction-sight.png'], {});
-  check('Leaning in to the gunsight opens it with the mark shown', open.lenses.sight.open && open.lenses.sight.shown, JSON.stringify(open.lenses.sight));
+  check(
+    'Leaning in to the gunsight opens it with the mark shown',
+    open.lenses.sight.open && open.lenses.sight.shown,
+    JSON.stringify(open.lenses.sight),
+  );
 
   // The setting hides it in both lenses, and shows it again. Back from the
   // eyepiece first: an open sight draws twice and loses menu clicks on a slow runner.
   const leaveTheLenses = async () => {
     iwsdk(['xr', 'set-device-state'], {});
     evalInApp('(window.__seats.reseat(), true)');
-    await waitFor('the lenses shut', () => { const s = marks(); return !s.lenses.sight.open && !s.lenses.periscope.open; }, 6000).catch(() => null);
+    await waitFor(
+      'the lenses shut',
+      () => {
+        const s = marks();
+        return !s.lenses.sight.open && !s.lenses.periscope.open;
+      },
+      6000,
+    ).catch(() => null);
     await sleep(300);
   };
   await leaveTheLenses();
   await menuButtonPress();
   await menuClick('row-hullmark-1');
-  const hidden = await waitFor('the mark hidden', () => { const s = marks(); return !s.shown && !s.lenses.sight.shown && !s.lenses.periscope.shown && s; }, 4000).catch(() => marks());
+  const hidden = await waitFor(
+    'the mark hidden',
+    () => {
+      const s = marks();
+      return !s.shown && !s.lenses.sight.shown && !s.lenses.periscope.shown && s;
+    },
+    4000,
+  ).catch(() => marks());
   await menuClick('row-hullmark-0');
-  const shownAgain = await waitFor('the mark shown', () => { const s = marks(); return s.shown && s.lenses.sight.shown && s.lenses.periscope.shown && s; }, 4000).catch(() => marks());
+  const shownAgain = await waitFor(
+    'the mark shown',
+    () => {
+      const s = marks();
+      return s.shown && s.lenses.sight.shown && s.lenses.periscope.shown && s;
+    },
+    4000,
+  ).catch(() => marks());
   await menuButtonPress();
-  check('Sights → Hull in sights → Off hides the mark in both lenses, On shows it again',
-    !hidden.shown && !hidden.lenses.sight.shown && !hidden.lenses.periscope.shown && shownAgain.lenses.sight.shown && shownAgain.lenses.periscope.shown,
-    `off: ${hidden.lenses.sight.shown}/${hidden.lenses.periscope.shown}, on: ${shownAgain.lenses.sight.shown}/${shownAgain.lenses.periscope.shown}`);
+  check(
+    'Sights → Hull in sights → Off hides the mark in both lenses, On shows it again',
+    !hidden.shown &&
+      !hidden.lenses.sight.shown &&
+      !hidden.lenses.periscope.shown &&
+      shownAgain.lenses.sight.shown &&
+      shownAgain.lenses.periscope.shown,
+    `off: ${hidden.lenses.sight.shown}/${hidden.lenses.periscope.shown}, on: ${shownAgain.lenses.sight.shown}/${shownAgain.lenses.periscope.shown}`,
+  );
 
   // The gunner's periscope turned 90° left of the gun, which points to 3 o'clock: it looks straight up the hull.
   evalInApp('(window.__periscope.gunner.turn(90), true)');
-  const scoped = await waitFor('the gunner\'s periscope turned', () => { const s = marks(); return Math.abs(s.lenses.periscope.gunDeg + 90) < 0.5 && s; }, 4000).catch(() => marks());
-  check("The gunner's periscope turned 90° left of the gun at 3 o'clock shows the nose at 12 and the gun to the right",
-    scoped.lenses.periscope.noseHour === 12 && Math.abs(scoped.lenses.periscope.hullDeg) < 0.5 && Math.abs(scoped.lenses.periscope.gunDeg + 90) < 0.5,
-    JSON.stringify(scoped.lenses.periscope));
+  const scoped = await waitFor(
+    "the gunner's periscope turned",
+    () => {
+      const s = marks();
+      return Math.abs(s.lenses.periscope.gunDeg + 90) < 0.5 && s;
+    },
+    4000,
+  ).catch(() => marks());
+  check(
+    "The gunner's periscope turned 90° left of the gun at 3 o'clock shows the nose at 12 and the gun to the right",
+    scoped.lenses.periscope.noseHour === 12 &&
+      Math.abs(scoped.lenses.periscope.hullDeg) < 0.5 &&
+      Math.abs(scoped.lenses.periscope.gunDeg + 90) < 0.5,
+    JSON.stringify(scoped.lenses.periscope),
+  );
   const pane = evalInApp('window.__periscope.gunner.lens()');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(pane.at.map((v, i) => v + pane.facing[i] * 0.06)) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(pane.at.map((v, i) => v - pane.facing[i] * 20)) });
-  const periscopeOpen = await waitFor('the gunner\'s periscope open', () => marks().lenses.periscope.open, 10000).catch(() => false);
+  const periscopeOpen = await waitFor("the gunner's periscope open", () => marks().lenses.periscope.open, 10000).catch(() => false);
   await sleep(500);
   if (periscopeOpen) iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hull-direction-periscope.png'], {});
 
@@ -4763,10 +7429,19 @@ async function theHullDirection() {
   await menuButtonPress();
   await menuClick('menu-hull-forward');
   await menuButtonPress();
-  const home = await waitFor('the turret forward', () => { const s = marks(); return Math.abs(s.turretDeg) < 0.1 && s; }, 8000).catch(() => marks());
-  check('Sights → Hull outline → Forward brings the turret back and the gunsight\'s mark to nose up',
+  const home = await waitFor(
+    'the turret forward',
+    () => {
+      const s = marks();
+      return Math.abs(s.turretDeg) < 0.1 && s;
+    },
+    8000,
+  ).catch(() => marks());
+  check(
+    "Sights → Hull outline → Forward brings the turret back and the gunsight's mark to nose up",
     home.lenses.sight.noseHour === 12 && Math.abs(home.lenses.sight.hullDeg) < 0.5,
-    `turret ${home.turretDeg.toFixed(2)}°, ${JSON.stringify(home.lenses.sight)}`);
+    `turret ${home.turretDeg.toFixed(2)}°, ${JSON.stringify(home.lenses.sight)}`,
+  );
   evalInApp("(window.__periscope.gunner.turn(0), window.__seats.ask('driver'), true)");
   await waitFor("the driver's seat", () => evalInApp('window.__seats.mine') === 'driver', 5000).catch(() => null);
   await sleep(300);
@@ -4793,24 +7468,45 @@ async function theCrewBoard() {
   };
   const driverSees = towards(faces.driver, faces.driverEye);
   const gunnerSees = towards(faces.gunner, faces.gunnerEye);
-  check('A crew board hangs in each seat, facing it from within reading distance',
-    driverSees.length > 0.45 && driverSees.length < 1 && driverSees.cos > 0.7 && gunnerSees.length > 0.45 && gunnerSees.length < 1 && gunnerSees.cos > 0.7 && faces.draws > 0,
-    `driver's ${driverSees.length.toFixed(2)} m away (cos ${driverSees.cos.toFixed(2)}), gunner's ${gunnerSees.length.toFixed(2)} m (cos ${gunnerSees.cos.toFixed(2)}), drawn ${faces.draws} times`);
+  check(
+    'A crew board hangs in each seat, facing it from within reading distance',
+    driverSees.length > 0.45 &&
+      driverSees.length < 1 &&
+      driverSees.cos > 0.7 &&
+      gunnerSees.length > 0.45 &&
+      gunnerSees.length < 1 &&
+      gunnerSees.cos > 0.7 &&
+      faces.draws > 0,
+    `driver's ${driverSees.length.toFixed(2)} m away (cos ${driverSees.cos.toFixed(2)}), gunner's ${gunnerSees.length.toFixed(2)} m (cos ${gunnerSees.cos.toFixed(2)}), drawn ${faces.draws} times`,
+  );
 
   // The hit's call is posted on the frame its sign goes up, after the zone is already hatched; wait for a call newer
   // than any before the hit, or an earlier step's last call (a scenario's debrief) passes for it on a slow frame.
   const callBefore = evalInApp('(() => { const c = window.__crewBoard.calls(); return c.length ? c[c.length - 1].id : 0; })()');
   evalInApp('(window.__damage.test("engine"), true)');
-  const hit = await waitFor('the hit on the board', () => {
-    const t = evalInApp('window.__crewBoard.text()');
-    const newest = evalInApp('(() => { const c = window.__crewBoard.calls(); return c.length ? c[c.length - 1].id : 0; })()');
-    return t.zones.engine && newest > callBefore && t.calls.length > 0 && evalInApp('window.__crewBoard.key()').includes(t.calls[0].text) ? t : null;
-  }, 8000).catch(() => null);
-  const sign = () => evalInApp("(() => { const s = window.__debug.world.scene.getObjectByName('Damage Sign'); return { text: window.__damage.sign, drawn: s ? s.visible : null }; })()");
+  const hit = await waitFor(
+    'the hit on the board',
+    () => {
+      const t = evalInApp('window.__crewBoard.text()');
+      const newest = evalInApp('(() => { const c = window.__crewBoard.calls(); return c.length ? c[c.length - 1].id : 0; })()');
+      return t.zones.engine && newest > callBefore && t.calls.length > 0 && evalInApp('window.__crewBoard.key()').includes(t.calls[0].text)
+        ? t
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  const sign = () =>
+    evalInApp(
+      "(() => { const s = window.__debug.world.scene.getObjectByName('Damage Sign'); return { text: window.__damage.sign, drawn: s ? s.visible : null }; })()",
+    );
   const quiet = sign();
-  check("A hit goes on the crew board, its engine hatched and the call newest, and its sign doesn't float in view",
+  check(
+    "A hit goes on the crew board, its engine hatched and the call newest, and its sign doesn't float in view",
     hit !== null && quiet.text !== '' && quiet.drawn === false,
-    hit ? `call "${hit.calls[0].text}", damage ${hit.damage.map((l) => l.text).join('; ')}; sign "${quiet.text}" drawn ${quiet.drawn}` : `board ${JSON.stringify(evalInApp('window.__crewBoard.text()')).slice(0, 300)}`);
+    hit
+      ? `call "${hit.calls[0].text}", damage ${hit.damage.map((l) => l.text).join('; ')}; sign "${quiet.text}" drawn ${quiet.drawn}`
+      : `board ${JSON.stringify(evalInApp('window.__crewBoard.text()')).slice(0, 300)}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(faces.driver.at) });
   await sleep(800);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-crew-board.png'], {});
@@ -4822,9 +7518,11 @@ async function theCrewBoard() {
   const floats = await waitFor('the sign to float', () => sign().drawn === true, 6000).catch(() => false);
   await menuClick('row-popups-0');
   const back = await waitFor('the sign to leave', () => sign().drawn === false, 6000).catch(() => false);
-  check('Sound and view → Pop-ups → On floats the sign again, Off puts it back on the board only',
+  check(
+    'Sound and view → Pop-ups → On floats the sign again, Off puts it back on the board only',
     floats === true && back === true && evalInApp('window.__settings.popups') === false,
-    `floated ${floats === true}, back on the board only ${back === true}`);
+    `floated ${floats === true}, back on the board only ${back === true}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }
@@ -4837,11 +7535,18 @@ async function theCrewBoard() {
  *      still logs the note), On again.
  */
 async function theCommander() {
-  const c = () => evalInApp('({ said: window.__commander.said(), asked: window.__commander.asked(), speaking: window.__commander.speaking(), loaded: window.__commander.loaded(), context: window.__commander.context() })');
-  const loaded = await waitFor("the commander's lines to load", () => {
-    const l = c().loaded;
-    return l[0] === l[1] ? l : null;
-  }, 20000).catch(() => c().loaded);
+  const c = () =>
+    evalInApp(
+      '({ said: window.__commander.said(), asked: window.__commander.asked(), speaking: window.__commander.speaking(), loaded: window.__commander.loaded(), context: window.__commander.context() })',
+    );
+  const loaded = await waitFor(
+    "the commander's lines to load",
+    () => {
+      const l = c().loaded;
+      return l[0] === l[1] ? l : null;
+    },
+    20000,
+  ).catch(() => c().loaded);
   // The page keeps only the last 20 calls said, and a part that fought before this step has filled them:
   // what is new is what follows the old list's end, not what lies past its old length.
   const saidSince = (prev, now) => {
@@ -4876,9 +7581,11 @@ async function theCommander() {
   const probe = evalInApp('window.__commanderProbe');
   const heard = probe.frames > 0 && probe.duck < -3 && probe.level > 0.005 ? probe : null;
   const said = saidSince(before, c().said);
-  check('A hit on the tank: the commander calls it over the intercom and the tank ducks under him',
+  check(
+    'A hit on the tank: the commander calls it over the intercom and the tank ducks under him',
     loaded[0] === loaded[1] && said.includes('hit-engine') && heard !== null,
-    `lines ${loaded.join(' of ')}, context ${c().context}, said [${said.join(', ')}], while speaking (${probe.frames} looks) the tank ducked ${probe.duck.toFixed(1)} dB, voice RMS up to ${probe.level.toFixed(3)}`);
+    `lines ${loaded.join(' of ')}, context ${c().context}, said [${said.join(', ')}], while speaking (${probe.frames} looks) the tank ducked ${probe.duck.toFixed(1)} dB, voice RMS up to ${probe.level.toFixed(3)}`,
+  );
 
   const order = ['traverse-left', 'anti-tank-gun', 'clock-10', 'range-300'];
   const start = Date.now();
@@ -4887,9 +7594,11 @@ async function theCommander() {
   await waitFor('the fire order to finish', () => !c().speaking, 15000).catch(() => null);
   const last = c().said.at(-1) ?? [];
   const seconds = (Date.now() - start) / 1000;
-  check("A fire order's four parts go out as one call",
+  check(
+    "A fire order's four parts go out as one call",
     last.join(' ') === order.join(' ') && seconds > 2 && seconds < 12,
-    `said "${last.join(' ')}" in about ${seconds.toFixed(1)} s`);
+    `said "${last.join(' ')}" in about ${seconds.toFixed(1)} s`,
+  );
 
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
@@ -4902,9 +7611,14 @@ async function theCommander() {
   await sleep(1500);
   const quiet = c();
   await menuTouch('vol-commander-track', 0.99);
-  check("Sound and view → Commander's slider at its left end keeps him quiet, the note still asked for; at its right end, full again",
-    quiet.asked > off.asked && saidSince(off.said, quiet.said).length === 0 && quiet.speaking === false && evalInApp('window.__settings.commander') === 1,
-    `asked ${off.asked} → ${quiet.asked}, said since [${saidSince(off.said, quiet.said).join(', ')}]`);
+  check(
+    "Sound and view → Commander's slider at its left end keeps him quiet, the note still asked for; at its right end, full again",
+    quiet.asked > off.asked &&
+      saidSince(off.said, quiet.said).length === 0 &&
+      quiet.speaking === false &&
+      evalInApp('window.__settings.commander') === 1,
+    `asked ${off.asked} → ${quiet.asked}, said since [${saidSince(off.said, quiet.said).join(', ')}]`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   evalInApp('(window.__damage.repair(), true)');
 }
@@ -4926,55 +7640,118 @@ async function theCombatScenario() {
   evalInApp('(window.__damage.repair(), true)');
   await menuButtonPress();
   await menuClick('menu-battle-start');
-  const started = await waitFor('the scenario on, the guns in', () => {
-    const c = combat();
-    const e = enemy();
-    const t = evalInApp('window.__drive.state()');
-    return c.phase === 'on' && e.present.slice(0, 3).every(Boolean) && !e.present[3] && !e.present[4] && Math.hypot(t.x, t.z) < 1 && c;
-  }, 10000).catch(() => combat());
-  const briefing = await waitFor('the briefing on the sign', () => /^Advance to contact/.test(evalInApp('window.__combat.sign')) && evalInApp('window.__combat.sign'), 5000)
-    .catch(() => evalInApp('window.__combat.sign'));
-  check('Battle → Advance to contact → Start: the tank at the start with the guns in (the tanks not yet), and the briefing on the sign',
+  const started = await waitFor(
+    'the scenario on, the guns in',
+    () => {
+      const c = combat();
+      const e = enemy();
+      const t = evalInApp('window.__drive.state()');
+      return c.phase === 'on' && e.present.slice(0, 3).every(Boolean) && !e.present[3] && !e.present[4] && Math.hypot(t.x, t.z) < 1 && c;
+    },
+    10000,
+  ).catch(() => combat());
+  const briefing = await waitFor(
+    'the briefing on the sign',
+    () => /^Advance to contact/.test(evalInApp('window.__combat.sign')) && evalInApp('window.__combat.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__combat.sign'));
+  check(
+    'Battle → Advance to contact → Start: the tank at the start with the guns in (the tanks not yet), and the briefing on the sign',
     started.phase === 'on' && !started.tanksIn && /^Advance to contact: reach the 500 m board/.test(briefing),
-    `phase ${started.phase}, present ${enemy().present.join('/')}, sign "${briefing}"`);
+    `phase ${started.phase}, present ${enemy().present.join('/')}, sign "${briefing}"`,
+  );
 
   await menuButtonPress();
   // The menu lays out its page on the next frames, which can be slow with it open.
   await sleep(600);
   await menuClick('menu-tune-aim-0');
-  const low = await waitFor('the enemy aiming worse', () => evalInApp('window.__enemy.tuning().aim') === 1.4 && combat().tune.aim === 1.4, 5000).catch(() => false);
+  const low = await waitFor(
+    'the enemy aiming worse',
+    () => evalInApp('window.__enemy.tuning().aim') === 1.4 && combat().tune.aim === 1.4,
+    5000,
+  ).catch(() => false);
   const lit = evalInApp('window.__gameMenu.selected("menu-tune-aim-0")') && !evalInApp('window.__gameMenu.selected("menu-tune-aim-1")');
   const line = evalInApp("window.__gameMenu.text('menu-tune-status')");
   await menuClick('menu-tune-reset');
-  const back = await waitFor('the recommended tuning', () => evalInApp('window.__enemy.tuning().aim') === 1 && combat().tune.aim === 1, 5000).catch(() => false);
-  check('Battle → Enemy accuracy → Low reaches the enemy and lights its button; Recommended puts it back',
-    low !== false && lit && /enemy accuracy low/.test(line) && back !== false, `"${line}", lit ${lit}, back ${back !== false}`);
+  const back = await waitFor(
+    'the recommended tuning',
+    () => evalInApp('window.__enemy.tuning().aim') === 1 && combat().tune.aim === 1,
+    5000,
+  ).catch(() => false);
+  check(
+    'Battle → Enemy accuracy → Low reaches the enemy and lights its button; Recommended puts it back',
+    low !== false && lit && /enemy accuracy low/.test(line) && back !== false,
+    `"${line}", lit ${lit}, back ${back !== false}`,
+  );
   await menuButtonPress();
 
   // Halted behind the first wall by the lane (LANE_WALLS in src/sim/terrain.ts, at z -135), gun A sees only the turret.
   evalInApp('(window.__drive.place(0, -135, 0), true)');
-  const hullDown = await waitFor('gun A to see only the turret', () => { const g = enemy().guns[0]; return g.view === 'turret' && g; }, 5000).catch(() => enemy().guns[0]);
-  check('Behind the wall by the lane, gun A sees only the turret (hull down)', hullDown.view === 'turret', `view ${hullDown.view}, spot ${hullDown.spot.toFixed(2)}`);
+  const hullDown = await waitFor(
+    'gun A to see only the turret',
+    () => {
+      const g = enemy().guns[0];
+      return g.view === 'turret' && g;
+    },
+    5000,
+  ).catch(() => enemy().guns[0]);
+  check(
+    'Behind the wall by the lane, gun A sees only the turret (hull down)',
+    hullDown.view === 'turret',
+    `view ${hullDown.view}, spot ${hullDown.spot.toFixed(2)}`,
+  );
 
   // Past halfway, the tanks come up.
   evalInApp('(window.__drive.place(0, -262, 0), true)');
-  const tanks = await waitFor('the tanks to come up', () => { const c = combat(); const e = enemy(); return c.tanksIn && e.present[3] && e.present[4] && c; }, 8000).catch(() => combat());
-  check('Past halfway up the lane the enemy tanks come up', tanks.tanksIn && enemy().present[3], `tanks in ${tanks.tanksIn}, present ${enemy().present.join('/')}`);
+  const tanks = await waitFor(
+    'the tanks to come up',
+    () => {
+      const c = combat();
+      const e = enemy();
+      return c.tanksIn && e.present[3] && e.present[4] && c;
+    },
+    8000,
+  ).catch(() => combat());
+  check(
+    'Past halfway up the lane the enemy tanks come up',
+    tanks.tanksIn && enemy().present[3],
+    `tanks in ${tanks.tanksIn}, present ${enemy().present.join('/')}`,
+  );
 
   // At the 500 m board: won, the debrief, and the enemy holds its fire.
   evalInApp('(window.__drive.place(0, -486, 0), true)');
-  const won = await waitFor('the scenario won', () => { const c = combat(); return c.phase === 'won' && c; }, 8000).catch(() => combat());
-  const debrief = await waitFor('the debrief on the sign', () => /^Objective reached/.test(evalInApp('window.__combat.sign')) && evalInApp('window.__combat.sign'), 5000)
-    .catch(() => evalInApp('window.__combat.sign'));
+  const won = await waitFor(
+    'the scenario won',
+    () => {
+      const c = combat();
+      return c.phase === 'won' && c;
+    },
+    8000,
+  ).catch(() => combat());
+  const debrief = await waitFor(
+    'the debrief on the sign',
+    () => /^Objective reached/.test(evalInApp('window.__combat.sign')) && evalInApp('window.__combat.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__combat.sign'));
   const shots = enemy().shots;
   await sleep(4000);
-  check('At the 500 m board the scenario is won, the debrief is on the sign and the enemy holds its fire',
+  check(
+    'At the 500 m board the scenario is won, the debrief is on the sign and the enemy holds its fire',
     won.phase === 'won' && won.reached && /^Objective reached in \d+:\d\d\. \d of 5 enemies out/.test(debrief) && enemy().shots === shots,
-    `phase ${won.phase}, sign "${debrief}", shots ${shots} → ${enemy().shots}, "${evalInApp("window.__gameMenu.text('menu-battle-status')")}"`);
+    `phase ${won.phase}, sign "${debrief}", shots ${shots} → ${enemy().shots}, "${evalInApp("window.__gameMenu.text('menu-battle-status')")}"`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-battle-stop');
-  const stopped = await waitFor('the enemy gone', () => { const e = enemy(); const c = combat(); return !e.on && c.phase === 'off' && e; }, 5000).catch(() => enemy());
+  const stopped = await waitFor(
+    'the enemy gone',
+    () => {
+      const e = enemy();
+      const c = combat();
+      return !e.on && c.phase === 'off' && e;
+    },
+    5000,
+  ).catch(() => enemy());
   check('Battle → Stop takes the enemy away', !stopped.on && combat().phase === 'off', `on ${stopped.on}, phase ${combat().phase}`);
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
@@ -4998,34 +7775,63 @@ async function theDrivingChallenge() {
   const course = () => evalInApp('window.__course.state()');
   iwsdk(['xr', 'set-device-state'], {});
   const layout = evalInApp('window.__course.layout()');
-  check('The course has a slalom of 8 posts, a bridge and a Practice spot for each of its 5 obstacles',
+  check(
+    'The course has a slalom of 8 posts, a bridge and a Practice spot for each of its 5 obstacles',
     layout.posts.length === 8 && layout.bridge.length > 30 && Object.keys(layout.obstacles).length === 5,
-    `${layout.posts.length} posts, bridge ${layout.bridge.length} m, obstacles ${Object.keys(layout.obstacles).join(', ')}`);
+    `${layout.posts.length} posts, bridge ${layout.bridge.length} m, obstacles ${Object.keys(layout.obstacles).join(', ')}`,
+  );
 
   // The ford: in too fast.
   await menuButtonPress();
   await menuClick('menu-obstacle-ford');
   const ford = layout.obstacles.ford;
-  const parked = await waitFor('the tank parked short of the ford', () => {
-    const t = tank();
-    return Math.abs(t.x - ford.x) < 0.5 && Math.abs(t.z - ford.z) < 0.5 && t.running && evalInApp('window.__seats.mine') === 'driver' && t;
-  }, 8000).catch(() => tank());
-  check('Practice → Obstacles → Ford seats a solo player as driver short of the ford, the engine running',
-    Math.abs(parked.x - ford.x) < 0.5 && Math.abs(parked.z - ford.z) < 0.5 && parked.running && evalInApp('window.__seats.mine') === 'driver',
-    `tank at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}, engine ${parked.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`);
+  const parked = await waitFor(
+    'the tank parked short of the ford',
+    () => {
+      const t = tank();
+      return (
+        Math.abs(t.x - ford.x) < 0.5 && Math.abs(t.z - ford.z) < 0.5 && t.running && evalInApp('window.__seats.mine') === 'driver' && t
+      );
+    },
+    8000,
+  ).catch(() => tank());
+  check(
+    'Practice → Obstacles → Ford seats a solo player as driver short of the ford, the engine running',
+    Math.abs(parked.x - ford.x) < 0.5 &&
+      Math.abs(parked.z - ford.z) < 0.5 &&
+      parked.running &&
+      evalInApp('window.__seats.mine') === 'driver',
+    `tank at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}, engine ${parked.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`,
+  );
   evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
-  const drowned = await waitFor('the engine to drown in the ford', () => { const t = tank(); return !t.running && t; }, 40000).catch(() => tank());
+  const drowned = await waitFor(
+    'the engine to drown in the ford',
+    () => {
+      const t = tank();
+      return !t.running && t;
+    },
+    40000,
+  ).catch(() => tank());
   const drownSign = evalInApp('window.__drive.sign');
   evalInApp('(window.__drive.set(null), true)');
-  check('Full ahead into the ford drowns the engine, and the sign says to ford slower',
+  check(
+    'Full ahead into the ford drowns the engine, and the sign says to ford slower',
     !drowned.running && drowned.stallCause === 'water' && /Drowned in the ford/.test(drownSign),
-    `engine ${drowned.running ? 'running' : 'off'} (${drowned.stallCause}) at x ${drowned.x.toFixed(1)}, sign "${drownSign}"`);
+    `engine ${drowned.running ? 'running' : 'off'} (${drowned.stallCause}) at x ${drowned.x.toFixed(1)}, sign "${drownSign}"`,
+  );
 
   // The bridge: off line, it falls back to its start.
   await menuButtonPress();
   await menuClick('menu-obstacle-bridge');
   const start = layout.obstacles.bridge;
-  await waitFor('the tank parked short of the bridge', () => { const t = tank(); return Math.abs(t.z - start.z) < 0.5 && t.running; }, 8000).catch(() => null);
+  await waitFor(
+    'the tank parked short of the bridge',
+    () => {
+      const t = tank();
+      return Math.abs(t.z - start.z) < 0.5 && t.running;
+    },
+    8000,
+  ).catch(() => null);
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-bridge.png'], {});
   const falls = tank().falls;
@@ -5044,29 +7850,49 @@ async function theDrivingChallenge() {
     return true;
   })()`);
   evalInApp(`(window.__drive.place(${layout.bridge.x + 0.9}, ${layout.bridge.z - 10}, ${start.heading}), true)`);
-  const fell = await waitFor('the tank to fall and come back', () => {
-    const t = tank();
-    return t.falls === falls + 1 && t.fall === 0 && Math.abs(t.z - start.z) < 0.5 && Math.abs(t.x - start.x) < 0.5 && t;
-  }, 10000).catch(() => tank());
-  const fallNote = await waitFor("the course's sign", () => /bridge/.test(evalInApp('window.__course.sign')) && evalInApp('window.__course.sign'), 4000)
-    .catch(() => evalInApp('window.__course.sign'));
+  const fell = await waitFor(
+    'the tank to fall and come back',
+    () => {
+      const t = tank();
+      return t.falls === falls + 1 && t.fall === 0 && Math.abs(t.z - start.z) < 0.5 && Math.abs(t.x - start.x) < 0.5 && t;
+    },
+    10000,
+  ).catch(() => tank());
+  const fallNote = await waitFor(
+    "the course's sign",
+    () => /bridge/.test(evalInApp('window.__course.sign')) && evalInApp('window.__course.sign'),
+    4000,
+  ).catch(() => evalInApp('window.__course.sign'));
   const fallSign = evalInApp('window.__drive.sign');
   const watch = evalInApp('(clearInterval(window.__fallWatch.timer), window.__fallWatch)');
-  check("Off line over the ditch the tank falls off the bridge and comes back to its start, the course's sign giving the penalty",
+  check(
+    "Off line over the ditch the tank falls off the bridge and comes back to its start, the course's sign giving the penalty",
     fell.falls === falls + 1 && Math.abs(fell.z - start.z) < 0.5 && /Fell off the bridge: \+30 s/.test(fallNote) && course().falls >= 1,
-    `falls ${fell.falls - falls}, tank at ${fell.x.toFixed(1)}, ${fell.z.toFixed(1)}; sign "${fallNote}"`);
-  check('The fall fades the view to black, the tank goes back while it is black, and the view clears again',
+    `falls ${fell.falls - falls}, tank at ${fell.x.toFixed(1)}, ${fell.z.toFixed(1)}; sign "${fallNote}"`,
+  );
+  check(
+    'The fall fades the view to black, the tank goes back while it is black, and the view clears again',
     watch.darkest >= 0.99 && watch.darkAtBack >= 0.99 && watch.clearedAt > watch.backAt && evalInApp('window.__seats.fade') === 0,
-    `darkest ${watch.darkest.toFixed(2)}, dark ${watch.darkAtBack.toFixed(2)} as it went back, cleared ${watch.clearedAt > 0 ? ((watch.clearedAt - watch.backAt) / 1000).toFixed(2) + ' s later' : 'never'}`);
-  check("After the fall the engine is off and must be started again, the driver's sign saying so",
+    `darkest ${watch.darkest.toFixed(2)}, dark ${watch.darkAtBack.toFixed(2)} as it went back, cleared ${watch.clearedAt > 0 ? ((watch.clearedAt - watch.backAt) / 1000).toFixed(2) + ' s later' : 'never'}`,
+  );
+  check(
+    "After the fall the engine is off and must be started again, the driver's sign saying so",
     !fell.running && fell.stallCause === 'fall' && /Off the bridge/.test(fallSign),
-    `engine ${fell.running ? 'running' : 'off'} (${fell.stallCause}), sign "${fallSign}"`);
+    `engine ${fell.running ? 'running' : 'off'} (${fell.stallCause}), sign "${fallSign}"`,
+  );
 
   // The slalom: straight down the middle line knocks a post.
   await menuButtonPress();
   await menuClick('menu-obstacle-slalom');
   const slalom = layout.obstacles.slalom;
-  await waitFor('the tank parked short of the slalom', () => { const t = tank(); return Math.abs(t.x - slalom.x) < 0.5; }, 8000).catch(() => null);
+  await waitFor(
+    'the tank parked short of the slalom',
+    () => {
+      const t = tank();
+      return Math.abs(t.x - slalom.x) < 0.5;
+    },
+    8000,
+  ).catch(() => null);
   const standing = evalInApp('window.__course.posts()');
   // The first fault's sign, caught as it goes up (it stays 3 s, less than the hops take). The bridge's sign from the
   // step before can still be up on the first hops of a slow runner, so wait for the slalom's own.
@@ -5081,19 +7907,31 @@ async function theDrivingChallenge() {
   const posts = evalInApp('window.__course.posts()');
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-slalom.png'], {});
-  check('Driven straight down the slalom\'s middle line the tank knocks a post down: drawn lying, a fault counted and on the sign',
-    standing.every((p) => !p.down) && knocked.faults >= 1 && knocked.knocked !== 0 && posts.some((p) => p.down) && /^Slalom: /.test(slalomSign),
-    `faults ${knocked.faults}, posts down ${posts.filter((p) => p.down).length}, sign "${slalomSign}"`);
+  check(
+    "Driven straight down the slalom's middle line the tank knocks a post down: drawn lying, a fault counted and on the sign",
+    standing.every((p) => !p.down) &&
+      knocked.faults >= 1 &&
+      knocked.knocked !== 0 &&
+      posts.some((p) => p.down) &&
+      /^Slalom: /.test(slalomSign),
+    `faults ${knocked.faults}, posts down ${posts.filter((p) => p.down).length}, sign "${slalomSign}"`,
+  );
 
   // A thrown track: a sign for the crew, the tank held for the refit.
   evalInApp('(window.__drive.going({ thrown: 2, refit: 40 }), window.__drive.set({ left: 1, right: 1 }), true)');
-  const held = await waitFor('the sign for the thrown track', () => /Right track thrown/.test(evalInApp('window.__drive.sign')) && tank(), 5000).catch(() => tank());
+  const held = await waitFor(
+    'the sign for the thrown track',
+    () => /Right track thrown/.test(evalInApp('window.__drive.sign')) && tank(),
+    5000,
+  ).catch(() => tank());
   await sleep(1500);
   const after = tank();
   evalInApp('(window.__drive.set(null), window.__drive.going({ thrown: 0, refit: 0 }), true)');
-  check('A thrown track puts up a sign and holds the tank while the crew refit it',
+  check(
+    'A thrown track puts up a sign and holds the tank while the crew refit it',
     held.thrown === 2 && Math.abs(after.speed) < 0.3 && Math.hypot(after.x - held.x, after.z - held.z) < 0.5,
-    `thrown ${held.thrown}, speed ${after.speed.toFixed(2)} m/s, moved ${Math.hypot(after.x - held.x, after.z - held.z).toFixed(2)} m`);
+    `thrown ${held.thrown}, speed ${after.speed.toFixed(2)} m/s, moved ${Math.hypot(after.x - held.x, after.z - held.z).toFixed(2)} m`,
+  );
   evalInApp("(window.__drive.reset(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -5120,11 +7958,21 @@ async function theCalloutCard() {
   };
   const driverSees = towards(cards.driver, cards.driverEye);
   const gunnerSees = towards(cards.gunner, cards.gunnerEye);
-  check("A callout card hangs in each seat facing it: the driver's on the left wall, the gunner's on the turret's front wall",
-    cards.shown && cards.driver.normal[0] > 0.99 && cards.driver.at[0] < -1.05 && driverSees.length > 0.5 && driverSees.length < 0.7 && driverSees.cos > 0.6
-      && gunnerSees.length > 1 && gunnerSees.length < 1.35 && gunnerSees.cos > 0.6
-      && cards.hear.includes('Driver, halt') && cards.say.includes('Gunner, hold fire'),
-    `driver's ${driverSees.length.toFixed(2)} m away at ${fmt(cards.driver.at)}, facing ${fmt(cards.driver.normal)}; gunner's ${gunnerSees.length.toFixed(2)} m away; says ${cards.say.length}, hears ${cards.hear.length}`);
+  check(
+    "A callout card hangs in each seat facing it: the driver's on the left wall, the gunner's on the turret's front wall",
+    cards.shown &&
+      cards.driver.normal[0] > 0.99 &&
+      cards.driver.at[0] < -1.05 &&
+      driverSees.length > 0.5 &&
+      driverSees.length < 0.7 &&
+      driverSees.cos > 0.6 &&
+      gunnerSees.length > 1 &&
+      gunnerSees.length < 1.35 &&
+      gunnerSees.cos > 0.6 &&
+      cards.hear.includes('Driver, halt') &&
+      cards.say.includes('Gunner, hold fire'),
+    `driver's ${driverSees.length.toFixed(2)} m away at ${fmt(cards.driver.at)}, facing ${fmt(cards.driver.normal)}; gunner's ${gunnerSees.length.toFixed(2)} m away; says ${cards.say.length}, hears ${cards.hear.length}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(cards.driver.at) });
   await sleep(800);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-callout-card.png'], {});
@@ -5136,9 +7984,11 @@ async function theCalloutCard() {
   const offLit = evalInApp('window.__gameMenu.selected("row-card-1")');
   await menuClick('row-card-0');
   const back = await waitFor('the cards to show', () => evalInApp('window.__calloutCard.shown()'), 5000).catch(() => false);
-  check('Sound and view → Callout card → Off hides both cards, On shows them again',
+  check(
+    'Sound and view → Callout card → Off hides both cards, On shows them again',
     hidden !== false && offLit && back === true && evalInApp('window.__settings.card') === true,
-    `hidden ${hidden !== false} (Off lit ${offLit}), back ${back === true}`);
+    `hidden ${hidden !== false} (Off lit ${offLit}), back ${back === true}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
 }
 
@@ -5221,53 +8071,103 @@ async function theTroop() {
   evalInApp('(window.__damage.repair(), true)');
   await menuButtonPress();
   await menuClick('menu-troop-contact');
-  const out = await waitFor('the troop out at contact', () => {
-    const u = units();
-    const c = combat();
-    return u.on && u.drawn.length === 2 && c.phase === 'on' && c.troop === 2 && u;
-  }, 10000).catch(() => units());
+  const out = await waitFor(
+    'the troop out at contact',
+    () => {
+      const u = units();
+      const c = combat();
+      return u.on && u.drawn.length === 2 && c.phase === 'on' && c.troop === 2 && u;
+    },
+    10000,
+  ).catch(() => units());
   const tank = evalInApp('window.__drive.state()');
   const drawnHulls = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count ?? -1");
-  check('Battle → Advance with a troop → Contact: the scenario on, Baker and Charlie drawn behind the tank, left and right, where gun A sees the lane',
-    out.on && out.names.join(',') === 'Baker,Charlie' && drawnHulls === 2 && Math.abs(tank.z + 80) < 2
-      && out.drawn[0].x < tank.x - 20 && out.drawn[1].x > tank.x + 20 && out.drawn.every((d) => d.z > tank.z + 15),
-    `names ${out.names?.join(',')}, hulls ${drawnHulls}, tank z ${tank.z.toFixed(1)}, drawn ${JSON.stringify(out.drawn?.map((d) => [Math.round(d.x), Math.round(d.z)]))}`);
+  check(
+    'Battle → Advance with a troop → Contact: the scenario on, Baker and Charlie drawn behind the tank, left and right, where gun A sees the lane',
+    out.on &&
+      out.names.join(',') === 'Baker,Charlie' &&
+      drawnHulls === 2 &&
+      Math.abs(tank.z + 80) < 2 &&
+      out.drawn[0].x < tank.x - 20 &&
+      out.drawn[1].x > tank.x + 20 &&
+      out.drawn.every((d) => d.z > tank.z + 15),
+    `names ${out.names?.join(',')}, hulls ${drawnHulls}, tank z ${tank.z.toFixed(1)}, drawn ${JSON.stringify(out.drawn?.map((d) => [Math.round(d.x), Math.round(d.z)]))}`,
+  );
 
-  const fired = await waitFor('an ally to fire on gun A', () => evalInApp('window.__units.shots()').find((s) => s.side === 'ally' && s.at === 0), 45000)
-    .catch(() => null);
-  check('An ally lays on gun A and fires within half a minute (or so, on a slow runner)', fired !== null,
-    fired ? `${fired.by === 0 ? 'Baker' : 'Charlie'} from ${Math.round(fired.range)} m: ${fired.result}` : JSON.stringify(units().fight));
+  const fired = await waitFor(
+    'an ally to fire on gun A',
+    () => evalInApp('window.__units.shots()').find((s) => s.side === 'ally' && s.at === 0),
+    45000,
+  ).catch(() => null);
+  check(
+    'An ally lays on gun A and fires within half a minute (or so, on a slow runner)',
+    fired !== null,
+    fired ? `${fired.by === 0 ? 'Baker' : 'Charlie'} from ${Math.round(fired.range)} m: ${fired.result}` : JSON.stringify(units().fight),
+  );
 
   // Baker's shots until one knocks gun A out (each a die roll).
   for (let n = 0; n < 40 && !evalInApp("window.__units.shots().some((s) => s.side === 'ally' && s.at === 0 && s.result === 'out')"); n++) {
     evalInApp('(window.__units.fire(0, 0), true)');
   }
-  const credited = await waitFor('gun A knocked out, credited', () => {
-    const sign = evalInApp('window.__enemy.sign');
-    return !evalInApp('window.__enemy.state()').alive[0] && /^Gun A knocked out by (Baker|Charlie)/.test(sign) && sign;
-  }, 8000).catch(() => evalInApp('window.__enemy.sign'));
-  check("An ally's hit knocks gun A out, the sign crediting it", /^Gun A knocked out by (Baker|Charlie)/.test(credited), `sign "${credited}"`);
+  const credited = await waitFor(
+    'gun A knocked out, credited',
+    () => {
+      const sign = evalInApp('window.__enemy.sign');
+      return !evalInApp('window.__enemy.state()').alive[0] && /^Gun A knocked out by (Baker|Charlie)/.test(sign) && sign;
+    },
+    8000,
+  ).catch(() => evalInApp('window.__enemy.sign'));
+  check(
+    "An ally's hit knocks gun A out, the sign crediting it",
+    /^Gun A knocked out by (Baker|Charlie)/.test(credited),
+    `sign "${credited}"`,
+  );
 
   // Gun B fires on Baker until a hit goes through.
   for (let n = 0; n < 60 && units().alive[0]; n++) {
     evalInApp('(window.__units.foeFire(1, 0), true)');
     await sleep(100);
   }
-  const wreck = await waitFor('Baker a wreck', () => { const u = units(); return !u.alive[0] && !u.drawn[0].alive && u; }, 8000).catch(() => units());
+  const wreck = await waitFor(
+    'Baker a wreck',
+    () => {
+      const u = units();
+      return !u.alive[0] && !u.drawn[0].alive && u;
+    },
+    8000,
+  ).catch(() => units());
   const line = evalInApp("window.__gameMenu.text('menu-troop-status')");
-  check("Gun B's hit through Baker's armour leaves it a wreck, the menu's line saying so",
-    !wreck.alive[0] && wreck.drawn[0] && !wreck.drawn[0].alive && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count") === 1,
-    `alive ${wreck.alive?.join('/')}, "${line}"`);
+  check(
+    "Gun B's hit through Baker's armour leaves it a wreck, the menu's line saying so",
+    !wreck.alive[0] &&
+      wreck.drawn[0] &&
+      !wreck.drawn[0].alive &&
+      evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count") === 1,
+    `alive ${wreck.alive?.join('/')}, "${line}"`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-skill-veteran');
-  const veteran = await waitFor('veteran crews', () => units().skill === 'veteran' && evalInApp('window.__gameMenu.selected("menu-skill-veteran")'), 5000).catch(() => false);
+  const veteran = await waitFor(
+    'veteran crews',
+    () => units().skill === 'veteran' && evalInApp('window.__gameMenu.selected("menu-skill-veteran")'),
+    5000,
+  ).catch(() => false);
   await menuClick('menu-skill-regular');
   await menuClick('menu-troop-stop');
-  const gone = await waitFor('the troop gone', () => { const u = units(); return !u.on && u.drawn.length === 0 && combat().phase === 'off' && u; }, 8000).catch(() => units());
-  check("Battle → Allies' skill → Veteran reaches the troop and lights its button; Stop takes the troop away",
+  const gone = await waitFor(
+    'the troop gone',
+    () => {
+      const u = units();
+      return !u.on && u.drawn.length === 0 && combat().phase === 'off' && u;
+    },
+    8000,
+  ).catch(() => units());
+  check(
+    "Battle → Allies' skill → Veteran reaches the troop and lights its button; Stop takes the troop away",
     veteran !== false && !gone.on && evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Hulls')?.count") === 0,
-    `veteran ${veteran !== false}, on ${gone.on}, drawn ${gone.drawn?.length}`);
+    `veteran ${veteran !== false}, on ${gone.on}, drawn ${gone.drawn?.length}`,
+  );
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
 }
@@ -5280,10 +8180,15 @@ async function theTroop() {
  */
 async function toMap(id) {
   evalInApp(`(window.__map.go('${id}'), true)`);
-  const state = await waitFor(`the ${id} map`, () => {
-    const s = evalInApp('window.__map.state()');
-    return s.id === id && s.drawn === id && s.phase === 'shown' && s;
-  }, 240000, 500);
+  const state = await waitFor(
+    `the ${id} map`,
+    () => {
+      const s = evalInApp('window.__map.state()');
+      return s.id === id && s.drawn === id && s.phase === 'shown' && s;
+    },
+    240000,
+    500,
+  );
   return state;
 }
 
@@ -5304,29 +8209,54 @@ async function switchingMaps() {
   await menuButtonPress();
   await menuClick('row-map-1');
   await menuButtonPress();
-  const black = await waitFor('the view black, loading the map', () => {
-    const s = { ...map(), view: evalInApp('window.__seats.fade') };
-    return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
-  }, 30000, 100).catch(() => map());
+  const black = await waitFor(
+    'the view black, loading the map',
+    () => {
+      const s = { ...map(), view: evalInApp('window.__seats.fade') };
+      return (s.phase === 'build' || s.phase === 'wait' || s.drawn === 'biathlon') && s;
+    },
+    30000,
+    100,
+  ).catch(() => map());
   if (black.phase === 'build') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-loading.png'], {});
-  const there = await waitFor('the biathlon ground drawn', () => {
-    const s = map();
-    return s.drawn === 'biathlon' && s.phase === 'shown' && s;
-  }, 240000, 500).catch(() => map());
+  const there = await waitFor(
+    'the biathlon ground drawn',
+    () => {
+      const s = map();
+      return s.drawn === 'biathlon' && s.phase === 'shown' && s;
+    },
+    240000,
+    500,
+  ).catch(() => map());
   const tank = evalInApp('window.__drive.state()');
   const enemies = evalInApp('window.__enemy.state().guns.length');
-  check('Practice → Map → Biathlon ground fades the whole view to black, says it is loading in the black, and builds the biathlon ground in place of the training area',
-    before.id === 'training' && (black.phase === 'build' || black.phase === 'wait' ? black.fade === 1 && black.view > 0.9 && /Loading the biathlon ground/.test(black.sign) && black.signOnBlack : true) &&
-      there.id === 'biathlon' && !there.repeats && there.size === 1600 && there.fixtures.join() === 'course' && there.meshes > 0 && there.gen === before.gen + 1,
+  check(
+    'Practice → Map → Biathlon ground fades the whole view to black, says it is loading in the black, and builds the biathlon ground in place of the training area',
+    before.id === 'training' &&
+      (black.phase === 'build' || black.phase === 'wait'
+        ? black.fade === 1 && black.view > 0.9 && /Loading the biathlon ground/.test(black.sign) && black.signOnBlack
+        : true) &&
+      there.id === 'biathlon' &&
+      !there.repeats &&
+      there.size === 1600 &&
+      there.fixtures.join() === 'course' &&
+      there.meshes > 0 &&
+      there.gen === before.gen + 1,
     `${before.id} → ${there.id} (${there.size} m, ${there.repeats ? 'repeating' : 'finite'}, ${there.fixtures.join()}), ${there.meshes} meshes, ` +
-      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} (whole view ${black.view?.toFixed?.(2)}) with "${black.sign}"${black.signOnBlack ? ' on the black' : ' on a board'}` : 'over between two looks'}; switch ${there.gen}`);
-  check('The switch puts the tank at the biathlon ground\'s start with no enemies, in about as long as it should take',
+      `${Math.round(there.triangles)} triangles; ${black.phase === 'build' || black.phase === 'wait' ? `seen black at fade ${black.fade} (whole view ${black.view?.toFixed?.(2)}) with "${black.sign}"${black.signOnBlack ? ' on the black' : ' on a board'}` : 'over between two looks'}; switch ${there.gen}`,
+  );
+  check(
+    "The switch puts the tank at the biathlon ground's start with no enemies, in about as long as it should take",
     Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
-    `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`);
+    `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`,
+  );
   await sleep(600);
-  const clear = evalInApp("({ view: window.__seats.fade, sign: window.__map.state().sign })");
-  check('The view comes back clear once the biathlon ground is built, the loading words gone',
-    clear.view === 0 && clear.sign === '', `whole view ${clear.view}, words "${clear.sign}"`);
+  const clear = evalInApp('({ view: window.__seats.fade, sign: window.__map.state().sign })');
+  check(
+    'The view comes back clear once the biathlon ground is built, the loading words gone',
+    clear.view === 0 && clear.sign === '',
+    `whole view ${clear.view}, words "${clear.sign}"`,
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-biathlon.png'], {});
 
   // The finite map's edge: driven at the woods to the north, the tank stops short of the trees.
@@ -5334,29 +8264,50 @@ async function switchingMaps() {
   evalInApp(`(window.__drive.place(0, ${-(line - 25)}, 0), window.__drive.engine('start'), true)`);
   await sleep(300);
   evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
-  const stopped = await waitFor('the tank against the edge', () => {
-    const t = evalInApp('window.__drive.state()');
-    return t.z < -(line - 12) && Math.abs(t.speed) < 0.3 && t;
-  }, 60000, 300).catch(() => evalInApp('window.__drive.state()'));
+  const stopped = await waitFor(
+    'the tank against the edge',
+    () => {
+      const t = evalInApp('window.__drive.state()');
+      return t.z < -(line - 12) && Math.abs(t.speed) < 0.3 && t;
+    },
+    60000,
+    300,
+  ).catch(() => evalInApp('window.__drive.state()'));
   evalInApp('(window.__drive.set(null), true)');
-  check("The tank can't drive out of the biathlon ground: it stops against the edge's woods",
+  check(
+    "The tank can't drive out of the biathlon ground: it stops against the edge's woods",
     stopped.z > -line && stopped.z < -(line - 12) && Math.abs(stopped.speed) < 0.3,
-    `stopped at z ${stopped.z.toFixed(1)}, the edge's line at ${(-line).toFixed(0)}, ${stopped.speed.toFixed(2)} m/s`);
+    `stopped at z ${stopped.z.toFixed(1)}, the edge's line at ${(-line).toFixed(0)}, ${stopped.speed.toFixed(2)} m/s`,
+  );
 
   // The mode picks its map: a range run started on the biathlon ground goes back to the training area, then starts.
   evalInApp('(window.__drive.reset(), true)');
   await menuButtonPress();
   await menuClick('menu-run-start');
-  const home = await waitFor('the training area drawn again', () => {
-    const s = map();
-    return s.drawn === 'training' && s.phase === 'shown' && s;
-  }, 240000, 500).catch(() => map());
-  const run = await waitFor('the range run counting down', () => { const r = evalInApp('window.__rangeRun.state()'); return r.phase === 'running' && r; }, 30000, 300)
-    .catch(() => evalInApp('window.__rangeRun.state()'));
+  const home = await waitFor(
+    'the training area drawn again',
+    () => {
+      const s = map();
+      return s.drawn === 'training' && s.phase === 'shown' && s;
+    },
+    240000,
+    500,
+  ).catch(() => map());
+  const run = await waitFor(
+    'the range run counting down',
+    () => {
+      const r = evalInApp('window.__rangeRun.state()');
+      return r.phase === 'running' && r;
+    },
+    30000,
+    300,
+  ).catch(() => evalInApp('window.__rangeRun.state()'));
   const atStart = evalInApp('window.__drive.state()');
-  check("Practice → Range run → Start on the biathlon ground goes back to the training area first, then the run starts at the range's start",
+  check(
+    "Practice → Range run → Start on the biathlon ground goes back to the training area first, then the run starts at the range's start",
     home.id === 'training' && home.repeats && home.gen === there.gen + 1 && run.phase === 'running' && Math.hypot(atStart.x, atStart.z) < 1,
-    `${home.id}, switch ${home.gen}; run ${run.phase}; tank at (${atStart.x.toFixed(1)}, ${atStart.z.toFixed(1)})`);
+    `${home.id}, switch ${home.gen}; run ${run.phase}; tank at (${atStart.x.toFixed(1)}, ${atStart.z.toFixed(1)})`,
+  );
   evalInApp('(window.__rangeRun.stop(), window.__drive.reset(), true)');
 }
 
@@ -5379,72 +8330,139 @@ async function theConvoyEscort() {
   const start = road(0);
   const { ambushD, end } = start;
   // How far the tank is from the road `d` m along.
-  const fromRoad = (t, d) => { const p = road(d); return Math.hypot(t.x - p.x, t.z - p.z); };
+  const fromRoad = (t, d) => {
+    const p = road(d);
+    return Math.hypot(t.x - p.x, t.z - p.z);
+  };
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp("(window.__damage.repair(), window.__seats.ask('driver'), true)");
   await menuButtonPress();
   await menuClick('menu-escort-start');
   // On a slow runner the Missions page may not have laid out for the first click: click again.
-  if (await waitFor('the convoy on', () => escort().phase === 'on', 3000).catch(() => false) === false) {
+  if ((await waitFor('the convoy on', () => escort().phase === 'on', 3000).catch(() => false)) === false) {
     console.log('      (Start not taken at the first click: clicking again)');
     if (!evalInApp('window.__gameMenu.open')) await menuButtonPress();
     await menuClick('menu-escort-start');
   }
-  const started = await waitFor('the convoy on, the guns in', () => {
-    const s = escort();
-    const e = enemy();
-    const t = evalInApp('window.__drive.state()');
-    const drawn = evalInApp('window.__escort.drawn()');
-    return s.phase === 'on' && e.present.slice(0, 3).every(Boolean) && fromRoad(t, 0) < 1 && drawn.every((d) => d.visible && !d.wreck && d.z > start.z + 40) && s;
-  }, 10000).catch(() => escort());
-  const briefing = await waitFor('the briefing on the sign', () => /^Escort a convoy/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
-    .catch(() => evalInApp('window.__escort.sign'));
-  check('Missions → Escort a convoy → Start: the tank at the start with the guns in, four trucks waiting behind it, and the briefing on the sign',
+  const started = await waitFor(
+    'the convoy on, the guns in',
+    () => {
+      const s = escort();
+      const e = enemy();
+      const t = evalInApp('window.__drive.state()');
+      const drawn = evalInApp('window.__escort.drawn()');
+      return (
+        s.phase === 'on' &&
+        e.present.slice(0, 3).every(Boolean) &&
+        fromRoad(t, 0) < 1 &&
+        drawn.every((d) => d.visible && !d.wreck && d.z > start.z + 40) &&
+        s
+      );
+    },
+    10000,
+  ).catch(() => escort());
+  const briefing = await waitFor(
+    'the briefing on the sign',
+    () => /^Escort a convoy/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__escort.sign'));
+  check(
+    'Missions → Escort a convoy → Start: the tank at the start with the guns in, four trucks waiting behind it, and the briefing on the sign',
     started.phase === 'on' && started.alive.every(Boolean) && /^Escort a convoy: four trucks to the farm/.test(briefing),
-    `phase ${started.phase}, trucks ${started.d.map((d) => d.toFixed(0)).join('/')}, sign "${briefing}"`);
+    `phase ${started.phase}, trucks ${started.d.map((d) => d.toFixed(0)).join('/')}, sign "${briefing}"`,
+  );
 
   // Up the road, the trucks follow.
   const up = road(150);
   evalInApp(`(window.__drive.place(${up.x}, ${up.z}, ${up.heading}), true)`);
-  const following = await waitFor('the trucks to follow', () => { const s = escort(); return s.d[0] > -30 && s.speed[0] > 0.5 && s; }, 12000).catch(() => escort());
-  check('With the tank up the road, the trucks follow it', following.d[0] > -30 && following.speed[0] > 0.5,
-    `lead at ${following.d[0].toFixed(1)} m, ${following.speed[0].toFixed(1)} m/s`);
+  const following = await waitFor(
+    'the trucks to follow',
+    () => {
+      const s = escort();
+      return s.d[0] > -30 && s.speed[0] > 0.5 && s;
+    },
+    12000,
+  ).catch(() => escort());
+  check(
+    'With the tank up the road, the trucks follow it',
+    following.d[0] > -30 && following.speed[0] > 0.5,
+    `lead at ${following.d[0].toFixed(1)} m, ${following.speed[0].toFixed(1)} m/s`,
+  );
 
   // The ambush: gun A on the trucks.
   await menuButtonPress();
   await menuClick('menu-escort-ambush');
-  const ambush = await waitFor(`the convoy closed up behind the tank ${ambushD} m up the road`, () => {
-    const s = escort();
-    const t = evalInApp('window.__drive.state()');
-    return s.phase === 'on' && fromRoad(t, ambushD) < 1 && Math.abs(s.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1 && s;
-  }, 10000).catch(() => escort());
-  check(`Missions → Escort a convoy → Ambush: the tank ${ambushD} m up the road, out of Long Wood, the convoy closed up behind it, gun A laid on it`,
-    ambush.phase === 'on' && Math.abs(ambush.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1, `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`);
+  const ambush = await waitFor(
+    `the convoy closed up behind the tank ${ambushD} m up the road`,
+    () => {
+      const s = escort();
+      const t = evalInApp('window.__drive.state()');
+      return s.phase === 'on' && fromRoad(t, ambushD) < 1 && Math.abs(s.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1 && s;
+    },
+    10000,
+  ).catch(() => escort());
+  check(
+    `Missions → Escort a convoy → Ambush: the tank ${ambushD} m up the road, out of Long Wood, the convoy closed up behind it, gun A laid on it`,
+    ambush.phase === 'on' && Math.abs(ambush.d[0] - (ambushD - 50)) < 3 && enemy().guns[0].convoySpot >= 1,
+    `trucks ${ambush.d.map((d) => d.toFixed(0)).join('/')}, gun A ${JSON.stringify(enemy().guns[0])}`,
+  );
   // Gun A fires on the trucks until one is hit (each shot its layer corrects).
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
     evalInApp('(window.__escort.fireAt(0, 1), true)');
-    lost = await waitFor('a truck knocked out', () => { const s = escort(); return s.alive.some((a) => !a) && s; }, 1500).catch(() => null);
+    lost = await waitFor(
+      'a truck knocked out',
+      () => {
+        const s = escort();
+        return s.alive.some((a) => !a) && s;
+      },
+      1500,
+    ).catch(() => null);
   }
   const k = lost ? lost.alive.indexOf(false) : -1;
-  const sign = await waitFor('the truck lost on the sign', () => /knocked out by Gun A/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 4000)
-    .catch(() => evalInApp('window.__escort.sign'));
+  const sign = await waitFor(
+    'the truck lost on the sign',
+    () => /knocked out by Gun A/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'),
+    4000,
+  ).catch(() => evalInApp('window.__escort.sign'));
   const drawn = evalInApp('window.__escort.drawn()');
-  check('A truck gun A hits is knocked out: drawn as a wreck on the verge, the sign naming it and the gun, and no hit on the tank',
-    k >= 0 && drawn[k].wreck && fromRoad(drawn[k], lost.d[k]) > 4 && /^Truck \d knocked out by Gun A/.test(sign) && evalInApp('window.__damage.state().hits') === 0 && enemy().shots >= 0,
-    `lost ${k}, drawn ${JSON.stringify(drawn[k] ?? null)}, sign "${sign}", tank hits ${evalInApp('window.__damage.state().hits')}`);
+  check(
+    'A truck gun A hits is knocked out: drawn as a wreck on the verge, the sign naming it and the gun, and no hit on the tank',
+    k >= 0 &&
+      drawn[k].wreck &&
+      fromRoad(drawn[k], lost.d[k]) > 4 &&
+      /^Truck \d knocked out by Gun A/.test(sign) &&
+      evalInApp('window.__damage.state().hits') === 0 &&
+      enemy().shots >= 0,
+    `lost ${k}, drawn ${JSON.stringify(drawn[k] ?? null)}, sign "${sign}", tank hits ${evalInApp('window.__damage.state().hits')}`,
+  );
 
   // At the farm: the trucks drive in, and the convoy is through.
   const farm = road(end + 100);
   evalInApp(`(window.__drive.place(${farm.x}, ${farm.z}, ${farm.heading}), window.__escort.closeUp(${end + 100}), true)`);
-  const won = await waitFor('the convoy through', () => { const s = escort(); return s.phase === 'won' && s; }, 40000).catch(() => escort());
-  const debrief = await waitFor('the debrief on the sign', () => /^Convoy through/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'), 5000)
-    .catch(() => evalInApp('window.__escort.sign'));
+  const won = await waitFor(
+    'the convoy through',
+    () => {
+      const s = escort();
+      return s.phase === 'won' && s;
+    },
+    40000,
+  ).catch(() => escort());
+  const debrief = await waitFor(
+    'the debrief on the sign',
+    () => /^Convoy through/.test(evalInApp('window.__escort.sign')) && evalInApp('window.__escort.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__escort.sign'));
   const shots = enemy().shots;
   await sleep(3000);
-  check('At the farm the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
-    won.phase === 'won' && won.released && /^Convoy through in \d+:\d\d: [234] of 4 trucks\. \d of \d enemies out/.test(debrief) && enemy().shots === shots,
-    `phase ${won.phase}, trucks ${won.d.map((d) => d.toFixed(0)).join('/')}, sign "${debrief}", "${evalInApp("window.__gameMenu.text('menu-escort-status')")}"`);
+  check(
+    'At the farm the trucks drive in: the convoy is through, the debrief on the sign, and the enemy holds its fire',
+    won.phase === 'won' &&
+      won.released &&
+      /^Convoy through in \d+:\d\d: [234] of 4 trucks\. \d of \d enemies out/.test(debrief) &&
+      enemy().shots === shots,
+    `phase ${won.phase}, trucks ${won.d.map((d) => d.toFixed(0)).join('/')}, sign "${debrief}", "${evalInApp("window.__gameMenu.text('menu-escort-status')")}"`,
+  );
 
   // The trucks through, seen from the road behind them (screenshot: the convoy in the farmyard).
   const behind = road(end - 140);
@@ -5454,8 +8472,20 @@ async function theConvoyEscort() {
 
   await menuButtonPress();
   await menuClick('menu-escort-stop');
-  const stopped = await waitFor('the convoy and the enemy gone', () => { const e = enemy(); const s = escort(); return !e.on && s.phase === 'off' && evalInApp('window.__escort.drawn()').every((d) => !d.visible) && s; }, 5000).catch(() => escort());
-  check('Missions → Escort a convoy → Stop takes the convoy and the enemy away', stopped.phase === 'off' && !enemy().on, `phase ${stopped.phase}, enemy on ${enemy().on}`);
+  const stopped = await waitFor(
+    'the convoy and the enemy gone',
+    () => {
+      const e = enemy();
+      const s = escort();
+      return !e.on && s.phase === 'off' && evalInApp('window.__escort.drawn()').every((d) => !d.visible) && s;
+    },
+    5000,
+  ).catch(() => escort());
+  check(
+    'Missions → Escort a convoy → Stop takes the convoy and the enemy away',
+    stopped.phase === 'off' && !enemy().on,
+    `phase ${stopped.phase}, enemy on ${enemy().on}`,
+  );
   await menuButtonPress();
 }
 
@@ -5475,75 +8505,185 @@ async function theConvoyEscort() {
 async function holdTheHill() {
   const hill = () => evalInApp('window.__hill.state()');
   const enemy = () => evalInApp('window.__enemy.state()');
-  const attackers = () => enemy().guns.map((g, i) => ({ ...g, i })).filter((g) => g.group === 'hill');
+  const attackers = () =>
+    enemy()
+      .guns.map((g, i) => ({ ...g, i }))
+      .filter((g) => g.group === 'hill');
   // The step before may leave the menu open or closed: open it only if it is shut.
-  const openMenu = async () => { if (!evalInApp('window.__gameMenu.open')) await menuButtonPress(); };
+  const openMenu = async () => {
+    if (!evalInApp('window.__gameMenu.open')) await menuButtonPress();
+  };
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp("(window.__damage.repair(), window.__seats.ask('gunner'), true)");
   await openMenu();
   await menuClick('menu-hill-start');
   // Hold the hill is on its own map (F5.14, docs/hill-map.md): Start goes there first, and starts once it is built.
-  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.drawn === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
-    .catch(() => evalInApp('window.__map.state()'));
-  const started = await waitFor('the hill on, nothing in yet', () => {
-    const h = hill();
-    const t = evalInApp('window.__drive.state()');
-    return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x) < 1 && Math.abs(t.z - 460) < 1 && h;
-  }, 10000).catch(() => hill());
-  check('Missions → Hold the hill → Start goes to the hill ridge first: its four attackers and nothing else',
+  const onHill = await waitFor(
+    'the hill ridge built',
+    () => {
+      const m = evalInApp('window.__map.state()');
+      return m.id === 'hill' && m.drawn === 'hill' && m.phase === 'shown' && m;
+    },
+    240000,
+    500,
+  ).catch(() => evalInApp('window.__map.state()'));
+  const started = await waitFor(
+    'the hill on, nothing in yet',
+    () => {
+      const h = hill();
+      const t = evalInApp('window.__drive.state()');
+      return h.phase === 'on' && h.wave === 0 && attackers().every((g) => !g.present) && Math.abs(t.x) < 1 && Math.abs(t.z - 460) < 1 && h;
+    },
+    10000,
+  ).catch(() => hill());
+  check(
+    'Missions → Hold the hill → Start goes to the hill ridge first: its four attackers and nothing else',
     onHill.id === 'hill' && onHill.phase === 'shown' && attackers().length === 4 && enemy().guns.length === 4,
-    `map ${JSON.stringify(onHill)}, enemies ${enemy().guns.length}`);
-  const briefing = await waitFor('the briefing on the sign', () => /^Hold the hill/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'), 5000)
-    .catch(() => evalInApp('window.__hill.sign'));
-  check('Missions → Hold the hill → Start: the tank well back behind the ridge with nothing in yet, and the briefing on the sign',
+    `map ${JSON.stringify(onHill)}, enemies ${enemy().guns.length}`,
+  );
+  const briefing = await waitFor(
+    'the briefing on the sign',
+    () => /^Hold the hill/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__hill.sign'));
+  check(
+    'Missions → Hold the hill → Start: the tank well back behind the ridge with nothing in yet, and the briefing on the sign',
     started.phase === 'on' && started.wave === 0 && /^Hold the hill: take up a hull-down position/.test(briefing),
-    `phase ${started.phase}, wave ${started.wave}, tank ${JSON.stringify(evalInApp('window.__drive.state()')).slice(0, 60)}, sign "${briefing}"`);
+    `phase ${started.phase}, wave ${started.wave}, tank ${JSON.stringify(evalInApp('window.__drive.state()')).slice(0, 60)}, sign "${briefing}"`,
+  );
 
   await openMenu();
   await menuClick('menu-hill-hulldown');
-  const placed = await waitFor('the tank hull down', () => { const h = hill(); return h.view === 'hull-down' && h; }, 10000).catch(() => hill());
-  check('Missions → Hull down: halted behind the crest, the commander says only the turret shows', placed.view === 'hull-down' && evalInApp('window.__hill.view()') === 'hull-down',
-    `view ${placed.view}, now ${evalInApp('window.__hill.view()')}`);
+  const placed = await waitFor(
+    'the tank hull down',
+    () => {
+      const h = hill();
+      return h.view === 'hull-down' && h;
+    },
+    10000,
+  ).catch(() => hill());
+  check(
+    'Missions → Hull down: halted behind the crest, the commander says only the turret shows',
+    placed.view === 'hull-down' && evalInApp('window.__hill.view()') === 'hull-down',
+    `view ${placed.view}, now ${evalInApp('window.__hill.view()')}`,
+  );
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hold-the-hill-hull-down.png'], {});
 
   // The first wave may have come already while the slow page took its screenshot.
   evalInApp('(window.__hill.state().wave === 0 && window.__hill.nextWave(), true)');
   // They come in behind the far ridge, out of sight: put each where it sees the crest (tank C over the fold, tank D down the open side).
-  const entered = await waitFor('the first wave entered', () => { const a = attackers(); return a[0].present && a[1].present && a; }, 10000).catch(() => attackers());
+  const entered = await waitFor(
+    'the first wave entered',
+    () => {
+      const a = attackers();
+      return a[0].present && a[1].present && a;
+    },
+    10000,
+  ).catch(() => attackers());
   evalInApp(`(window.__enemy.place(${entered[0].i}, 720), window.__enemy.place(${entered[1].i}, 480), true)`);
-  const first = await waitFor('the first wave in', () => { const a = attackers(); return a[0].present && a[1].present && !a[2].present && a.slice(0, 2).every((g) => g.view === 'turret') && a; }, 10000).catch(() => attackers());
-  check('The first wave comes: two tanks, each seeing only the turret over the crest',
-    first[0].present && first[1].present && !first[2].present && first[0].view === 'turret' && first[1].view === 'turret' && hill().wave === 1,
-    first.map((g) => `${g.name} ${g.present ? g.view : 'out'}`).join(', '));
+  const first = await waitFor(
+    'the first wave in',
+    () => {
+      const a = attackers();
+      return a[0].present && a[1].present && !a[2].present && a.slice(0, 2).every((g) => g.view === 'turret') && a;
+    },
+    10000,
+  ).catch(() => attackers());
+  check(
+    'The first wave comes: two tanks, each seeing only the turret over the crest',
+    first[0].present &&
+      first[1].present &&
+      !first[2].present &&
+      first[0].view === 'turret' &&
+      first[1].view === 'turret' &&
+      hill().wave === 1,
+    first.map((g) => `${g.name} ${g.present ? g.view : 'out'}`).join(', '),
+  );
 
   for (const g of first.slice(0, 2)) evalInApp(`(window.__enemy.kill(${g.i}), true)`);
-  const second = await waitFor('the second wave in', () => { const h = hill(); const a = attackers(); return h.wave === 2 && a[2].present && a[3].present && h; }, 8000).catch(() => hill());
-  check('Knocking the first wave out brings the second at once', second.wave === 2 && second.killed === 2, `wave ${second.wave}, killed ${second.killed}`);
+  const second = await waitFor(
+    'the second wave in',
+    () => {
+      const h = hill();
+      const a = attackers();
+      return h.wave === 2 && a[2].present && a[3].present && h;
+    },
+    8000,
+  ).catch(() => hill());
+  check(
+    'Knocking the first wave out brings the second at once',
+    second.wave === 2 && second.killed === 2,
+    `wave ${second.wave}, killed ${second.killed}`,
+  );
   for (const g of attackers().slice(2)) evalInApp(`(window.__enemy.kill(${g.i}), true)`);
-  const won = await waitFor('the hill held', () => { const h = hill(); return h.phase === 'won' && h; }, 8000).catch(() => hill());
-  const debrief = await waitFor('the debrief on the sign', () => /^Hill held/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'), 5000)
-    .catch(() => evalInApp('window.__hill.sign'));
-  check('All four knocked out: the hill is held, the debrief on the sign',
+  const won = await waitFor(
+    'the hill held',
+    () => {
+      const h = hill();
+      return h.phase === 'won' && h;
+    },
+    8000,
+  ).catch(() => hill());
+  const debrief = await waitFor(
+    'the debrief on the sign',
+    () => /^Hill held/.test(evalInApp('window.__hill.sign')) && evalInApp('window.__hill.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__hill.sign'));
+  check(
+    'All four knocked out: the hill is held, the debrief on the sign',
     won.phase === 'won' && /^Hill held: all 4 tanks knocked out in \d+:\d\d\. 4 of 4 tanks out/.test(debrief),
-    `phase ${won.phase}, sign "${debrief}"`);
+    `phase ${won.phase}, sign "${debrief}"`,
+  );
 
   // Again, and an attacker gets to the foot of the hill.
   evalInApp('(window.__hill.start(), true)');
   await waitFor('restarted', () => hill().phase === 'on', 8000).catch(() => null);
   evalInApp('(window.__hill.nextWave(), true)');
-  const c = await waitFor('the first wave in again', () => { const a = attackers(); return a[0].present && a[0].alive && a[0]; }, 8000).catch(() => attackers()[0]);
+  const c = await waitFor(
+    'the first wave in again',
+    () => {
+      const a = attackers();
+      return a[0].present && a[0].alive && a[0];
+    },
+    8000,
+  ).catch(() => attackers()[0]);
   evalInApp(`(window.__enemy.place(${c.i}, 10000), true)`);
-  const lost = await waitFor('the hill taken', () => { const h = hill(); return h.phase === 'lost' && h; }, 8000).catch(() => hill());
-  check('An attacker at the foot of the hill takes it', lost.phase === 'lost' && lost.loss === 'overrun' && /^The enemy took the hill/.test(evalInApp('window.__hill.sign')),
-    `phase ${lost.phase}, loss ${lost.loss}, sign "${evalInApp('window.__hill.sign')}"`);
+  const lost = await waitFor(
+    'the hill taken',
+    () => {
+      const h = hill();
+      return h.phase === 'lost' && h;
+    },
+    8000,
+  ).catch(() => hill());
+  check(
+    'An attacker at the foot of the hill takes it',
+    lost.phase === 'lost' && lost.loss === 'overrun' && /^The enemy took the hill/.test(evalInApp('window.__hill.sign')),
+    `phase ${lost.phase}, loss ${lost.loss}, sign "${evalInApp('window.__hill.sign')}"`,
+  );
 
   await openMenu();
   await sleep(600);
-  const line = await waitFor("the menu's line", () => /^The enemy took the hill/.test(evalInApp("window.__gameMenu.text('menu-hill-status')")), 5000).catch(() => false);
+  const line = await waitFor(
+    "the menu's line",
+    () => /^The enemy took the hill/.test(evalInApp("window.__gameMenu.text('menu-hill-status')")),
+    5000,
+  ).catch(() => false);
   check("The Missions tab's line gives the debrief", line !== false, `"${evalInApp("window.__gameMenu.text('menu-hill-status')")}"`);
   await menuClick('menu-hill-stop');
-  const stopped = await waitFor('the enemy gone', () => { const e = enemy(); return !e.on && hill().phase === 'off' && e; }, 5000).catch(() => enemy());
-  check('Missions → Hold the hill → Stop takes the enemy away', !stopped.on && hill().phase === 'off', `on ${stopped.on}, phase ${hill().phase}`);
+  const stopped = await waitFor(
+    'the enemy gone',
+    () => {
+      const e = enemy();
+      return !e.on && hill().phase === 'off' && e;
+    },
+    5000,
+  ).catch(() => enemy());
+  check(
+    'Missions → Hold the hill → Stop takes the enemy away',
+    !stopped.on && hill().phase === 'off',
+    `on ${stopped.on}, phase ${hill().phase}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   // Back to the training area for the steps after.
   await toMap('training');
@@ -5579,51 +8719,101 @@ async function theMissions() {
   const t0 = Date.now();
   await menuClick('menu-ambush-start');
   // The ambush ground (F5.15): its only enemies are the column's four, from index 0.
-  const waiting = await waitFor('the ambush ground built, the ambush on, the column in, the tank behind the wall', () => {
-    const a = ambush();
-    const e = enemy();
-    const t = tank();
-    const m = evalInApp('window.__map.state()');
-    return m.id === 'ambush' && m.drawn === 'ambush' && a.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) && Math.hypot(t.x - spot.x, t.z - spot.z) < 1 && a;
-  }, 240000, 500).catch(() => ambush());
+  const waiting = await waitFor(
+    'the ambush ground built, the ambush on, the column in, the tank behind the wall',
+    () => {
+      const a = ambush();
+      const e = enemy();
+      const t = tank();
+      const m = evalInApp('window.__map.state()');
+      return (
+        m.id === 'ambush' &&
+        m.drawn === 'ambush' &&
+        a.phase === 'on' &&
+        e.present.length === 4 &&
+        e.present.every(Boolean) &&
+        Math.hypot(t.x - spot.x, t.z - spot.z) < 1 &&
+        a
+      );
+    },
+    240000,
+    500,
+  ).catch(() => ambush());
   const ground = evalInApp('window.__map.state()');
   console.log(`  (the ambush ground's switch took ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-  check('Missions → Ambush a column → Start goes to the ambush ground first, with its own road and the column its only enemy',
+  check(
+    'Missions → Ambush a column → Start goes to the ambush ground first, with its own road and the column its only enemy',
     ground.id === 'ambush' && !ground.repeats && waiting.phase === 'on' && evalInApp('window.__enemy.state()').present.length === 4,
-    `map ${JSON.stringify(ground)}, phase ${waiting.phase}`);
-  const brief = await waitFor('the ambush briefing', () => /^Ambush: a column/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'), 5000)
-    .catch(() => evalInApp('window.__ambush.sign'));
-  check('Missions → Ambush a column → Start: the tank behind the ambush wall, the column in, and the briefing on the sign',
-    waiting.phase === 'on' && /^Ambush: a column is coming/.test(brief), `phase ${waiting.phase}, tank ${JSON.stringify([tank().x, tank().z])}, sign "${brief}"`);
+    `map ${JSON.stringify(ground)}, phase ${waiting.phase}`,
+  );
+  const brief = await waitFor(
+    'the ambush briefing',
+    () => /^Ambush: a column/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__ambush.sign'));
+  check(
+    'Missions → Ambush a column → Start: the tank behind the ambush wall, the column in, and the briefing on the sign',
+    waiting.phase === 'on' && /^Ambush: a column is coming/.test(brief),
+    `phase ${waiting.phase}, tank ${JSON.stringify([tank().x, tank().z])}, sign "${brief}"`,
+  );
 
   // The column up the road, the lead 340 m along (north-east of the tank, about 300 m off): drawn there, seeing only the turret.
   evalInApp('(window.__enemy.placeColumn(340), window.__turret.aim(-13, 0), true)');
-  const inView = await waitFor('the column drawn on the road, the lead seeing the turret', () => {
-    const e = enemy();
-    const lead = e.guns[0];
-    return lead.drawn && e.guns[1].drawn && lead.view === 'turret' && e;
-  }, 10000).catch(() => enemy());
+  const inView = await waitFor(
+    'the column drawn on the road, the lead seeing the turret',
+    () => {
+      const e = enemy();
+      const lead = e.guns[0];
+      return lead.drawn && e.guns[1].drawn && lead.view === 'turret' && e;
+    },
+    10000,
+  ).catch(() => enemy());
   await sleep(1500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-ambush-column.png'], {});
-  check('The column drawn on the road ahead, the lead tank seeing only the turret over the wall (hull down)',
+  check(
+    'The column drawn on the road ahead, the lead tank seeing only the turret over the wall (hull down)',
     inView.guns[0].drawn && inView.guns[1].drawn && inView.guns[0].view === 'turret',
-    `drawn ${inView.guns.map((g) => g.drawn).join('/')}, lead view ${inView.guns[0].view}, along ${inView.guns[0].along}`);
+    `drawn ${inView.guns.map((g) => g.drawn).join('/')}, lead view ${inView.guns[0].view}, along ${inView.guns[0].along}`,
+  );
 
   // Three knocked out, the last away off the road's end: won.
   evalInApp('(window.__enemy.kill(0), window.__enemy.kill(1), window.__enemy.kill(2), true)');
   await sleep(1000);
   evalInApp('(window.__enemy.placeColumn(1200), true)');
-  const won = await waitFor('the ambush won', () => { const a = ambush(); return a.phase === 'won' && a; }, 10000).catch(() => ambush());
-  const end = await waitFor('the ambush debrief', () => /^Ambush won/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'), 5000)
-    .catch(() => evalInApp('window.__ambush.sign'));
-  check('Three of the column knocked out and the last got away: the ambush is won, the debrief on the sign',
+  const won = await waitFor(
+    'the ambush won',
+    () => {
+      const a = ambush();
+      return a.phase === 'won' && a;
+    },
+    10000,
+  ).catch(() => ambush());
+  const end = await waitFor(
+    'the ambush debrief',
+    () => /^Ambush won/.test(evalInApp('window.__ambush.sign')) && evalInApp('window.__ambush.sign'),
+    5000,
+  ).catch(() => evalInApp('window.__ambush.sign'));
+  check(
+    'Three of the column knocked out and the last got away: the ambush is won, the debrief on the sign',
     won.phase === 'won' && /^Ambush won: 3 of 4 knocked out\. 1 tank and 2 lorries out, 1 got away/.test(end),
-    `phase ${won.phase}, sign "${end}", "${evalInApp("window.__gameMenu.text('menu-ambush-status')")}"`);
+    `phase ${won.phase}, sign "${end}", "${evalInApp("window.__gameMenu.text('menu-ambush-status')")}"`,
+  );
 
   await menuFreshOpen();
   await menuClick('menu-ambush-stop');
-  const stopped = await waitFor('the column gone', () => { const e = enemy(); return !e.on && ambush().phase === 'off' && e; }, 5000).catch(() => enemy());
-  check('Missions → Ambush a column → Stop takes the column away', !stopped.on && ambush().phase === 'off', `on ${stopped.on}, phase ${ambush().phase}`);
+  const stopped = await waitFor(
+    'the column gone',
+    () => {
+      const e = enemy();
+      return !e.on && ambush().phase === 'off' && e;
+    },
+    5000,
+  ).catch(() => enemy());
+  check(
+    'Missions → Ambush a column → Stop takes the column away',
+    !stopped.on && ambush().phase === 'off',
+    `on ${stopped.on}, phase ${ambush().phase}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   // Back to the training area for the steps after.
   await toMap('training');
@@ -5644,24 +8834,42 @@ async function theBiathlonCourse() {
   const tank = () => evalInApp('window.__drive.state()');
   iwsdk(['xr', 'set-device-state'], {});
   const layout = evalInApp('window.__course.layout()');
-  check('The course is a loop of about 800 m with 7 gates, 2 firing boxes, 6 boards and a penalty loop of about 150 m',
-    layout.length > 780 && layout.length < 830 && layout.gates.length === 7 && layout.boxes.length === 2 && layout.boards.length === 6 &&
-      layout.penalty > 140 && layout.penalty < 170,
-    `${Math.round(layout.length)} m, ${layout.gates.length} gates, ${layout.boxes.length} boxes, ${layout.boards.length} boards, penalty loop ${Math.round(layout.penalty)} m`);
+  check(
+    'The course is a loop of about 800 m with 7 gates, 2 firing boxes, 6 boards and a penalty loop of about 150 m',
+    layout.length > 780 &&
+      layout.length < 830 &&
+      layout.gates.length === 7 &&
+      layout.boxes.length === 2 &&
+      layout.boards.length === 6 &&
+      layout.penalty > 140 &&
+      layout.penalty < 170,
+    `${Math.round(layout.length)} m, ${layout.gates.length} gates, ${layout.boxes.length} boxes, ${layout.boards.length} boards, penalty loop ${Math.round(layout.penalty)} m`,
+  );
 
   await menuButtonPress();
   await menuClick('menu-course-go');
-  const parked = await waitFor('the tank parked on the course', () => {
-    const t = tank();
-    return Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && evalInApp('window.__seats.mine') === 'driver' && t;
-  }, 8000).catch(() => tank());
+  const parked = await waitFor(
+    'the tank parked on the course',
+    () => {
+      const t = tank();
+      return Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && evalInApp('window.__seats.mine') === 'driver' && t;
+    },
+    8000,
+  ).catch(() => tank());
   await sleep(500);
   const before = course();
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course.png'], {});
-  check('Practice → Biathlon → Course seats a solo player as driver, parked on the course short of the start line, no lap started',
-    Math.abs(parked.x - 320) < 0.5 && Math.abs(parked.z + 225) < 0.5 && Math.abs(parked.heading) < 0.01 && !before.started && before.laps === 0 &&
-      evalInApp('window.__seats.mine') === 'driver' && /^Cross the start line/.test(before.line),
-    `tank at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}, seat ${evalInApp('window.__seats.mine')}, "${before.line}"`);
+  check(
+    'Practice → Biathlon → Course seats a solo player as driver, parked on the course short of the start line, no lap started',
+    Math.abs(parked.x - 320) < 0.5 &&
+      Math.abs(parked.z + 225) < 0.5 &&
+      Math.abs(parked.heading) < 0.01 &&
+      !before.started &&
+      before.laps === 0 &&
+      evalInApp('window.__seats.mine') === 'driver' &&
+      /^Cross the start line/.test(before.line),
+    `tank at ${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}, seat ${evalInApp('window.__seats.mine')}, "${before.line}"`,
+  );
 
   // Up the course a few metres a frame (each move short of a jump), across the start line and past gates 1 and 2.
   const hop = async (s) => {
@@ -5674,77 +8882,135 @@ async function theBiathlonCourse() {
   await hop(5);
   const started = course();
   const sign = evalInApp('window.__course.sign');
-  check('Crossing the start line starts lap 1, with a sign saying so',
+  check(
+    'Crossing the start line starts lap 1, with a sign saying so',
     started.started && started.laps === 0 && started.note === 'Lap 1: go!' && sign === 'Lap 1: go!',
-    `started ${started.started}, note "${started.note}", sign "${sign}"`);
+    `started ${started.started}, note "${started.note}", sign "${sign}"`,
+  );
   // Gate 2 is on the hill's crest (F5.3d), past the slalom (whose posts the hops knock down).
   for (let s = 15; s <= 220; s += 10) await hop(s);
   await menuButtonPress();
-  const line = await waitFor("the menu's course line", () => {
-    const text = evalInApp("window.__gameMenu.text('menu-course-status')");
-    return /gates 2 of 6/.test(text) && text;
-  }, 5000).catch(() => evalInApp("window.__gameMenu.text('menu-course-status')"));
-  check('Driving on past gates 1 and 2 counts them, and the menu\'s Biathlon line says so', /^Lap 1 \d+:\d\d\.\d: gates 2 of 6/.test(line), `"${line}"`);
+  const line = await waitFor(
+    "the menu's course line",
+    () => {
+      const text = evalInApp("window.__gameMenu.text('menu-course-status')");
+      return /gates 2 of 6/.test(text) && text;
+    },
+    5000,
+  ).catch(() => evalInApp("window.__gameMenu.text('menu-course-status')"));
+  check(
+    "Driving on past gates 1 and 2 counts them, and the menu's Biathlon line says so",
+    /^Lap 1 \d+:\d\d\.\d: gates 2 of 6/.test(line),
+    `"${line}"`,
+  );
 
   // Line 1: the gunner's seat, halted in box 1, the engine running for the power traverse.
   await menuClick('menu-course-line-0');
-  const inBox = await waitFor('halted in firing box 1', () => { const c = course(); return c.box === 0 && c.halted && evalInApp('window.__seats.mine') === 'gunner' && c; }, 8000)
-    .catch(() => course());
+  const inBox = await waitFor(
+    'halted in firing box 1',
+    () => {
+      const c = course();
+      return c.box === 0 && c.halted && evalInApp('window.__seats.mine') === 'gunner' && c;
+    },
+    8000,
+  ).catch(() => course());
   const engine = tank();
-  check('Practice → Biathlon → Line 1 seats a solo player as gunner, halted in firing box 1 with the engine running; the progress starts again',
+  check(
+    'Practice → Biathlon → Line 1 seats a solo player as gunner, halted in firing box 1 with the engine running; the progress starts again',
     inBox.box === 0 && inBox.halted && !inBox.started && engine.running && evalInApp('window.__seats.mine') === 'gunner',
-    `box ${inBox.box + 1}, halted ${inBox.halted}, started ${inBox.started}, engine ${engine.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`);
+    `box ${inBox.box + 1}, halted ${inBox.halted}, started ${inBox.started}, engine ${engine.running ? 'running' : 'off'}, seat ${evalInApp('window.__seats.mine')}`,
+  );
   // Line practice (docs/biathlon-signs.md): with no race on, the line's board flags show as in one.
   const practiceBefore = evalInApp('window.__rangeRun.boardFlags()');
   // The line 1 left board: the first of the biathlon ground's targets, which has no range targets (F5.13).
   const board = evalInApp('window.__firing.boardFirst');
   evalInApp(`(window.__firing.aimAt(${board}), true)`);
-  const predicted = await waitFor('the gun laid on the line 1 left board', () => { const p = evalInApp('window.__firing.predict()'); return p.target === board && p; }, 8000)
-    .catch(() => evalInApp('window.__firing.predict()'));
+  const predicted = await waitFor(
+    'the gun laid on the line 1 left board',
+    () => {
+      const p = evalInApp('window.__firing.predict()');
+      return p.target === board && p;
+    },
+    8000,
+  ).catch(() => evalInApp('window.__firing.predict()'));
   await sleep(400);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course-line.png'], {});
   const shots = evalInApp('window.__firing.records().length');
   evalInApp('(window.__firing.fire(), true)');
-  const shot = await waitFor('the shot at the board to land', () => {
-    const r = evalInApp('window.__firing.records()');
-    return r.length === shots + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
-  }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
-  check("A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
-    predicted.target === board && shot?.kind === 'target' && shot.target === board && shot.line === 'Hit: the line 1 left board' && evalInApp('window.__firing.hits()')[board] >= 1,
-    `would: ${predicted.line}; shot: ${shot?.line}`);
-  const practiceAfter = await waitFor('the line 1 practice flags to move on', () => {
-    const f = evalInApp('window.__rangeRun.boardFlags()');
-    return f[0] === 'hit' && f[1] === 'aim' && f;
-  }, 5000).catch(() => evalInApp('window.__rangeRun.boardFlags()'));
-  check('Line 1 practice flags the left board yellow before the shot, then green with the middle one yellow',
-    practiceBefore.join() === 'aim,none,none,none,none,none' && practiceAfter.join() === 'hit,aim,none,none,none,none' && evalInApp('window.__rangeRun.state().mode') === 'line',
-    `before ${practiceBefore.join()}; after ${practiceAfter.join()}; "${evalInApp('window.__rangeRun.state().line')}"`);
+  const shot = await waitFor(
+    'the shot at the board to land',
+    () => {
+      const r = evalInApp('window.__firing.records()');
+      return r.length === shots + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
+    },
+    5000,
+  ).catch(() => evalInApp('window.__firing.records()').at(-1));
+  check(
+    "A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
+    predicted.target === board &&
+      shot?.kind === 'target' &&
+      shot.target === board &&
+      shot.line === 'Hit: the line 1 left board' &&
+      evalInApp('window.__firing.hits()')[board] >= 1,
+    `would: ${predicted.line}; shot: ${shot?.line}`,
+  );
+  const practiceAfter = await waitFor(
+    'the line 1 practice flags to move on',
+    () => {
+      const f = evalInApp('window.__rangeRun.boardFlags()');
+      return f[0] === 'hit' && f[1] === 'aim' && f;
+    },
+    5000,
+  ).catch(() => evalInApp('window.__rangeRun.boardFlags()'));
+  check(
+    'Line 1 practice flags the left board yellow before the shot, then green with the middle one yellow',
+    practiceBefore.join() === 'aim,none,none,none,none,none' &&
+      practiceAfter.join() === 'hit,aim,none,none,none,none' &&
+      evalInApp('window.__rangeRun.state().mode') === 'line',
+    `before ${practiceBefore.join()}; after ${practiceAfter.join()}; "${evalInApp('window.__rangeRun.state().line')}"`,
+  );
   // Only the black disc counts: laid on the white at the corner of the old square hit box, a miss.
   const fireOnce = async (what) => {
     const n = evalInApp('window.__firing.records().length');
     evalInApp('(window.__firing.fire(), true)');
-    return waitFor(what, () => {
-      const r = evalInApp('window.__firing.records()');
-      return r.length === n + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
-    }, 5000).catch(() => evalInApp('window.__firing.records()').at(-1));
+    return waitFor(
+      what,
+      () => {
+        const r = evalInApp('window.__firing.records()');
+        return r.length === n + 1 && evalInApp('window.__firing.flying()') === 0 && r.at(-1);
+      },
+      5000,
+    ).catch(() => evalInApp('window.__firing.records()').at(-1));
   };
   evalInApp(`(window.__firing.aimAt(${board}, 'ap', 0.55, 0.55), true)`);
   await sleep(300);
   const white = await fireOnce('the shot at the white to land');
   // Called where it passed the board, in words (docs/biathlon-race.md, "Calling a miss"): not "150 m over", where it landed far behind.
-  check('A shell through the board\'s white, outside its black disc, misses it, called where it passed the board with no numbers',
-    white?.kind !== 'target' && white?.line === 'Miss the line 1 left board: just high, just right', `shot: ${white?.line}`);
-  check('The commander calls the miss as it lands: "Missed! Just high!", "Just right!"',
-    evalInApp('window.__firing.missCall()') === 'missed-just-high just-right', `call: ${evalInApp('window.__firing.missCall()')}`);
+  check(
+    "A shell through the board's white, outside its black disc, misses it, called where it passed the board with no numbers",
+    white?.kind !== 'target' && white?.line === 'Miss the line 1 left board: just high, just right',
+    `shot: ${white?.line}`,
+  );
+  check(
+    'The commander calls the miss as it lands: "Missed! Just high!", "Just right!"',
+    evalInApp('window.__firing.missCall()') === 'missed-just-high just-right',
+    `call: ${evalInApp('window.__firing.missCall()')}`,
+  );
   // The gun's scatter (on for this check): two rounds on one lay land apart, both close to it.
   evalInApp(`(window.__firing.scatter(true), window.__firing.aimAt(${board}), true)`);
   await sleep(300);
   const first = await fireOnce('the first scattered shot');
   const second = await fireOnce('the second scattered shot');
   evalInApp('(window.__firing.scatter(false), true)');
-  const apart = first && second ? Math.hypot(first.point[0] - second.point[0], first.point[1] - second.point[1], first.point[2] - second.point[2]) : NaN;
-  check("With the gun's scatter on, two rounds laid alike on a board 400 m off land apart, within a metre or so of each other",
-    apart > 0.002 && apart < 1.5, `${apart.toFixed(3)} m apart: ${first?.line}; ${second?.line}`);
+  const apart =
+    first && second
+      ? Math.hypot(first.point[0] - second.point[0], first.point[1] - second.point[1], first.point[2] - second.point[2])
+      : NaN;
+  check(
+    "With the gun's scatter on, two rounds laid alike on a board 400 m off land apart, within a metre or so of each other",
+    apart > 0.002 && apart < 1.5,
+    `${apart.toFixed(3)} m apart: ${first?.line}; ${second?.line}`,
+  );
   await menuButtonPress();
   evalInApp("(window.__drive.reset(), window.__turret.forward(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
@@ -5764,15 +9030,37 @@ async function theTurretDial() {
   await sleep(300);
   await menuButtonPress();
   await practice('turretToThree');
-  const turning = await waitFor('the turret turning by itself', () => { const s = dial(); return s.traversing && s.turretDeg < -5 && s; }, 8000).catch(() => dial());
+  const turning = await waitFor(
+    'the turret turning by itself',
+    () => {
+      const s = dial();
+      return s.traversing && s.turretDeg < -5 && s;
+    },
+    8000,
+  ).catch(() => dial());
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
-  check("Practice → Lay the gun → To 3 o'clock puts the player in the driver's seat, and the turret turns by itself with the dial's pointer on it",
-    seated.seat === 'driver' && turning.traversing && turning.turretDeg < -5 && Math.abs(turning.pointerDeg - turning.turretDeg) < 1 && seated.sign.startsWith('Turret to 3'),
-    `seat ${seated.seat}, turret ${turning.turretDeg.toFixed(1)}°, pointer ${turning.pointerDeg.toFixed(1)}°, sign "${seated.sign}"`);
-  const there = await waitFor("the turret at 3 o'clock", () => { const s = dial(); return !s.traversing && s.hour === 3 && s; }, 20000).catch(() => dial());
-  check("The turret stops at 3 o'clock and the driver's dial reads 3, its pointer to the right",
+  check(
+    "Practice → Lay the gun → To 3 o'clock puts the player in the driver's seat, and the turret turns by itself with the dial's pointer on it",
+    seated.seat === 'driver' &&
+      turning.traversing &&
+      turning.turretDeg < -5 &&
+      Math.abs(turning.pointerDeg - turning.turretDeg) < 1 &&
+      seated.sign.startsWith('Turret to 3'),
+    `seat ${seated.seat}, turret ${turning.turretDeg.toFixed(1)}°, pointer ${turning.pointerDeg.toFixed(1)}°, sign "${seated.sign}"`,
+  );
+  const there = await waitFor(
+    "the turret at 3 o'clock",
+    () => {
+      const s = dial();
+      return !s.traversing && s.hour === 3 && s;
+    },
+    20000,
+  ).catch(() => dial());
+  check(
+    "The turret stops at 3 o'clock and the driver's dial reads 3, its pointer to the right",
     !there.traversing && there.hour === 3 && Math.abs(there.turretDeg + 90) < 0.1 && Math.abs(there.pointerDeg + 90) < 0.1,
-    `turret ${there.turretDeg.toFixed(2)}°, pointer ${there.pointerDeg.toFixed(2)}°, reads ${there.hour} o'clock`);
+    `turret ${there.turretDeg.toFixed(2)}°, pointer ${there.pointerDeg.toFixed(2)}°, reads ${there.hour} o'clock`,
+  );
   const eye = evalInApp('window.__seats.eye("driver")');
   const at = evalInApp('window.__turretDial.at');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
@@ -5783,9 +9071,19 @@ async function theTurretDial() {
   await menuButtonPress();
   await practice('turretForward');
   await menuButtonPress();
-  const home = await waitFor('the turret forward', () => { const s = dial(); return s.hour === 12 && Math.abs(s.pointerDeg) < 0.1 && s; }, 8000).catch(() => dial());
-  check('Practice → Lay the gun → Forward brings the turret back and the dial reads 12', home.hour === 12 && Math.abs(home.pointerDeg) < 0.1,
-    `turret ${home.turretDeg.toFixed(2)}°, pointer ${home.pointerDeg.toFixed(2)}°`);
+  const home = await waitFor(
+    'the turret forward',
+    () => {
+      const s = dial();
+      return s.hour === 12 && Math.abs(s.pointerDeg) < 0.1 && s;
+    },
+    8000,
+  ).catch(() => dial());
+  check(
+    'Practice → Lay the gun → Forward brings the turret back and the dial reads 12',
+    home.hour === 12 && Math.abs(home.pointerDeg) < 0.1,
+    `turret ${home.turretDeg.toFixed(2)}°, pointer ${home.pointerDeg.toFixed(2)}°`,
+  );
 }
 
 /**
@@ -5804,28 +9102,60 @@ async function theFiringLamp() {
   await sleep(300);
   await menuButtonPress();
   await practice('driversLamp');
-  const lit = await waitFor('the firing lamp lit', () => { const s = lamp(); return s.look === 'lit' && s; }, 15000).catch(() => lamp());
+  const lit = await waitFor(
+    'the firing lamp lit',
+    () => {
+      const s = lamp();
+      return s.look === 'lit' && s;
+    },
+    15000,
+  ).catch(() => lamp());
   const litAt = Date.now();
   const seated = evalInApp('({ seat: window.__seats.mine, sign: window.__turret.sign })');
-  check("Practice → Ready to fire → Driver's lamp seats the player as driver with the gun loaded, and the firing lamp lights at once",
+  check(
+    "Practice → Ready to fire → Driver's lamp seats the player as driver with the gun loaded, and the firing lamp lights at once",
     seated.seat === 'driver' && lit.look === 'lit' && lit.loaded && lit.practice && lit.practiceFire && seated.sign.startsWith('Gun ready'),
-    `seat ${seated.seat}, lamp ${JSON.stringify(lit)}, sign "${seated.sign}"`);
+    `seat ${seated.seat}, lamp ${JSON.stringify(lit)}, sign "${seated.sign}"`,
+  );
   const eye = evalInApp('window.__seats.eye("driver")');
   const at = evalInApp('window.__firingLamp.at()');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([at.driver[0], (eye[1] + at.driver[1]) / 2, at.driver[2]]) });
   await sleep(300);
   if (lamp().look === 'lit') iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-firing-lamp.png'], {});
-  const fired = await waitFor('the pretend gunner to fire and the lamp to flash', () => { const s = lamp(); return s.flashes > lit.flashes && s; }, 15000).catch(() => null);
+  const fired = await waitFor(
+    'the pretend gunner to fire and the lamp to flash',
+    () => {
+      const s = lamp();
+      return s.flashes > lit.flashes && s;
+    },
+    15000,
+  ).catch(() => null);
   const firedAfter = (Date.now() - litAt) / 1000;
   // Past the whole flash sequence, not in the dark gap between two flashes (each lasts several frames on a slow runner).
-  const dark = await waitFor('the lamp dark after its flashes', () => { const s = lamp(); return !s.flashing && s.look === 'dark' && !s.loaded && s; }, 8000).catch(() => lamp());
-  check('Alone, the pretend gunner fires: the lamp flashes at the shot, then goes dark with the breech open',
+  const dark = await waitFor(
+    'the lamp dark after its flashes',
+    () => {
+      const s = lamp();
+      return !s.flashing && s.look === 'dark' && !s.loaded && s;
+    },
+    8000,
+  ).catch(() => lamp());
+  check(
+    'Alone, the pretend gunner fires: the lamp flashes at the shot, then goes dark with the breech open',
     fired !== null && firedAfter > 2 && !dark.practiceFire && !dark.flashing && dark.look === 'dark' && !dark.loaded && !dark.practice,
-    `${fired ? `fired ${firedAfter.toFixed(1)} s after the lamp lit` : 'never fired'}, then ${JSON.stringify(dark)}`);
+    `${fired ? `fired ${firedAfter.toFixed(1)} s after the lamp lit` : 'never fired'}, then ${JSON.stringify(dark)}`,
+  );
 
   evalInApp("(window.__seats.ask('gunner'), window.__firingLamp.holdGrip(true), true)");
-  const gripped = await waitFor("the gunner's hand on the power grip", () => { const s = lamp(); return s.handOnTrigger && s; }, 10000).catch(() => lamp());
+  const gripped = await waitFor(
+    "the gunner's hand on the power grip",
+    () => {
+      const s = lamp();
+      return s.handOnTrigger && s;
+    },
+    10000,
+  ).catch(() => lamp());
   const gunnerEye = evalInApp('window.__seats.eye("gunner")');
   const repeater = evalInApp('window.__firingLamp.at().gunner');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(gunnerEye) });
@@ -5833,10 +9163,19 @@ async function theFiringLamp() {
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-firing-lamp-repeater.png'], {});
   evalInApp('(window.__firingLamp.holdGrip(false), true)');
-  const letGo = await waitFor('the hand off the grip', () => { const s = lamp(); return !s.handOnTrigger && s; }, 10000).catch(() => lamp());
-  check("A gunner's hand on the power grip counts as a hand on the trigger, but with the breech open the lamp stays dark",
+  const letGo = await waitFor(
+    'the hand off the grip',
+    () => {
+      const s = lamp();
+      return !s.handOnTrigger && s;
+    },
+    10000,
+  ).catch(() => lamp());
+  check(
+    "A gunner's hand on the power grip counts as a hand on the trigger, but with the breech open the lamp stays dark",
     gripped.handOnTrigger && gripped.look === 'dark' && !gripped.ready && !letGo.handOnTrigger,
-    `holding ${JSON.stringify(gripped)}, let go ${JSON.stringify(letGo)}`);
+    `holding ${JSON.stringify(gripped)}, let go ${JSON.stringify(letGo)}`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
 }
 
@@ -5856,19 +9195,44 @@ async function theCompasses() {
   const squeeze = (value) => iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-right', buttons: [{ index: SQUEEZE, value }] });
   iwsdk(['xr', 'set-device-state'], {});
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
-  const north = await waitFor('both compasses on 000', () => { const s = state(); return s.driver.reads === '000' && s.gunner.reads === '000' && s; }, 8000).catch(() => state());
+  const north = await waitFor(
+    'both compasses on 000',
+    () => {
+      const s = state();
+      return s.driver.reads === '000' && s.gunner.reads === '000' && s;
+    },
+    8000,
+  ).catch(() => state());
   evalInApp('(window.__drive.place(0, 0, -Math.PI / 2), true)');
   // Wait for the card too: the bearing is read from the tank at once, the card only moves on the next frame.
-  const east = await waitFor("the driver's compass on 090", () => { const s = state(); return s.driver.reads === '090' && Math.abs(s.driver.gyroDeg - 90) < 0.5 && s; }, 8000).catch(() => state());
-  check("Both compasses read 000 facing north, and turned east the driver's gyro card slides round to show 090 on its lubber line",
+  const east = await waitFor(
+    "the driver's compass on 090",
+    () => {
+      const s = state();
+      return s.driver.reads === '090' && Math.abs(s.driver.gyroDeg - 90) < 0.5 && s;
+    },
+    8000,
+  ).catch(() => state());
+  check(
+    "Both compasses read 000 facing north, and turned east the driver's gyro card slides round to show 090 on its lubber line",
     north.driver.reads === '000' && north.gunner.reads === '000' && east.driver.reads === '090' && Math.abs(east.driver.gyroDeg - 90) < 0.5,
-    `north: driver ${north.driver.reads}, gunner ${north.gunner.reads}; east: driver ${east.driver.reads}, gyro card at ${east.driver.gyroDeg.toFixed(1)}°`);
+    `north: driver ${north.driver.reads}, gunner ${north.gunner.reads}; east: driver ${east.driver.reads}, gyro card at ${east.driver.gyroDeg.toFixed(1)}°`,
+  );
   evalInApp('(window.__turretDial.toHour(9), true)');
-  const left = await waitFor("the gun at 9 o'clock", () => { const s = state(); return s.gunner.reads === '000' && Math.abs(((s.gunner.gyroDeg + 180) % 360) - 180) < 0.5 && s; }, 20000).catch(() => state());
+  const left = await waitFor(
+    "the gun at 9 o'clock",
+    () => {
+      const s = state();
+      return s.gunner.reads === '000' && Math.abs(((s.gunner.gyroDeg + 180) % 360) - 180) < 0.5 && s;
+    },
+    20000,
+  ).catch(() => state());
   const gyroOff = Math.abs(((left.gunner.gyroDeg + 180) % 360) - 180);
-  check("With the hull east and the turret at 9 o'clock the gunner's compass, turning with the turret, reads the gun's 000",
+  check(
+    "With the hull east and the turret at 9 o'clock the gunner's compass, turning with the turret, reads the gun's 000",
     left.gunner.reads === '000' && Math.round(left.gunner.hull) === 90 && gyroOff < 0.5,
-    `gunner ${left.gunner.reads}, gyro card at ${left.gunner.gyroDeg.toFixed(1)}°, hull ${left.gunner.hull}`);
+    `gunner ${left.gunner.reads}, gyro card at ${left.gunner.gyroDeg.toFixed(1)}°, hull ${left.gunner.hull}`,
+  );
   const gunnerEye = evalInApp('window.__seats.eye("gunner")');
   const gunnerAt = evalInApp('window.__compass.at().gunner');
   evalInApp("(window.__seats.ask('gunner'), true)");
@@ -5883,12 +9247,24 @@ async function theCompasses() {
   // The drill: an order on the board and a sign, in the driver's seat.
   await menuButtonPress();
   await practice('steerACourse');
-  const ordered = await waitFor('the course order', () => { const s = state(); return s.drill && s.lastSign && s; }, 8000).catch(() => state());
+  const ordered = await waitFor(
+    'the course order',
+    () => {
+      const s = state();
+      return s.drill && s.lastSign && s;
+    },
+    8000,
+  ).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   const board = JSON.stringify(evalInApp('window.__crewBoard.text().calls'));
-  check('Practice → Drive the tank → Steer a course seats the player as driver, with the order on the board and a sign',
-    seat === 'driver' && ordered.drill !== null && board.includes(`steer ${String(ordered.drill?.course ?? -1).padStart(3, '0')}`) && ordered.lastSign.startsWith('Steer'),
-    `seat ${seat}, drill ${JSON.stringify(ordered.drill)}, sign "${ordered.sign}"`);
+  check(
+    'Practice → Drive the tank → Steer a course seats the player as driver, with the order on the board and a sign',
+    seat === 'driver' &&
+      ordered.drill !== null &&
+      board.includes(`steer ${String(ordered.drill?.course ?? -1).padStart(3, '0')}`) &&
+      ordered.lastSign.startsWith('Steer'),
+    `seat ${seat}, drill ${JSON.stringify(ordered.drill)}, sign "${ordered.sign}"`,
+  );
 
   // The course crank: the right hand on its knob, a quarter turn clockwise.
   let fistOffset = [0, 0, 0];
@@ -5904,19 +9280,39 @@ async function theCompasses() {
       .add(space.getWorldPosition(w.player.position.clone())).toArray();
   })()`);
   fistOffset = fist.map((v, i) => v - near[i]);
-  const handTo = (p, duration = 0.4) => iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]), duration });
+  const handTo = (p, duration = 0.4) =>
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]),
+      duration,
+    });
   const start = state().crankDeg;
   const knob = (deg) => evalInApp(`window.__compass.knob(${deg})`);
   handTo(knob(start));
   await sleep(600);
   squeeze(1);
-  const held = await waitFor('a hand on the course crank', () => { const s = state(); return s.held && s; }, 3000, 100).catch(() => state());
+  const held = await waitFor(
+    'a hand on the course crank',
+    () => {
+      const s = state();
+      return s.held && s;
+    },
+    3000,
+    100,
+  ).catch(() => state());
   check('Squeezing at the course crank beside the compass takes hold of it', held.held === true, `held ${held.held}`);
   for (let deg = -15; deg >= -90; deg -= 15) {
     handTo(knob(start + deg), 0.25);
     await sleep(450);
   }
-  const set = await waitFor('the course card at 022', () => { const s = state(); return Math.abs(s.driver.course - 22.5) < 3 && s; }, 6000).catch(() => state());
+  const set = await waitFor(
+    'the course card at 022',
+    () => {
+      const s = state();
+      return Math.abs(s.driver.course - 22.5) < 3 && s;
+    },
+    6000,
+  ).catch(() => state());
   squeeze(0);
   const eye = evalInApp('window.__seats.eye("driver")');
   const at = evalInApp('window.__compass.at().driver');
@@ -5924,20 +9320,37 @@ async function theCompasses() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(at) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-compass-driver.png'], {});
-  check('A quarter turn of the crank clockwise slides the course card round 22.5°, the gyro card staying put',
-    Math.abs(set.driver.course - 22.5) < 3 && Math.abs(set.driver.courseDeg - set.driver.course) < 0.5 && Math.abs(set.driver.gyroDeg - set.driver.bearing) < 0.5,
-    `course ${set.driver.course.toFixed(1)}°, crank ${(set.crankDeg - start).toFixed(0)}°, course card at ${set.driver.courseDeg.toFixed(1)}°, gyro card at ${set.driver.gyroDeg.toFixed(1)}° (reads ${set.driver.reads})`);
+  check(
+    'A quarter turn of the crank clockwise slides the course card round 22.5°, the gyro card staying put',
+    Math.abs(set.driver.course - 22.5) < 3 &&
+      Math.abs(set.driver.courseDeg - set.driver.course) < 0.5 &&
+      Math.abs(set.driver.gyroDeg - set.driver.bearing) < 0.5,
+    `course ${set.driver.course.toFixed(1)}°, crank ${(set.crankDeg - start).toFixed(0)}°, course card at ${set.driver.courseDeg.toFixed(1)}°, gyro card at ${set.driver.gyroDeg.toFixed(1)}° (reads ${set.driver.reads})`,
+  );
   iwsdk(['xr', 'set-device-state'], {});
 
   // On course for 3 s, moving: the drill is done.
   const course = ordered.drill?.course ?? 90;
-  evalInApp(`(window.__drive.place(0, 0, ${-course} * Math.PI / 180), window.__drive.engine('start'), window.__drive.set({ left: 0.6, right: 0.6 }), true)`);
-  const done = await waitFor('the drill done', () => { const s = state(); return s.drill?.done && s; }, 30000).catch(() => state());
+  evalInApp(
+    `(window.__drive.place(0, 0, ${-course} * Math.PI / 180), window.__drive.engine('start'), window.__drive.set({ left: 0.6, right: 0.6 }), true)`,
+  );
+  const done = await waitFor(
+    'the drill done',
+    () => {
+      const s = state();
+      return s.drill?.done && s;
+    },
+    30000,
+  ).catch(() => state());
   const boardAfter = JSON.stringify(evalInApp('window.__crewBoard.text().calls'));
-  check(`Driving on ${String(course).padStart(3, '0')} for 3 s finishes the drill, "On course" on the board`,
+  check(
+    `Driving on ${String(course).padStart(3, '0')} for 3 s finishes the drill, "On course" on the board`,
     done.drill?.done === true && boardAfter.includes('On course'),
-    `drill ${JSON.stringify(done.drill)}, reads ${done.driver.reads}`);
-  evalInApp('(window.__drive.set(null), window.__drive.place(0, 0, 0), window.__drive.engine("stop"), window.__compass.setCourse(0), true)');
+    `drill ${JSON.stringify(done.drill)}, reads ${done.driver.reads}`,
+  );
+  evalInApp(
+    '(window.__drive.set(null), window.__drive.place(0, 0, 0), window.__drive.engine("stop"), window.__compass.setCourse(0), true)',
+  );
 }
 
 /**
@@ -5956,11 +9369,20 @@ async function theMapCase() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   await menuButtonPress();
   await menuClick('menu-map');
-  const told = await waitFor('the map sign', () => { const s = state(); return s.lastSign.startsWith('Read the map') && s; }, 8000).catch(() => state());
+  const told = await waitFor(
+    'the map sign',
+    () => {
+      const s = state();
+      return s.lastSign.startsWith('Read the map') && s;
+    },
+    8000,
+  ).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
-  check('Practice → Commander → Read the map seats the player as gunner, the case on its clips and a sign saying where it hangs',
+  check(
+    'Practice → Commander → Read the map seats the player as gunner, the case on its clips and a sign saying where it hangs',
     seat === 'gunner' && told.clipped && told.holder === null && told.lastSign.includes('to your right, over the shells'),
-    `seat ${seat}, ${JSON.stringify(told)}`);
+    `seat ${seat}, ${JSON.stringify(told)}`,
+  );
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(evalInApp('window.__mapCase.at()')) });
@@ -5980,11 +9402,24 @@ async function theMapCase() {
       .add(space.getWorldPosition(w.player.position.clone())).toArray();
   })()`);
   const fistOffset = fist.map((v, i) => v - near[i]);
-  const handTo = (p, duration = 0.4) => iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]), duration });
+  const handTo = (p, duration = 0.4) =>
+    iwsdk(['xr', 'animate-to'], {
+      device: 'controller-right',
+      position: toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]),
+      duration,
+    });
   handTo(near);
   await sleep(600);
   squeeze(1);
-  const taken = await waitFor('the case in the right hand', () => { const s = state(); return s.holder === 'right' && s; }, 3000, 100).catch(() => state());
+  const taken = await waitFor(
+    'the case in the right hand',
+    () => {
+      const s = state();
+      return s.holder === 'right' && s;
+    },
+    3000,
+    100,
+  ).catch(() => state());
   check('Squeezing at the map case takes it into the right hand', taken.holder === 'right', JSON.stringify(taken));
 
   // Up in front of the eyes as a relaxed hand holds it (John, 2026-12-04: the map keeps its angle to the hand).
@@ -6020,30 +9455,64 @@ async function theMapCase() {
   })()`);
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.relaxed, duration: 0.4 });
   await sleep(1000);
-  const reading = await waitFor('the case face to the eyes', () => { const s = state(); return s.holder === 'right' && s.facesEyes > 0.97 && s; }, 4000, 100).catch(() => state());
-  check('Held as a relaxed hand holds it, the case faces the eyes', reading.holder === 'right' && reading.facesEyes > 0.97,
-    `holder ${reading.holder}, face to the eyes ${reading.facesEyes.toFixed(3)}`);
+  const reading = await waitFor(
+    'the case face to the eyes',
+    () => {
+      const s = state();
+      return s.holder === 'right' && s.facesEyes > 0.97 && s;
+    },
+    4000,
+    100,
+  ).catch(() => state());
+  check(
+    'Held as a relaxed hand holds it, the case faces the eyes',
+    reading.holder === 'right' && reading.facesEyes > 0.97,
+    `holder ${reading.holder}, face to the eyes ${reading.facesEyes.toFixed(3)}`,
+  );
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin([eye[0], eye[1] - 0.3, eye[2] - 0.4]) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-case-held.png'], {});
   // A twist of the wrist turns the map with the hand: its turn relative to the grip stays the same, and it turns 60°.
-  const caseTurn = () => evalInApp(`(() => { const g = window.__debug.world.scene.getObjectByName('Map Case Mount'); g.updateWorldMatrix(true, false); return g.getWorldQuaternion(g.quaternion.clone()).toArray(); })()`);
+  const caseTurn = () =>
+    evalInApp(
+      `(() => { const g = window.__debug.world.scene.getObjectByName('Map Case Mount'); g.updateWorldMatrix(true, false); return g.getWorldQuaternion(g.quaternion.clone()).toArray(); })()`,
+    );
   const inHand = evalInApp('window.__mapCase.inHand()');
   const before = caseTurn();
   iwsdk(['xr', 'animate-to'], { device: 'controller-right', ...devicePoses.twisted, duration: 0.4 });
   await sleep(900);
-  const twistedState = await waitFor('the case turned with the hand', () => {
-    const now = evalInApp('window.__mapCase.inHand()');
-    if (!now || !inHand || state().holder !== 'right') return false;
-    const kept = Math.abs(now[0] * inHand[0] + now[1] * inHand[1] + now[2] * inHand[2] + now[3] * inHand[3]);
-    const after = caseTurn();
-    const turned = (2 * Math.acos(Math.min(1, Math.abs(after[0] * before[0] + after[1] * before[1] + after[2] * before[2] + after[3] * before[3])))) * (180 / Math.PI);
-    return kept > 0.999 && Math.abs(turned - 60) < 3 && { kept, turned };
-  }, 3000, 100).catch(() => null);
-  check('Twisting the wrist 60° turns the held map 60° with the hand, keeping its angle to the hand', twistedState !== null, JSON.stringify(twistedState));
+  const twistedState = await waitFor(
+    'the case turned with the hand',
+    () => {
+      const now = evalInApp('window.__mapCase.inHand()');
+      if (!now || !inHand || state().holder !== 'right') return false;
+      const kept = Math.abs(now[0] * inHand[0] + now[1] * inHand[1] + now[2] * inHand[2] + now[3] * inHand[3]);
+      const after = caseTurn();
+      const turned =
+        2 *
+        Math.acos(Math.min(1, Math.abs(after[0] * before[0] + after[1] * before[1] + after[2] * before[2] + after[3] * before[3]))) *
+        (180 / Math.PI);
+      return kept > 0.999 && Math.abs(turned - 60) < 3 && { kept, turned };
+    },
+    3000,
+    100,
+  ).catch(() => null);
+  check(
+    'Twisting the wrist 60° turns the held map 60° with the hand, keeping its angle to the hand',
+    twistedState !== null,
+    JSON.stringify(twistedState),
+  );
 
   squeeze(0);
-  const back = await waitFor('the case back on its clips', () => { const s = state(); return s.clipped && s; }, 4000, 100).catch(() => state());
+  const back = await waitFor(
+    'the case back on its clips',
+    () => {
+      const s = state();
+      return s.clipped && s;
+    },
+    4000,
+    100,
+  ).catch(() => state());
   check('Let go, the map case springs back to its clips', back.clipped && back.holder === null, JSON.stringify(back));
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -6060,26 +9529,70 @@ async function theMapMarks() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-map-spot');
-  const told = await waitFor('the spotting sign', () => { const s = state(); return s.lastSign.startsWith('Spot on the map') && s; }, 8000).catch(() => state());
+  const told = await waitFor(
+    'the spotting sign',
+    () => {
+      const s = state();
+      return s.lastSign.startsWith('Spot on the map') && s;
+    },
+    8000,
+  ).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   const gunsOut = evalInApp('window.__enemy.state().present.slice(0, 3)');
-  check('Practice → Commander → Spot on the map seats the player as gunner, the guns out and a sign',
+  check(
+    'Practice → Commander → Spot on the map seats the player as gunner, the guns out and a sign',
     seat === 'gunner' && gunsOut.every(Boolean) && told.marks.length === 0,
-    `seat ${seat}, guns ${JSON.stringify(gunsOut)}, ${JSON.stringify(told)}`);
+    `seat ${seat}, guns ${JSON.stringify(gunsOut)}, ${JSON.stringify(told)}`,
+  );
   // The sight drawn as if an eye were at it (Sights → Draw: always), and the gun laid on gun A.
   evalInApp("(window.__mapMarks.layOn(0), window.__sight.setMode('always'), true)");
-  const marked = await waitFor('gun A on the map', () => { const s = state(); return s.marks.some((m) => m.enemy === 0) && s; }, 20000, 200).catch(() => state());
+  const marked = await waitFor(
+    'gun A on the map',
+    () => {
+      const s = state();
+      return s.marks.some((m) => m.enemy === 0) && s;
+    },
+    20000,
+    200,
+  ).catch(() => state());
   const a = marked.marks.find((m) => m.enemy === 0);
   const where = evalInApp('window.__mapMarks.where(0)');
   evalInApp("(window.__sight.setMode('auto'), true)");
-  check('With the sight open and the gun on gun A, gun A is pencilled on the map as mark 1, a gun, where it stands',
-    marked.looking >= 1 && a?.n === 1 && a.kind === 'gun' && a.how === 'seen' && Math.abs(a.x - where[0]) <= 10 && Math.abs(a.z - where[1]) <= 10,
-    `looking through ${marked.looking}, ${JSON.stringify(marked.marks)}, gun A at ${where.map((v) => v.toFixed(0)).join(', ')}`);
+  check(
+    'With the sight open and the gun on gun A, gun A is pencilled on the map as mark 1, a gun, where it stands',
+    marked.looking >= 1 &&
+      a?.n === 1 &&
+      a.kind === 'gun' &&
+      a.how === 'seen' &&
+      Math.abs(a.x - where[0]) <= 10 &&
+      Math.abs(a.z - where[1]) <= 10,
+    `looking through ${marked.looking}, ${JSON.stringify(marked.marks)}, gun A at ${where.map((v) => v.toFixed(0)).join(', ')}`,
+  );
   evalInApp('(window.__enemy.kill(0), true)');
-  const crossed = await waitFor('gun A crossed out', () => { const s = state(); return s.marks.find((m) => m.enemy === 0)?.out && s; }, 8000, 200).catch(() => state());
-  check('Knocked out, gun A\'s mark is crossed through', crossed.marks.find((m) => m.enemy === 0)?.out === true, JSON.stringify(crossed.marks));
+  const crossed = await waitFor(
+    'gun A crossed out',
+    () => {
+      const s = state();
+      return s.marks.find((m) => m.enemy === 0)?.out && s;
+    },
+    8000,
+    200,
+  ).catch(() => state());
+  check(
+    "Knocked out, gun A's mark is crossed through",
+    crossed.marks.find((m) => m.enemy === 0)?.out === true,
+    JSON.stringify(crossed.marks),
+  );
   evalInApp('(window.__enemy.stop(), true)');
-  const clean = await waitFor('the map clean', () => { const s = state(); return s.marks.length === 0 && s; }, 8000, 200).catch(() => state());
+  const clean = await waitFor(
+    'the map clean',
+    () => {
+      const s = state();
+      return s.marks.length === 0 && s;
+    },
+    8000,
+    200,
+  ).catch(() => state());
   check('The guns stopped, their marks are rubbed out', clean.marks.length === 0, JSON.stringify(clean.marks));
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -6096,35 +9609,117 @@ async function theMapCourse() {
   iwsdk(['xr', 'set-device-state'], {});
   await menuButtonPress();
   await menuClick('menu-nav-start');
-  const started = await waitFor('the course started', () => { const s = state(); return s.on && s.lastSign.startsWith('Map reading') && s; }, 8000).catch(() => state());
+  const started = await waitFor(
+    'the course started',
+    () => {
+      const s = state();
+      return s.on && s.lastSign.startsWith('Map reading') && s;
+    },
+    8000,
+  ).catch(() => state());
   const seat = evalInApp('window.__seats.mine');
   const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z]; })()');
-  check('Practice → Map course → Start seats the player as driver at SP with a sign, and five checkpoints',
+  check(
+    'Practice → Map course → Start seats the player as driver at SP with a sign, and five checkpoints',
     seat === 'driver' && started.on && started.cps.length === 5 && started.next === 0 && Math.hypot(at[0], at[1]) < 5,
-    `seat ${seat}, tank at ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}`);
-  const first = await waitFor('the board showing CP1', () => { const b = board(); return b.objective === 'Map reading' && b.tasks[0]?.text === `Next: CP1 at ${started.refs[0]}` && b; }, 8000, 250).catch(() => board());
-  check('The board gives CP1 and CP2 by their six-figure references',
-    first.objective === 'Map reading' && first.tasks[0]?.text === `Next: CP1 at ${started.refs[0]}` && first.tasks[1]?.text === `Then: CP2 at ${started.refs[1]}`,
-    JSON.stringify(first.tasks));
+    `seat ${seat}, tank at ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}`,
+  );
+  const first = await waitFor(
+    'the board showing CP1',
+    () => {
+      const b = board();
+      return b.objective === 'Map reading' && b.tasks[0]?.text === `Next: CP1 at ${started.refs[0]}` && b;
+    },
+    8000,
+    250,
+  ).catch(() => board());
+  check(
+    'The board gives CP1 and CP2 by their six-figure references',
+    first.objective === 'Map reading' &&
+      first.tasks[0]?.text === `Next: CP1 at ${started.refs[0]}` &&
+      first.tasks[1]?.text === `Then: CP2 at ${started.refs[1]}`,
+    JSON.stringify(first.tasks),
+  );
   const painted = () => evalInApp('window.__mapCase.state().checkpoints');
-  const ringed = await waitFor('five checkpoints on the map', () => { const c = painted(); return c.length === 5 && c; }, 8000, 200).catch(() => painted());
-  check('The map rings the five checkpoints, none ticked', ringed.length === 5 && ringed.every((c, k) => c.n === k + 1 && !c.done), JSON.stringify(ringed));
+  const ringed = await waitFor(
+    'five checkpoints on the map',
+    () => {
+      const c = painted();
+      return c.length === 5 && c;
+    },
+    8000,
+    200,
+  ).catch(() => painted());
+  check(
+    'The map rings the five checkpoints, none ticked',
+    ringed.length === 5 && ringed.every((c, k) => c.n === k + 1 && !c.done),
+    JSON.stringify(ringed),
+  );
   // Park on CP1.
   evalInApp('(() => { const [x, z] = window.__nav.at(0); window.__drive.place(x, z, 0); return true; })()');
-  const reached = await waitFor('CP1 reached', () => { const s = state(); return s.next === 1 && s; }, 8000, 200).catch(() => state());
-  const moved = await waitFor('the board moving on to CP2', () => { const b = board(); return b.tasks[0]?.text === `Next: CP2 at ${started.refs[1]}` && b; }, 8000, 250).catch(() => board());
-  const ticked = await waitFor('CP1 ticked on the map', () => { const c = painted(); return c[0]?.done && c; }, 8000, 200).catch(() => painted());
-  check('At CP1 the run reaches it: its time taken, the board on to CP2, the call logged, the map ticked',
-    reached.next === 1 && reached.splits.length === 1 && moved.tasks[0]?.text === `Next: CP2 at ${started.refs[1]}`
-      && moved.calls.some((c) => c.text.startsWith('CP1 reached')) && ticked[0]?.done === true && ticked[1]?.done === false,
-    `${JSON.stringify(reached)}, board ${JSON.stringify(moved.tasks)}, map ${JSON.stringify(ticked)}`);
+  const reached = await waitFor(
+    'CP1 reached',
+    () => {
+      const s = state();
+      return s.next === 1 && s;
+    },
+    8000,
+    200,
+  ).catch(() => state());
+  const moved = await waitFor(
+    'the board moving on to CP2',
+    () => {
+      const b = board();
+      return b.tasks[0]?.text === `Next: CP2 at ${started.refs[1]}` && b;
+    },
+    8000,
+    250,
+  ).catch(() => board());
+  const ticked = await waitFor(
+    'CP1 ticked on the map',
+    () => {
+      const c = painted();
+      return c[0]?.done && c;
+    },
+    8000,
+    200,
+  ).catch(() => painted());
+  check(
+    'At CP1 the run reaches it: its time taken, the board on to CP2, the call logged, the map ticked',
+    reached.next === 1 &&
+      reached.splits.length === 1 &&
+      moved.tasks[0]?.text === `Next: CP2 at ${started.refs[1]}` &&
+      moved.calls.some((c) => c.text.startsWith('CP1 reached')) &&
+      ticked[0]?.done === true &&
+      ticked[1]?.done === false,
+    `${JSON.stringify(reached)}, board ${JSON.stringify(moved.tasks)}, map ${JSON.stringify(ticked)}`,
+  );
   await menuButtonPress();
   await menuClick('menu-nav-stop');
-  const stopped = await waitFor('the course stopped', () => { const s = state(); return s.cps.length === 0 && s; }, 8000, 200).catch(() => state());
+  const stopped = await waitFor(
+    'the course stopped',
+    () => {
+      const s = state();
+      return s.cps.length === 0 && s;
+    },
+    8000,
+    200,
+  ).catch(() => state());
   const rubbed = await waitFor('the map rubbed clean', () => painted().length === 0, 8000, 200).catch(() => false);
-  const cleared = await waitFor('the board cleared', () => { const b = board(); return b.objective !== 'Map reading' && b; }, 8000, 250).catch(() => board());
-  check('Stop clears the course off the board and the map', stopped.cps.length === 0 && !stopped.on && cleared.objective !== 'Map reading' && rubbed,
-    `${JSON.stringify(stopped)}, board ${cleared.objective}, map clean ${rubbed}`);
+  const cleared = await waitFor(
+    'the board cleared',
+    () => {
+      const b = board();
+      return b.objective !== 'Map reading' && b;
+    },
+    8000,
+    250,
+  ).catch(() => board());
+  check(
+    'Stop clears the course off the board and the map',
+    stopped.cps.length === 0 && !stopped.on && cleared.objective !== 'Map reading' && rubbed,
+    `${JSON.stringify(stopped)}, board ${cleared.objective}, map clean ${rubbed}`,
+  );
   evalInApp('(window.__drive.place(0, 0, 0), true)');
   iwsdk(['xr', 'set-device-state'], {});
 }
@@ -6145,23 +9740,68 @@ async function theApproachMarch() {
   await menuButtonPress();
   await menuClick('menu-hill-march');
   // The march is on the hill ridge (F5.14): March goes there first, SP its start.
-  const onHill = await waitFor('the hill ridge built', () => { const m = evalInApp('window.__map.state()'); return m.id === 'hill' && m.phase === 'shown' && m; }, 240000, 500)
-    .catch(() => evalInApp('window.__map.state()'));
-  const started = await waitFor('the march begun', () => { const s = state(); return s.mission === 'hill' && s.march && s.lastSign.startsWith('Approach march') && s; }, 8000).catch(() => state());
+  const onHill = await waitFor(
+    'the hill ridge built',
+    () => {
+      const m = evalInApp('window.__map.state()');
+      return m.id === 'hill' && m.phase === 'shown' && m;
+    },
+    240000,
+    500,
+  ).catch(() => evalInApp('window.__map.state()'));
+  const started = await waitFor(
+    'the march begun',
+    () => {
+      const s = state();
+      return s.mission === 'hill' && s.march && s.lastSign.startsWith('Approach march') && s;
+    },
+    8000,
+  ).catch(() => state());
   const at = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z - 560]; })()');
-  const first = await waitFor('the board on the march', () => { const b = board(); return b.objective === 'Approach march: Hold the hill' && b; }, 8000, 250).catch(() => board());
-  const drawn = await waitFor('the route on the map', () => { const r = route(); return r && r.points.length === 3 && r; }, 8000, 200).catch(() => route());
-  check('Missions → Hold the hill → March: on the hill ridge, the tank at SP, the briefing, the board\'s next reports, the SL and three RPs on the map',
-    onHill.id === 'hill' && started.march && Math.hypot(at[0], at[1]) < 5 && evalInApp('window.__hill.state().phase') === 'off'
-      && first.tasks[0]?.text === 'Next: cross the SL' && /^Then: RP1 at \d{6}$/.test(first.tasks[1]?.text ?? '')
-      && drawn?.sl.crossed === false && drawn.points.every((p, k) => p.label === `RP${k + 1}` && !p.done),
-    `tank ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}, board ${JSON.stringify(first.tasks)}, map ${JSON.stringify(drawn)}`);
+  const first = await waitFor(
+    'the board on the march',
+    () => {
+      const b = board();
+      return b.objective === 'Approach march: Hold the hill' && b;
+    },
+    8000,
+    250,
+  ).catch(() => board());
+  const drawn = await waitFor(
+    'the route on the map',
+    () => {
+      const r = route();
+      return r && r.points.length === 3 && r;
+    },
+    8000,
+    200,
+  ).catch(() => route());
+  check(
+    "Missions → Hold the hill → March: on the hill ridge, the tank at SP, the briefing, the board's next reports, the SL and three RPs on the map",
+    onHill.id === 'hill' &&
+      started.march &&
+      Math.hypot(at[0], at[1]) < 5 &&
+      evalInApp('window.__hill.state().phase') === 'off' &&
+      first.tasks[0]?.text === 'Next: cross the SL' &&
+      /^Then: RP1 at \d{6}$/.test(first.tasks[1]?.text ?? '') &&
+      drawn?.sl.crossed === false &&
+      drawn.points.every((p, k) => p.label === `RP${k + 1}` && !p.done),
+    `tank ${at.map((v) => v.toFixed(0)).join(', ')}, ${JSON.stringify(started)}, board ${JSON.stringify(first.tasks)}, map ${JSON.stringify(drawn)}`,
+  );
   // Over the start line, north: the tank just short of it, then just past.
   const [, slZ] = evalInApp('window.__report.sl()');
   place(0, slZ + 8);
   await sleep(Math.max(400, 2 * slowestFrameMs()));
   place(0, slZ - 8);
-  const crossed = await waitFor('the SL crossed', () => { const s = state(); return s.slAt >= 0 && s; }, 8000, 200).catch(() => state());
+  const crossed = await waitFor(
+    'the SL crossed',
+    () => {
+      const s = state();
+      return s.slAt >= 0 && s;
+    },
+    8000,
+    200,
+  ).catch(() => state());
   // RP2 before RP1 doesn't count; then RP1 and RP2 in turn.
   const rp = (k) => evalInApp(`window.__report.at(${k})`);
   place(...rp(1));
@@ -6172,26 +9812,62 @@ async function theApproachMarch() {
     await waitFor(`RP${k + 1} passed`, () => state().next === k + 1, 8000, 200).catch(() => null);
   }
   const passed = state();
-  const calls = await waitFor('the reports on the board', () => { const b = board(); return b.calls.some((c) => c.text.startsWith('Passing RP2')) && b; }, 8000, 250).catch(() => board());
-  const ticked = await waitFor('RP1 and RP2 ticked', () => { const r = route(); return r?.sl.crossed && r.points[1].done && r; }, 8000, 200).catch(() => route());
-  check('The SL crossed going north and the RPs passed in order: called on the board, ticked on the map',
-    crossed.slAt >= 0 && skipped === 0 && passed.next === 2 && passed.march
-      && calls.calls.some((c) => c.text.startsWith('Crossed the start line')) && calls.calls.some((c) => c.text.startsWith('Passing RP1'))
-      && /^Next: RP3 \(position\) at \d{6}$/.test(calls.tasks[0]?.text ?? '') && ticked?.points[0].done && !ticked.points[2].done,
-    `slAt ${crossed.slAt}, skipped ${skipped}, ${JSON.stringify(passed)}, board ${JSON.stringify(calls.tasks)}, map ${JSON.stringify(ticked)}`);
+  const calls = await waitFor(
+    'the reports on the board',
+    () => {
+      const b = board();
+      return b.calls.some((c) => c.text.startsWith('Passing RP2')) && b;
+    },
+    8000,
+    250,
+  ).catch(() => board());
+  const ticked = await waitFor(
+    'RP1 and RP2 ticked',
+    () => {
+      const r = route();
+      return r?.sl.crossed && r.points[1].done && r;
+    },
+    8000,
+    200,
+  ).catch(() => route());
+  check(
+    'The SL crossed going north and the RPs passed in order: called on the board, ticked on the map',
+    crossed.slAt >= 0 &&
+      skipped === 0 &&
+      passed.next === 2 &&
+      passed.march &&
+      calls.calls.some((c) => c.text.startsWith('Crossed the start line')) &&
+      calls.calls.some((c) => c.text.startsWith('Passing RP1')) &&
+      /^Next: RP3 \(position\) at \d{6}$/.test(calls.tasks[0]?.text ?? '') &&
+      ticked?.points[0].done &&
+      !ticked.points[2].done,
+    `slAt ${crossed.slAt}, skipped ${skipped}, ${JSON.stringify(passed)}, board ${JSON.stringify(calls.tasks)}, map ${JSON.stringify(ticked)}`,
+  );
   place(...rp(2));
-  const inPlace = await waitFor('the hill begun in position', () => evalInApp('window.__hill.state().phase') === 'on' && state(), 8000, 200).catch(() => state());
+  const inPlace = await waitFor(
+    'the hill begun in position',
+    () => evalInApp('window.__hill.state().phase') === 'on' && state(),
+    8000,
+    200,
+  ).catch(() => state());
   const tank = evalInApp('(() => { const t = window.__drive.state(); return [t.x, t.z]; })()');
   const pos = rp(2);
-  check('RP3, the position: the march over, the hill begun where the tank stands, the call on the board',
-    inPlace.next === 3 && !inPlace.march && Math.hypot(tank[0] - pos[0], tank[1] - pos[1]) < 5
-      && board().calls.some((c) => c.text.startsWith('RP3: in position')),
-    `${JSON.stringify(inPlace)}, tank ${tank.map((v) => v.toFixed(0)).join(', ')}, hill ${evalInApp('window.__hill.state().phase')}`);
+  check(
+    'RP3, the position: the march over, the hill begun where the tank stands, the call on the board',
+    inPlace.next === 3 &&
+      !inPlace.march &&
+      Math.hypot(tank[0] - pos[0], tank[1] - pos[1]) < 5 &&
+      board().calls.some((c) => c.text.startsWith('RP3: in position')),
+    `${JSON.stringify(inPlace)}, tank ${tank.map((v) => v.toFixed(0)).join(', ')}, hill ${evalInApp('window.__hill.state().phase')}`,
+  );
   await menuButtonPress();
   await menuClick('menu-hill-stop');
   const rubbed = await waitFor('the route rubbed off', () => route() === null && state().mission === '', 8000, 200).catch(() => false);
-  check('Missions → Hold the hill → Stop ends the hill and rubs the route off the map', rubbed && evalInApp('window.__hill.state().phase') === 'off',
-    `route ${JSON.stringify(route())}, ${JSON.stringify(state())}`);
+  check(
+    'Missions → Hold the hill → Stop ends the hill and rubs the route off the map',
+    rubbed && evalInApp('window.__hill.state().phase') === 'off',
+    `route ${JSON.stringify(route())}, ${JSON.stringify(state())}`,
+  );
   if (evalInApp('window.__gameMenu.open')) await menuButtonPress();
   await toMap('training');
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
@@ -6212,13 +9888,21 @@ async function touchingTheMap() {
   evalInApp('(window.__turret.set(null), window.__turret.forward(), window.__drive.set(null), window.__drive.place(0, 0, 0), true)');
   await menuButtonPress();
   await menuClick('menu-map');
-  await waitFor('the gunner\'s seat', () => evalInApp('window.__seats.mine') === 'gunner', 8000).catch(() => null);
+  await waitFor("the gunner's seat", () => evalInApp('window.__seats.mine') === 'gunner', 8000).catch(() => null);
   const eye = evalInApp('window.__seats.eye("gunner")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   // The right hand holds it up in front of the eyes (as 6zf takes it; here the hook's hold).
   iwsdk(['xr', 'set-transform'], { device: 'controller-right', position: toOrigin([eye[0] + 0.15, eye[1] - 0.2, eye[2] - 0.35]) });
   evalInApp("(window.__mapCase.holdFor('right'), true)");
-  const held = await waitFor('the case in the right hand', () => { const s = evalInApp('window.__mapCase.state()'); return s.holder === 'right' && s; }, 4000, 100).catch(() => null);
+  const held = await waitFor(
+    'the case in the right hand',
+    () => {
+      const s = evalInApp('window.__mapCase.state()');
+      return s.holder === 'right' && s;
+    },
+    4000,
+    100,
+  ).catch(() => null);
   await sleep(Math.max(800, 3 * slowestFrameMs()));
   // The left controller 25 cm in front of the map's face, a little left of its middle, its ray on the map's middle.
   const face = evalInApp('window.__mapCase.face()');
@@ -6228,31 +9912,87 @@ async function touchingTheMap() {
   const expected = evalInApp(`window.__mapCase.rayAt(${JSON.stringify(from)}, ${JSON.stringify(ray)})`);
   iwsdk(['xr', 'set-transform'], { device: 'controller-left', position: toOrigin(from) });
   iwsdk(['xr', 'look-at'], { device: 'controller-left', target: toOrigin(aimAt) });
-  const pencil = await waitFor('the pencil point on the map', () => evalInApp("window.__debug.world.scene.getObjectByName('Map Pencil Point')?.visible === true"), 4000, 100).catch(() => false);
-  check('Holding the map case, the other hand\'s ray on the map shows the pencil point',
-    held !== null && expected !== null && pencil, `held ${held?.holder}, ray at ${JSON.stringify(expected)}, pencil ${pencil}`);
+  const pencil = await waitFor(
+    'the pencil point on the map',
+    () => evalInApp("window.__debug.world.scene.getObjectByName('Map Pencil Point')?.visible === true"),
+    4000,
+    100,
+  ).catch(() => false);
+  check(
+    "Holding the map case, the other hand's ray on the map shows the pencil point",
+    held !== null && expected !== null && pencil,
+    `held ${held?.holder}, ray at ${JSON.stringify(expected)}, pencil ${pencil}`,
+  );
   const before = nav().lastSign;
   const pull = (value) => iwsdk(['xr', 'set-gamepad-state'], { device: 'controller-left', buttons: [{ index: 0, value }] });
   pull(1);
-  const ordered = await waitFor('the order', () => { const s = nav(); return s.goal && s.lastSign !== before && s; }, Math.max(4000, 6 * slowestFrameMs()), 100).catch(() => nav());
+  const ordered = await waitFor(
+    'the order',
+    () => {
+      const s = nav();
+      return s.goal && s.lastSign !== before && s;
+    },
+    Math.max(4000, 6 * slowestFrameMs()),
+    100,
+  ).catch(() => nav());
   pull(0);
-  const board = await waitFor('the order on the board', () => { const b = evalInApp('window.__crewBoard.text()'); return b.calls.some((c) => c.text.startsWith('You: Driver, go to')) && b; }, 8000, 250).catch(() => evalInApp('window.__crewBoard.text()'));
+  const board = await waitFor(
+    'the order on the board',
+    () => {
+      const b = evalInApp('window.__crewBoard.text()');
+      return b.calls.some((c) => c.text.startsWith('You: Driver, go to')) && b;
+    },
+    8000,
+    250,
+  ).catch(() => evalInApp('window.__crewBoard.text()'));
   const goal = ordered.goal ?? [NaN, NaN];
-  check('Its trigger touches the map there: alone, the order on a sign and the board, the spot pencilled on the map',
-    expected !== null && Math.hypot(goal[0] - expected[0], goal[1] - expected[1]) < 60 && ordered.lastSign.startsWith('No driver aboard: Driver, go to')
-      && board.calls.some((c) => c.text.startsWith('You: Driver, go to')),
-    `goal ${JSON.stringify(ordered.goal)}, expected ${JSON.stringify(expected)}, "${ordered.lastSign}"`);
+  check(
+    'Its trigger touches the map there: alone, the order on a sign and the board, the spot pencilled on the map',
+    expected !== null &&
+      Math.hypot(goal[0] - expected[0], goal[1] - expected[1]) < 60 &&
+      ordered.lastSign.startsWith('No driver aboard: Driver, go to') &&
+      board.calls.some((c) => c.text.startsWith('You: Driver, go to')),
+    `goal ${JSON.stringify(ordered.goal)}, expected ${JSON.stringify(expected)}, "${ordered.lastSign}"`,
+  );
   // Map orders → Realistic (1 December 2026): the first touch is the fix, the second the goal, the order the leg between them; the trip counter zeroed.
   evalInApp("(window.__gameMenu.click('row-mapnav-1'), true)");
   const realOn = await waitFor('Realistic map orders', () => nav().mode === 'real', 4000, 100).catch(() => false);
   evalInApp('(window.__mapCase.touch(0, -100), true)');
-  const fixed = await waitFor('the fix', () => { const s = nav(); return s.fix && s.lastSign.startsWith('Fix pencilled') && s; }, 4000, 100).catch(() => nav());
+  const fixed = await waitFor(
+    'the fix',
+    () => {
+      const s = nav();
+      return s.fix && s.lastSign.startsWith('Fix pencilled') && s;
+    },
+    4000,
+    100,
+  ).catch(() => nav());
   evalInApp('(window.__mapCase.touch(0, -400), true)');
-  const leg = await waitFor('the leg ordered', () => { const s = nav(); return s.from && s.goal?.[1] === -400 && s; }, 4000, 100).catch(() => nav());
-  const trip = await waitFor('the trip counter zeroed', () => evalInApp('window.__driverStation.state().trip') === '0000' || null, 4000, 100).catch(() => evalInApp('window.__driverStation.state().trip'));
-  check('Map orders → Realistic: the first touch pencils a fix, the second orders the leg between them (bearing and distance, no turn) and zeroes the trip counter',
-    realOn && fixed.fix?.[1] === -100 && leg.from?.[1] === -100 && /: steer 000°, 300 m$/.test(leg.lastSign) && leg.fix === null && trip === true,
-    `fix ${JSON.stringify(fixed.fix)}, from ${JSON.stringify(leg.from)}, "${leg.lastSign}", trip ${trip}`);
+  const leg = await waitFor(
+    'the leg ordered',
+    () => {
+      const s = nav();
+      return s.from && s.goal?.[1] === -400 && s;
+    },
+    4000,
+    100,
+  ).catch(() => nav());
+  const trip = await waitFor(
+    'the trip counter zeroed',
+    () => evalInApp('window.__driverStation.state().trip') === '0000' || null,
+    4000,
+    100,
+  ).catch(() => evalInApp('window.__driverStation.state().trip'));
+  check(
+    'Map orders → Realistic: the first touch pencils a fix, the second orders the leg between them (bearing and distance, no turn) and zeroes the trip counter',
+    realOn &&
+      fixed.fix?.[1] === -100 &&
+      leg.from?.[1] === -100 &&
+      /: steer 000°, 300 m$/.test(leg.lastSign) &&
+      leg.fix === null &&
+      trip === true,
+    `fix ${JSON.stringify(fixed.fix)}, from ${JSON.stringify(leg.from)}, "${leg.lastSign}", trip ${trip}`,
+  );
   evalInApp("(window.__gameMenu.click('row-mapnav-0'), true)");
   evalInApp('(window.__mapCase.holdFor(null), true)');
   iwsdk(['xr', 'set-device-state'], {});
@@ -6282,7 +10022,11 @@ async function frameRateChecks() {
     benchRun.status,
   );
   const timed = evalInApp('window.__perf.systems()');
-  check('Every system is timed for the HUD', timed.count > 50 && timed.top.length > 0, `${timed.count} systems; ${timed.top.map((c) => c.name).join(', ')}`);
+  check(
+    'Every system is timed for the HUD',
+    timed.count > 50 && timed.top.length > 0,
+    `${timed.count} systems; ${timed.top.map((c) => c.name).join(', ')}`,
+  );
 
   // 8. A runtime without the frame-rate API (desktop browsers over Link may
   //    lack it): the game skips the request and measures the rate instead.
@@ -6364,4 +10108,3 @@ main().catch((error) => {
   }
   process.exitCode = retry ? STALLED : 1;
 });
-

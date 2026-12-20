@@ -6,8 +6,23 @@ import { type AimPoint, createSightError, sightError } from '../src/sim/gunsight
 import { TRAINING } from '../src/sim/maps/training.js';
 import { targetFace } from '../src/sim/range.js';
 import { GUN_250, GUNNER_LESSONS, TANK_100, TANK_500 } from '../src/sim/training-gunner.js';
-import { createGunnerInput, createTurretState, CRANK_TRAVERSE_PER_TURN, type GunnerInput, stepTurret, type TurretState } from '../src/sim/turret.js';
-import { COOLANT_IDLE, createControls, createTankDrive, type DriverControls, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
+import {
+  createGunnerInput,
+  createTurretState,
+  CRANK_TRAVERSE_PER_TURN,
+  type GunnerInput,
+  stepTurret,
+  type TurretState,
+} from '../src/sim/turret.js';
+import {
+  COOLANT_IDLE,
+  createControls,
+  createTankDrive,
+  type DriverControls,
+  settle,
+  stepDrive,
+  type TankDrive,
+} from '../src/sim/tank-drive.js';
 import {
   createProbe,
   DRIVER_LESSONS,
@@ -62,7 +77,11 @@ function fill(p: TrainingProbe, s: TankDrive, c: DriverControls): TrainingProbe 
  * now. The settings a step tries and its engine and heat are applied as
  * TrainingSystem does. Returns the run, finished or not within `limit` s.
  */
-function play(lesson: Lesson, drive: (step: number, t: number, s: TankDrive, c: DriverControls) => void, limit = 240): { run: TrainingRun; s: TankDrive; stepsAt: number[] } {
+function play(
+  lesson: Lesson,
+  drive: (step: number, t: number, s: TankDrive, c: DriverControls) => void,
+  limit = 240,
+): { run: TrainingRun; s: TankDrive; stepsAt: number[] } {
   const s = createTankDrive();
   const c = createControls();
   const p = createProbe();
@@ -107,7 +126,25 @@ function play(lesson: Lesson, drive: (step: number, t: number, s: TankDrive, c: 
     now += DT;
     run.update(fill(p, s, c), now);
   }
-  if (run.phase !== 'done') console.log(lesson.id, 'stuck at', run.index, JSON.stringify({ running: s.running, rpm: Math.round(s.rpm), gear: s.gear, toGear: s.toGear, kmh: (s.speed * 3.6).toFixed(1), coolant: s.coolant.toFixed(0), stalls: s.stalls, cause: s.stallCause, grinding: s.grinding, power: s.power }), stepsAt.map((t) => t.toFixed(1)).join(' '));
+  if (run.phase !== 'done')
+    console.log(
+      lesson.id,
+      'stuck at',
+      run.index,
+      JSON.stringify({
+        running: s.running,
+        rpm: Math.round(s.rpm),
+        gear: s.gear,
+        toGear: s.toGear,
+        kmh: (s.speed * 3.6).toFixed(1),
+        coolant: s.coolant.toFixed(0),
+        stalls: s.stalls,
+        cause: s.stallCause,
+        grinding: s.grinding,
+        power: s.power,
+      }),
+      stepsAt.map((t) => t.toFixed(1)).join(' '),
+    );
   return { run, s, stepsAt };
 }
 
@@ -182,12 +219,18 @@ function playGunner(
     now += DT;
     run.update(fillGunner(p, s, input, rpm), now);
   }
-  if (run.phase !== 'done') console.log(lesson.id, 'stuck at', run.index, JSON.stringify({ yaw: p.turretDeg.toFixed(2), across: p.across.map((a) => a.toFixed(2)), up: p.up.map((a) => a.toFixed(2)) }));
+  if (run.phase !== 'done')
+    console.log(
+      lesson.id,
+      'stuck at',
+      run.index,
+      JSON.stringify({ yaw: p.turretDeg.toFixed(2), across: p.across.map((a) => a.toFixed(2)), up: p.up.map((a) => a.toFixed(2)) }),
+    );
   return { run, s, p, rpm };
 }
 
 describe('training path (F4.5)', () => {
-  it('has the Driver course: five lessons in the driver\'s seat, each a handful of short steps', () => {
+  it("has the Driver course: five lessons in the driver's seat, each a handful of short steps", () => {
     expect(DRIVER_LESSONS.map((l) => l.id)).toEqual(['d1', 'd2', 'd3', 'd4', 'd5']);
     for (const lesson of LESSONS) {
       expect(lesson.steps.length).toBeGreaterThanOrEqual(4);
@@ -370,7 +413,7 @@ describe('training path (F4.5)', () => {
     expect(trainingBoard(run, 41)).toBeNull();
   });
 
-  it('waits for a step\'s setup to be applied before ticking it off', () => {
+  it("waits for a step's setup to be applied before ticking it off", () => {
     const run = new TrainingRun();
     run.start(lessonById('d1')!);
     const p = createProbe();
@@ -394,7 +437,7 @@ describe('training path (F4.5)', () => {
     expect(nextLesson(new Set(LESSONS.map((l) => l.id)))).toBeNull();
   });
 
-  it('has the Gunner course: five lessons in the gunner\'s seat, after the Driver\'s', () => {
+  it("has the Gunner course: five lessons in the gunner's seat, after the Driver's", () => {
     expect(GUNNER_LESSONS.map((l) => l.id)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
     expect(LESSONS.map((l) => l.id).slice(5, 10)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
     for (const lesson of GUNNER_LESSONS) {
@@ -420,7 +463,7 @@ describe('training path (F4.5)', () => {
   });
 
   it('G1 and G2 tick off against the real turret and gunsight sums: a scripted gunner swings, cranks and lays', () => {
-    const g1 = playGunner(lessonById('g1')!, (step, t, s, p, input) => {
+    const g1 = playGunner(lessonById('g1')!, (step, _t, s, p, input) => {
       if (step === 0) input.traverse = -0.8;
       if (step === 1) input.traverse = 0.8;
       if (step === 2 || step === 4) input.crank = 4 * DT;
@@ -431,7 +474,6 @@ describe('training path (F4.5)', () => {
         expect(p.running).toBe(false);
       }
       if (step === 5) input.traverse = -0.6;
-      void t;
     });
     expect(g1.run.phase).toBe('done');
     expect(g1.run.skipped).toBe(0);
@@ -458,7 +500,7 @@ describe('training path (F4.5)', () => {
     expect(Math.abs(g2.p.across[TANK_500])).toBeLessThan(0.5);
   });
 
-  it('G3, G4 and G5 tick off from the loading, the shots and a firing line\'s boards', () => {
+  it("G3, G4 and G5 tick off from the loading, the shots and a firing line's boards", () => {
     const tickProbes = (id: string, probes: ((p: TrainingProbe) => void)[]) => {
       const run = new TrainingRun();
       run.start(lessonById(id)!);

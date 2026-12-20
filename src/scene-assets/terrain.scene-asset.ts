@@ -18,7 +18,7 @@ import { MAP_WOODS } from '../sim/map-woods.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef, MapWood } from '../sim/maps/map-def.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
-import { jitter, mergeParts, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
+import { jitter, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
@@ -127,7 +127,12 @@ function lowestUnder(x: number, z: number, hx: number, hz: number, yaw: number):
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   let low = Infinity;
-  for (const [cx, cz] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]]) {
+  for (const [cx, cz] of [
+    [-hx, -hz],
+    [hx, -hz],
+    [hx, hz],
+    [-hx, hz],
+  ]) {
     low = Math.min(low, groundHeight(x + cx * c + cz * s, z - cx * s + cz * c));
   }
   return low;
@@ -165,13 +170,23 @@ function fenceParts(o: Obstacle, x: number, z: number): Part[] {
     const px = x + along * c;
     const pz = z - along * s;
     const ground = groundHeight(px, pz);
-    out.push({ geometry: openBox(0.12, o.height + 0.4, 0.12, NO_BOTTOM), color: FENCE, position: [px, ground + o.height / 2 - 0.2, pz], rotation: [0, o.yaw, 0] });
+    out.push({
+      geometry: openBox(0.12, o.height + 0.4, 0.12, NO_BOTTOM),
+      color: FENCE,
+      position: [px, ground + o.height / 2 - 0.2, pz],
+      rotation: [0, o.yaw, 0],
+    });
   }
   const west = groundHeight(x - o.hx * c, z + o.hx * s);
   const east = groundHeight(x + o.hx * c, z - o.hx * s);
   const tilt = Math.atan2(east - west, 2 * o.hx);
   for (const h of FENCE_RAILS) {
-    out.push({ geometry: openBox((2 * o.hx) / Math.cos(tilt), 0.12, 0.05, RAIL_FACES), color: FENCE, position: [x, (west + east) / 2 + h * (o.height / 1.3), z], rotation: [0, o.yaw, tilt] });
+    out.push({
+      geometry: openBox((2 * o.hx) / Math.cos(tilt), 0.12, 0.05, RAIL_FACES),
+      color: FENCE,
+      position: [x, (west + east) / 2 + h * (o.height / 1.3), z],
+      rotation: [0, o.yaw, tilt],
+    });
   }
   return out;
 }
@@ -186,7 +201,15 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   if (o.kind === 'wood') return [];
   if (o.kind === 'rock') {
     const geometry = jitter(new DodecahedronGeometry(o.r, 0), o.r * 0.25, random);
-    return [{ geometry, color: shade(ROCK, 0.85 + random() * 0.3), position: [x, ground + o.r * 0.35, z], scale: [1, o.height / (2 * o.r), 1], rotation: [0, random() * Math.PI, 0] }];
+    return [
+      {
+        geometry,
+        color: shade(ROCK, 0.85 + random() * 0.3),
+        position: [x, ground + o.r * 0.35, z],
+        scale: [1, o.height / (2 * o.r), 1],
+        rotation: [0, random() * Math.PI, 0],
+      },
+    ];
   }
   // Walls and houses go down into the ground below their lowest corner, so a slope never shows a gap.
   const base = lowestUnder(x, z, o.hx, o.hz, o.yaw) - 0.3;
@@ -217,9 +240,18 @@ function treeParts(x: number, ground: number, z: number, height: number, random:
   const upper = new ConeGeometry(r * 0.7, height * 0.45, 6, 1, true);
   const turn = random() * Math.PI;
   return [
-    { geometry: new CylinderGeometry(height * 0.025, height * 0.035, height * 0.3, 4, 1, true), color: TRUNK, position: [x, ground + height * 0.12, z] },
+    {
+      geometry: new CylinderGeometry(height * 0.025, height * 0.035, height * 0.3, 4, 1, true),
+      color: TRUNK,
+      position: [x, ground + height * 0.12, z],
+    },
     { geometry: lower, color: leaves, position: [x, ground + height * 0.2 + height * 0.275, z], rotation: [0, turn, 0] },
-    { geometry: upper, color: shade(leaves, 1.08), position: [x, ground + height * 0.55 + height * 0.225, z], rotation: [0, turn + 0.4, 0] },
+    {
+      geometry: upper,
+      color: shade(leaves, 1.08),
+      position: [x, ground + height * 0.55 + height * 0.225, z],
+      rotation: [0, turn + 0.4, 0],
+    },
   ];
 }
 
@@ -454,7 +486,10 @@ function hillGeometries(map: MapDef): BufferGeometry[] {
     piece(snap(x0), snap(x1), -outer, -inner);
     piece(snap(x0), snap(x1), inner, outer);
   }
-  for (const [x0, x1] of [[-outer, -inner], [inner, outer]]) {
+  for (const [x0, x1] of [
+    [-outer, -inner],
+    [inner, outer],
+  ]) {
     piece(x0, x1, -inner, 0);
     piece(x0, x1, 0, inner);
   }
@@ -493,7 +528,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
   const chunkCells = chunk / CELL;
   /** The tiles drawn round the middle one: one each way on a map that repeats, none on a finite one. */
   const copies = map.repeats ? 1 : 0;
-  const chunks = 2 * halfCells / chunkCells;
+  const chunks = (2 * halfCells) / chunkCells;
   const parts: Part[][] = [];
   for (let c = 0; c < chunks; c++) {
     for (let r = 0; r < chunks; r++) {
@@ -588,7 +623,10 @@ export function* terrainSteps(): Generator<void, Group, void> {
   const hills = hillGeometries(map);
   yield;
   for (let k = 0; k < hills.length; k++) {
-    const mesh = new Mesh(yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]), material);
+    const mesh = new Mesh(
+      yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]),
+      material,
+    );
     mesh.name = `Ground hills ${k}`;
     group.add(mesh);
   }

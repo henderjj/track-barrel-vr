@@ -1,11 +1,20 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry } from '@iwsdk/core';
+import {
+  BoxGeometry,
+  type BufferGeometry,
+  CylinderGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  Path,
+  PlaneGeometry,
+  Shape,
+  ShapeGeometry,
+} from '@iwsdk/core';
 import { mergeParts, type Part } from './lowpoly.js';
 import { HULL, VISION_SLIT } from '../sim/cabin.js';
 import {
   BRAKE_POST,
   DRIVER_CONTROLS,
   GEAR_ANGLES,
-  GEARBOX,
   GEAR_READOUT,
   TRIP_COUNTER,
   LAMP,
@@ -92,11 +101,21 @@ export function driverStationParts(): Part[] {
   const tipRadius = LATCH.pawlRadius - 0.005;
   for (let a = min - 4 * DEG; a <= max + 4.01 * DEG; a += 3 * DEG) {
     const r = (0.02 + tipRadius - 0.006) / 2;
-    parts.push({ geometry: new BoxGeometry(0.006, tipRadius - 0.006 - 0.02, 0.0045), color: STEEL, position: [qx, by + r * Math.cos(a), bz - r * Math.sin(a)], rotation: [-a, 0, 0] });
+    parts.push({
+      geometry: new BoxGeometry(0.006, tipRadius - 0.006 - 0.02, 0.0045),
+      color: STEEL,
+      position: [qx, by + r * Math.cos(a), bz - r * Math.sin(a)],
+      rotation: [-a, 0, 0],
+    });
   }
   for (const a of detents) {
     const r = tipRadius - 0.0035;
-    parts.push({ geometry: new BoxGeometry(0.006, 0.007, 0.0035), color: STEEL, position: [qx, by + r * Math.cos(a), bz - r * Math.sin(a)], rotation: [-a, 0, 0] });
+    parts.push({
+      geometry: new BoxGeometry(0.006, 0.007, 0.0035),
+      color: STEEL,
+      position: [qx, by + r * Math.cos(a), bz - r * Math.sin(a)],
+      rotation: [-a, 0, 0],
+    });
   }
   // The hand throttle's quadrant, sunk 1 cm into the left wall, its pivot inside the top.
   const [tx, ty, tz] = DRIVER_CONTROLS.throttle.pivot;
@@ -140,7 +159,9 @@ export function driverStationParts(): Part[] {
   for (const side of [-1, 1]) {
     // Between the top and bottom bars, ending inside them.
     // A little narrower than the bars' ends, so their outer faces don't share a plane.
-    parts.push(box([f.bar - 0.004, 2 * halfH + 0.01, zLen - 0.004], [s.x + side * (halfW + (f.bar - 0.004) / 2), s.y, zMid - 0.002], STEEL));
+    parts.push(
+      box([f.bar - 0.004, 2 * halfH + 0.01, zLen - 0.004], [s.x + side * (halfW + (f.bar - 0.004) / 2), s.y, zMid - 0.002], STEEL),
+    );
   }
   const padBottom = s.y + s.height / 2 + f.padAbove;
   parts.push(box([s.width + 0.12, f.padHeight, f.padDepth], [s.x, padBottom + f.padHeight / 2, back + f.padDepth / 2], LEATHER));
@@ -185,7 +206,10 @@ const WELL = 0x1c1d19;
 
 /** The trip counter's window's middle in panel space (the speedometer's middle, TRIP_COUNTER.y below), into `out`. */
 export function tripCounterCentre(out: [number, number]): [number, number] {
-  dialCentre(DIALS.findIndex((d) => d.id === 'speed'), out);
+  dialCentre(
+    DIALS.findIndex((d) => d.id === 'speed'),
+    out,
+  );
   out[1] += TRIP_COUNTER.y;
   return out;
 }
@@ -237,12 +261,15 @@ export function createTripCounter(): Mesh {
   const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
   mesh.name = 'Trip Counter';
   // The walls face into the well; none faces the driver, so none can fight the face or the drums.
-  const well = new Mesh(mergeParts([
-    { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, height / 2, -sunk / 2], rotation: [Math.PI / 2, 0, 0] },
-    { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, -height / 2, -sunk / 2], rotation: [-Math.PI / 2, 0, 0] },
-    { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [-width / 2, 0, -sunk / 2], rotation: [0, Math.PI / 2, 0] },
-    { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [width / 2, 0, -sunk / 2], rotation: [0, -Math.PI / 2, 0] },
-  ]), needleMaterial);
+  const well = new Mesh(
+    mergeParts([
+      { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, height / 2, -sunk / 2], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: new PlaneGeometry(width, sunk), color: WELL, position: [0, -height / 2, -sunk / 2], rotation: [-Math.PI / 2, 0, 0] },
+      { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [-width / 2, 0, -sunk / 2], rotation: [0, Math.PI / 2, 0] },
+      { geometry: new PlaneGeometry(sunk, height), color: WELL, position: [width / 2, 0, -sunk / 2], rotation: [0, -Math.PI / 2, 0] },
+    ]),
+    needleMaterial,
+  );
   well.name = 'Trip Counter Well';
   mesh.add(well);
   return mesh;
@@ -254,11 +281,19 @@ export function createTripCounter(): Mesh {
  * `rotation.z` (negative is clockwise, as a needle sweeps).
  */
 export function createNeedle(): Mesh {
-  const mesh = new Mesh(mergeParts([
-    box([0.004, NEEDLE_LENGTH, 0.002], [0, NEEDLE_LENGTH / 2 - 0.006, NEEDLE_GAP], NEEDLE),
-    // The hub stands 4 mm proud of the needle on both faces.
-    { geometry: new CylinderGeometry(0.006, 0.006, 0.01, 8, 1), color: STEEL, position: [0, 0, NEEDLE_GAP], rotation: [Math.PI / 2, 0, 0] },
-  ]), needleMaterial);
+  const mesh = new Mesh(
+    mergeParts([
+      box([0.004, NEEDLE_LENGTH, 0.002], [0, NEEDLE_LENGTH / 2 - 0.006, NEEDLE_GAP], NEEDLE),
+      // The hub stands 4 mm proud of the needle on both faces.
+      {
+        geometry: new CylinderGeometry(0.006, 0.006, 0.01, 8, 1),
+        color: STEEL,
+        position: [0, 0, NEEDLE_GAP],
+        rotation: [Math.PI / 2, 0, 0],
+      },
+    ]),
+    needleMaterial,
+  );
   mesh.name = 'Gauge Needle';
   return mesh;
 }

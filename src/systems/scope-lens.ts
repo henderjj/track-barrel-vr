@@ -136,7 +136,10 @@ export class LensPlacer {
     right.set(1, 0, 0).applyQuaternion(headQuat);
     let nearest = Infinity;
     this.eyes.forEach((eye, i) => {
-      eye.copy(headAt).addScaledVector(right, (i === 0 ? -1 : 1) * HALF_IPD).applyMatrix4(restInverse);
+      eye
+        .copy(headAt)
+        .addScaledVector(right, (i === 0 ? -1 : 1) * HALF_IPD)
+        .applyMatrix4(restInverse);
       if ((mask & (1 << i)) !== 0 && Math.hypot(eye.x, eye.y) < 0.1) nearest = Math.min(nearest, eye.z);
     });
     this.setback = lensSetback(nearest);

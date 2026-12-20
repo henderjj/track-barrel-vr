@@ -129,7 +129,14 @@ const RIVER_SWELL = (() => {
   const out: [number, number][] = [];
   for (const [x] of FORDS) {
     const a = riverAlong(x);
-    out.push([a - FORD.flat - FORD.ramp - 30, 1], [a - FORD.flat - FORD.ramp, 1], [a - FORD.flat, FORD.shoal], [a + FORD.flat, FORD.shoal], [a + FORD.flat + FORD.ramp, 1], [a + FORD.flat + FORD.ramp + 30, 1]);
+    out.push(
+      [a - FORD.flat - FORD.ramp - 30, 1],
+      [a - FORD.flat - FORD.ramp, 1],
+      [a - FORD.flat, FORD.shoal],
+      [a + FORD.flat, FORD.shoal],
+      [a + FORD.flat + FORD.ramp, 1],
+      [a + FORD.flat + FORD.ramp + 30, 1],
+    );
   }
   return out;
 })();
@@ -164,7 +171,13 @@ const WATERS: readonly MapWater[] = (() => {
     const [bx, bz] = RIVER_LINE[k];
     if (bx < -HALF || ax > HALF) continue;
     const pad = WATER_HALF + 2;
-    out.push({ west: Math.max(-HALF, ax), east: Math.min(HALF, bx), north: Math.min(az, bz) - pad, south: Math.max(az, bz) + pad, y: RIVER.water });
+    out.push({
+      west: Math.max(-HALF, ax),
+      east: Math.min(HALF, bx),
+      north: Math.min(az, bz) - pad,
+      south: Math.max(az, bz) + pad,
+      y: RIVER.water,
+    });
   }
   return out;
 })();
@@ -183,7 +196,9 @@ const RIVER_BANKS: readonly Obstacle[] = (() => {
   const stretch = (ax: number, az: number, bx: number, bz: number) => {
     const length = Math.hypot(bx - ax, bz - az);
     if (length < 0.5) return;
-    out.push(block('edge', (ax + bx) / 2, (az + bz) / 2, length / 2 + 3, WATER_HALF, Math.atan2(-(bz - az) / length, (bx - ax) / length), height));
+    out.push(
+      block('edge', (ax + bx) / 2, (az + bz) / 2, length / 2 + 3, WATER_HALF, Math.atan2(-(bz - az) / length, (bx - ax) / length), height),
+    );
   };
   const gaps: [number, number][] = [
     [-TWO_FARMS_BRIDGE.half - 3.1, TWO_FARMS_BRIDGE.half + 3.1],
@@ -252,7 +267,17 @@ export const VILLAGE = { x: 0, z: 0, radius: 100, blend: 40 } as const;
  * bridge, west round the churchyard, back east past the farmstead, and
  * north into the farm (docs/two-farms-map.md, "The way to the bridge").
  */
-const ROAD_CORNERS: readonly P[] = [[0, 0], [0, 62], [-58, 140], [-38, 205], [35, 262], [92, 330], [66, 405], [0, 468], [0, FARM.z - FARM.hz]];
+const ROAD_CORNERS: readonly P[] = [
+  [0, 0],
+  [0, 62],
+  [-58, 140],
+  [-38, 205],
+  [35, 262],
+  [92, 330],
+  [66, 405],
+  [0, 468],
+  [0, FARM.z - FARM.hz],
+];
 /** The road's points are about this far apart along its rounded curve, m. */
 const ROAD_POINT_STEP = 40;
 /**
@@ -293,8 +318,22 @@ const verge = (s0: number, s1: number) => besideRoad(SOUTH_ROAD, s0, s1, 9);
  *   tank cutting across the fields but hide nothing.
  */
 const ROADSIDE: readonly Obstacle[] = [
-  ...stoneWall([[5.2, 33], [13, 45], [24, 60], [26, 86]], { height: 1.1, piece: 15, kink: 0.2, seed: 301 }),
-  ...stoneWall([[-5.2, 33], [-10, 39.5]], { height: 1.1, piece: 15, kink: 0, seed: 302 }),
+  ...stoneWall(
+    [
+      [5.2, 33],
+      [13, 45],
+      [24, 60],
+      [26, 86],
+    ],
+    { height: 1.1, piece: 15, kink: 0.2, seed: 301 },
+  ),
+  ...stoneWall(
+    [
+      [-5.2, 33],
+      [-10, 39.5],
+    ],
+    { height: 1.1, piece: 15, kink: 0, seed: 302 },
+  ),
   ...cottage(SOUTH_ROAD, 70, 12, { hx: 5.5, hz: 4.5, garden: 8, height: 3.6 }, 311),
   ...cottage(SOUTH_ROAD, 62, -15, { hx: 6, hz: 4.5, garden: 14, height: 3.8 }, 312),
   ...cottage(SOUTH_ROAD, 86, -15, { hx: 5, hz: 4.5, garden: 14, height: 3.4 }, 313),
@@ -304,14 +343,52 @@ const ROADSIDE: readonly Obstacle[] = [
   ...stoneWall([...verge(98, 178), [24, 170], [26, 86], verge(98, 98)[0]], { height: 1.4, piece: 20, kink: 0.4, seed: 321 }),
   block('house', -2, 128, 13, 6, 1.45, 8),
   // The farmstead's yard, its gateway onto the road at the start of its east wall, the farmhouse along its north wall and the barn along its west.
-  ...stoneWall([[52, 340], [58, 386], [10, 390], [6, 302], [44, 297], [52, 340]], { height: 1.4, piece: 18, kink: 0.3, seed: 331 }, [5], 10),
+  ...stoneWall(
+    [
+      [52, 340],
+      [58, 386],
+      [10, 390],
+      [6, 302],
+      [44, 297],
+      [52, 340],
+    ],
+    { height: 1.4, piece: 18, kink: 0.3, seed: 331 },
+    [5],
+    10,
+  ),
   block('house', 26, 312, 9, 5, -0.12, 5),
   block('house', 18, 360, 4.5, 11, 0.05, 5),
   // The churchyard's field fenced to the river, a gate onto the meadow in each fence.
-  ...railFence([[26, 86], [80, 84], [104, 60], [106, 24]], 341, [50]),
-  ...railFence([[24, 170], [70, 168], [80, 84]], 343, [40]),
+  ...railFence(
+    [
+      [26, 86],
+      [80, 84],
+      [104, 60],
+      [106, 24],
+    ],
+    341,
+    [50],
+  ),
+  ...railFence(
+    [
+      [24, 170],
+      [70, 168],
+      [80, 84],
+    ],
+    343,
+    [40],
+  ),
   // The farmstead's field fence west to the south-west wood, its gate by the wood.
-  ...railFence([[7, 345], [-70, 343], [-140, 340], [-204, 342]], 345, [190]),
+  ...railFence(
+    [
+      [7, 345],
+      [-70, 343],
+      [-140, 340],
+      [-204, 342],
+    ],
+    345,
+    [190],
+  ),
 ];
 /** The whole road, from the north farm's south gateway to the south farm's north gateway, corners rounded. */
 export const CENTRE_ROAD = new RoadPath([...turnLine(ROAD_SOUTH).reverse(), ...ROAD_SOUTH.slice(1)], 40);
@@ -363,10 +440,25 @@ function ontoRoad(track: readonly P[]): P[] {
  * the east track. Each meets the road at a bend, never short of the
  * fences, so neither is a way round the road to the bridge.
  */
-const WEST_CROSS_TRACK: readonly P[] = ontoRoad([[-440, 140], [-320, 200], [-200, 250], [-110, 238], [-45, 205]]);
-const EAST_CROSS_TRACK: readonly P[] = ontoRoad([[92, 330], [140, 330], [260, 300], [380, 320]]);
+const WEST_CROSS_TRACK: readonly P[] = ontoRoad([
+  [-440, 140],
+  [-320, 200],
+  [-200, 250],
+  [-110, 238],
+  [-45, 205],
+]);
+const EAST_CROSS_TRACK: readonly P[] = ontoRoad([
+  [92, 330],
+  [140, 330],
+  [260, 300],
+  [380, 320],
+]);
 /** The track from the farm's south gateway back to the start line in the wood. */
-const BACK_TRACK: readonly P[] = [[FARM.x, FARM.z + FARM.hz], [0, 650], [0, 730]];
+const BACK_TRACK: readonly P[] = [
+  [FARM.x, FARM.z + FARM.hz],
+  [0, 650],
+  [0, 730],
+];
 /**
  * The south team's spawns (docs/ctf-spawns.md), in lane order: the back
  * spawn at the start line in the wood behind the farm, then the west and
@@ -387,7 +479,10 @@ export const TRACK_HALF = 3;
 function stretches(path: RoadPath, half: number, skip: readonly P[], cut: number): MapRoad[] {
   const spans: [number, number][] = [];
   let from = 0;
-  const at = skip.map(([x, z]) => path.nearest(x, z)).filter((s, k) => path.offset(skip[k][0], skip[k][1]) < 5).sort((a, b) => a - b);
+  const at = skip
+    .map(([x, z]) => path.nearest(x, z))
+    .filter((s, k) => path.offset(skip[k][0], skip[k][1]) < 5)
+    .sort((a, b) => a - b);
   for (const s of at) {
     spans.push([from, s - cut]);
     from = s + cut;
@@ -445,7 +540,9 @@ function woodsAlong(name: string, a: P, b: P, clear: number, across: number, see
   for (const side of [1, -1]) {
     const off = clear + across * 0.8;
     const cut: WoodCut = { x: mx + nx * side * clear, z: mz + nz * side * clear, out: [-nx * side, -nz * side] };
-    out.push(naturalWood(name, mx + nx * side * off, mz + nz * side * off, length / 2, across, yaw, wobble(seed + (side > 0 ? 0 : 1), 0.8), [cut]));
+    out.push(
+      naturalWood(name, mx + nx * side * off, mz + nz * side * off, length / 2, across, yaw, wobble(seed + (side > 0 ? 0 : 1), 0.8), [cut]),
+    );
   }
   return out;
 }
@@ -495,8 +592,20 @@ export const EAST_RIDGE: Extract<Relief, { kind: 'ridge' }> = {
   behind: 60,
   blend: 30,
   round: true,
-  bends: [[260, 15], [340, -9], [440, 3], [540, -15], [620, 11]],
-  swell: [[280, 0.85], [360, 1], [440, 0.5], [520, 1], [600, 0.85]],
+  bends: [
+    [260, 15],
+    [340, -9],
+    [440, 3],
+    [540, -15],
+    [620, 11],
+  ],
+  swell: [
+    [280, 0.85],
+    [360, 1],
+    [440, 0.5],
+    [520, 1],
+    [600, 0.85],
+  ],
 };
 /** The low rise in front of the farm: 3.5 m high, 90 m north of the yard's middle, its back slope ending short of the yard's north wall. */
 export const FARM_RISE: Extract<Relief, { kind: 'ridge' }> = {
@@ -510,7 +619,12 @@ export const FARM_RISE: Extract<Relief, { kind: 'ridge' }> = {
   behind: 35,
   blend: 20,
   round: true,
-  bends: [[-130, 8], [-40, -4], [60, -4], [130, 10]],
+  bends: [
+    [-130, 8],
+    [-40, -4],
+    [60, -4],
+    [130, 10],
+  ],
 };
 
 /** How far behind a crest a fighting position stands, m: where only the turret shows to the ground ahead and the gun clears the crest (test/two-farms-map.test.ts). */
@@ -518,8 +632,22 @@ export const HULL_DOWN_BACK = { ridge: 21, rise: 18 } as const;
 
 /** The south team's fighting positions; the north team's are them turned half round. */
 const SOUTH_POSITIONS: readonly MapPosition[] = [
-  ...[-90, -30, 30, 90].map((x, k): MapPosition => ({ name: `rise ${k + 1}`, x, z: Math.round(crestOf(FARM_RISE, x) + HULL_DOWN_BACK.rise), heading: 0, kind: 'hull-down', team: 0 })),
-  ...[310, 370, 545, 590].map((x, k): MapPosition => ({ name: `ridge ${k + 1}`, x, z: Math.round(crestOf(EAST_RIDGE, x) + HULL_DOWN_BACK.ridge), heading: 0, kind: 'hull-down', team: 0 })),
+  ...[-90, -30, 30, 90].map((x, k): MapPosition => ({
+    name: `rise ${k + 1}`,
+    x,
+    z: Math.round(crestOf(FARM_RISE, x) + HULL_DOWN_BACK.rise),
+    heading: 0,
+    kind: 'hull-down',
+    team: 0,
+  })),
+  ...[310, 370, 545, 590].map((x, k): MapPosition => ({
+    name: `ridge ${k + 1}`,
+    x,
+    z: Math.round(crestOf(EAST_RIDGE, x) + HULL_DOWN_BACK.ridge),
+    heading: 0,
+    kind: 'hull-down',
+    team: 0,
+  })),
   { name: 'ford copse', x: -490, z: 40, heading: -0.4, kind: 'wood-edge', team: 0 },
   // West of the road's western bend, past the churchyard, watching the road out of the village.
   { name: 'village', x: -80, z: 205, heading: 0, kind: 'watch', team: 0 },
@@ -629,7 +757,12 @@ export const TWO_FARMS_GRAPH: MapRoadGraph = (() => {
       [FARM.x - FARM.hx - r, FARM.z],
       [FARM.x - FARM.hx - r, FARM.z - FARM.hz - r],
     ];
-    const gates = [[FARM.x, FARM.z - FARM.hz], [FARM.x + FARM.hx, FARM.z], [FARM.x, FARM.z + FARM.hz], [FARM.x - FARM.hx, FARM.z]] as const;
+    const gates = [
+      [FARM.x, FARM.z - FARM.hz],
+      [FARM.x + FARM.hx, FARM.z],
+      [FARM.x, FARM.z + FARM.hz],
+      [FARM.x - FARM.hx, FARM.z],
+    ] as const;
     gates.forEach((g, k) => {
       const gate = index([s * g[0], s * g[1]]);
       edges.push([gate, flag, 'open']);

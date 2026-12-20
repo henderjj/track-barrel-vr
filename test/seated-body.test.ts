@@ -51,9 +51,14 @@ const neckLength = (b: SeatedBody) => dist(b.neckFrom, b.neckTo);
 /** The angle between the spine and straight up, rad. */
 const tilt = (b: SeatedBody) => Math.acos(b.spine[1]);
 
-describe('the head\'s angles', () => {
-  it('match three.js\'s YXZ Euler angles', () => {
-    for (const [x, y, z] of [[0.3, 1.2, -0.2], [-0.5, -2.8, 0.4], [0.1, 3.0, 0], [-1.2, 0.5, 0.9]]) {
+describe("the head's angles", () => {
+  it("match three.js's YXZ Euler angles", () => {
+    for (const [x, y, z] of [
+      [0.3, 1.2, -0.2],
+      [-0.5, -2.8, 0.4],
+      [0.1, 3.0, 0],
+      [-1.2, 0.5, 0.9],
+    ]) {
       const q = new Quaternion().setFromEuler(new Euler(x, y, z, 'YXZ'));
       const [yaw, pitch, roll] = headAngles(q.x, q.y, q.z, q.w, [0, 0, 0]);
       expect(pitch).toBeCloseTo(x, 6);
@@ -63,7 +68,7 @@ describe('the head\'s angles', () => {
   });
 });
 
-describe('a seated crewmate\'s body', () => {
+describe("a seated crewmate's body", () => {
   for (const seat of ['driver', 'gunner'] as const) {
     it(`in the ${seat}'s seat, sitting up, keeps its proportions on the hips`, () => {
       const { body, hip } = solve(seat, [0, 0, 0], 0, 0, 0, 0.7);
@@ -88,7 +93,7 @@ describe('a seated crewmate\'s body', () => {
     expect(body.stretch).toBeLessThan(MAX_STRETCH);
   });
 
-  it('leans to the side with the neck carrying on the body\'s line (John\'s note)', () => {
+  it("leans to the side with the neck carrying on the body's line (John's note)", () => {
     // 20 cm to the right (+X), the head tilted the same way.
     const { body } = solve('driver', [0.2, -0.04, 0], 0, 0, -0.2);
     expect(body.spine[0]).toBeGreaterThan(0.25);
@@ -149,7 +154,7 @@ describe('a seated crewmate\'s body', () => {
     expect(body.twist).toBeCloseTo(-MAX_TWIST, 6);
   });
 
-  it('is sized so the torso reaches from the hips to the neck\'s base at rest', () => {
+  it("is sized so the torso reaches from the hips to the neck's base at rest", () => {
     const s = SEATS.driver;
     const hip = hipPoint(s, [0, 0, 0]);
     const base = [s.eye[0] + NECK_BASE[0], s.eye[1] + NECK_BASE[1], s.eye[2] + NECK_BASE[2]];

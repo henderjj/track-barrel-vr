@@ -115,9 +115,27 @@ export const DITCH = { z: -192, half: 16, depth: 2.5, from: 32, to: 112, fade: 1
 export const STREAM = { x: 272, half: 16, depth: 0.9, from: -144, to: -80, fade: 16 } as const;
 
 const COURSE_RELIEFS = [
-  { kind: 'bump', across: 'x', at: HILL.crest, half: HILL.half, height: HILL.height, from: HILL.z - HILL.full, to: HILL.z + HILL.full, fade: HILL.fade },
+  {
+    kind: 'bump',
+    across: 'x',
+    at: HILL.crest,
+    half: HILL.half,
+    height: HILL.height,
+    from: HILL.z - HILL.full,
+    to: HILL.z + HILL.full,
+    fade: HILL.fade,
+  },
   { kind: 'groove', across: 'z', at: DITCH.z, half: DITCH.half, depth: DITCH.depth, from: DITCH.from, to: DITCH.to, fade: DITCH.fade },
-  { kind: 'groove', across: 'x', at: STREAM.x, half: STREAM.half, depth: STREAM.depth, from: STREAM.from, to: STREAM.to, fade: STREAM.fade },
+  {
+    kind: 'groove',
+    across: 'x',
+    at: STREAM.x,
+    half: STREAM.half,
+    depth: STREAM.depth,
+    from: STREAM.from,
+    to: STREAM.to,
+    fade: STREAM.fade,
+  },
 ] as const;
 
 /** The course's hill, ditch and stream at (x, z), m. */

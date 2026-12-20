@@ -123,16 +123,22 @@ export function startVr(world: World): void {
           set({ phase: 'in-vr', tookMs });
         }
       });
-      session.addEventListener('end', () => {
-        stopWatching();
-        session.removeEventListener('visibilitychange', onVisibility);
-        canvas.removeEventListener('webglcontextlost', onContextLost);
-        if (!shown) {
-          console.warn(`[VR] The session ended before its first frame${contextLost ? ' (the WebGL context was lost)' : ''}`);
-          console.warn(`[VR] Ended ${secondsSince(grantedMs)} after it was granted; ${describeEarlyEnd(world, session, handedOver, seen)}; the browser gave the page ${xrFrames} XR frame(s)`);
-        }
-        set(shown ? { phase: 'idle' } : { phase: 'ended-early', contextLost });
-      }, { once: true });
+      session.addEventListener(
+        'end',
+        () => {
+          stopWatching();
+          session.removeEventListener('visibilitychange', onVisibility);
+          canvas.removeEventListener('webglcontextlost', onContextLost);
+          if (!shown) {
+            console.warn(`[VR] The session ended before its first frame${contextLost ? ' (the WebGL context was lost)' : ''}`);
+            console.warn(
+              `[VR] Ended ${secondsSince(grantedMs)} after it was granted; ${describeEarlyEnd(world, session, handedOver, seen)}; the browser gave the page ${xrFrames} XR frame(s)`,
+            );
+          }
+          set(shown ? { phase: 'idle' } : { phase: 'ended-early', contextLost });
+        },
+        { once: true },
+      );
     },
     (error: unknown) => {
       canvas.removeEventListener('webglcontextlost', onContextLost);
@@ -148,7 +154,8 @@ function secondsSince(ms: number): string {
 
 /** How far a session that ended before its first frame got, for the console. */
 function describeEarlyEnd(world: World, session: XRSession, handedOver: boolean, seen: string[]): string {
-  const stage = world.session === session ? 'IWSDK had taken it' : handedOver ? 'IWSDK was setting it up' : 'the graphics were being made ready';
+  const stage =
+    world.session === session ? 'IWSDK had taken it' : handedOver ? 'IWSDK was setting it up' : 'the graphics were being made ready';
   let drawing = 'unknown';
   try {
     drawing = describeDrawing(session.renderState as XRRenderState & { layers?: readonly unknown[] });
@@ -262,7 +269,9 @@ export function prepareVr(world: World): void {
   gl.makeXRCompatible().then(
     () => {
       canvas.removeEventListener('webglcontextlost', onLost);
-      console.info(`[VR] Graphics ready for VR after ${((performance.now() - sinceMs) / 1000).toFixed(1)} s${lost ? ', moved to the headset\'s graphics card' : ''}`);
+      console.info(
+        `[VR] Graphics ready for VR after ${((performance.now() - sinceMs) / 1000).toFixed(1)} s${lost ? ", moved to the headset's graphics card" : ''}`,
+      );
     },
     (error: unknown) => {
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -272,4 +281,3 @@ export function prepareVr(world: World): void {
     },
   );
 }
-

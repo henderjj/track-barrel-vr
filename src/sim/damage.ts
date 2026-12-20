@@ -125,7 +125,11 @@ export function armourMet(mm: number, slope: number, across: number): { mm: numb
 }
 
 /** Where a shell from `from` striking at `to` (world space) hits the tank at `tank`: its zone, the angle off square in plan, which side, and how far along the hull. */
-export function hitZone(from: Readonly<Vec3>, to: Readonly<Vec3>, tank: Readonly<TankPose>): { zone: HitZone; across: number; right: boolean; along: number; height: number } {
+export function hitZone(
+  from: Readonly<Vec3>,
+  to: Readonly<Vec3>,
+  tank: Readonly<TankPose>,
+): { zone: HitZone; across: number; right: boolean; along: number; height: number } {
   // Towards the shooter, flat.
   let sx = from[0] - to[0];
   let sz = from[2] - to[2];
@@ -284,7 +288,11 @@ export function quietEngineSigns(d: Readonly<Pick<DamageState, 'engine' | 'out'>
  * new tank, or the clock stopped by a Repair: "New tank: back in the
  * fight"). Elsewhere every note is said.
  */
-export function damageNoteSaid(note: 'knocked-out' | 'repaired', was: Readonly<Pick<DamageState, 'engine' | 'out' | 'immobile'>>, ctfOn: boolean): boolean {
+export function damageNoteSaid(
+  note: 'knocked-out' | 'repaired',
+  was: Readonly<Pick<DamageState, 'engine' | 'out' | 'immobile'>>,
+  ctfOn: boolean,
+): boolean {
   if (!ctfOn) return true;
   if (note === 'knocked-out') return false;
   return !(was.out || was.engine >= 2 || was.immobile !== '');

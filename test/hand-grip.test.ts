@@ -18,7 +18,10 @@ function handJoints(bend: number, pinchGap = 0.08): Float32Array {
   };
   for (let finger = 0; finger < 4; finger++) {
     const base = 5 + finger * 5;
-    let x = -0.03 + finger * 0.02, y = 0, z = 0, angle = 0;
+    let x = -0.03 + finger * 0.02,
+      y = 0,
+      z = 0,
+      angle = 0;
     set(base, x, y, z);
     for (let bone = 0; bone < 4; bone++) {
       // The metacarpal stays in the palm; each later joint bends towards it.

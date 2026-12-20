@@ -54,11 +54,23 @@ export interface CommanderProbe {
 
 export function createCommanderProbe(): CommanderProbe {
   return {
-    turretYaw: 0, gunBearing: 0, looking: false,
-    mapHeld: false, pencil: false, pencilX: 0, pencilZ: 0,
-    touchAge: Infinity, touchX: 0, touchZ: 0,
-    orderAge: Infinity, orderX: 0, orderZ: 0, orderFromFix: false, fix: false,
-    call: '', callAge: Infinity,
+    turretYaw: 0,
+    gunBearing: 0,
+    looking: false,
+    mapHeld: false,
+    pencil: false,
+    pencilX: 0,
+    pencilZ: 0,
+    touchAge: Infinity,
+    touchX: 0,
+    touchZ: 0,
+    orderAge: Infinity,
+    orderX: 0,
+    orderZ: 0,
+    orderFromFix: false,
+    fix: false,
+    call: '',
+    callAge: Infinity,
   };
 }
 
@@ -170,7 +182,7 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
       },
       {
         do: "Lay the gun on 9 o'clock: the hull's left",
-        why: "Clock calls are from the hull: 12 its front, 3 its right",
+        why: 'Clock calls are from the hull: 12 its front, 3 its right',
         hint: 'Turn until the gun points square off the left side',
         target: T.twist,
         done: (p, m, t) => held(onClock(p.commander.turretYaw, 9), m, t, 1),
@@ -216,7 +228,7 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
       {
         do: 'Point your free hand at it: a blue pencil dot',
         why: 'North is up; the range road runs up the middle',
-        hint: "Aim the other controller at the map. Its trigger sends an order",
+        hint: 'Aim the other controller at the map. Its trigger sends an order',
         target: null,
         done: (p, m, t) => p.commander.touchAge < t || held(p.commander.pencil, m, t, 0.5),
       },

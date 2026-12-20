@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { EYE_CLEARANCE, frontAt, GLACIS, GLACIS_SLOPE, HULL, OPEN_LEAN, SEATS, seatToHull, SIGHT_EYEPIECE, TURRET, VISION_SLIT } from '../src/sim/cabin.js';
+import {
+  EYE_CLEARANCE,
+  frontAt,
+  GLACIS,
+  GLACIS_SLOPE,
+  HULL,
+  OPEN_LEAN,
+  SEATS,
+  seatToHull,
+  SIGHT_EYEPIECE,
+  TURRET,
+  VISION_SLIT,
+} from '../src/sim/cabin.js';
 import { DRIVER_CONTROLS } from '../src/sim/driver-station.js';
 import {
   type CabinLook,
@@ -41,7 +53,7 @@ function wheelTop(key: 'elevation' | 'crank'): Vec3 {
 }
 
 describe('a Sherman-like front (docs/interior.md)', () => {
-  it('slopes the glacis back about as steeply as a Sherman\'s, from the nose to the hood', () => {
+  it("slopes the glacis back about as steeply as a Sherman's, from the nose to the hood", () => {
     expect(GLACIS_SLOPE / DEG).toBeGreaterThan(50);
     expect(GLACIS_SLOPE / DEG).toBeLessThan(60);
     expect(frontAt(0)).toBe(HULL.front);
@@ -53,7 +65,7 @@ describe('a Sherman-like front (docs/interior.md)', () => {
     expect(VISION_SLIT.y - VISION_SLIT.height / 2).toBeGreaterThan(GLACIS.hoodBottom + 0.04);
   });
 
-  it("brings what the driver looks through within a short lean, the tillers in easy reach from the seat", () => {
+  it('brings what the driver looks through within a short lean, the tillers in easy reach from the seat', () => {
     const [ex, ey, ez] = SEATS.driver.eye;
     // The slit 30 cm ahead (it was 80), the periscope's window 15 cm ahead and 12 cm up (F1.19; 26 cm to the right before).
     const lens = DRIVER_PERISCOPE.lens;
@@ -127,7 +139,13 @@ describe('the interior lighting (docs/interior.md)', () => {
     const cushion = SEATS.driver.cushion;
     expect(lit([...cushion])).toBeGreaterThan(4 * rearWall);
     // Nowhere inside is quite black, nor brighter than the sky outside (beyond a little right under an open hatch).
-    for (const p of [[0, 0.02, -2.3], [-0.5, 1.7, -1.5], [0.9, 1.0, 0.5], [0.4, 2.7, -0.1], [0, 2.0, 1.0]]) {
+    for (const p of [
+      [0, 0.02, -2.3],
+      [-0.5, 1.7, -1.5],
+      [0.9, 1.0, 0.5],
+      [0.4, 2.7, -0.1],
+      [0, 2.0, 1.0],
+    ]) {
       expect(lit(p)).toBeGreaterThan(0.03);
       expect(lit(p)).toBeLessThan(1.1);
     }
@@ -185,9 +203,14 @@ describe('the interior lighting (docs/interior.md)', () => {
     setCabinLook(lookFor(DEFAULT_SETTINGS.hatches, DEFAULT_SETTINGS.cabin, DEFAULT_SETTINGS.lamps, look('both')));
   });
 
-  it("starts in the look John picked at his headset check of 2026-10-31: both hatches shut, the darkest cabin light then, the lamps normal", () => {
+  it('starts in the look John picked at his headset check of 2026-10-31: both hatches shut, the darkest cabin light then, the lamps normal', () => {
     expect([DEFAULT_SETTINGS.hatches, DEFAULT_SETTINGS.cabin, DEFAULT_SETTINGS.lamps]).toEqual(['none', 0.5, 1]);
-    expect(lookFor(DEFAULT_SETTINGS.hatches, DEFAULT_SETTINGS.cabin, DEFAULT_SETTINGS.lamps, { ...open })).toEqual({ driverHatch: false, gunnerHatch: false, ambient: 0.5, lamps: 1 });
+    expect(lookFor(DEFAULT_SETTINGS.hatches, DEFAULT_SETTINGS.cabin, DEFAULT_SETTINGS.lamps, { ...open })).toEqual({
+      driverHatch: false,
+      gunnerHatch: false,
+      ambient: 0.5,
+      lamps: 1,
+    });
   });
 
   it("lights the gunner's controls with a lamp of their own, ahead and right of their head and clear of their hatch", () => {
@@ -210,7 +233,10 @@ describe('the interior lighting (docs/interior.md)', () => {
   });
 
   it("draws each hatch's lid open by default and has a shut one ready in the hole", () => {
-    for (const [hatch, root] of [['driver', createHull()], ['gunner', createTurret()]] as const) {
+    for (const [hatch, root] of [
+      ['driver', createHull()],
+      ['gunner', createTurret()],
+    ] as const) {
       const names = HATCH_LID_NAMES[hatch];
       expect(root.getObjectByName(names.open)?.visible, names.open).toBe(true);
       expect(root.getObjectByName(names.closed)?.visible, names.closed).toBe(false);
@@ -244,7 +270,10 @@ describe("the turret's foot (John's headset check, 2026-10-30)", () => {
           const from = turretToHull([x, TURRET.roof - 0.2, z], yaw, v3());
           ray.set(new Vector3(...from), down);
           const hit = ray.intersectObjects([hull, turret], true)[0];
-          expect(hit?.point.y ?? -Infinity, `turret at ${yaw.toFixed(2)} rad, (${x.toFixed(2)}, ${z.toFixed(2)}) in turret space`).toBeGreaterThan(HULL.roof);
+          expect(
+            hit?.point.y ?? -Infinity,
+            `turret at ${yaw.toFixed(2)} rad, (${x.toFixed(2)}, ${z.toFixed(2)}) in turret space`,
+          ).toBeGreaterThan(HULL.roof);
         }
       }
     }
@@ -273,7 +302,10 @@ describe("the head boxes against the cabin's meshes (John's headset check, 2026-
   gun.position.set(0, TRUNNION.y, TRUNNION.z);
   turret.add(gun);
   // The hatches shut, for the roof.
-  for (const [hatch, root] of [['driver', hull], ['gunner', turret]] as const) {
+  for (const [hatch, root] of [
+    ['driver', hull],
+    ['gunner', turret],
+  ] as const) {
     root.getObjectByName(HATCH_LID_NAMES[hatch].open)!.visible = false;
     root.getObjectByName(HATCH_LID_NAMES[hatch].closed)!.visible = true;
   }
@@ -292,13 +324,19 @@ describe("the head boxes against the cabin's meshes (John's headset check, 2026-
   const at = (id: 'driver' | 'gunner', dx: number, dy: number, dz: number): Vec3 =>
     seatToHull(SEATS[id], 0, [SEATS[id].eye[0] + dx, SEATS[id].eye[1] + dy, SEATS[id].eye[2] + dz], v3()) as Vec3;
 
-  it('keeps the eyes EYE_CLEARANCE from every wall, the hood and the roof all along each box\'s edges, with the periscope and the gunsight left out', () => {
+  it("keeps the eyes EYE_CLEARANCE from every wall, the hood and the roof all along each box's edges, with the periscope and the gunsight left out", () => {
     for (const id of ['driver', 'gunner'] as const) {
       const [left, right, forward, back] = SEATS[id].headBox;
       for (let k = 0; k <= 4; k++) {
         const x = -left + ((left + right) * k) / 4;
         const z = -forward + ((forward + back) * k) / 4;
-        for (const p of [at(id, x, 0, -forward), at(id, x, 0, back), at(id, -left, 0, z), at(id, right, 0, z), at(id, 0, SEATS[id].headUp, 0)]) {
+        for (const p of [
+          at(id, x, 0, -forward),
+          at(id, x, 0, back),
+          at(id, -left, 0, z),
+          at(id, right, 0, z),
+          at(id, 0, SEATS[id].headUp, 0),
+        ]) {
           expect(clearance(p), `${id} at ${p.map((v) => v.toFixed(2))}`).toBeGreaterThan(EYE_CLEARANCE - 0.01);
         }
       }
@@ -317,7 +355,12 @@ describe("the head boxes against the cabin's meshes (John's headset check, 2026-
     ];
     for (const [name, p] of edges) expect(clearance(p), name).toBeLessThan(EYE_CLEARANCE + 0.015);
     // Where nothing stands in the way, OPEN_LEAN.
-    expect([SEATS.driver.headBox[1], SEATS.driver.headBox[3], SEATS.gunner.headBox[0], SEATS.gunner.headBox[3]]).toEqual([OPEN_LEAN, OPEN_LEAN, OPEN_LEAN, OPEN_LEAN]);
+    expect([SEATS.driver.headBox[1], SEATS.driver.headBox[3], SEATS.gunner.headBox[0], SEATS.gunner.headBox[3]]).toEqual([
+      OPEN_LEAN,
+      OPEN_LEAN,
+      OPEN_LEAN,
+      OPEN_LEAN,
+    ]);
   });
 });
 
@@ -360,7 +403,13 @@ describe("the convoy position's head box against the cabin's meshes (docs/convoy
     for (let k = 0; k <= 4; k++) {
       const x = -left + ((left + right) * k) / 4;
       const z = -forward + ((forward + back) * k) / 4;
-      for (const p of [[ex + x, ey, ez - forward], [ex + x, ey, ez + back], [ex - left, ey, ez + z], [ex + right, ey, ez + z], [ex, ey + CONVOY_SEAT.headUp, ez]] as Vec3[]) {
+      for (const p of [
+        [ex + x, ey, ez - forward],
+        [ex + x, ey, ez + back],
+        [ex - left, ey, ez + z],
+        [ex + right, ey, ez + z],
+        [ex, ey + CONVOY_SEAT.headUp, ez],
+      ] as Vec3[]) {
         expect(clearance(p), `eyes at ${p.map((v) => v.toFixed(2))}`).toBeGreaterThan(EYE_CLEARANCE - 0.01);
       }
     }

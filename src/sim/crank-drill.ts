@@ -93,7 +93,12 @@ export class CrankDrill {
     if (!laid && this.time < DRILL_LIMIT) return null;
     this.running = false;
     // The time it took to get on the mark, not the second held there.
-    this.result = { laid, seconds: laid ? this.time - this.on : this.time, overshootsAcross: this.across.count, overshootsUp: this.up.count };
+    this.result = {
+      laid,
+      seconds: laid ? this.time - this.on : this.time,
+      overshootsAcross: this.across.count,
+      overshootsUp: this.up.count,
+    };
     return this.result;
   }
 }

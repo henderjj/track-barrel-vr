@@ -38,9 +38,17 @@ describe('the gunsight (F1.9)', () => {
     const pose: TankPose = { x: 812.4, y: 1.3, z: -1530.2, heading: 0.7, pitch: 0.04, roll: -0.03 };
     // DriveSystem.placeGround: the ground goes by the inverse of the pose, less whole tiles.
     const matrix = new Matrix4()
-      .compose(new Vector3(wrapTile(pose.x), pose.y, wrapTile(pose.z)), new Quaternion().setFromEuler(new Euler(pose.pitch, pose.heading, pose.roll, 'YXZ')), new Vector3(1, 1, 1))
+      .compose(
+        new Vector3(wrapTile(pose.x), pose.y, wrapTile(pose.z)),
+        new Quaternion().setFromEuler(new Euler(pose.pitch, pose.heading, pose.roll, 'YXZ')),
+        new Vector3(1, 1, 1),
+      )
       .invert();
-    for (const p of [[820, 2.5, -1600], [700, -0.4, -1500], [812.4, 3, -1530.2]]) {
+    for (const p of [
+      [820, 2.5, -1600],
+      [700, -0.4, -1500],
+      [812.4, 3, -1530.2],
+    ]) {
       worldToHull(pose, p[0], p[1], p[2], out);
       // The ground's own space is world space less whole tiles round the tank.
       const local = new Vector3(wrapTile(pose.x) + p[0] - pose.x, p[1], wrapTile(pose.z) + p[2] - pose.z);
@@ -68,7 +76,11 @@ describe('the gunsight (F1.9)', () => {
   });
 
   it('puts the objective on the gun beside the bore, as the turret and gun draw it', () => {
-    for (const [yaw, elevation] of [[0, 0], [0.8, 15 * DEG], [-2.4, MIN_ELEVATION]]) {
+    for (const [yaw, elevation] of [
+      [0, 0],
+      [0.8, 15 * DEG],
+      [-2.4, MIN_ELEVATION],
+    ]) {
       const turret = new Object3D();
       turret.position.set(0, 0, TURRET.z);
       turret.rotation.y = yaw;
@@ -91,7 +103,7 @@ describe('the gunsight (F1.9)', () => {
     expect(Math.abs(out[0])).toBeGreaterThan(GUN.barrelRadius + 0.2);
   });
 
-  it('keeps the eyepiece still while the gun elevates: the halves meet on the trunnions\' line', () => {
+  it("keeps the eyepiece still while the gun elevates: the halves meet on the trunnions' line", () => {
     // The knuckle is on the trunnions' axis, so the objective half turns about the same line as the gun.
     expect(KNUCKLE[1]).toBe(TRUNNION.y);
     // Inside the front plate's thickness at its front.
@@ -110,7 +122,8 @@ describe('the gunsight (F1.9)', () => {
     expect(armInner - GUN.breechHalfWidth).toBeGreaterThan(0.1);
     // The elevation handwheel's handle at the top, its trigger bar 2.5 cm out and the handle standing out of the tilted face.
     const tilt = STATION.elevation.tilt;
-    const wheelTop = STATION.elevation.at[1] + (ELEVATION_WHEEL.radius + 0.025) * Math.cos(tilt) - ELEVATION_WHEEL.knobLength * Math.sin(tilt);
+    const wheelTop =
+      STATION.elevation.at[1] + (ELEVATION_WHEEL.radius + 0.025) * Math.cos(tilt) - ELEVATION_WHEEL.knobLength * Math.sin(tilt);
     expect(armBottom - wheelTop).toBeGreaterThan(0.05);
     // The gunner's head stops before the lens (the seat's head box), so the eye can come to it but not through it.
     const gunner = SEATS.gunner;

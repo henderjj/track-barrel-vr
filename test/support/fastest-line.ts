@@ -54,7 +54,12 @@ export function lineTime(xs: readonly number[], zs: readonly number[], from: num
 }
 
 /** Shakes the line (`start`, its two ends held) towards the quickest clear line between x `from` and `to`, and returns that line's time, s. */
-export function fastestLine(start: readonly { x: number; z: number }[], from: number, to: number, o: LineOptions): { time: number; xs: number[]; zs: number[] } {
+export function fastestLine(
+  start: readonly { x: number; z: number }[],
+  from: number,
+  to: number,
+  o: LineOptions,
+): { time: number; xs: number[]; zs: number[] } {
   const grid = new Map<string, Obstacle[]>();
   const key = (gx: number, gz: number) => `${gx},${gz}`;
   for (const w of o.walls) {
@@ -68,7 +73,8 @@ export function fastestLine(start: readonly { x: number; z: number }[], from: nu
   }
   const free = (x: number, z: number): boolean => {
     if (o.banned?.(x, z)) return false;
-    for (const w of grid.get(key(Math.floor(x / GRID), Math.floor(z / GRID))) ?? []) if (obstacleDistance(w, x, z, normal) < o.clear) return false;
+    for (const w of grid.get(key(Math.floor(x / GRID), Math.floor(z / GRID))) ?? [])
+      if (obstacleDistance(w, x, z, normal) < o.clear) return false;
     return true;
   };
   const clearBetween = (ax: number, az: number, bx: number, bz: number): boolean => {
@@ -78,7 +84,9 @@ export function fastestLine(start: readonly { x: number; z: number }[], from: nu
   const xs = start.map((p) => p.x);
   const zs = start.map((p) => p.z);
   const n = xs.length;
-  for (let i = 1; i < n; i++) if (!clearBetween(xs[i - 1], zs[i - 1], xs[i], zs[i])) throw new Error(`the starting line is not clear at (${xs[i].toFixed(1)}, ${zs[i].toFixed(1)})`);
+  for (let i = 1; i < n; i++)
+    if (!clearBetween(xs[i - 1], zs[i - 1], xs[i], zs[i]))
+      throw new Error(`the starting line is not clear at (${xs[i].toFixed(1)}, ${zs[i].toFixed(1)})`);
   let seed = o.seed ?? 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   let best = lineTime(xs, zs, from, to);

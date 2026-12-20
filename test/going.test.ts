@@ -75,7 +75,13 @@ function parked(name: keyof typeof OBSTACLE_SPOTS, stick = false) {
 }
 
 /** Drive for up to `seconds`, stopping early once `until` holds. */
-function drive(t: TankDrive, c: ReturnType<typeof createControls>, seconds: number, until: (t: TankDrive) => boolean = () => false, each?: (t: TankDrive) => void): number {
+function drive(
+  t: TankDrive,
+  c: ReturnType<typeof createControls>,
+  seconds: number,
+  until: (t: TankDrive) => boolean = () => false,
+  each?: (t: TankDrive) => void,
+): number {
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     stepDrive(t, c, DT, OBSTACLES);
     each?.(t);
@@ -137,7 +143,7 @@ describe('the going (src/sim/going.ts)', () => {
     expect(biting(1, 0)).toBe(false);
   });
 
-  it('ploughs a bow of mud that pushes back harder the faster the tank goes, hardly at all at 3rd gear\'s speed', () => {
+  it("ploughs a bow of mud that pushes back harder the faster the tank goes, hardly at all at 3rd gear's speed", () => {
     expect(mudDrag(1, 0)).toBe(MUD_DRAG);
     expect(mudDrag(1, 14 / 3.6)).toBe(MUD_DRAG);
     expect(mudDrag(1, -PLOUGH_FREE - 1)).toBeCloseTo(mudDrag(1, PLOUGH_FREE + 1), 9);
@@ -182,11 +188,17 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     let lowest = 5;
     let fastest = 0;
     let crested = false;
-    const took = drive(t, c, 90, (s) => s.x < HILL.crest - HILL.half, (s) => {
-      if (s.x > HILL.crest) lowest = Math.min(lowest, s.gear);
-      if (s.x < HILL.crest) crested = true;
-      if (crested) fastest = Math.max(fastest, s.speed);
-    });
+    const took = drive(
+      t,
+      c,
+      90,
+      (s) => s.x < HILL.crest - HILL.half,
+      (s) => {
+        if (s.x > HILL.crest) lowest = Math.min(lowest, s.gear);
+        if (s.x < HILL.crest) crested = true;
+        if (crested) fastest = Math.max(fastest, s.speed);
+      },
+    );
     expect(took).toBeLessThan(90);
     expect(lowest).toBeLessThanOrEqual(2);
     expect(t.running).toBe(true);
@@ -289,9 +301,17 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       expect(drive(auto.t, auto.c, 30, (s) => s.x < MUD.from - 3)).toBeLessThan(30);
       const stick = floored('stick');
       stick.c.accel = 0.5;
-      expect(drive(stick.t, stick.c, 30, (s) => s.x < MUD.from - 3, (s) => {
-        if (Math.abs(s.speed) < 0.15) stick.c.gear = 6;
-      })).toBeLessThan(30);
+      expect(
+        drive(
+          stick.t,
+          stick.c,
+          30,
+          (s) => s.x < MUD.from - 3,
+          (s) => {
+            if (Math.abs(s.speed) < 0.15) stick.c.gear = 6;
+          },
+        ),
+      ).toBeLessThan(30);
     });
 
     it('bogged, works free gently in 1st and drives on, but not in 3rd', () => {
@@ -310,10 +330,16 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       const free = (rock: boolean) => {
         const { t, c } = floored('auto');
         let time = 0;
-        return drive(t, c, 20, (s) => s.sink === 0, () => {
-          time += DT;
-          c.left = c.right = rock && Math.floor(time / 1.2) % 2 === 1 ? -0.5 : 0.5;
-        });
+        return drive(
+          t,
+          c,
+          20,
+          (s) => s.sink === 0,
+          () => {
+            time += DT;
+            c.left = c.right = rock && Math.floor(time / 1.2) % 2 === 1 ? -0.5 : 0.5;
+          },
+        );
       };
       const easing = free(false);
       const rocking = free(true);
@@ -346,7 +372,7 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     };
     const mud = throughMud(0.6);
 
-    it('stands the bypass\'s walls clear of its gravel, the course and the mud', () => {
+    it("stands the bypass's walls clear of its gravel, the course and the mud", () => {
       expect(SOUTH_Z).toBe(COURSE.south);
       const normal: [number, number] = [0, 0];
       const nearest = (x: number, z: number) => Math.min(...BYPASS_WALLS.map((w) => obstacleDistance(w, x, z, normal)));
@@ -354,7 +380,13 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       for (const p of samplePath(COURSE_PATH, 0, COURSE_PATH.length, 1)) expect(nearest(p.x, p.z)).toBeGreaterThan(COURSE.halfWidth + 0.4);
       for (const w of BYPASS_WALLS) {
         expect(OBSTACLES).toContain(w);
-        for (const [dx, dz] of [[-w.hx, -w.hz], [w.hx, -w.hz], [w.hx, w.hz], [-w.hx, w.hz], [0, 0]]) {
+        for (const [dx, dz] of [
+          [-w.hx, -w.hz],
+          [w.hx, -w.hz],
+          [w.hx, w.hz],
+          [-w.hx, w.hz],
+          [0, 0],
+        ]) {
           const x = w.x + dx * Math.cos(w.yaw) + dz * Math.sin(w.yaw);
           const z = w.z - dx * Math.sin(w.yaw) + dz * Math.cos(w.yaw);
           expect(goingAt(x, z)).toBe(0);
@@ -388,17 +420,20 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       expect(closest).toBeGreaterThan(HULL_CLEAR);
     });
 
-    it('gives no line round the bypass, even a perfect driver\'s, as quick as the mud eased through; floored, the mud bogs', () => {
+    it("gives no line round the bypass, even a perfect driver's, as quick as the mud eased through; floored, the mud bogs", () => {
       // Start on the bypass's middle line with the course either side, and let the line find its quickest way between the walls.
       const start = [
         ...Array.from({ length: 16 }, (_, i) => ({ x: BYPASS.from - 60 + i * 4, z: COURSE.south })),
         ...samplePath(BYPASS_PATH, 0, BYPASS_PATH.length, 2),
         ...Array.from({ length: 16 }, (_, i) => ({ x: BYPASS.to + 2 + i * 4, z: COURSE.south })),
       ];
-      const inMud = (x: number, z: number) => x > MUD.from - HULL_CLEAR && x < MUD.to + HULL_CLEAR && Math.abs(z - COURSE.south) < MUD.half + HULL_CLEAR;
+      const inMud = (x: number, z: number) =>
+        x > MUD.from - HULL_CLEAR && x < MUD.to + HULL_CLEAR && Math.abs(z - COURSE.south) < MUD.half + HULL_CLEAR;
       const best = fastestLine(start, from, end, { walls: BYPASS_WALLS, clear: HULL_CLEAR, banned: inMud, tries: 60000 });
       const deepest = Math.min(...best.zs);
-      console.info(`[going] mud eased through: ${mud.toFixed(1)} s; the bypass's quickest line: ${best.time.toFixed(1)} s, out to z ${deepest.toFixed(0)}`);
+      console.info(
+        `[going] mud eased through: ${mud.toFixed(1)} s; the bypass's quickest line: ${best.time.toFixed(1)} s, out to z ${deepest.toFixed(0)}`,
+      );
       // The quickest line still goes all the way round the walled lane: no corner cut through.
       expect(deepest).toBeLessThan(COURSE.south - BYPASS.depth + BYPASS.halfWidth);
       expect(mud).toBeLessThan(best.time - 3);
@@ -412,8 +447,13 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       const g6 = GATES[6];
       const direct = Math.hypot(g6.x - g5.x, g6.z - g5.z) / MAX_SPEED;
       const c = HULL_CLEAR;
-      const south = (Math.hypot(BARRIER.fromX - c - g5.x, BARRIER.south + c - g5.z) + (BARRIER.toX - BARRIER.fromX + 2 * c) + Math.hypot(g6.x - BARRIER.toX - c, g6.z - BARRIER.south - c)) / MAX_SPEED;
-      const north = (Math.hypot(BARRIER.x - g5.x, BARRIER.north - c - g5.z) + Math.hypot(g6.x - BARRIER.x, g6.z - BARRIER.north + c)) / MAX_SPEED;
+      const south =
+        (Math.hypot(BARRIER.fromX - c - g5.x, BARRIER.south + c - g5.z) +
+          (BARRIER.toX - BARRIER.fromX + 2 * c) +
+          Math.hypot(g6.x - BARRIER.toX - c, g6.z - BARRIER.south - c)) /
+        MAX_SPEED;
+      const north =
+        (Math.hypot(BARRIER.x - g5.x, BARRIER.north - c - g5.z) + Math.hypot(g6.x - BARRIER.x, g6.z - BARRIER.north + c)) / MAX_SPEED;
       // The mud costs the eased-through driver its time less the same stretch flat out.
       const mudCost = mud - (end - from) / MAX_SPEED;
       expect(g5.x).toBeLessThan(BARRIER.fromX);
@@ -423,7 +463,7 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     });
   });
 
-  it("lays the bypass on firm ground all the way round the mud", () => {
+  it('lays the bypass on firm ground all the way round the mud', () => {
     for (const p of samplePath(BYPASS_PATH, 0, BYPASS_PATH.length, 1)) expect(goingAt(p.x, p.z)).toBe(0);
   });
 
@@ -472,9 +512,15 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     const { t, c } = parked('bridge');
     c.left = c.right = 0.3;
     let lowest = Infinity;
-    const took = drive(t, c, 60, (s) => s.z > BRIDGE.z + BRIDGE.length / 2 + 4, (s) => {
-      if (Math.abs(s.z - BRIDGE.z) < 10) lowest = Math.min(lowest, s.y);
-    });
+    const took = drive(
+      t,
+      c,
+      60,
+      (s) => s.z > BRIDGE.z + BRIDGE.length / 2 + 4,
+      (s) => {
+        if (Math.abs(s.z - BRIDGE.z) < 10) lowest = Math.min(lowest, s.y);
+      },
+    );
     expect(took).toBeLessThan(60);
     expect(t.falls).toBe(0);
     // Over the ditch the tank rides on the deck, not down in it.
@@ -510,11 +556,17 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     // Fading out: held, going nowhere much, never yet back at the start; the dark only deepens.
     let dark = 0;
     let moved = 0;
-    drive(t, c, BRIDGE_FALL.out - 2 * DT, () => false, (s) => {
-      expect(fallDark(s.fall)).toBeGreaterThanOrEqual(dark);
-      dark = fallDark(s.fall);
-      moved = Math.hypot(s.x - edge.x, s.z - edge.z);
-    });
+    drive(
+      t,
+      c,
+      BRIDGE_FALL.out - 2 * DT,
+      () => false,
+      (s) => {
+        expect(fallDark(s.fall)).toBeGreaterThanOrEqual(dark);
+        dark = fallDark(s.fall);
+        moved = Math.hypot(s.x - edge.x, s.z - edge.z);
+      },
+    );
     expect(t.falls).toBe(0);
     expect(moved).toBeLessThan(2);
     // Black, and still not moved back until a frame has been black (the fade drawn lags a frame).
@@ -665,7 +717,12 @@ describe("the course's drawn going (F5.3d)", () => {
       const p = part.geometry.getAttribute('position');
       for (let i = 0; i < p.count; i += 3) {
         // Each triangle's corners' and edges' middles and its centre, against the ground there.
-        for (const w of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]) {
+        for (const w of [
+          [1 / 3, 1 / 3, 1 / 3],
+          [0.5, 0.5, 0],
+          [0, 0.5, 0.5],
+          [0.5, 0, 0.5],
+        ]) {
           let x = 0;
           let y = 0;
           let z = 0;

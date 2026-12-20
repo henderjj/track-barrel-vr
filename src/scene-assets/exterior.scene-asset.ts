@@ -129,7 +129,12 @@ function loft(rings: readonly (readonly Vec3[])[]): BufferGeometry {
 }
 
 /** A flat face from an outline (x, z points) with round holes, at height `y`, facing up or down. */
-function cap(outline: readonly (readonly [number, number])[], holes: readonly { x: number; z: number; radius: number }[], y: number, up: boolean): BufferGeometry {
+function cap(
+  outline: readonly (readonly [number, number])[],
+  holes: readonly { x: number; z: number; radius: number }[],
+  y: number,
+  up: boolean,
+): BufferGeometry {
   // The shape's (x, y) is (x, -z), so turning it a quarter back about X lays it flat facing up.
   const shape = new Shape(outline.map(([x, z]) => new Vector2(x, -z)));
   for (const h of holes) shape.holes.push(new Path().absarc(h.x, -h.z, h.radius, 0, Math.PI * 2, true));
@@ -304,7 +309,10 @@ function trackParts(side: -1 | 1): Part[] {
       const out = t / 2 + cleat.height / 2 - cleat.sink;
       // Not on the run lying on the ground, where they would be in it; the track's own colour, so where one meets a
       // link's end at a bend nothing flickers (flat shading shows them).
-      if (oy > -0.9) parts.push(box([cleat.width, cleat.height, cleat.length], [x, y0 + dy * k + oy * out, z0 + dz * k + oz * out], TRACK_STEEL, [angle, 0, 0]));
+      if (oy > -0.9)
+        parts.push(
+          box([cleat.width, cleat.height, cleat.length], [x, y0 + dy * k + oy * out, z0 + dz * k + oz * out], TRACK_STEEL, [angle, 0, 0]),
+        );
       next += TRACK.pitch;
     }
     along += length;
@@ -343,7 +351,13 @@ function runningGearParts(side: -1 | 1): Part[] {
   for (const z of BOGIES.z) {
     // The housing over the wheels, bolted to the hull's side, and the arms down to the axles behind the wheels.
     const housing = { bottom: wheelTop + 0.012, top: 0.27, out: x + 0.11 };
-    parts.push(box([housing.out * side - hullSide * side + 0.02, housing.top - housing.bottom, 0.4], [(housing.out + hullSide) / 2, (housing.top + housing.bottom) / 2, z], PAINT_DARK));
+    parts.push(
+      box(
+        [housing.out * side - hullSide * side + 0.02, housing.top - housing.bottom, 0.4],
+        [(housing.out + hullSide) / 2, (housing.top + housing.bottom) / 2, z],
+        PAINT_DARK,
+      ),
+    );
     parts.push(box([0.06, 0.08, 0.16], [housing.out - side * 0.04, housing.top + 0.03, z - 0.06], PAINT_DARK));
     for (const s of [-1, 1]) {
       const az = z + s * BOGIES.spread;
@@ -375,7 +389,9 @@ function runningGearParts(side: -1 | 1): Part[] {
   const id = IDLER;
   parts.push(...wheelPair(x, id.z, id.y, id.radius, false));
   parts.push(wheel(0.03, Math.abs(x - hullSide) + 0.07, [(x + hullSide) / 2 + side * 0.005, id.y, id.z], STEEL, 8));
-  parts.push(beam([hullSide + side * 0.05, id.y + 0.02, id.z], [hullSide + side * 0.05, 0.25, HULL_REAR.bellyEnd - 0.1], 0.05, PAINT_DARK, 6));
+  parts.push(
+    beam([hullSide + side * 0.05, id.y + 0.02, id.z], [hullSide + side * 0.05, 0.25, HULL_REAR.bellyEnd - 0.1], 0.05, PAINT_DARK, 6),
+  );
   return parts;
 }
 
@@ -399,8 +415,6 @@ function noseParts(): Part[] {
   const a: [number, number] = [g.foot[0], g.foot[1]];
   const b: [number, number] = [front + 0.03, NOSE.bottom];
   const arc = (bulge: number): [number, number][] => {
-    const mz = (a[0] + b[0]) / 2;
-    const my = (a[1] + b[1]) / 2;
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     // Out (forwards and down) square to the chord.
     const nz = -(a[1] - b[1]) / len;
@@ -418,7 +432,8 @@ function noseParts(): Part[] {
   parts.push(sideways([...cover, [front + 0.04, NOSE.bottom], [front + 0.04, g.foot[1] - 0.01]], -width / 2, width, PAINT));
   // The flanges where its three pieces bolt together, standing proud of it.
   const flange = arc(NOSE.bulge + 0.025).slice(1, -1);
-  for (const fx of [-0.4, 0.4]) parts.push(sideways([...flange, [front + 0.05, NOSE.bottom + 0.02], [front + 0.05, g.foot[1] - 0.03]], fx - 0.03, 0.06, PAINT_DARK));
+  for (const fx of [-0.4, 0.4])
+    parts.push(sideways([...flange, [front + 0.05, NOSE.bottom + 0.02], [front + 0.05, g.foot[1] - 0.03]], fx - 0.03, 0.06, PAINT_DARK));
   // Towing shackles on brackets low on the cover.
   const low = cover[7];
   for (const cx of [-0.7, 0.7]) {
@@ -433,7 +448,12 @@ function noseParts(): Part[] {
   const ballZ = glacisOutsideZ(ballY);
   const mgX = -SEATS.driver.cushion[0];
   // Its front half, its flat back turned into the glacis's plane, clear of the cabin.
-  parts.push({ geometry: new SphereGeometry(0.1, 12, 7, Math.PI, Math.PI), color: PAINT_DARK, position: [mgX, ballY, ballZ], rotation: [GLACIS_SLOPE, 0, 0] });
+  parts.push({
+    geometry: new SphereGeometry(0.1, 12, 7, Math.PI, Math.PI),
+    color: PAINT_DARK,
+    position: [mgX, ballY, ballZ],
+    rotation: [GLACIS_SLOPE, 0, 0],
+  });
   parts.push(lens(0.02, 0.3, [mgX, ballY, ballZ - 0.2], STEEL, 8));
   return parts;
 }
@@ -472,7 +492,13 @@ function hoodParts(): Part[] {
       // Open: hinged over the slit, swung up and out.
       const open = 1.05;
       const h = 0.15;
-      parts.push(box([slit.width + 0.08, h, 0.03], [hx, visorTop + (h / 2) * Math.cos(open), face - 0.015 - (h / 2) * Math.sin(open)], PAINT, [open, 0, 0]));
+      parts.push(
+        box([slit.width + 0.08, h, 0.03], [hx, visorTop + (h / 2) * Math.cos(open), face - 0.015 - (h / 2) * Math.sin(open)], PAINT, [
+          open,
+          0,
+          0,
+        ]),
+      );
     } else {
       // Shut over its slit.
       parts.push(box([slit.width + 0.08, slit.height + 0.08, 0.03], [hx, slit.y, face - 0.015], PAINT));
@@ -521,12 +547,17 @@ function deckParts(): Part[] {
   for (const side of [-1, 1]) {
     const x = side * 0.46;
     parts.push(box([0.84, 0.016, 0.95], [x, y + 0.004, 2.65], PAINT_DARK));
-    for (const [z, way] of [[2.2, 1], [3.04, -1]] as const) parts.push(...liftingHandle(x, doorTop, z, way));
+    for (const [z, way] of [
+      [2.2, 1],
+      [3.04, -1],
+    ] as const)
+      parts.push(...liftingHandle(x, doorTop, z, way));
   }
   // The grille: bars across the deck's back.
   for (let i = 0; i < 6; i++) parts.push(box([1.8, 0.02, 0.025], [0, y + 0.008, 3.2 + i * 0.05], PAINT_DARK));
   // A fuel filler on each sponson, behind the tools.
-  for (const side of [-1, 1]) parts.push({ geometry: new CylinderGeometry(0.06, 0.065, 0.035, 12, 1), color: STEEL_LIGHT, position: [side * 1.38, y + 0.01, 3.05] });
+  for (const side of [-1, 1])
+    parts.push({ geometry: new CylinderGeometry(0.06, 0.065, 0.035, 12, 1), color: STEEL_LIGHT, position: [side * 1.38, y + 0.01, 3.05] });
   parts.push(...toolParts(y));
   return parts;
 }
@@ -582,14 +613,43 @@ function toolParts(y: number): Part[] {
   grip.rotateX(Math.PI / 2);
   parts.push({ geometry: grip, color: WOOD, position: [sx, sy, 1.47] });
   parts.push(beam([sx, sy, 2.35], [sx, sy, 2.44], 0.022, STEEL, 6));
-  const blade: [number, number][] = [[-0.09, 2.43], [0.09, 2.43], [0.09, 2.6], [0.04, 2.67], [0, 2.69], [-0.04, 2.67], [-0.09, 2.6]];
-  parts.push(plate(blade.map(([x, z]) => [sx + x, z] as [number, number]), y + 0.003, 0.01, STEEL));
+  const blade: [number, number][] = [
+    [-0.09, 2.43],
+    [0.09, 2.43],
+    [0.09, 2.6],
+    [0.04, 2.67],
+    [0, 2.69],
+    [-0.04, 2.67],
+    [-0.09, 2.6],
+  ];
+  parts.push(
+    plate(
+      blade.map(([x, z]) => [sx + x, z] as [number, number]),
+      y + 0.003,
+      0.01,
+      STEEL,
+    ),
+  );
   // The axe: handle, the head across it at the back, its bit inboard.
   const ax = -inner;
   const ay = y + sr + 0.004;
   parts.push(beam([ax, ay, 1.95], [ax, ay, 2.74], sr, WOOD, 6));
-  const head: [number, number][] = [[-0.035, 2.7], [-0.035, 2.75], [0.07, 2.755], [0.13, 2.78], [0.13, 2.67], [0.07, 2.695]];
-  parts.push(plate(head.map(([x, z]) => [ax + x, z] as [number, number]), y + 0.004, 0.028, STEEL));
+  const head: [number, number][] = [
+    [-0.035, 2.7],
+    [-0.035, 2.75],
+    [0.07, 2.755],
+    [0.13, 2.78],
+    [0.13, 2.67],
+    [0.07, 2.695],
+  ];
+  parts.push(
+    plate(
+      head.map(([x, z]) => [ax + x, z] as [number, number]),
+      y + 0.004,
+      0.028,
+      STEEL,
+    ),
+  );
   // The crowbar: a steel bar, flattened to a chisel ahead, its claw bent up and inboard at the back.
   const cx = outer;
   const cr = 0.013;
@@ -604,7 +664,12 @@ function toolParts(y: number): Part[] {
   sledge.rotateZ(Math.PI / 2);
   parts.push({ geometry: sledge, color: STEEL, position: [hx, y + 0.036, 2.76] });
   // Straps over each handle, near its ends.
-  for (const [x, top, z0, z1] of [[sx, sy + sr, 1.62, 2.24], [ax, ay + sr, 2.05, 2.55], [cx, cy + cr, 1.55, 2.5], [hx, sy + sr, 2.0, 2.55]] as const) {
+  for (const [x, top, z0, z1] of [
+    [sx, sy + sr, 1.62, 2.24],
+    [ax, ay + sr, 2.05, 2.55],
+    [cx, cy + cr, 1.55, 2.5],
+    [hx, sy + sr, 2.0, 2.55],
+  ] as const) {
     for (const z of [z0, z1]) parts.push(...strap(x, y, top, z, 2 * (x === cx ? cr : sr) + 0.004));
   }
   return parts;

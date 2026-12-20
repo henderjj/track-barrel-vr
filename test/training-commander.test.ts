@@ -41,7 +41,7 @@ function play(id: string, act: ((p: TrainingProbe, t: number) => void)[], limit 
 }
 
 describe('the Commander course (F4.5c)', () => {
-  it('has four lessons in the gunner\'s seat after the Driver and Gunner courses, offering the callout card and map orders', () => {
+  it("has four lessons in the gunner's seat after the Driver and Gunner courses, offering the callout card and map orders", () => {
     expect(COMMANDER_LESSONS.map((l) => l.id)).toEqual(['c1', 'c2', 'c3', 'c4']);
     expect(LESSONS.filter((l) => l.course === 'commander')).toEqual(COMMANDER_LESSONS);
     for (const lesson of COMMANDER_LESSONS) {
@@ -61,7 +61,10 @@ describe('the Commander course (F4.5c)', () => {
       for (const values of tried) {
         for (const [key, value] of Object.entries(values)) {
           const item = LIVE_ITEMS.find((i) => i.key === key);
-          expect(item?.options.map((o) => o[0]), `${lesson.id} ${key}`).toContain(value);
+          expect(
+            item?.options.map((o) => o[0]),
+            `${lesson.id} ${key}`,
+          ).toContain(value);
         }
       }
       for (const step of lesson.steps) {
@@ -75,7 +78,7 @@ describe('the Commander course (F4.5c)', () => {
     expect(card.lift).toBeGreaterThan(CARDS.gunner.height / 2);
   });
 
-  it('names the training map\'s own places and square', () => {
+  it("names the training map's own places and square", () => {
     const places = TRAINING.commander.navPlaces;
     const at = (name: string) => places.find((p) => p.name === name)!;
     expect(SPOTS.marker200).toMatchObject({ x: at('the 200 m marker').x, z: at('the 200 m marker').z });
@@ -109,7 +112,7 @@ describe('the Commander course (F4.5c)', () => {
     }
   });
 
-  it('C1 Directions: the compass, the gun to 090, 9 and 12 o\'clock, the card read and tried off', () => {
+  it("C1 Directions: the compass, the gun to 090, 9 and 12 o'clock, the card read and tried off", () => {
     let swept = false;
     const { run, took } = play('c1', [
       (p, t) => (p.commander.looking = t > 0.5),
@@ -118,7 +121,7 @@ describe('the Commander course (F4.5c)', () => {
         const sweep = t < 1 ? t * 150 : 92;
         if (sweep > 85 && sweep < 95 && t < 1) swept = true;
         p.commander.gunBearing = sweep;
-        p.commander.turretYaw = (-sweep * DEG);
+        p.commander.turretYaw = -sweep * DEG;
       },
       (p) => (p.commander.turretYaw = 85 * DEG),
       (p) => (p.commander.turretYaw = 3 * DEG),
@@ -133,8 +136,19 @@ describe('the Commander course (F4.5c)', () => {
     expect(took[4]).toBeGreaterThan(1.9);
   });
 
-  it('C1 doesn\'t tick a look that wanders off', () => {
-    const { run } = play('c1', [(p, t) => (p.commander.looking = Math.floor(t * 2) % 2 === 0), () => undefined, () => undefined, () => undefined, () => undefined, () => undefined], 10);
+  it("C1 doesn't tick a look that wanders off", () => {
+    const { run } = play(
+      'c1',
+      [
+        (p, t) => (p.commander.looking = Math.floor(t * 2) % 2 === 0),
+        () => undefined,
+        () => undefined,
+        () => undefined,
+        () => undefined,
+        () => undefined,
+      ],
+      10,
+    );
     expect(run.index).toBe(0);
   });
 
@@ -163,25 +177,29 @@ describe('the Commander course (F4.5c)', () => {
     expect(run.phase).toBe('done');
   });
 
-  it('C2 doesn\'t take the wrong square or the pencil off the map', () => {
-    const { run } = play('c2', [
-      (p) => (p.commander.mapHeld = true),
-      (p) => (p.commander.pencil = true),
-      (p) => {
-        p.commander.pencilX = 13;
-        p.commander.pencilZ = -200;
-      },
-      (p) => {
-        // One square west of 0606.
-        p.commander.pencilX = 150;
-        p.commander.pencilZ = -450;
-      },
-      () => undefined,
-    ], 20);
+  it("C2 doesn't take the wrong square or the pencil off the map", () => {
+    const { run } = play(
+      'c2',
+      [
+        (p) => (p.commander.mapHeld = true),
+        (p) => (p.commander.pencil = true),
+        (p) => {
+          p.commander.pencilX = 13;
+          p.commander.pencilZ = -200;
+        },
+        (p) => {
+          // One square west of 0606.
+          p.commander.pencilX = 150;
+          p.commander.pencilZ = -450;
+        },
+        () => undefined,
+      ],
+      20,
+    );
     expect(run.index).toBe(3);
   });
 
-  it('C3 Orders: Easy\'s order to the marker, Realistic\'s fix then the leg to the house', () => {
+  it("C3 Orders: Easy's order to the marker, Realistic's fix then the leg to the house", () => {
     const { run } = play('c3', [
       (p) => (p.commander.mapHeld = true),
       (p, t) => {
@@ -227,7 +245,7 @@ describe('the Commander course (F4.5c)', () => {
         p.commander.call = t > 1 ? 'halt' : 'left';
         p.commander.callAge = t > 1 ? t - 1 : 100;
       },
-      (p, t) => (p.commander.turretYaw = (-Math.min(60, t * 60) * DEG)),
+      (p, t) => (p.commander.turretYaw = -Math.min(60, t * 60) * DEG),
       (p) => (p.commander.looking = true),
     ]);
     expect(byMenu.run.phase).toBe('done');

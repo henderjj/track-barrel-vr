@@ -17,7 +17,16 @@
 
 import { AMMO, type AmmoKind } from './ammo.js';
 import { boardsVersion, COURSE_BOARD, COURSE_TARGETS, courseBoardMiddle } from './course.js';
-import { ENEMY_COUNT, enemyColumnFaces, enemyGunFaces, enemyHillFaces, enemyName, enemyTankFaces, FIRST_TANK, isTank } from './enemy-guns.js';
+import {
+  ENEMY_COUNT,
+  enemyColumnFaces,
+  enemyGunFaces,
+  enemyHillFaces,
+  enemyName,
+  enemyTankFaces,
+  FIRST_TANK,
+  isTank,
+} from './enemy-guns.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { MapDef } from './maps/map-def.js';
 import { RANGE_TARGETS, targetFace } from './range.js';
@@ -183,7 +192,15 @@ export function flyShell(
   return finish(out, 'none', -1, MAX_FLIGHT, origin, dir, speed);
 }
 
-function finish(out: ShotResult, kind: HitKind, target: number, time: number, origin: Readonly<Vec3>, dir: Readonly<Vec3>, speed: number): ShotResult {
+function finish(
+  out: ShotResult,
+  kind: HitKind,
+  target: number,
+  time: number,
+  origin: Readonly<Vec3>,
+  dir: Readonly<Vec3>,
+  speed: number,
+): ShotResult {
   out.kind = kind;
   out.target = target;
   out.time = time;
@@ -225,7 +242,11 @@ export function segmentThroughFace(p: Readonly<Vec3>, q: Readonly<Vec3>, f: HitF
  * hull at (x, y, z) turned by heading, pitch and roll, as DriveSystem draws
  * the ground round it: Euler order YXZ), into `out`.
  */
-export function hullToWorld(tank: Readonly<Pick<TankDrive, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll'>>, p: Readonly<Vec3>, out: Vec3): Vec3 {
+export function hullToWorld(
+  tank: Readonly<Pick<TankDrive, 'x' | 'y' | 'z' | 'heading' | 'pitch' | 'roll'>>,
+  p: Readonly<Vec3>,
+  out: Vec3,
+): Vec3 {
   hullDirToWorld(tank, p, out);
   out[0] += tank.x;
   out[1] += tank.y;
@@ -595,7 +616,10 @@ export function targetFaces(): HitFace[] {
   return [
     ...rangeFaces(),
     ...(hasCourse ? courseFaces() : []),
-    ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces(), ...aiTankFaces()].map((f) => ({ ...f, off: true })),
+    ...[...enemyGunFaces(), ...enemyTankFaces(), ...enemyColumnFaces(), ...enemyHillFaces(), ...aiTankFaces()].map((f) => ({
+      ...f,
+      off: true,
+    })),
   ];
 }
 
@@ -657,7 +681,9 @@ function listTargets(map: MapDef): void {
     ...RANGE_TARGET_NAMES,
     ...(hasCourse ? COURSE_TARGETS.map((t) => t.name) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => enemyName(i).replace(/^./, (c) => c.toLowerCase())),
-    ...Array.from({ length: AI_TARGETS }, (_, k) => (k < AI_TANK_TARGETS ? `tank ${String.fromCharCode(65 + k)}` : `their gun ${k - AI_TANK_TARGETS + 1}`)),
+    ...Array.from({ length: AI_TARGETS }, (_, k) =>
+      k < AI_TANK_TARGETS ? `tank ${String.fromCharCode(65 + k)}` : `their gun ${k - AI_TANK_TARGETS + 1}`,
+    ),
   ];
 }
 listTargets(activeMap());

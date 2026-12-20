@@ -170,7 +170,7 @@ describe("the compartment's fittings (docs/interior.md, the fifth pass)", () => 
     expect(r.rodFront + RECOIL.length).toBeLessThan(r.back - 0.02);
     const g = RECOIL_GUARD;
     // The breech lever's handle and a fist round it.
-    expect(-g.x - (-(LEVER_PIVOT[0] + LEVER_HANDLE_X)) - FIST).toBeGreaterThan(0.06);
+    expect(-g.x - -(LEVER_PIVOT[0] + LEVER_HANDLE_X) - FIST).toBeGreaterThan(0.06);
     // The casings drop into the bin under the breech, a casing's width either side of its middle.
     expect(-g.x).toBeGreaterThan(-CASING_BIN.x + SHELL_RADIUS + 0.01);
   });

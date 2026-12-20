@@ -433,6 +433,8 @@ export class MapSystem extends createSystem({}) {
       // The ground's material is shared by every map's chunks; only the geometry goes.
       mesh.geometry.dispose();
     }
+    // A copy: add() takes each mesh out of next.children.
+    // oxlint-disable-next-line unicorn/no-useless-spread
     for (const mesh of [...next.children]) group.add(mesh);
     group.userData.map = next.userData.map;
   }

@@ -179,7 +179,8 @@ export function stepNav(s: NavState, x: number, z: number, dt: number): number {
 /** The board's lines: the next checkpoint and the one after, and how many reached. */
 export function navTasks(s: Readonly<NavState>): string[] {
   const lines: string[] = [];
-  for (let k = s.next; k < Math.min(s.cps.length, s.next + 2); k++) lines.push(`${k === s.next ? 'Next' : 'Then'}: CP${k + 1} at ${cpRef(s.cps[k])}`);
+  for (let k = s.next; k < Math.min(s.cps.length, s.next + 2); k++)
+    lines.push(`${k === s.next ? 'Next' : 'Then'}: CP${k + 1} at ${cpRef(s.cps[k])}`);
   lines.push(`Reached ${s.next} of ${s.cps.length}`);
   return lines;
 }
@@ -211,7 +212,15 @@ export function navEvent(s: Readonly<NavState>): NavEvent {
 /** Take the host's run (a guest): its checkpoints from its seed. False if it isn't one or is older. */
 export function applyNav(s: NavState, e: unknown): boolean {
   const o = e as Partial<NavEvent> | null;
-  if (!o || typeof o.on !== 'boolean' || typeof o.v !== 'number' || typeof o.seed !== 'number' || typeof o.next !== 'number' || typeof o.time !== 'number') return false;
+  if (
+    !o ||
+    typeof o.on !== 'boolean' ||
+    typeof o.v !== 'number' ||
+    typeof o.seed !== 'number' ||
+    typeof o.next !== 'number' ||
+    typeof o.time !== 'number'
+  )
+    return false;
   if (!Array.isArray(o.splits) || !o.splits.every((t) => typeof t === 'number' && Number.isFinite(t))) return false;
   if (o.v <= s.v) return false;
   const shown = o.on || o.splits.length > 0;

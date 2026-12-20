@@ -63,7 +63,8 @@ describe('frame clock', () => {
           for (const m of source.matchAll(/^ {2}update\(([A-Za-z]\w*): number(?:, (\w+): number)?\): void \{\n(.*)$/gm)) {
             systems++;
             const [, delta, time, next] = m;
-            if (next.trim() !== `const delta = frameDelta(${delta}, ${time});`) offenders.push(`${entry.name}: update(${delta}${time ? `, ${time}` : ''})`);
+            if (next.trim() !== `const delta = frameDelta(${delta}, ${time});`)
+              offenders.push(`${entry.name}: update(${delta}${time ? `, ${time}` : ''})`);
           }
         }
       }

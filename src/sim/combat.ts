@@ -54,12 +54,64 @@ export const INSTANT_SPOTTING: Readonly<CombatTuning> = { ...DEFAULT_TUNING, spo
  * recommended one marked. Up to four choices a row (the menu's limit).
  */
 export const TUNE_ROWS: readonly { key: TuneKey; label: string; options: readonly (readonly [value: number, label: string])[] }[] = [
-  { key: 'spot', label: 'Enemy spotting', options: [[0.6, 'Slow'], [1, 'Normal'], [1.6, 'Quick'], [0, 'Instant']] },
-  { key: 'aim', label: 'Enemy accuracy', options: [[1.4, 'Low'], [1, 'Normal'], [0.7, 'High'], [0.5, 'Sharp']] },
-  { key: 'react', label: 'Enemy reactions', options: [[1.5, 'Slow'], [1, 'Normal'], [0.7, 'Quick']] },
-  { key: 'box', label: 'Our hit box', options: [[0.85, 'Small'], [1, 'True size'], [1.15, 'Large']] },
-  { key: 'armour', label: 'Our armour', options: [[1.15, 'Weaker'], [1, 'True'], [0.8, 'Tougher'], [0.6, 'Toughest']] },
-  { key: 'knockOut', label: 'Knocked out after', options: [[2, '2 through'], [3, '3 through'], [4, '4 through'], [5, '5 through']] },
+  {
+    key: 'spot',
+    label: 'Enemy spotting',
+    options: [
+      [0.6, 'Slow'],
+      [1, 'Normal'],
+      [1.6, 'Quick'],
+      [0, 'Instant'],
+    ],
+  },
+  {
+    key: 'aim',
+    label: 'Enemy accuracy',
+    options: [
+      [1.4, 'Low'],
+      [1, 'Normal'],
+      [0.7, 'High'],
+      [0.5, 'Sharp'],
+    ],
+  },
+  {
+    key: 'react',
+    label: 'Enemy reactions',
+    options: [
+      [1.5, 'Slow'],
+      [1, 'Normal'],
+      [0.7, 'Quick'],
+    ],
+  },
+  {
+    key: 'box',
+    label: 'Our hit box',
+    options: [
+      [0.85, 'Small'],
+      [1, 'True size'],
+      [1.15, 'Large'],
+    ],
+  },
+  {
+    key: 'armour',
+    label: 'Our armour',
+    options: [
+      [1.15, 'Weaker'],
+      [1, 'True'],
+      [0.8, 'Tougher'],
+      [0.6, 'Toughest'],
+    ],
+  },
+  {
+    key: 'knockOut',
+    label: 'Knocked out after',
+    options: [
+      [2, '2 through'],
+      [3, '3 through'],
+      [4, '4 through'],
+      [5, '5 through'],
+    ],
+  },
 ];
 
 /** A fresh copy of the recommended tuning. */
@@ -273,7 +325,15 @@ export class ScenarioRun {
     }
     const lost = f.alliesLost ?? 0;
     const allyKills = f.allyKills ?? 0;
-    if (f.killed !== s.killed || f.hits !== s.hits || f.through !== s.through || f.enemies !== s.enemies || lost !== s.alliesLost || allyKills !== s.allyKills) s.v++;
+    if (
+      f.killed !== s.killed ||
+      f.hits !== s.hits ||
+      f.through !== s.through ||
+      f.enemies !== s.enemies ||
+      lost !== s.alliesLost ||
+      allyKills !== s.allyKills
+    )
+      s.v++;
     s.alliesLost = lost;
     s.allyKills = allyKills;
     s.killed = f.killed;

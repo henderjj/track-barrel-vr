@@ -179,8 +179,24 @@ const ENEMY_GUNS: readonly EnemyGunSpot[] = [
  * while they move.
  */
 const ENEMY_TANKS: readonly EnemyTankRoute[] = [
-  { name: 'Tank A', points: [[330, -380], [140, -380]], meetZ: -230, meetD: 80 },
-  { name: 'Tank B', points: [[-310, -305], [-190, -395]], meetZ: -300, meetD: 40 },
+  {
+    name: 'Tank A',
+    points: [
+      [330, -380],
+      [140, -380],
+    ],
+    meetZ: -230,
+    meetD: 80,
+  },
+  {
+    name: 'Tank B',
+    points: [
+      [-310, -305],
+      [-190, -395],
+    ],
+    meetZ: -300,
+    meetD: 40,
+  },
 ];
 
 /**
@@ -239,10 +255,13 @@ export const TRAINING: MapDef = {
     spacing: 8,
     first: NEAR_START,
     // Random ones keep off the start field and both roads' corridors.
-    placeable: (o) => Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
+    placeable: (o) =>
+      Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
     // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or the hold hill was (F5.9; its own map since F5.14) are taken out afterwards.
     keep: (o) =>
-      outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR && linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR && outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
+      outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR &&
+      linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR &&
+      outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
     fixed: [...LANE_WALLS, AMBUSH_WALL],
   },
   scatter: { seed: 91, count: 160 },

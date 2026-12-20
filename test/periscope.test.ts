@@ -165,7 +165,7 @@ describe('the crew periscopes (F1.6, F1.19)', () => {
     expect(TURRET.roof - (SEATS.gunner.eye[1] + SEATS.gunner.sitUp)).toBeGreaterThan(0.3);
   });
 
-  it('puts each window just above its seat\'s main view: a short sit-up and lean, reachable inside the head box', () => {
+  it("puts each window just above its seat's main view: a short sit-up and lean, reachable inside the head box", () => {
     for (const id of PERISCOPE_IDS) {
       const s = PERISCOPES[id];
       const eye = SEATS[id].eye;
@@ -203,7 +203,9 @@ describe('the crew periscopes (F1.6, F1.19)', () => {
   it("leaves the driver's vision slit clear from the seat and leant in to it, crank and all, however the crank is turned", () => {
     const eye = SEATS.driver.eye;
     const [cranklo, crankhi] = crankBox('driver');
-    const corners = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => [VISION_SLIT.x + (sx * VISION_SLIT.width) / 2, VISION_SLIT.y + (sy * VISION_SLIT.height) / 2, VISION_SLIT.z]));
+    const corners = [-1, 1].flatMap((sx) =>
+      [-1, 1].map((sy) => [VISION_SLIT.x + (sx * VISION_SLIT.width) / 2, VISION_SLIT.y + (sy * VISION_SLIT.height) / 2, VISION_SLIT.z]),
+    );
     for (const z of [eye[2], eye[2] - SEATS.driver.headBox[2]]) {
       for (const side of [-1, 1]) {
         const e = [eye[0] + side * HALF_IPD, eye[1], z];
@@ -302,7 +304,9 @@ describe('the crew periscopes (F1.6, F1.19)', () => {
     // The eyepiece hangs behind the slit's leather brow pad (SLIT_FRAME), the housing over the pad's top.
     const front = Math.min(...eyepieceCorners('driver').map((p) => p[2]));
     expect(front - (VISION_SLIT.z - 0.005 + SLIT_FRAME.padDepth)).toBeGreaterThan(0.01);
-    expect(s.roof - RELAY.depth - (VISION_SLIT.y + VISION_SLIT.height / 2 + SLIT_FRAME.padAbove + SLIT_FRAME.padHeight)).toBeGreaterThan(0.025);
+    expect(s.roof - RELAY.depth - (VISION_SLIT.y + VISION_SLIT.height / 2 + SLIT_FRAME.padAbove + SLIT_FRAME.padHeight)).toBeGreaterThan(
+      0.025,
+    );
     expect(s.axis[1] - 0.035).toBeGreaterThan(GLACIS.face);
   });
 

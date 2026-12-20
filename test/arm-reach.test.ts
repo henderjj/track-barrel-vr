@@ -41,7 +41,7 @@ describe('arm reach (F6.3b)', () => {
     expect(dist(elbow, wrist)).toBeCloseTo(lower, 9);
   });
 
-  it('still finds an elbow with the pole on the arm\'s line or the wrist on the shoulder', () => {
+  it("still finds an elbow with the pole on the arm's line or the wrist on the shoulder", () => {
     const elbow: Vec3 = [0, 0, 0];
     const wrist: Vec3 = [0, 0, 0];
     reachArm(shoulder, [0.2, 1.0, 0], [0.2, 0.5, 0], upper, lower, elbow, wrist);

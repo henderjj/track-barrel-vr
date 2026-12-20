@@ -86,7 +86,10 @@ describe('the hull direction mark (F2.4)', () => {
   it("keeps clear of the gunsight's reticle and range marks, which stay near the middle", () => {
     // The reticle: lead marks to 16 mils either side, range marks down the stem to the HE's deepest, labels beside them.
     const mil = 0.001 / Math.tan(TRUE_HALF_FIELD);
-    const deepest = Math.max(...rangeMarks(TRUE_HALF_FIELD, AMMO.he.speed).map((m) => m.drop), ...rangeMarks(TRUE_HALF_FIELD, AMMO.ap.speed).map((m) => m.drop));
+    const deepest = Math.max(
+      ...rangeMarks(TRUE_HALF_FIELD, AMMO.he.speed).map((m) => m.drop),
+      ...rangeMarks(TRUE_HALF_FIELD, AMMO.ap.speed).map((m) => m.drop),
+    );
     const reticle = Math.hypot(17 * mil, deepest + 3 * mil);
     for (const [x, y] of rim(SIGHT)) expect(Math.hypot(x, y)).toBeGreaterThan(reticle + 0.1);
   });

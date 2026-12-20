@@ -384,11 +384,7 @@ export class PerfHudSystem extends createSystem({}) {
     ctx.fillText(`${s.fps.toFixed(1)} fps / ${measured}${hz} Hz`, 10, graphTop + graphH + 32);
     ctx.font = '20px monospace';
     ctx.fillStyle = '#e8eef5';
-    ctx.fillText(
-      `frame ${s.frameAvg.toFixed(1)} p95 ${s.frameP95.toFixed(1)} max ${s.frameMax.toFixed(1)} ms`,
-      10,
-      graphTop + graphH + 60,
-    );
+    ctx.fillText(`frame ${s.frameAvg.toFixed(1)} p95 ${s.frameP95.toFixed(1)} max ${s.frameMax.toFixed(1)} ms`, 10, graphTop + graphH + 60);
     // How the controllers buzz: Chrome on a PC may offer no way at all (haptics.ts).
     const pads = this.input.xr.gamepads;
     ctx.fillText(
@@ -412,7 +408,8 @@ export class PerfHudSystem extends createSystem({}) {
     ctx.fillText(`crew ${platformInfo.crew ? summarize(platformInfo.crew) : '-'}`, 10, graphTop + graphH + 188);
     if (grip.left.hand || grip.right.hand) {
       // Hand tracking (spike S9): how curled each hand is (1 open, under 0.6 a fist) and the pinch gap.
-      const l = handGrips.left, r = handGrips.right;
+      const l = handGrips.left,
+        r = handGrips.right;
       ctx.fillText(
         `hands L ${l.curl.toFixed(2)} ${(l.pinchDistance * 100).toFixed(0)}cm${grip.left.pressed ? '*' : ''}  R ${r.curl.toFixed(2)} ${(r.pinchDistance * 100).toFixed(0)}cm${grip.right.pressed ? '*' : ''}`,
         10,
@@ -464,7 +461,9 @@ export class PerfHudSystem extends createSystem({}) {
       `cpu ${s.cpuAvg.toFixed(2)} ms  calls ${s.drawCalls}  tris ${(s.triangles / 1000).toFixed(0)}k\n` +
       `rtt ${Number.isNaN(s.rttMs) ? '-' : s.rttMs.toFixed(0) + ' ms'}  gpu ${msText(s.gpuAvg)} ms  systems ${msText(s.systemsMs)} ms\n` +
       `${s.busiest || '-'}\n` +
-      benchHudLines(bench, performance.now()).map((l) => `${l}\n`).join('') +
+      benchHudLines(bench, performance.now())
+        .map((l) => `${l}\n`)
+        .join('') +
       `${scopeSummary(performance.now())}  [H] hide  `;
   }
 }

@@ -108,5 +108,5 @@ export class FrameRateSystem extends createSystem({}) {
 
 /** The rate frames are budgeted against: in XR the reported, else measured, rate; outside it 60 Hz. */
 export function budgetHz(immersive: boolean): number {
-  return immersive ? frameRateInfo.actual ?? frameRateInfo.measured ?? 72 : 60;
+  return immersive ? (frameRateInfo.actual ?? frameRateInfo.measured ?? 72) : 60;
 }

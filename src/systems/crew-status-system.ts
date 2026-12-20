@@ -67,13 +67,25 @@ export class CrewStatusSystem extends createSystem({}) {
 
     const self = this;
     (window as { __crew?: CrewStatusDebug }).__crew = {
-      get status() { return crewPresence.status; },
-      get paused() { return crewPresence.paused; },
-      get message() { return crewPresence.message(); },
-      get signVisible() { return self.sign.visible; },
-      get signText() { return self.signText; },
+      get status() {
+        return crewPresence.status;
+      },
+      get paused() {
+        return crewPresence.paused;
+      },
+      get message() {
+        return crewPresence.message();
+      },
+      get signVisible() {
+        return self.sign.visible;
+      },
+      get signText() {
+        return self.signText;
+      },
       history: crewPresence.history,
-      get changes() { return crewPresence.changes; },
+      get changes() {
+        return crewPresence.changes;
+      },
     };
   }
 

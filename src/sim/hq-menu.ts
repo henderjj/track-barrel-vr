@@ -78,8 +78,24 @@ export const HQ_GAMES: readonly HqGame[] = [
     brief: 'Their flag is at the north farm. Cross by the bridge or the fords, take it and bring it home to ours.',
     rows: [
       { key: 'style', label: 'Style', options: CTF_STYLES.map((s) => [s, CTF_STYLE_LABELS[s]] as const) },
-      { key: 'size', label: 'Tanks a side', options: [['3', '3'], ['4', '4'], ['5', '5']] },
-      { key: 'length', label: 'Length', options: [['short', 'Short'], ['standard', 'Standard'], ['long', 'Long']] },
+      {
+        key: 'size',
+        label: 'Tanks a side',
+        options: [
+          ['3', '3'],
+          ['4', '4'],
+          ['5', '5'],
+        ],
+      },
+      {
+        key: 'length',
+        label: 'Length',
+        options: [
+          ['short', 'Short'],
+          ['standard', 'Standard'],
+          ['long', 'Long'],
+        ],
+      },
     ],
   },
   {
@@ -360,7 +376,12 @@ const GROUPS: readonly HqGroup[] = ['missions', 'battle', 'range', 'free'];
 
 /** `raw` (an `hq` event) as HqShared, or null if it isn't one. */
 export function parseHqShared(raw: Record<string, unknown>): HqShared | null {
-  const page = raw.page === null ? null : typeof raw.page === 'string' && SHARED_PAGES.includes(raw.page as HqPage) ? (raw.page as SharedPage) : undefined;
+  const page =
+    raw.page === null
+      ? null
+      : typeof raw.page === 'string' && SHARED_PAGES.includes(raw.page as HqPage)
+        ? (raw.page as SharedPage)
+        : undefined;
   if (page === undefined) return null;
   const group = typeof raw.group === 'string' && GROUPS.includes(raw.group as HqGroup) ? (raw.group as HqGroup) : null;
   const game = typeof raw.game === 'string' && gameById(raw.game) !== null ? raw.game : '';

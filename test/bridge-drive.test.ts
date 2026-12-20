@@ -77,7 +77,14 @@ describe('a point passing an obstacle by (obstacleAhead)', () => {
 });
 
 /** A tank that follows `road` this far `lat` m right of its middle (aiming 14 m ahead), at full speed with the automatic box, from `from` m along it to `to`; the slowest it went within `near` m of `mid` and the fastest before. */
-function followRoad(road: RoadPath, from: number, to: number, lat: number, mid: number, near: number): { top: number; slowest: number; touched: boolean; running: boolean } {
+function followRoad(
+  road: RoadPath,
+  from: number,
+  to: number,
+  lat: number,
+  mid: number,
+  near: number,
+): { top: number; slowest: number; touched: boolean; running: boolean } {
   const way = Math.sign(to - from);
   const p = road.at(from);
   const t = createTankDrive(p.x, p.z, p.heading + (way === 1 ? 0 : Math.PI));
@@ -94,7 +101,10 @@ function followRoad(road: RoadPath, from: number, to: number, lat: number, mid: 
     const hz = -Math.cos(q.heading) * way;
     const tx = q.x - hz * lat;
     const tz = q.z + hx * lat;
-    const error = Math.atan2(Math.sin(Math.atan2(-(tx - t.x), -(tz - t.z)) - t.heading), Math.cos(Math.atan2(-(tx - t.x), -(tz - t.z)) - t.heading));
+    const error = Math.atan2(
+      Math.sin(Math.atan2(-(tx - t.x), -(tz - t.z)) - t.heading),
+      Math.cos(Math.atan2(-(tx - t.x), -(tz - t.z)) - t.heading),
+    );
     const steer = Math.max(-0.5, Math.min(0.5, -2 * error));
     c.left = 1 - Math.max(0, -steer);
     c.right = 1 - Math.max(0, steer);
@@ -201,7 +211,14 @@ for (const id of ['two-farms', 'escort'] as const) {
       const mid = road.nearest(b.x, b.z);
       for (const way of [1, -1]) {
         for (const lat of [-1.5, 0, 1.5]) {
-          const { top, slowest, touched, running } = followRoad(road, mid - way * 250, mid + way * (b.length / 2 + 40), lat, mid, b.length / 2 + 15);
+          const { top, slowest, touched, running } = followRoad(
+            road,
+            mid - way * 250,
+            mid + way * (b.length / 2 + 40),
+            lat,
+            mid,
+            b.length / 2 + 15,
+          );
           const where = `${id} way ${way} lat ${lat}`;
           expect(top, where).toBeGreaterThan(30);
           expect(slowest, where).toBeGreaterThan(top - 2);

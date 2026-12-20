@@ -63,7 +63,6 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
-const LOBBY_PORT = 8787;
 const PREVIEW_PORT = 4173;
 // The IWSDK Vite plugin serves HTTPS with a local development certificate.
 const BASE = `https://localhost:${PREVIEW_PORT}/`;
@@ -272,15 +271,29 @@ async function measureMotion(sender, receiver, seconds) {
   }
   const chord = 0.5 * (1 - Math.cos(packetGapMs / 2000)); // 0.5 m circle at 1 rad/s
   const radiusAllowed = Math.max(0.02, chord + 0.01);
-  return { frames: samples.length, backwards, backSteps, maxRate, median, maxGapMs, radiusError, radiusAllowed, packetGapMs, lost, starved };
+  return {
+    frames: samples.length,
+    backwards,
+    backSteps,
+    maxRate,
+    median,
+    maxGapMs,
+    radiusError,
+    radiusAllowed,
+    packetGapMs,
+    lost,
+    starved,
+  };
 }
 
 /** What a motion check found, for its line in the log. */
 function motionDetail(m) {
-  return `${m.frames} frames, ${m.backwards} backward steps ${m.backSteps.join(' ')}, fastest ${m.maxRate.toFixed(2)} rad/s vs median ${m.median.toFixed(2)} ` +
+  return (
+    `${m.frames} frames, ${m.backwards} backward steps ${m.backSteps.join(' ')}, fastest ${m.maxRate.toFixed(2)} rad/s vs median ${m.median.toFixed(2)} ` +
     `(${m.starved} steps after a dry buffer not judged), ` +
     `longest frame ${m.maxGapMs.toFixed(0)} ms, off circle by ${(m.radiusError * 1000).toFixed(1)} mm ` +
-    `(${(m.radiusAllowed * 1000).toFixed(0)} mm allowed: packets up to ${m.packetGapMs.toFixed(0)} ms apart, ${m.lost} lost)`;
+    `(${(m.radiusAllowed * 1000).toFixed(0)} mm allowed: packets up to ${m.packetGapMs.toFixed(0)} ms apart, ${m.lost} lost)`
+  );
 }
 
 /** Loudest level of the crewmate's voice over `ms`. */
@@ -378,61 +391,129 @@ function deepestDuck(page, ms, enough = -Infinity) {
  */
 async function sharedHq(a, b) {
   const [host, guest] = (await a.page.evaluate(() => window.__net.session.isHost)) ? [a, b] : [b, a];
-  const hq = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ page: window.__startScreen.page, shared: window.__startScreen.shared, game: window.__startScreen.game }))));
-  const both = (label, test) => waitFor(label, async () => { const s = await hq(); return test(s) ? s : null; }, 10000).catch(() => null);
+  const hq = () =>
+    Promise.all(
+      [host, guest].map((p) =>
+        p.page.evaluate(() => ({ page: window.__startScreen.page, shared: window.__startScreen.shared, game: window.__startScreen.game })),
+      ),
+    );
+  const both = (label, test) =>
+    waitFor(
+      label,
+      async () => {
+        const s = await hq();
+        return test(s) ? s : null;
+      },
+      10000,
+    ).catch(() => null);
   // A game played a little first (docs/tank-park.md): the engine running, the tank moved, a gear in, the brake
   // the other way and the turret turned, on whichever page owns each.
   const pages = [host, guest];
   const seatsOf = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__seats.mine)));
   const driverPage = pages[seatsOf.indexOf('driver')] ?? host;
   const gunnerPage = pages[seatsOf.indexOf('gunner')] ?? guest;
-  const before = await host.page.evaluate(() => { const s = window.__drive.state(); return { x: s.x, z: s.z, parks: window.__startScreen.parks }; });
+  const before = await host.page.evaluate(() => {
+    const s = window.__drive.state();
+    return { x: s.x, z: s.z, parks: window.__startScreen.parks };
+  });
   const guestParks = await guest.page.evaluate(() => window.__startScreen.parks);
   const brakeAtStart = await driverPage.page.evaluate(() => window.__drive.controls().parkingBrake);
-  await host.page.evaluate(([x, z]) => { window.__drive.engine('start'); window.__drive.place(x + 25, z + 15, 1); }, [before.x, before.z]);
-  await driverPage.page.evaluate((brake) => { window.__drive.set({ gear: 2 }); window.__drive.set(null); window.__drive.parkingBrake(brake); }, !brakeAtStart);
+  await host.page.evaluate(
+    ([x, z]) => {
+      window.__drive.engine('start');
+      window.__drive.place(x + 25, z + 15, 1);
+    },
+    [before.x, before.z],
+  );
+  await driverPage.page.evaluate((brake) => {
+    window.__drive.set({ gear: 2 });
+    window.__drive.set(null);
+    window.__drive.parkingBrake(brake);
+  }, !brakeAtStart);
   await gunnerPage.page.evaluate(() => window.__turret.aim(40, 5));
-  const played = await waitFor('the turret turned on both and the engine running', async () => {
-    const yaws = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__turret.state().yawDeg)));
-    const s = await host.page.evaluate(() => window.__drive.state());
-    return yaws.every((y) => Math.abs(y - 40) < 1) && s.running ? { yaws, running: s.running } : null;
-  }, 10000).catch(() => null);
+  const played = await waitFor(
+    'the turret turned on both and the engine running',
+    async () => {
+      const yaws = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__turret.state().yawDeg)));
+      const s = await host.page.evaluate(() => window.__drive.state());
+      return yaws.every((y) => Math.abs(y - 40) < 1) && s.running ? { yaws, running: s.running } : null;
+    },
+    10000,
+  ).catch(() => null);
   await host.page.evaluate(() => window.__startScreen.click('field-hq'));
   const home = await both('both at HQ', (s) => s.every((x) => x.page === 'home'));
   // Leaving the game parks the tank for both (the host decides, the guest does its share on `tank-park`).
   const parkedNow = async () => {
-    const s = await host.page.evaluate(() => { const d = window.__drive.state(); return { x: d.x, z: d.z, speed: d.speed, running: d.running, gear: d.gear, coolant: d.coolant, damage: d.damage }; });
+    const s = await host.page.evaluate(() => {
+      const d = window.__drive.state();
+      return { x: d.x, z: d.z, speed: d.speed, running: d.running, gear: d.gear, coolant: d.coolant, damage: d.damage };
+    });
     const yaws = await Promise.all(pages.map((p) => p.page.evaluate(() => Math.round(window.__turret.state().yawDeg * 10) / 10)));
-    const controls = await driverPage.page.evaluate(() => { const c = window.__drive.controls(); return { gear: c.gear, brake: c.parkingBrake, battery: c.battery, ignition: c.ignition, throttle: c.throttle }; });
+    const controls = await driverPage.page.evaluate(() => {
+      const c = window.__drive.controls();
+      return { gear: c.gear, brake: c.parkingBrake, battery: c.battery, ignition: c.ignition, throttle: c.throttle };
+    });
     const parks = await Promise.all(pages.map((p) => p.page.evaluate(() => window.__startScreen.parks)));
     return { s, yaws, controls, parks };
   };
-  const parked = await waitFor('the tank parked on both', async () => {
-    const p = await parkedNow();
-    const ok = !p.s.running && p.s.gear === 0 && Math.hypot(p.s.x - before.x, p.s.z - before.z) < 0.5 && Math.abs(p.s.speed) < 0.05 &&
-      p.yaws.every((y) => Math.abs(y) < 0.5) && p.controls.gear === 0 && p.controls.brake === brakeAtStart && !p.controls.ignition &&
-      p.parks[0] > before.parks && p.parks[1] > guestParks;
-    return ok ? p : null;
-  }, 10000).catch(() => null);
-  check('Leaving a game for HQ parks the tank on both pages: at the start, engine off, neutral, brake as at the start, turret forward',
-    played !== null && parked !== null, JSON.stringify({ played, parked: parked ?? await parkedNow(), brakeAtStart }));
+  const parked = await waitFor(
+    'the tank parked on both',
+    async () => {
+      const p = await parkedNow();
+      const ok =
+        !p.s.running &&
+        p.s.gear === 0 &&
+        Math.hypot(p.s.x - before.x, p.s.z - before.z) < 0.5 &&
+        Math.abs(p.s.speed) < 0.05 &&
+        p.yaws.every((y) => Math.abs(y) < 0.5) &&
+        p.controls.gear === 0 &&
+        p.controls.brake === brakeAtStart &&
+        !p.controls.ignition &&
+        p.parks[0] > before.parks &&
+        p.parks[1] > guestParks;
+      return ok ? p : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    'Leaving a game for HQ parks the tank on both pages: at the start, engine off, neutral, brake as at the start, turret forward',
+    played !== null && parked !== null,
+    JSON.stringify({ played, parked: parked ?? (await parkedNow()), brakeAtStart }),
+  );
   await guest.page.evaluate(() => window.__startScreen.click('hq-missions'));
   const list = await both('Missions on both', (s) => s.every((x) => x.page === 'list'));
   await host.page.evaluate(() => window.__startScreen.click('hq-item-0'));
   const brief = await both('the briefing on both', (s) => s.every((x) => x.page === 'brief' && x.game === 'ctf'));
-  await host.page.evaluate(() => { window.__startScreen.click('hq-back'); window.__startScreen.click('hq-back'); });
+  await host.page.evaluate(() => {
+    window.__startScreen.click('hq-back');
+    window.__startScreen.click('hq-back');
+  });
   await both('home again', (s) => s.every((x) => x.page === 'home'));
   await guest.page.evaluate(() => window.__startScreen.click('hq-free'));
-  await both('free drive\'s briefing', (s) => s.every((x) => x.page === 'brief' && x.game === 'free'));
+  await both("free drive's briefing", (s) => s.every((x) => x.page === 'brief' && x.game === 'free'));
   await guest.page.evaluate(() => window.__startScreen.click('hq-go'));
   const gone = await both('HQ shut on both', (s) => s.every((x) => x.page === null && x.shared === null));
   // These pages' Engine start is Running (`engine=running`): MOUNT UP finds the engine running again.
-  const runningAgain = await waitFor('the engine running after MOUNT UP', () => host.page.evaluate(() => window.__drive.state().running), 5000).catch(() => false);
-  check('MOUNT UP after HQ: a driver whose Engine start is Running finds the engine running', runningAgain === true,
-    JSON.stringify(await host.page.evaluate(() => { const s = window.__drive.state(); return { running: s.running, gear: s.gear }; })));
-  check('A crew shares HQ: Leave to HQ takes both there, either player\'s press shows on both, and MOUNT UP shuts it on both',
+  const runningAgain = await waitFor(
+    'the engine running after MOUNT UP',
+    () => host.page.evaluate(() => window.__drive.state().running),
+    5000,
+  ).catch(() => false);
+  check(
+    'MOUNT UP after HQ: a driver whose Engine start is Running finds the engine running',
+    runningAgain === true,
+    JSON.stringify(
+      await host.page.evaluate(() => {
+        const s = window.__drive.state();
+        return { running: s.running, gear: s.gear };
+      }),
+    ),
+  );
+  check(
+    "A crew shares HQ: Leave to HQ takes both there, either player's press shows on both, and MOUNT UP shuts it on both",
     home !== null && list !== null && brief !== null && gone !== null,
-    JSON.stringify({ home, list, brief, gone: gone ?? await hq() }));
+    JSON.stringify({ home, list, brief, gone: gone ?? (await hq()) }),
+  );
 }
 
 async function waitForPoses(pages, count = 30) {
@@ -460,74 +541,144 @@ const HIPS = { driver: [-0.5, 0.56, -1.41], gunner: [0.4, 1.31, 0.16] };
  */
 async function seatChecks(host, guest, label, hostSeat = 'driver') {
   const other = { driver: 'gunner', gunner: 'driver' };
-  const seats = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({
-    mine: window.__seats.mine,
-    crew: window.__seats.crew,
-    legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
-  }))));
+  const seats = () =>
+    Promise.all(
+      [host, guest].map((p) =>
+        p.page.evaluate(() => ({
+          mine: window.__seats.mine,
+          crew: window.__seats.crew,
+          legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
+        })),
+      ),
+    );
   const legsAt = (s, seat) => s.legs !== undefined && Math.hypot(...s.legs.map((v, i) => v - HIPS[seat][i])) < 0.01;
-  const seated = (hostSeat, guestSeat) => waitFor(`the host in the ${hostSeat}'s seat and the guest in the ${guestSeat}'s`, async () => {
-    const [h, g] = await seats();
-    return h.mine === hostSeat && h.crew === guestSeat && g.mine === guestSeat && g.crew === hostSeat && legsAt(h, guestSeat) && legsAt(g, hostSeat) ? [h, g] : null;
-  }, 8000).catch(() => null);
+  const seated = (hostSeat, guestSeat) =>
+    waitFor(
+      `the host in the ${hostSeat}'s seat and the guest in the ${guestSeat}'s`,
+      async () => {
+        const [h, g] = await seats();
+        return h.mine === hostSeat &&
+          h.crew === guestSeat &&
+          g.mine === guestSeat &&
+          g.crew === hostSeat &&
+          legsAt(h, guestSeat) &&
+          legsAt(g, hostSeat)
+          ? [h, g]
+          : null;
+      },
+      8000,
+    ).catch(() => null);
   const start = await seated(hostSeat, other[hostSeat]);
-  check(`The host sits in the ${hostSeat}'s seat and the guest in the other, each sees the other's legs in their seat (${label})`,
-    start !== null, JSON.stringify(start ?? await seats()));
+  check(
+    `The host sits in the ${hostSeat}'s seat and the guest in the other, each sees the other's legs in their seat (${label})`,
+    start !== null,
+    JSON.stringify(start ?? (await seats())),
+  );
   // A swap needs both players (F1.2): the guest asks, the host's page says so, and nothing moves until the host agrees.
-  const swaps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ swap: window.__seats.swap, sign: window.__seats.swapSign, button: window.__gameMenu.text('menu-swap'), mine: window.__seats.mine }))));
+  const swaps = () =>
+    Promise.all(
+      [host, guest].map((p) =>
+        p.page.evaluate(() => ({
+          swap: window.__seats.swap,
+          sign: window.__seats.swapSign,
+          button: window.__gameMenu.text('menu-swap'),
+          mine: window.__seats.mine,
+        })),
+      ),
+    );
   await guest.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
-  const offered = await waitFor('the host to hear the guest\'s ask', async () => {
-    const [h, g] = await swaps();
-    // The menu redraws on its next frame.
-    return h.swap === 'offered' && g.swap === 'asked' && h.button === 'Agree to swap' ? [h, g] : null;
-  }, 8000).catch(() => null);
+  const offered = await waitFor(
+    "the host to hear the guest's ask",
+    async () => {
+      const [h, g] = await swaps();
+      // The menu redraws on its next frame.
+      return h.swap === 'offered' && g.swap === 'asked' && h.button === 'Agree to swap' ? [h, g] : null;
+    },
+    8000,
+  ).catch(() => null);
   const unmoved = offered && offered[0].mine === hostSeat && offered[1].mine === other[hostSeat];
-  check(`The guest asking for the host's seat asks the host, who is told how to agree, and nobody moves yet (${label})`,
-    offered !== null && unmoved && offered[0].button === 'Agree to swap' && offered[0].sign.startsWith('Your crewmate asks to swap seats') && offered[1].button === 'Asked...',
-    JSON.stringify(offered ?? await swaps()));
+  check(
+    `The guest asking for the host's seat asks the host, who is told how to agree, and nobody moves yet (${label})`,
+    offered !== null &&
+      unmoved &&
+      offered[0].button === 'Agree to swap' &&
+      offered[0].sign.startsWith('Your crewmate asks to swap seats') &&
+      offered[1].button === 'Asked...',
+    JSON.stringify(offered ?? (await swaps())),
+  );
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   const swapped = await seated(other[hostSeat], hostSeat);
   const cleared = (await swaps()).every((s) => s.swap === 'none');
-  check(`When the host agrees, both players swap (${label})`, swapped !== null && cleared, JSON.stringify(swapped ?? await seats()));
+  check(`When the host agrees, both players swap (${label})`, swapped !== null && cleared, JSON.stringify(swapped ?? (await seats())));
   // And the other way round: the host asks, the guest agrees from the menu's Swap seats.
   // The host now sits in the guest's old seat: they ask for their own back.
   await host.page.evaluate((seat) => window.__practice.sitIn(seat), hostSeat);
-  const asked = await waitFor('the guest to hear the host\'s ask', async () => {
-    const [h, g] = await swaps();
-    return h.swap === 'asked' && g.swap === 'offered' ? [h, g] : null;
-  }, 8000).catch(() => null);
+  const asked = await waitFor(
+    "the guest to hear the host's ask",
+    async () => {
+      const [h, g] = await swaps();
+      return h.swap === 'asked' && g.swap === 'offered' ? [h, g] : null;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__gameMenu.click('menu-swap'));
   const back = await seated(hostSeat, other[hostSeat]);
-  check(`The host asking to swap back waits for the guest, who agrees, and both swap back (${label})`, asked !== null && back !== null,
-    JSON.stringify(back ?? asked ?? await seats()));
+  check(
+    `The host asking to swap back waits for the guest, who agrees, and both swap back (${label})`,
+    asked !== null && back !== null,
+    JSON.stringify(back ?? asked ?? (await seats())),
+  );
 
   // The driver's convoy position (docs/convoy-seat.md): the driver raises their seat and the gunner's page draws them
   // raised, their hatch's lid open; lowered, back as before.
   const [driver, gunner] = hostSeat === 'driver' ? [host, guest] : [guest, host];
-  const raisedOnGunner = () => gunner.page.evaluate(() => ({
-    crew: window.__convoy.state().crew,
-    lid: window.__interior.state().lids.driver,
-    legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
-  }));
+  const raisedOnGunner = () =>
+    gunner.page.evaluate(() => ({
+      crew: window.__convoy.state().crew,
+      lid: window.__interior.state().lids.driver,
+      legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
+    }));
   for (const up of [true, false]) {
     await driver.page.evaluate((u) => window.__convoy.headOut(u), up);
-    const seen = await waitFor(`the gunner's page to draw the driver's seat ${up ? 'raised' : 'lowered'}`, async () => {
-      const g = await raisedOnGunner();
-      const lift = g.legs ? g.legs[1] - HIPS.driver[1] : NaN;
-      return g.crew === up && (up ? lift > 0.25 && g.lid : Math.abs(lift) < 0.01) ? g : null;
-    }, 8000).catch(() => null);
-    check(`The driver ${up ? 'raising' : 'lowering'} their seat to ${up ? 'drive head out' : 'drive closed down'}: the gunner's page draws them ${up ? 'raised, their lid open' : 'back in the seat'} (${label})`,
-      seen !== null, JSON.stringify(seen ?? await raisedOnGunner()));
+    const seen = await waitFor(
+      `the gunner's page to draw the driver's seat ${up ? 'raised' : 'lowered'}`,
+      async () => {
+        const g = await raisedOnGunner();
+        const lift = g.legs ? g.legs[1] - HIPS.driver[1] : NaN;
+        return g.crew === up && (up ? lift > 0.25 && g.lid : Math.abs(lift) < 0.01) ? g : null;
+      },
+      8000,
+    ).catch(() => null);
+    check(
+      `The driver ${up ? 'raising' : 'lowering'} their seat to ${up ? 'drive head out' : 'drive closed down'}: the gunner's page draws them ${up ? 'raised, their lid open' : 'back in the seat'} (${label})`,
+      seen !== null,
+      JSON.stringify(seen ?? (await raisedOnGunner())),
+    );
     if (up) {
       // No gun stop for now (John, 2026-11-08): the gunner's turret turns past the head-out driver's hatch, on both pages.
-      await gunner.page.evaluate(() => { window.__turret.forward(); window.__turret.crank(10); });
-      const turrets = () => Promise.all([gunner, driver].map((p) => p.page.evaluate(() => ({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops }))));
-      const turned = await waitFor('the turret turned 20° left on both pages', async () => {
-        const [g, d] = await turrets();
-        return g.stops === 0 && g.yaw > 19 && Math.abs(d.yaw - g.yaw) < 0.5 ? [g, d] : null;
-      }, 8000).catch(() => null);
-      check(`With the driver's head out, the gunner's crank still turns the turret 20° left past their hatch, on both pages (${label})`,
-        turned !== null, JSON.stringify(turned ?? await turrets()));
+      await gunner.page.evaluate(() => {
+        window.__turret.forward();
+        window.__turret.crank(10);
+      });
+      const turrets = () =>
+        Promise.all(
+          [gunner, driver].map((p) =>
+            p.page.evaluate(() => ({ yaw: window.__turret.state().yawDeg, stops: window.__turret.headOutStops })),
+          ),
+        );
+      const turned = await waitFor(
+        'the turret turned 20° left on both pages',
+        async () => {
+          const [g, d] = await turrets();
+          return g.stops === 0 && g.yaw > 19 && Math.abs(d.yaw - g.yaw) < 0.5 ? [g, d] : null;
+        },
+        8000,
+      ).catch(() => null);
+      check(
+        `With the driver's head out, the gunner's crank still turns the turret 20° left past their hatch, on both pages (${label})`,
+        turned !== null,
+        JSON.stringify(turned ?? (await turrets())),
+      );
       await gunner.page.evaluate(() => window.__turret.forward());
     }
   }
@@ -535,29 +686,57 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
   // The hatches (docs/hatches.md): the host decides. Raising the seat opened the driver's hatch, and it stays open on
   // both pages; each player's latch (here its hook, as the latch calls it) opens and shuts their own hatch on both
   // pages; the guest's menu opens both and shuts both.
-  const hatchesOn = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => {
-    const h = window.__hatches.state();
-    return { wanted: h.wanted, lids: h.lids, lit: window.__interior.state().look };
-  })));
-  const bothShow = (label2, driverOpen, gunnerOpen) => waitFor(label2, async () => {
-    const all = await hatchesOn();
-    return all.every((h) => h.wanted.driver === driverOpen && h.wanted.gunner === gunnerOpen && h.lids.driver === (driverOpen ? 1 : 0) &&
-      h.lids.gunner === (gunnerOpen ? 1 : 0) && h.lit.driverHatch === driverOpen && h.lit.gunnerHatch === gunnerOpen) ? all : null;
-  }, 8000).catch(() => null);
+  const hatchesOn = () =>
+    Promise.all(
+      [host, guest].map((p) =>
+        p.page.evaluate(() => {
+          const h = window.__hatches.state();
+          return { wanted: h.wanted, lids: h.lids, lit: window.__interior.state().look };
+        }),
+      ),
+    );
+  const bothShow = (label2, driverOpen, gunnerOpen) =>
+    waitFor(
+      label2,
+      async () => {
+        const all = await hatchesOn();
+        return all.every(
+          (h) =>
+            h.wanted.driver === driverOpen &&
+            h.wanted.gunner === gunnerOpen &&
+            h.lids.driver === (driverOpen ? 1 : 0) &&
+            h.lids.gunner === (gunnerOpen ? 1 : 0) &&
+            h.lit.driverHatch === driverOpen &&
+            h.lit.gunnerHatch === gunnerOpen,
+        )
+          ? all
+          : null;
+      },
+      8000,
+    ).catch(() => null);
   const leftOpen = await bothShow("the driver's hatch open on both pages", true, false);
-  check(`Raising the seat opened the driver's hatch, and it stays open on both pages once the seat is down (${label})`,
-    leftOpen !== null, JSON.stringify(leftOpen ?? await hatchesOn()));
+  check(
+    `Raising the seat opened the driver's hatch, and it stays open on both pages once the seat is down (${label})`,
+    leftOpen !== null,
+    JSON.stringify(leftOpen ?? (await hatchesOn())),
+  );
   await driver.page.evaluate(() => window.__hatches.set('driver', false));
   await gunner.page.evaluate(() => window.__hatches.set('gunner', true));
   const levers = await bothShow("the driver's hatch shut and the gunner's open on both pages", false, true);
-  check(`The driver's latch shuts their hatch and the gunner's opens theirs, the lids and daylight the same on both pages (${label})`,
-    levers !== null, JSON.stringify(levers ?? await hatchesOn()));
+  check(
+    `The driver's latch shuts their hatch and the gunner's opens theirs, the lids and daylight the same on both pages (${label})`,
+    levers !== null,
+    JSON.stringify(levers ?? (await hatchesOn())),
+  );
   await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-0'));
   const allOpen = await bothShow('both hatches open on both pages', true, true);
   await guest.page.evaluate(() => window.__gameMenu.click('row-hatches-3'));
   const allShut = await bothShow('both hatches shut on both pages', false, false);
-  check(`The guest's menu opens both hatches and shuts both, on both pages (${label})`,
-    allOpen !== null && allShut !== null, JSON.stringify(allShut ?? allOpen ?? await hatchesOn()));
+  check(
+    `The guest's menu opens both hatches and shuts both, on both pages (${label})`,
+    allOpen !== null && allShut !== null,
+    JSON.stringify(allShut ?? allOpen ?? (await hatchesOn())),
+  );
 }
 
 /**
@@ -571,151 +750,272 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
 async function driveChecks(host, guest, label) {
   const tank = (p) => p.page.evaluate(() => window.__drive.state());
   // The host's word on the seats first (a fresh crew): the host drives, the guest gunner.
-  await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me'
-    && (await guest.page.evaluate(() => window.__drive.driver())) === 'crew', 8000);
+  await waitFor(
+    "the host in the driver's seat",
+    async () =>
+      (await host.page.evaluate(() => window.__drive.driver())) === 'me' &&
+      (await guest.page.evaluate(() => window.__drive.driver())) === 'crew',
+    8000,
+  );
   // A swap needs both (F1.2): the guest asks, the host agrees.
   await guest.page.evaluate(() => window.__practice.sitIn('driver'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
-  await waitFor('the guest in the driver\'s seat', async () => (await guest.page.evaluate(() => window.__drive.driver())) === 'me'
-    && (await host.page.evaluate(() => window.__drive.driver())) === 'crew', 8000);
+  await waitFor(
+    "the guest in the driver's seat",
+    async () =>
+      (await guest.page.evaluate(() => window.__drive.driver())) === 'me' &&
+      (await host.page.evaluate(() => window.__drive.driver())) === 'crew',
+    8000,
+  );
   await host.page.evaluate(() => window.__drive.reset());
   // F1.17: with the engine stopped, the guest driver holds the starter; the host's engine cranks and catches, and both see it run.
   await host.page.evaluate(() => window.__drive.engine('stop'));
-  await waitFor('both to see the engine stopped', async () => !(await tank(host)).running && !(await tank(guest)).running, 8000).catch(() => null);
+  await waitFor('both to see the engine stopped', async () => !(await tank(host)).running && !(await tank(guest)).running, 8000).catch(
+    () => null,
+  );
   await guest.page.evaluate(() => window.__drive.set({ starter: true }));
   let cranked = false;
-  const started = await waitFor('the guest\'s starter to start the host\'s engine', async () => {
-    const [h, g] = await Promise.all([tank(host), tank(guest)]);
-    cranked ||= h.cranking || g.cranking;
-    return h.running && g.running ? { h, g } : null;
-  }, 10000).catch(() => null);
+  const started = await waitFor(
+    "the guest's starter to start the host's engine",
+    async () => {
+      const [h, g] = await Promise.all([tank(host), tank(guest)]);
+      cranked ||= h.cranking || g.cranking;
+      return h.running && g.running ? { h, g } : null;
+    },
+    10000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__drive.set(null));
-  check(`The guest driver's starter cranks the host's engine and it catches, both seeing it run (${label})`, started !== null && cranked,
-    started ? `${started.h.rpm.toFixed(0)} rpm on the host, ${started.g.rpm.toFixed(0)} drawn by the guest` : JSON.stringify(await tank(host)));
+  check(
+    `The guest driver's starter cranks the host's engine and it catches, both seeing it run (${label})`,
+    started !== null && cranked,
+    started
+      ? `${started.h.rpm.toFixed(0)} rpm on the host, ${started.g.rpm.toFixed(0)} drawn by the guest`
+      : JSON.stringify(await tank(host)),
+  );
   // F1.18: the guest driver's parking brake reaches the host: the tank stays put and the host's lamp lights.
   await guest.page.evaluate(() => window.__drive.set({ left: 1, right: 1, parkingBrake: true }));
   // Wait for the lamp, not a time: at 150 ms and 400 ms frames the guest's packet can take more than 1.5 s to light it.
-  await waitFor('the host\'s parking brake lamp', async () => (await host.page.evaluate(() => window.__driverStation.engine().lamps.brake)) || null, 8000)
-    .catch(() => null);
+  await waitFor(
+    "the host's parking brake lamp",
+    async () => (await host.page.evaluate(() => window.__driverStation.engine().lamps.brake)) || null,
+    8000,
+  ).catch(() => null);
   await new Promise((r) => setTimeout(r, 1500));
   const held = { t: await tank(host), lamp: await host.page.evaluate(() => window.__driverStation.engine().lamps.brake) };
-  check(`The guest driver's parking brake holds the host's tank against the tillers, the host's lamp lit (${label})`,
-    Math.abs(held.t.speed) < 0.01 && held.lamp, `${held.t.speed.toFixed(2)} m/s, lamp ${held.lamp}`);
+  check(
+    `The guest driver's parking brake holds the host's tank against the tillers, the host's lamp lit (${label})`,
+    Math.abs(held.t.speed) < 0.01 && held.lamp,
+    `${held.t.speed.toFixed(2)} m/s, lamp ${held.lamp}`,
+  );
   await guest.page.evaluate(() => window.__drive.set({ left: 1, right: 1 }));
-  const going = await waitFor('the host\'s tank to pull away', async () => {
-    const [h, g] = await Promise.all([tank(host), tank(guest)]);
-    return h.speed > 2 && g.speed > 1.5 ? { h, g } : null;
-  }, 15000).catch(() => null);
+  const going = await waitFor(
+    "the host's tank to pull away",
+    async () => {
+      const [h, g] = await Promise.all([tank(host), tank(guest)]);
+      return h.speed > 2 && g.speed > 1.5 ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
   const ahead = going ? Math.abs(going.h.z - going.g.z) : NaN;
-  check(`The guest driver's tillers drive the host's tank, and the guest sees it move close behind (${label})`,
+  check(
+    `The guest driver's tillers drive the host's tank, and the guest sees it move close behind (${label})`,
     going !== null && going.h.z < -1 && ahead < going.h.speed * 0.6 + 0.3,
-    going ? `host at ${going.h.speed.toFixed(1)} m/s, z ${going.h.z.toFixed(2)}; guest draws ${going.g.speed.toFixed(1)} m/s, z ${going.g.z.toFixed(2)}` : JSON.stringify(await Promise.all([tank(host), tank(guest)])));
+    going
+      ? `host at ${going.h.speed.toFixed(1)} m/s, z ${going.h.z.toFixed(2)}; guest draws ${going.g.speed.toFixed(1)} m/s, z ${going.g.z.toFixed(2)}`
+      : JSON.stringify(await Promise.all([tank(host), tank(guest)])),
+  );
   // The driver's station (F1.5): the host's page draws the guest's tillers forwards.
-  const hostSees = await waitFor('the host to draw the guest\'s tillers', async () => {
-    const st = await host.page.evaluate(() => window.__driverStation.state());
-    return st.angles.tillerLeft > 15 && st.angles.tillerRight > 15 ? st : null;
-  }, 5000).catch(() => null);
-  check(`The host's page draws the guest driver's tillers where the guest pushed them (${label})`, hostSees !== null,
-    hostSees ? `${hostSees.angles.tillerLeft.toFixed(1)}° and ${hostSees.angles.tillerRight.toFixed(1)}°` : JSON.stringify(await host.page.evaluate(() => window.__driverStation.state().angles)));
+  const hostSees = await waitFor(
+    "the host to draw the guest's tillers",
+    async () => {
+      const st = await host.page.evaluate(() => window.__driverStation.state());
+      return st.angles.tillerLeft > 15 && st.angles.tillerRight > 15 ? st : null;
+    },
+    5000,
+  ).catch(() => null);
+  check(
+    `The host's page draws the guest driver's tillers where the guest pushed them (${label})`,
+    hostSees !== null,
+    hostSees
+      ? `${hostSees.angles.tillerLeft.toFixed(1)}° and ${hostSees.angles.tillerRight.toFixed(1)}°`
+      : JSON.stringify(await host.page.evaluate(() => window.__driverStation.state().angles)),
+  );
   // The periscopes (F1.6, F1.19): each seat's page owns its own. The guest driver's is drawn turned on the host's page and
   // the host gunner's on the guest's; the host's Ahead turns its own and asks the guest's page to turn the driver's.
   const periscope = (p, id) => p.page.evaluate((which) => window.__periscope[which].state(), id);
   await guest.page.evaluate(() => window.__periscope.driver.turn(60));
   await host.page.evaluate(() => window.__periscope.gunner.turn(-40));
-  const scoped = await waitFor('each page to draw the other\'s periscope turned', async () => {
-    const [hd, gd, hg, gg] = await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')]);
-    return gd.owner && !hd.owner && hg.owner && !gg.owner && Math.abs(hd.angleDeg - 60) < 0.5 && Math.abs(gd.angleDeg - 60) < 0.01 && Math.abs(gg.angleDeg + 40) < 0.5 && Math.abs(hg.angleDeg + 40) < 0.01
-      ? { hd, gd, hg, gg } : null;
-  }, 5000).catch(() => null);
-  check(`Each page draws the other seat's periscope turned where its owner turned it (${label})`, scoped !== null,
-    scoped ? `the host draws the driver's at ${scoped.hd.angleDeg.toFixed(2)}° for ${scoped.gd.angleDeg.toFixed(2)}° (${scoped.hd.received} packets), the guest the gunner's at ${scoped.gg.angleDeg.toFixed(2)}° for ${scoped.hg.angleDeg.toFixed(2)}° (${scoped.gg.received} packets)`
-      : JSON.stringify(await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')])));
+  const scoped = await waitFor(
+    "each page to draw the other's periscope turned",
+    async () => {
+      const [hd, gd, hg, gg] = await Promise.all([
+        periscope(host, 'driver'),
+        periscope(guest, 'driver'),
+        periscope(host, 'gunner'),
+        periscope(guest, 'gunner'),
+      ]);
+      return gd.owner &&
+        !hd.owner &&
+        hg.owner &&
+        !gg.owner &&
+        Math.abs(hd.angleDeg - 60) < 0.5 &&
+        Math.abs(gd.angleDeg - 60) < 0.01 &&
+        Math.abs(gg.angleDeg + 40) < 0.5 &&
+        Math.abs(hg.angleDeg + 40) < 0.01
+        ? { hd, gd, hg, gg }
+        : null;
+    },
+    5000,
+  ).catch(() => null);
+  check(
+    `Each page draws the other seat's periscope turned where its owner turned it (${label})`,
+    scoped !== null,
+    scoped
+      ? `the host draws the driver's at ${scoped.hd.angleDeg.toFixed(2)}° for ${scoped.gd.angleDeg.toFixed(2)}° (${scoped.hd.received} packets), the guest the gunner's at ${scoped.gg.angleDeg.toFixed(2)}° for ${scoped.hg.angleDeg.toFixed(2)}° (${scoped.gg.received} packets)`
+      : JSON.stringify(
+          await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')]),
+        ),
+  );
   await host.page.evaluate(() => window.__gameMenu.click('menu-periscope-ahead'));
-  const scopeAhead = await waitFor('both periscopes ahead', async () => {
-    const [hd, gd, hg, gg] = await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')]);
-    return Math.abs(gd.angleDeg) < 0.01 && Math.abs(hd.angleDeg) < 0.5 && Math.abs(hg.angleDeg) < 0.01 && Math.abs(gg.angleDeg) < 0.5 ? hd : null;
-  }, 5000).catch(() => null);
-  check(`The gunner's Sights → Periscopes → Ahead turns both periscopes ahead on both pages (${label})`, scopeAhead !== null,
-    scopeAhead ? '' : JSON.stringify(await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')])));
+  const scopeAhead = await waitFor(
+    'both periscopes ahead',
+    async () => {
+      const [hd, gd, hg, gg] = await Promise.all([
+        periscope(host, 'driver'),
+        periscope(guest, 'driver'),
+        periscope(host, 'gunner'),
+        periscope(guest, 'gunner'),
+      ]);
+      return Math.abs(gd.angleDeg) < 0.01 && Math.abs(hd.angleDeg) < 0.5 && Math.abs(hg.angleDeg) < 0.01 && Math.abs(gg.angleDeg) < 0.5
+        ? hd
+        : null;
+    },
+    5000,
+  ).catch(() => null);
+  check(
+    `The gunner's Sights → Periscopes → Ahead turns both periscopes ahead on both pages (${label})`,
+    scopeAhead !== null,
+    scopeAhead
+      ? ''
+      : JSON.stringify(
+          await Promise.all([periscope(host, 'driver'), periscope(guest, 'driver'), periscope(host, 'gunner'), periscope(guest, 'gunner')]),
+        ),
+  );
   // How smoothly the guest draws it: the distance driven, frame by frame, never goes back or jumps.
-  const steps = await guest.page.evaluate(() => new Promise((resolve) => {
-    const out = [];
-    const start = performance.now();
-    const frame = () => {
-      out.push(window.__drive.state().odometer);
-      // 2 s, and on a slow runner on until there are enough frames to judge, up to ten times that (6 s gave 10 frames at 600 ms a frame, PR #136).
-      const took = performance.now() - start;
-      if (took < 2000 || (out.length < 16 && took < 20000)) requestAnimationFrame(frame);
-      else resolve(out);
-    };
-    requestAnimationFrame(frame);
-  }));
+  const steps = await guest.page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const out = [];
+        const start = performance.now();
+        const frame = () => {
+          out.push(window.__drive.state().odometer);
+          // 2 s, and on a slow runner on until there are enough frames to judge, up to ten times that (6 s gave 10 frames at 600 ms a frame, PR #136).
+          const took = performance.now() - start;
+          if (took < 2000 || (out.length < 16 && took < 20000)) requestAnimationFrame(frame);
+          else resolve(out);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
   const deltas = steps.slice(1).map((v, i) => v - steps[i]);
   const sorted = [...deltas].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
   const backwards = deltas.filter((d) => d < -1e-4).length;
   const biggest = sorted.at(-1) ?? 0;
-  check(`The guest draws the moving tank smoothly (${label})`, deltas.length >= 10 && backwards === 0 && biggest < Math.max(0.05, median * 5),
-    `${deltas.length} frames, ${backwards} backward steps, median ${(median * 100).toFixed(1)} cm, largest ${(biggest * 100).toFixed(1)} cm a frame`);
+  check(
+    `The guest draws the moving tank smoothly (${label})`,
+    deltas.length >= 10 && backwards === 0 && biggest < Math.max(0.05, median * 5),
+    `${deltas.length} frames, ${backwards} backward steps, median ${(median * 100).toFixed(1)} cm, largest ${(biggest * 100).toFixed(1)} cm a frame`,
+  );
   await guest.page.evaluate(() => window.__drive.set(null));
-  const stopped = await waitFor('both to see the tank stop', async () => {
-    const [h, g] = await Promise.all([tank(host), tank(guest)]);
-    return h.speed === 0 && Math.abs(g.speed) < 0.01 && Math.hypot(h.x - g.x, h.z - g.z) < 0.02 ? { h, g } : null;
-    // The tank's clock moves on at most 0.25 s a frame: at a frame a second it takes 16 s to run down from 4 m/s.
-  }, 40000).catch(() => null);
+  const stopped = await waitFor(
+    'both to see the tank stop',
+    async () => {
+      const [h, g] = await Promise.all([tank(host), tank(guest)]);
+      return h.speed === 0 && Math.abs(g.speed) < 0.01 && Math.hypot(h.x - g.x, h.z - g.z) < 0.02 ? { h, g } : null;
+      // The tank's clock moves on at most 0.25 s a frame: at a frame a second it takes 16 s to run down from 4 m/s.
+    },
+    40000,
+  ).catch(() => null);
   // On a miss, say whether the guest's packets stopped coming or its page stopped drawing (seen once on a slow runner, PR #136).
   const stopMiss = async () => {
-    const link = (p) => p.page.evaluate(() => new Promise((resolve) => {
-      const d = window.__drive;
-      const at = { sent: d.sent, received: d.received, late: d.lateFrames };
-      let frames = 0;
-      const start = performance.now();
-      const frame = () => {
-        frames++;
-        if (performance.now() - start < 1000) requestAnimationFrame(frame);
-      };
-      requestAnimationFrame(frame);
-      setTimeout(() => resolve({ ...at, receivedAfter1s: d.received, framesIn1s: frames }), 1000);
-    }));
+    const link = (p) =>
+      p.page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const d = window.__drive;
+            const at = { sent: d.sent, received: d.received, late: d.lateFrames };
+            let frames = 0;
+            const start = performance.now();
+            const frame = () => {
+              frames++;
+              if (performance.now() - start < 1000) requestAnimationFrame(frame);
+            };
+            requestAnimationFrame(frame);
+            setTimeout(() => resolve({ ...at, receivedAfter1s: d.received, framesIn1s: frames }), 1000);
+          }),
+      );
     const [h, g, hl, gl] = await Promise.all([tank(host), tank(guest), link(host), link(guest)]);
     const brief = (t) => ({ z: t.z, speed: t.speed, accel: t.accel, rpm: t.rpm, gear: t.gear });
     return JSON.stringify({ host: brief(h), guest: brief(g), hostLink: hl, guestLink: gl });
   };
-  check(`Let go, both see the tank stop at the same spot (${label})`, stopped !== null,
-    stopped ? `at z ${stopped.h.z.toFixed(2)}` : await stopMiss());
+  check(
+    `Let go, both see the tank stop at the same spot (${label})`,
+    stopped !== null,
+    stopped ? `at z ${stopped.h.z.toFixed(2)}` : await stopMiss(),
+  );
   await guest.page.evaluate(() => window.__gameMenu.click('menu-drive-reset'));
-  const home = await waitFor('the tank back at its start', async () => {
-    const [h, g] = await Promise.all([tank(host), tank(guest)]);
-    return Math.hypot(h.x, h.z) < 0.01 && Math.hypot(g.x, g.z) < 0.01 ? h : null;
-  }, 8000).catch(() => null);
+  const home = await waitFor(
+    'the tank back at its start',
+    async () => {
+      const [h, g] = await Promise.all([tank(host), tank(guest)]);
+      return Math.hypot(h.x, h.z) < 0.01 && Math.hypot(g.x, g.z) < 0.01 ? h : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Back to start parks the host's tank (${label})`, home !== null);
 
   // Back as they were: the host drives, and the guest sees it.
   await guest.page.evaluate(() => window.__practice.sitIn('gunner'));
   await waitFor('the host to hear the ask', async () => (await host.page.evaluate(() => window.__seats.swap)) === 'offered', 8000);
   await host.page.evaluate(() => window.__gameMenu.click('menu-swap'));
-  await waitFor('the host in the driver\'s seat', async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me', 8000);
+  await waitFor("the host in the driver's seat", async () => (await host.page.evaluate(() => window.__drive.driver())) === 'me', 8000);
   await host.page.evaluate(() => window.__drive.set({ left: 1, right: 1, throttle: 1 }));
-  const hostDrives = await waitFor('the guest to see the host drive', async () => {
-    const g = await tank(guest);
-    return g.speed > 1 ? g : null;
-  }, 15000).catch(() => null);
+  const hostDrives = await waitFor(
+    'the guest to see the host drive',
+    async () => {
+      const g = await tank(guest);
+      return g.speed > 1 ? g : null;
+    },
+    15000,
+  ).catch(() => null);
   // The guest gunner's page draws the host driver's levers and reads the host's tank on its gauges.
-  const guestSees = await waitFor('the guest to draw the host\'s levers', async () => {
-    const [st, gauges, h] = await Promise.all([
-      guest.page.evaluate(() => window.__driverStation.state()),
-      guest.page.evaluate(() => window.__driverStation.gauges()),
-      tank(host),
-    ]);
-    return st.angles.tillerLeft > 15 && st.angles.throttle > 35 && Math.abs(gauges.rpm - h.rpm) < 200 ? { st, gauges, h } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's page draws the host driver's tillers and throttle, and its gauges read the host's tank (${label})`, guestSees !== null,
-    guestSees ? `tillers ${guestSees.st.angles.tillerLeft.toFixed(1)}°, throttle ${guestSees.st.angles.throttle.toFixed(1)}°, ${guestSees.gauges.rpm.toFixed(0)} rpm for the host's ${guestSees.h.rpm.toFixed(0)}`
-      : JSON.stringify(await guest.page.evaluate(() => ({ ...window.__driverStation.state(), gauges: window.__driverStation.gauges() }))));
+  const guestSees = await waitFor(
+    "the guest to draw the host's levers",
+    async () => {
+      const [st, gauges, h] = await Promise.all([
+        guest.page.evaluate(() => window.__driverStation.state()),
+        guest.page.evaluate(() => window.__driverStation.gauges()),
+        tank(host),
+      ]);
+      return st.angles.tillerLeft > 15 && st.angles.throttle > 35 && Math.abs(gauges.rpm - h.rpm) < 200 ? { st, gauges, h } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's page draws the host driver's tillers and throttle, and its gauges read the host's tank (${label})`,
+    guestSees !== null,
+    guestSees
+      ? `tillers ${guestSees.st.angles.tillerLeft.toFixed(1)}°, throttle ${guestSees.st.angles.throttle.toFixed(1)}°, ${guestSees.gauges.rpm.toFixed(0)} rpm for the host's ${guestSees.h.rpm.toFixed(0)}`
+      : JSON.stringify(await guest.page.evaluate(() => ({ ...window.__driverStation.state(), gauges: window.__driverStation.gauges() }))),
+  );
   await host.page.evaluate(() => window.__drive.set(null));
-  check(`The host drives from the driver's seat and the guest sees it (${label})`, hostDrives !== null,
-    hostDrives ? `${hostDrives.speed.toFixed(1)} m/s` : JSON.stringify(await tank(guest)));
+  check(
+    `The host drives from the driver's seat and the guest sees it (${label})`,
+    hostDrives !== null,
+    hostDrives ? `${hostDrives.speed.toFixed(1)} m/s` : JSON.stringify(await tank(guest)),
+  );
   await waitFor('the tank to stop', async () => (await tank(host)).speed === 0, 15000).catch(() => null);
   await host.page.evaluate(() => window.__drive.reset());
 }
@@ -731,13 +1031,20 @@ async function driveChecks(host, guest, label) {
  */
 async function turretChecks(host, guest, label) {
   const turret = (p) => p.page.evaluate(() => window.__turret.state());
-  await waitFor('the guest in the gunner\'s seat', async () => (await guest.page.evaluate(() => window.__turret.owner()))
-    && !(await host.page.evaluate(() => window.__turret.owner())), 8000);
+  await waitFor(
+    "the guest in the gunner's seat",
+    async () => (await guest.page.evaluate(() => window.__turret.owner())) && !(await host.page.evaluate(() => window.__turret.owner())),
+    8000,
+  );
   await guest.page.evaluate(() => window.__turret.forward());
-  await waitFor('the turret forward on both', async () => {
-    const [h, g] = await Promise.all([turret(host), turret(guest)]);
-    return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
-  }, 8000).catch(() => null);
+  await waitFor(
+    'the turret forward on both',
+    async () => {
+      const [h, g] = await Promise.all([turret(host), turret(guest)]);
+      return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
+    },
+    8000,
+  ).catch(() => null);
   // When the gunner's page last began a frame, to know how old a reading of its turret is.
   await guest.page.evaluate(() => {
     if (window.__frameAt !== undefined) return;
@@ -748,87 +1055,144 @@ async function turretChecks(host, guest, label) {
     tick();
   });
   await guest.page.evaluate(() => window.__turret.set({ traverse: 1 }));
-  const turning = await waitFor('the host to see the turret turn', async () => {
-    const [h, g] = await Promise.all([
-      turret(host),
-      guest.page.evaluate(() => ({ ...window.__turret.state(), frameAgeMs: performance.now() - window.__frameAt })),
-    ]);
-    return h.yawDeg > 3 ? { h, g } : null;
-  }, 15000).catch(() => null);
+  const turning = await waitFor(
+    'the host to see the turret turn',
+    async () => {
+      const [h, g] = await Promise.all([
+        turret(host),
+        guest.page.evaluate(() => ({ ...window.__turret.state(), frameAgeMs: performance.now() - window.__frameAt })),
+      ]);
+      return h.yawDeg > 3 ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
   // The two pages are read at nearly the same moment, not the same one: on a clean link the host can be a few
   // milliseconds further on (3.57° to the gunner's 3.52° at 6°/s), so it may lead by up to 0.1 s of turning.
   // That is against where the gunner's turret is now, and its page only knows where it was at its last frame: the
   // host carries the turret on at its rate between the gunner's packets. On a slow runner the gunner's frames are
   // 400 ms apart, so the host may also lead by the turning since the frame the gunner's reading comes from.
   const lead = turning ? turning.h.yawDeg - turning.g.yawDeg : 0;
-  check(`The gunner's power traverse turns the turret on the gunner's page at once, and the host sees it close behind (${label})`,
+  check(
+    `The gunner's power traverse turns the turret on the gunner's page at once, and the host sees it close behind (${label})`,
     turning !== null && lead <= turning.g.rateDeg * (0.1 + turning.g.frameAgeMs / 1000) && -lead < turning.g.rateDeg * 0.6 + 0.5,
-    turning ? `gunner ${turning.g.yawDeg.toFixed(2)}° at ${turning.g.rateDeg.toFixed(1)}°/s, its frame ${turning.g.frameAgeMs.toFixed(0)} ms old; host draws ${turning.h.yawDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([turret(host), turret(guest)])));
+    turning
+      ? `gunner ${turning.g.yawDeg.toFixed(2)}° at ${turning.g.rateDeg.toFixed(1)}°/s, its frame ${turning.g.frameAgeMs.toFixed(0)} ms old; host draws ${turning.h.yawDeg.toFixed(2)}°`
+      : JSON.stringify(await Promise.all([turret(host), turret(guest)])),
+  );
   // How smoothly the host draws it: frame by frame it never goes back or jumps.
-  const steps = await host.page.evaluate(() => new Promise((resolve) => {
-    const out = [];
-    const start = performance.now();
-    const frame = () => {
-      out.push(window.__turret.state().yaw);
-      // 2 s, and on a slow runner on until there are enough frames to judge, up to ten times that (6 s gave 10 frames at 600 ms a frame, PR #136).
-      const took = performance.now() - start;
-      if (took < 2000 || (out.length < 16 && took < 20000)) requestAnimationFrame(frame);
-      else resolve(out);
-    };
-    requestAnimationFrame(frame);
-  }));
+  const steps = await host.page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const out = [];
+        const start = performance.now();
+        const frame = () => {
+          out.push(window.__turret.state().yaw);
+          // 2 s, and on a slow runner on until there are enough frames to judge, up to ten times that (6 s gave 10 frames at 600 ms a frame, PR #136).
+          const took = performance.now() - start;
+          if (took < 2000 || (out.length < 16 && took < 20000)) requestAnimationFrame(frame);
+          else resolve(out);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
   const deltas = steps.slice(1).map((v, i) => Math.atan2(Math.sin(v - steps[i]), Math.cos(v - steps[i])));
   const sorted = [...deltas].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
   const backwards = deltas.filter((d) => d < -1e-5).length;
   const biggest = sorted.at(-1) ?? 0;
-  check(`The host draws the traversing turret smoothly (${label})`, deltas.length >= 10 && backwards === 0 && biggest < Math.max(0.01, median * 5),
-    `${deltas.length} frames, ${backwards} backward steps, median ${((median * 180) / Math.PI).toFixed(2)}°, largest ${((biggest * 180) / Math.PI).toFixed(2)}° a frame`);
+  check(
+    `The host draws the traversing turret smoothly (${label})`,
+    deltas.length >= 10 && backwards === 0 && biggest < Math.max(0.01, median * 5),
+    `${deltas.length} frames, ${backwards} backward steps, median ${((median * 180) / Math.PI).toFixed(2)}°, largest ${((biggest * 180) / Math.PI).toFixed(2)}° a frame`,
+  );
   await guest.page.evaluate(() => window.__turret.set({ traverse: 0, elevation: 5 }));
-  const laid = await waitFor('both to see the turret stop and the gun at +5°', async () => {
-    const [h, g] = await Promise.all([turret(host), turret(guest)]);
-    const same = Math.abs(Math.atan2(Math.sin(h.yaw - g.yaw), Math.cos(h.yaw - g.yaw))) < 2e-3;
-    return h.rate === 0 && g.rate === 0 && same && Math.abs(h.elevationDeg - 5) < 0.05 ? { h, g } : null;
-  }, 15000).catch(() => null);
-  check(`Stopped and elevated, both see the turret and gun laid the same (${label})`, laid !== null,
-    laid ? `turret ${laid.h.yawDeg.toFixed(2)}°, gun ${laid.h.elevationDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([turret(host), turret(guest)])));
+  const laid = await waitFor(
+    'both to see the turret stop and the gun at +5°',
+    async () => {
+      const [h, g] = await Promise.all([turret(host), turret(guest)]);
+      const same = Math.abs(Math.atan2(Math.sin(h.yaw - g.yaw), Math.cos(h.yaw - g.yaw))) < 2e-3;
+      return h.rate === 0 && g.rate === 0 && same && Math.abs(h.elevationDeg - 5) < 0.05 ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `Stopped and elevated, both see the turret and gun laid the same (${label})`,
+    laid !== null,
+    laid
+      ? `turret ${laid.h.yawDeg.toFixed(2)}°, gun ${laid.h.elevationDeg.toFixed(2)}°`
+      : JSON.stringify(await Promise.all([turret(host), turret(guest)])),
+  );
   await guest.page.evaluate(() => window.__turret.set(null));
   await host.page.evaluate(() => window.__practice.turretForward());
-  const home = await waitFor('the turret forward', async () => {
-    const [h, g] = await Promise.all([turret(host), turret(guest)]);
-    return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3 && Math.abs(h.elevation) < 1e-3 && g.elevation === 0 ? h : null;
-  }, 8000).catch(() => null);
-  check(`The driver's Forward puts the gunner's turret straight ahead (${label})`, home !== null,
-    home ? '' : JSON.stringify(await Promise.all([turret(host), turret(guest)])));
+  const home = await waitFor(
+    'the turret forward',
+    async () => {
+      const [h, g] = await Promise.all([turret(host), turret(guest)]);
+      return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3 && Math.abs(h.elevation) < 1e-3 && g.elevation === 0 ? h : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The driver's Forward puts the gunner's turret straight ahead (${label})`,
+    home !== null,
+    home ? '' : JSON.stringify(await Promise.all([turret(host), turret(guest)])),
+  );
 
   // The driver's turret dial (F2.3): the driver's Practice To 3 o'clock asks the gunner's page, which turns the
   // turret there by itself; both dials read 3, the driver's following the gunner's turret.
   const dial = (p) => p.page.evaluate(() => window.__turretDial.state());
   await host.page.evaluate(() => window.__practice.turretToThree());
-  const atThree = await waitFor('both dials at 3 o\'clock', async () => {
-    const [h, g] = await Promise.all([dial(host), dial(guest)]);
-    return h.hour === 3 && g.hour === 3 && !g.traversing && Math.abs(g.turretDeg + 90) < 0.1 && Math.abs(h.pointerDeg - h.turretDeg) < 0.01 && Math.abs(h.turretDeg + 90) < 0.5 ? { h, g } : null;
-  }, 20000).catch(() => null);
-  check(`The driver's To 3 o'clock turns the gunner's turret there, and the driver's dial reads 3 o'clock (${label})`, atThree !== null,
-    atThree ? `gunner ${atThree.g.turretDeg.toFixed(2)}°, driver's pointer ${atThree.h.pointerDeg.toFixed(2)}°` : JSON.stringify(await Promise.all([dial(host), dial(guest)])));
+  const atThree = await waitFor(
+    "both dials at 3 o'clock",
+    async () => {
+      const [h, g] = await Promise.all([dial(host), dial(guest)]);
+      return h.hour === 3 &&
+        g.hour === 3 &&
+        !g.traversing &&
+        Math.abs(g.turretDeg + 90) < 0.1 &&
+        Math.abs(h.pointerDeg - h.turretDeg) < 0.01 &&
+        Math.abs(h.turretDeg + 90) < 0.5
+        ? { h, g }
+        : null;
+    },
+    20000,
+  ).catch(() => null);
+  check(
+    `The driver's To 3 o'clock turns the gunner's turret there, and the driver's dial reads 3 o'clock (${label})`,
+    atThree !== null,
+    atThree
+      ? `gunner ${atThree.g.turretDeg.toFixed(2)}°, driver's pointer ${atThree.h.pointerDeg.toFixed(2)}°`
+      : JSON.stringify(await Promise.all([dial(host), dial(guest)])),
+  );
   await host.page.evaluate(() => window.__practice.turretForward());
-  await waitFor('the turret forward again', async () => {
-    const [h, g] = await Promise.all([turret(host), turret(guest)]);
-    return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
-  }, 8000).catch(() => null);
+  await waitFor(
+    'the turret forward again',
+    async () => {
+      const [h, g] = await Promise.all([turret(host), turret(guest)]);
+      return Math.abs(h.yaw) < 1e-3 && Math.abs(g.yaw) < 1e-3;
+    },
+    8000,
+  ).catch(() => null);
 
   // The gunsight (F1.9): the driver's Practice lay asks the gunner's page, which lays the gun on the 250 m target; both see it on its mark.
   const onMark = (p) => p.page.evaluate(() => window.__sight.error(1));
   await host.page.evaluate(() => window.__gameMenu.click('menu-sight-lay-1'));
-  const sighted = await waitFor('the gun laid on the 250 m target on both pages', async () => {
-    const [h, g] = await Promise.all([onMark(host), onMark(guest)]);
-    const near = (e) => Math.abs(e.across) < 0.1 && Math.abs(e.up) < 0.1;
-    return near(h) && near(g) ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The driver's Practice lay asks the gunner's page, which lays the gun on the 250 m target's mark, and the driver sees it laid (${label})`,
+  const sighted = await waitFor(
+    'the gun laid on the 250 m target on both pages',
+    async () => {
+      const [h, g] = await Promise.all([onMark(host), onMark(guest)]);
+      const near = (e) => Math.abs(e.across) < 0.1 && Math.abs(e.up) < 0.1;
+      return near(h) && near(g) ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The driver's Practice lay asks the gunner's page, which lays the gun on the 250 m target's mark, and the driver sees it laid (${label})`,
     sighted !== null && Math.abs(sighted.g.range - 250) < 3,
-    sighted ? `gunner ${sighted.g.across.toFixed(3)}/${sighted.g.up.toFixed(3)} mil, driver ${sighted.h.across.toFixed(3)}/${sighted.h.up.toFixed(3)} mil at ${Math.round(sighted.g.range)} m`
-      : JSON.stringify(await Promise.all([onMark(host), onMark(guest), turret(guest)])));
+    sighted
+      ? `gunner ${sighted.g.across.toFixed(3)}/${sighted.g.up.toFixed(3)} mil, driver ${sighted.h.across.toFixed(3)}/${sighted.h.up.toFixed(3)} mil at ${Math.round(sighted.g.range)} m`
+      : JSON.stringify(await Promise.all([onMark(host), onMark(guest), turret(guest)])),
+  );
   await host.page.evaluate(() => window.__gameMenu.click('menu-sight-lay-ahead'));
   await waitFor('the turret forward again', async () => Math.abs((await turret(guest)).yaw) < 1e-3, 8000).catch(() => null);
 }
@@ -846,10 +1210,14 @@ async function firingChecks(host, guest, label) {
   await host.page.evaluate(() => window.__drive.reset());
   await guest.page.evaluate(() => window.__loading.reset());
   const heard0 = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__audio.state().heard)));
-  await waitFor('the guest to own the loading with every shell in the rack', async () => {
-    const g = await drill(guest);
-    return g.owner && !(await drill(host)).owner && g.shells.every((s) => s.place === 'rack') && g.lever === 0;
-  }, 8000);
+  await waitFor(
+    'the guest to own the loading with every shell in the rack',
+    async () => {
+      const g = await drill(guest);
+      return g.owner && !(await drill(host)).owner && g.shells.every((s) => s.place === 'rack') && g.lever === 0;
+    },
+    8000,
+  );
   // The right hand's path, hull space: take shell 0 near its base, put its nose
   // to the breech mouth, ram it, then pull the lever back a quarter turn.
   // The nose waits a second at the mouth: the breech takes the shell only while
@@ -870,9 +1238,21 @@ async function firingChecks(host, guest, label) {
     const handleAt = (a) => [L.pivot[0] + L.handleX, L.pivot[1] + L.leverLength * Math.cos(a), L.pivot[2] + L.leverLength * Math.sin(a)];
     const rest = [L.eye[0] + 0.15, L.eye[1] - 0.45, L.eye[2] - 0.15];
     const keys = [
-      [0, grip, false], [0.5, grip, true], [1, grip, true],
-      [2, noseAt(0.25, 0.05, 0.05), true], [2.8, noseAt(0, 0, 0.03), true], [3.8, noseAt(0, 0, 0.03), true], [5, noseAt(0, 0, -0.63), true], [5.5, noseAt(0, 0, -0.63), false],
-      [6.2, handleAt(0), false], [6.7, handleAt(0), true], [7.2, handleAt(0), true], [8.7, handleAt(2), true], [9.7, handleAt(2), true], [10.2, handleAt(2), false], [10.9, rest, false],
+      [0, grip, false],
+      [0.5, grip, true],
+      [1, grip, true],
+      [2, noseAt(0.25, 0.05, 0.05), true],
+      [2.8, noseAt(0, 0, 0.03), true],
+      [3.8, noseAt(0, 0, 0.03), true],
+      [5, noseAt(0, 0, -0.63), true],
+      [5.5, noseAt(0, 0, -0.63), false],
+      [6.2, handleAt(0), false],
+      [6.7, handleAt(0), true],
+      [7.2, handleAt(0), true],
+      [8.7, handleAt(2), true],
+      [9.7, handleAt(2), true],
+      [10.2, handleAt(2), false],
+      [10.9, rest, false],
     ];
     let start = -1;
     window.__loading.setTestHand('right', (now) => {
@@ -886,45 +1266,92 @@ async function firingChecks(host, guest, label) {
       return { x: p0[0] + (p1[0] - p0[0]) * f, y: p0[1] + (p1[1] - p0[1]) * f, z: p0[2] + (p1[2] - p0[2]) * f, squeeze: s0 };
     });
   });
-  const loaded = await waitFor('the host to see the breech loaded', async () => {
-    const [h, g] = await Promise.all([drill(host), drill(guest)]);
-    return g.loaded && h.loaded && h.breechShell === 0 && Math.abs(h.lever - Math.PI / 2) < 0.01 ? { h, g } : null;
-    // 11 s of the loading's time: about 12 s at full speed, 45 s at a frame every 0.4 s.
-  }, 90000).catch(() => null);
+  const loaded = await waitFor(
+    'the host to see the breech loaded',
+    async () => {
+      const [h, g] = await Promise.all([drill(host), drill(guest)]);
+      return g.loaded && h.loaded && h.breechShell === 0 && Math.abs(h.lever - Math.PI / 2) < 0.01 ? { h, g } : null;
+      // 11 s of the loading's time: about 12 s at full speed, 45 s at a frame every 0.4 s.
+    },
+    90000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__loading.setTestHand('right', null));
   const now = loaded ?? { h: await drill(host), g: await drill(guest) };
-  check(`The gunner loads a shell and the driver sees the breech loaded and closed (${label})`, loaded !== null,
-    `gunner: loaded ${now.g.loaded}, lever ${now.g.lever.toFixed(2)}, board "${now.g.board.join(' | ')}"; driver draws loaded ${now.h.loaded}, breech shell ${now.h.breechShell}, lever ${now.h.lever.toFixed(2)}, ${now.h.received} loading packets`);
+  check(
+    `The gunner loads a shell and the driver sees the breech loaded and closed (${label})`,
+    loaded !== null,
+    `gunner: loaded ${now.g.loaded}, lever ${now.g.lever.toFixed(2)}, board "${now.g.board.join(' | ')}"; driver draws loaded ${now.h.loaded}, breech shell ${now.h.breechShell}, lever ${now.h.lever.toFixed(2)}, ${now.h.received} loading packets`,
+  );
 
   // Lay the gun on the 100 m target and fire.
-  const before = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ shots: window.__firing.records().length, hits: window.__firing.hits()[0], casings: window.__loading.state().casings }))));
+  const before = await Promise.all(
+    [host, guest].map((p) =>
+      p.page.evaluate(() => ({
+        shots: window.__firing.records().length,
+        hits: window.__firing.hits()[0],
+        casings: window.__loading.state().casings,
+      })),
+    ),
+  );
   await guest.page.evaluate(() => window.__firing.aimAt(0));
-  await waitFor('the host to draw the gun laid', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
-    return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
-  }, 8000).catch(() => null);
+  await waitFor(
+    'the host to draw the gun laid',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
+      return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__turret.pullTrigger());
-  const shot = await waitFor('both pages to see the shot decided', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ records: window.__firing.records(), hits: window.__firing.hits()[0], casings: window.__loading.state().casings, loaded: window.__loading.state().loaded }))));
-    const hr = h.records[before[0].shots];
-    const gr = g.records[before[1].shots];
-    return hr && gr && gr.line.startsWith('Hit') && h.casings > before[0].casings ? { h, g, hr, gr } : null;
-  }, 15000).catch(() => null);
-  const after = shot ?? { hr: null, gr: null, h: {}, g: {} };
-  check(`The gunner fires, both see the shot and the casing, the host decides the hit and the gunner takes its word (${label})`,
-    shot !== null && shot.hr.id === shot.gr.id && shot.hr.kind === 'target' && shot.hr.target === 0 && shot.gr.kind === 'target'
-      && shot.h.hits === before[0].hits + 1 && shot.g.hits === shot.h.hits && !shot.g.loaded && shot.g.casings > before[1].casings,
-    shot ? `host "${shot.hr.line}", gunner "${shot.gr.line}", hits ${shot.h.hits}/${shot.g.hits}, casings ${shot.h.casings}/${shot.g.casings}`
-      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__firing.records())))));
+  const shot = await waitFor(
+    'both pages to see the shot decided',
+    async () => {
+      const [h, g] = await Promise.all(
+        [host, guest].map((p) =>
+          p.page.evaluate(() => ({
+            records: window.__firing.records(),
+            hits: window.__firing.hits()[0],
+            casings: window.__loading.state().casings,
+            loaded: window.__loading.state().loaded,
+          })),
+        ),
+      );
+      const hr = h.records[before[0].shots];
+      const gr = g.records[before[1].shots];
+      return hr && gr && gr.line.startsWith('Hit') && h.casings > before[0].casings ? { h, g, hr, gr } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The gunner fires, both see the shot and the casing, the host decides the hit and the gunner takes its word (${label})`,
+    shot !== null &&
+      shot.hr.id === shot.gr.id &&
+      shot.hr.kind === 'target' &&
+      shot.hr.target === 0 &&
+      shot.gr.kind === 'target' &&
+      shot.h.hits === before[0].hits + 1 &&
+      shot.g.hits === shot.h.hits &&
+      !shot.g.loaded &&
+      shot.g.casings > before[1].casings,
+    shot
+      ? `host "${shot.hr.line}", gunner "${shot.gr.line}", hits ${shot.h.hits}/${shot.g.hits}, casings ${shot.h.casings}/${shot.g.casings}`
+      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__firing.records())))),
+  );
   // F1.12: both pages hear the loading and the shot, each from the loading and the shot as it draws them.
   const heardBy = (h, h0) => ['ram', 'breech', 'shot', 'casing'].filter((id) => h[id] > h0[id]);
-  const heard = await waitFor('both pages to hear the loading and the shot', async () => {
-    const h = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__audio.state().heard)));
-    return heardBy(h[0], heard0[0]).length === 4 && heardBy(h[1], heard0[1]).length === 4 ? h : null;
-  }, 5000).catch(() => Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__audio.state().heard))));
-  check(`Both crew hear the shell rammed, the breech closing, the shot and the casing (${label})`,
+  const heard = await waitFor(
+    'both pages to hear the loading and the shot',
+    async () => {
+      const h = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__audio.state().heard)));
+      return heardBy(h[0], heard0[0]).length === 4 && heardBy(h[1], heard0[1]).length === 4 ? h : null;
+    },
+    5000,
+  ).catch(() => Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__audio.state().heard))));
+  check(
+    `Both crew hear the shell rammed, the breech closing, the shot and the casing (${label})`,
     heardBy(heard[0], heard0[0]).length === 4 && heardBy(heard[1], heard0[1]).length === 4,
-    `driver heard ${heardBy(heard[0], heard0[0]).join(', ') || 'nothing'}; gunner heard ${heardBy(heard[1], heard0[1]).join(', ') || 'nothing'}`);
+    `driver heard ${heardBy(heard[0], heard0[0]).join(', ') || 'nothing'}; gunner heard ${heardBy(heard[1], heard0[1]).join(', ') || 'nothing'}`,
+  );
   await guest.page.evaluate(() => window.__turret.forward());
   await ammoChecks(host, guest, label);
 }
@@ -938,49 +1365,100 @@ async function firingChecks(host, guest, label) {
  */
 async function ammoChecks(host, guest, label) {
   const drill = (p) => p.page.evaluate(() => window.__loading.state());
-  const state = (p) => p.page.evaluate(() => ({ records: window.__firing.records(), hits: window.__firing.hits()[1], clouds: window.__smoke.clouds().length }));
+  const state = (p) =>
+    p.page.evaluate(() => ({
+      records: window.__firing.records(),
+      hits: window.__firing.hits()[1],
+      clouds: window.__smoke.clouds().length,
+    }));
   await host.page.evaluate(() => window.__loading.setRack('smoke'));
-  const racked = await waitFor("the gunner's rack to fill with smoke", async () => {
-    const [h, g] = await Promise.all([drill(host), drill(guest)]);
-    return g.rack === 'smoke' && g.kinds.every((k) => k === 'smoke') && h.kinds.every((k) => k === 'smoke') ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The driver's Ammunition rack reaches the gunner's page, and both draw the rack's rounds (${label})`, racked !== null,
-    racked ? '' : JSON.stringify(await Promise.all([host, guest].map(async (p) => { const d = await drill(p); return { rack: d.rack, kinds: d.kinds }; }))));
+  const racked = await waitFor(
+    "the gunner's rack to fill with smoke",
+    async () => {
+      const [h, g] = await Promise.all([drill(host), drill(guest)]);
+      return g.rack === 'smoke' && g.kinds.every((k) => k === 'smoke') && h.kinds.every((k) => k === 'smoke') ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The driver's Ammunition rack reaches the gunner's page, and both draw the rack's rounds (${label})`,
+    racked !== null,
+    racked
+      ? ''
+      : JSON.stringify(
+          await Promise.all(
+            [host, guest].map(async (p) => {
+              const d = await drill(p);
+              return { rack: d.rack, kinds: d.kinds };
+            }),
+          ),
+        ),
+  );
 
   const fireRound = async (ammo, right, above) => {
     const before = await Promise.all([host, guest].map(state));
-    await guest.page.evaluate(([k, r, a]) => {
-      window.__loading.loadNow(k);
-      window.__firing.aimAt(1, k, r, a);
-    }, [ammo, right, above]);
-    await waitFor('the host to draw the gun laid', async () => {
-      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
-      return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
-    }, 8000).catch(() => null);
+    await guest.page.evaluate(
+      ([k, r, a]) => {
+        window.__loading.loadNow(k);
+        window.__firing.aimAt(1, k, r, a);
+      },
+      [ammo, right, above],
+    );
+    await waitFor(
+      'the host to draw the gun laid',
+      async () => {
+        const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
+        return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
+      },
+      8000,
+    ).catch(() => null);
     await guest.page.evaluate(() => window.__turret.pullTrigger());
-    return waitFor(`both pages to see the ${ammo} round decided`, async () => {
-      const [h, g] = await Promise.all([host, guest].map(state));
-      const hr = h.records[before[0].records.length];
-      const gr = g.records[before[1].records.length];
-      return hr && gr && gr.line !== '' && (ammo !== 'smoke' || (h.clouds > before[0].clouds && g.clouds > before[1].clouds))
-        ? { h, g, hr, gr, before } : null;
-    }, 15000).catch(() => null);
+    return waitFor(
+      `both pages to see the ${ammo} round decided`,
+      async () => {
+        const [h, g] = await Promise.all([host, guest].map(state));
+        const hr = h.records[before[0].records.length];
+        const gr = g.records[before[1].records.length];
+        return hr && gr && gr.line !== '' && (ammo !== 'smoke' || (h.clouds > before[0].clouds && g.clouds > before[1].clouds))
+          ? { h, g, hr, gr, before }
+          : null;
+      },
+      15000,
+    ).catch(() => null);
   };
 
   const smoke = await fireRound('smoke', 0, 0);
-  check(`A smoke round on the gun counts no hit, and both pages lay its screen (${label})`,
-    smoke !== null && smoke.hr.ammo === 'smoke' && smoke.gr.ammo === 'smoke' && smoke.hr.counted === -1 && smoke.gr.counted === -1
-      && smoke.h.hits === smoke.before[0].hits && smoke.gr.line.startsWith('Smoke'),
-    smoke ? `host "${smoke.hr.line}", gunner "${smoke.gr.line}", clouds ${smoke.h.clouds}/${smoke.g.clouds}`
-      : JSON.stringify(await Promise.all([host, guest].map(state))));
+  check(
+    `A smoke round on the gun counts no hit, and both pages lay its screen (${label})`,
+    smoke !== null &&
+      smoke.hr.ammo === 'smoke' &&
+      smoke.gr.ammo === 'smoke' &&
+      smoke.hr.counted === -1 &&
+      smoke.gr.counted === -1 &&
+      smoke.h.hits === smoke.before[0].hits &&
+      smoke.gr.line.startsWith('Smoke'),
+    smoke
+      ? `host "${smoke.hr.line}", gunner "${smoke.gr.line}", clouds ${smoke.h.clouds}/${smoke.g.clouds}`
+      : JSON.stringify(await Promise.all([host, guest].map(state))),
+  );
 
   await host.page.evaluate(() => window.__loading.setRack('mixed'));
   await waitFor("the gunner's rack mixed again", async () => (await drill(guest)).rack === 'mixed', 8000).catch(() => null);
   const he = await fireRound('he', 3, -1.15);
-  check(`An HE round bursting beside the gun: the host counts it by its blast and the gunner takes its word (${label})`,
-    he !== null && he.hr.ammo === 'he' && he.hr.kind === 'ground' && he.hr.counted === 1 && he.gr.counted === 1
-      && he.h.hits === he.before[0].hits + 1 && he.g.hits === he.h.hits && /^HE burst \d m from the 250 m gun: hit$/.test(he.gr.line),
-    he ? `host "${he.hr.line}", gunner "${he.gr.line}", hits ${he.h.hits}/${he.g.hits}` : JSON.stringify(await Promise.all([host, guest].map(state))));
+  check(
+    `An HE round bursting beside the gun: the host counts it by its blast and the gunner takes its word (${label})`,
+    he !== null &&
+      he.hr.ammo === 'he' &&
+      he.hr.kind === 'ground' &&
+      he.hr.counted === 1 &&
+      he.gr.counted === 1 &&
+      he.h.hits === he.before[0].hits + 1 &&
+      he.g.hits === he.h.hits &&
+      /^HE burst \d m from the 250 m gun: hit$/.test(he.gr.line),
+    he
+      ? `host "${he.hr.line}", gunner "${he.gr.line}", hits ${he.h.hits}/${he.g.hits}`
+      : JSON.stringify(await Promise.all([host, guest].map(state))),
+  );
   await guest.page.evaluate(() => window.__turret.forward());
   await enemyChecks(host, guest, label);
   await mapMarksChecks(host, guest, label);
@@ -1020,14 +1498,23 @@ async function escortChecks(host, guest, label) {
   // The escort plays on its own map, the convoy road (F5.16): both pages there first, so the waits below are for the convoy only.
   await bothOn(host, guest, 'escort').catch(() => null);
   await guest.page.evaluate(() => window.__escort.start());
-  const on = await waitFor('the convoy on both pages', async () => {
-    const [h, g] = await Promise.all([escort(host), escort(guest)]);
-    const e = await guest.page.evaluate(() => window.__enemy.state());
-    const drawn = await guest.page.evaluate(() => window.__escort.drawn());
-    return h.phase === 'on' && g.phase === 'on' && e.present.slice(0, 3).every(Boolean) && drawn.every((d) => d.visible) ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`, on !== null,
-    on ? '' : JSON.stringify(await Promise.all([host, guest].map(escort))));
+  const on = await waitFor(
+    'the convoy on both pages',
+    async () => {
+      const [h, g] = await Promise.all([escort(host), escort(guest)]);
+      const e = await guest.page.evaluate(() => window.__enemy.state());
+      const drawn = await guest.page.evaluate(() => window.__escort.drawn());
+      return h.phase === 'on' && g.phase === 'on' && e.present.slice(0, 3).every(Boolean) && drawn.every((d) => d.visible)
+        ? { h, g }
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`,
+    on !== null,
+    on ? '' : JSON.stringify(await Promise.all([host, guest].map(escort))),
+  );
 
   await host.page.evaluate(() => {
     const p = window.__escort.road(150);
@@ -1035,13 +1522,22 @@ async function escortChecks(host, guest, label) {
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
   // more than 15 s to close up, so the wait allows 40.
-  const together = await waitFor('the trucks following on both pages', async () => {
-    const [h, g] = await Promise.all([escort(host), escort(guest)]);
-    const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
-    return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
-  }, 40000).catch(() => null);
-  check(`The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`, together !== null,
-    together ? `lead ${together.h.d[0].toFixed(1)}/${together.g.d[0].toFixed(1)} m, apart ${together.apart.toFixed(2)} m` : JSON.stringify(await Promise.all([host, guest].map(escort))));
+  const together = await waitFor(
+    'the trucks following on both pages',
+    async () => {
+      const [h, g] = await Promise.all([escort(host), escort(guest)]);
+      const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
+      return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
+    },
+    40000,
+  ).catch(() => null);
+  check(
+    `The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`,
+    together !== null,
+    together
+      ? `lead ${together.h.d[0].toFixed(1)}/${together.g.d[0].toFixed(1)} m, apart ${together.apart.toFixed(2)} m`
+      : JSON.stringify(await Promise.all([host, guest].map(escort))),
+  );
 
   await host.page.evaluate(() => window.__escort.ambush());
   const { ambushD } = await host.page.evaluate(() => window.__escort.road(0));
@@ -1049,31 +1545,49 @@ async function escortChecks(host, guest, label) {
   let lost = null;
   for (let shot = 0; shot < 12 && !lost; shot++) {
     await host.page.evaluate(() => window.__escort.fireAt(0, 1));
-    lost = await waitFor('a truck knocked out', async () => {
-      const g = await escort(guest);
-      return g.alive.some((a) => !a) ? g : null;
-    }, 3000).catch(() => null);
+    lost = await waitFor(
+      'a truck knocked out',
+      async () => {
+        const g = await escort(guest);
+        return g.alive.some((a) => !a) ? g : null;
+      },
+      3000,
+    ).catch(() => null);
   }
   const k = lost ? lost.alive.indexOf(false) : -1;
   // The wreck is drawn on the guest's next frame after the event, so wait for it with the sign.
-  const seen = k >= 0 ? await waitFor("the truck lost on the guest's sign and drawn as a wreck", async () => {
-    const [text, drawn] = await guest.page.evaluate(() => [window.__escort.sign, window.__escort.drawn()]);
-    return /knocked out by Gun A/.test(text) && drawn[k].wreck && drawn[k].visible ? { text, wreck: drawn[k] } : null;
-  }, 5000).catch(async () => {
-    const [text, drawn] = await guest.page.evaluate(() => [window.__escort.sign, window.__escort.drawn()]);
-    return { text, wreck: drawn[k], late: true };
-  }) : null;
+  const seen =
+    k >= 0
+      ? await waitFor(
+          "the truck lost on the guest's sign and drawn as a wreck",
+          async () => {
+            const [text, drawn] = await guest.page.evaluate(() => [window.__escort.sign, window.__escort.drawn()]);
+            return /knocked out by Gun A/.test(text) && drawn[k].wreck && drawn[k].visible ? { text, wreck: drawn[k] } : null;
+          },
+          5000,
+        ).catch(async () => {
+          const [text, drawn] = await guest.page.evaluate(() => [window.__escort.sign, window.__escort.drawn()]);
+          return { text, wreck: drawn[k], late: true };
+        })
+      : null;
   const sign = seen?.text ?? '';
-  check(`A truck the host's gun A knocks out is a wreck on the guest's page, its sign naming the truck and the gun (${label})`,
-    k >= 0 && !seen.late && /^Truck \d knocked out by Gun A/.test(sign), `truck ${k}, sign "${sign}", drawn ${JSON.stringify(seen?.wreck ?? null)}`);
+  check(
+    `A truck the host's gun A knocks out is a wreck on the guest's page, its sign naming the truck and the gun (${label})`,
+    k >= 0 && !seen.late && /^Truck \d knocked out by Gun A/.test(sign),
+    `truck ${k}, sign "${sign}", drawn ${JSON.stringify(seen?.wreck ?? null)}`,
+  );
 
   await guest.page.evaluate(() => window.__escort.stop());
-  const off = await waitFor('the convoy off on both pages', async () => {
-    const [h, g] = await Promise.all([escort(host), escort(guest)]);
-    const e = await guest.page.evaluate(() => window.__enemy.state());
-    const drawn = await guest.page.evaluate(() => window.__escort.drawn());
-    return h.phase === 'off' && g.phase === 'off' && !e.on && drawn.every((d) => !d.visible) ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the convoy off on both pages',
+    async () => {
+      const [h, g] = await Promise.all([escort(host), escort(guest)]);
+      const e = await guest.page.evaluate(() => window.__enemy.state());
+      const drawn = await guest.page.evaluate(() => window.__escort.drawn());
+      return h.phase === 'off' && g.phase === 'off' && !e.on && drawn.every((d) => !d.visible) ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the convoy on both pages and takes the enemy and the trucks away (${label})`, off !== null);
   await bothOn(host, guest, 'training').catch(() => null);
 }
@@ -1089,36 +1603,65 @@ async function missionChecks(host, guest, label) {
   const ambush = (p) => p.page.evaluate(() => window.__ambush.state());
   const enemy = (p) => p.page.evaluate(() => window.__enemy.state());
   await guest.page.evaluate(() => window.__ambush.start());
-  const on = await waitFor('the ambush on both pages', async () => {
-    const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
-    const e = await enemy(guest);
-    const [mh, mg] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
-    return mh.id === 'ambush' && mg.id === 'ambush' && h.phase === 'on' && g.phase === 'on' && e.present.length === 4 && e.present.every(Boolean) ? g : null;
-  }, 60000).catch(() => null);
-  check(`The guest's Ambush a column → Start takes both pages to the ambush ground and runs it on the host, the column in on both pages (${label})`, on !== null,
-    on ? '' : JSON.stringify(await Promise.all([host, guest].map(ambush))));
+  const on = await waitFor(
+    'the ambush on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
+      const e = await enemy(guest);
+      const [mh, mg] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+      return mh.id === 'ambush' &&
+        mg.id === 'ambush' &&
+        h.phase === 'on' &&
+        g.phase === 'on' &&
+        e.present.length === 4 &&
+        e.present.every(Boolean)
+        ? g
+        : null;
+    },
+    60000,
+  ).catch(() => null);
+  check(
+    `The guest's Ambush a column → Start takes both pages to the ambush ground and runs it on the host, the column in on both pages (${label})`,
+    on !== null,
+    on ? '' : JSON.stringify(await Promise.all([host, guest].map(ambush))),
+  );
 
   await host.page.evaluate(() => window.__enemy.placeColumn(340));
-  const near = await waitFor('the column drawn where the host has it', async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    const apart = Math.hypot(h.guns[0].x - g.guns[0].x, h.guns[0].z - g.guns[0].z);
-    return g.guns[0].drawn && apart < 6 ? { apart, h: h.guns[0], g: g.guns[0] } : null;
-  }, 8000).catch(() => null);
-  check(`The host's column up the road is drawn within a few metres of it on the guest's page (${label})`, near !== null,
-    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[0])));
+  const near = await waitFor(
+    'the column drawn where the host has it',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      const apart = Math.hypot(h.guns[0].x - g.guns[0].x, h.guns[0].z - g.guns[0].z);
+      return g.guns[0].drawn && apart < 6 ? { apart, h: h.guns[0], g: g.guns[0] } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The host's column up the road is drawn within a few metres of it on the guest's page (${label})`,
+    near !== null,
+    near ? `${near.apart.toFixed(1)} m apart` : JSON.stringify((await Promise.all([host, guest].map(enemy))).map((e) => e.guns[0])),
+  );
 
   await host.page.evaluate(() => window.__enemy.kill(1));
-  const out = await waitFor('the lorry out on both pages', async () => {
-    const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
-    return h.out[1] && g.out[1] ? g : null;
-  }, 8000).catch(() => null);
+  const out = await waitFor(
+    'the lorry out on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
+      return h.out[1] && g.out[1] ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`A lorry knocked out shows in both pages' ambush (${label})`, out !== null);
 
   await guest.page.evaluate(() => window.__ambush.stop());
-  const off = await waitFor('the ambush off on both pages', async () => {
-    const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
-    return h.phase === 'off' && g.phase === 'off' && !(await enemy(guest)).on ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the ambush off on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ambush(host), ambush(guest)]);
+      return h.phase === 'off' && g.phase === 'off' && !(await enemy(guest)).on ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the ambush on both pages and takes the column away (${label})`, off !== null);
   // Back to the training area for the checks after.
   await bothOn(host, guest, 'training').catch(() => null);
@@ -1133,43 +1676,77 @@ async function missionChecks(host, guest, label) {
  */
 async function hillChecks(host, guest, label) {
   const hill = (p) => p.page.evaluate(() => window.__hill.state());
-  const attackers = (p) => p.page.evaluate(() => window.__enemy.state().guns.map((g, i) => ({ ...g, i })).filter((g) => g.group === 'hill'));
+  const attackers = (p) =>
+    p.page.evaluate(() =>
+      window.__enemy
+        .state()
+        .guns.map((g, i) => ({ ...g, i }))
+        .filter((g) => g.group === 'hill'),
+    );
   // Hold the hill is on its own map (F5.14): the guest's Start asks the host to switch, both build the hill ridge, then it starts.
   await guest.page.evaluate(() => window.__hill.start());
-  const on = await waitFor('the hill on both pages', async () => {
-    const [h, g] = await Promise.all([hill(host), hill(guest)]);
-    const [hm, gm] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z - 460) < 2 ? { h, g } : null;
-  }, 30000).catch(() => null);
-  check(`The guest's Missions → Hold the hill → Start takes both pages to the hill ridge and runs it on the host, both showing it with the tank on the ridge (${label})`, on !== null,
-    on ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))));
+  const on = await waitFor(
+    'the hill on both pages',
+    async () => {
+      const [h, g] = await Promise.all([hill(host), hill(guest)]);
+      const [hm, gm] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return hm.id === 'hill' && gm.id === 'hill' && h.phase === 'on' && g.phase === 'on' && Math.abs(t.x) < 2 && Math.abs(t.z - 460) < 2
+        ? { h, g }
+        : null;
+    },
+    30000,
+  ).catch(() => null);
+  check(
+    `The guest's Missions → Hold the hill → Start takes both pages to the hill ridge and runs it on the host, both showing it with the tank on the ridge (${label})`,
+    on !== null,
+    on ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))),
+  );
 
   await host.page.evaluate(() => window.__hill.state().wave === 0 && window.__hill.nextWave());
-  const first = await waitFor('the first wave on the guest', async () => {
-    const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
-    return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
-  }, 8000).catch(() => null);
+  const first = await waitFor(
+    'the first wave on the guest',
+    async () => {
+      const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
+      return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 
   for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
   await waitFor('the second wave', async () => (await hill(host)).wave === 2, 8000).catch(() => null);
   for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
-  const won = await waitFor('the hill held on both pages', async () => {
-    const [h, g] = await Promise.all([hill(host), hill(guest)]);
-    return h.phase === 'won' && g.phase === 'won' && g.killed === 4 ? g : null;
-  }, 8000).catch(() => null);
-  check(`Knocking all four out holds the hill on both pages (${label})`, won !== null, won ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))));
+  const won = await waitFor(
+    'the hill held on both pages',
+    async () => {
+      const [h, g] = await Promise.all([hill(host), hill(guest)]);
+      return h.phase === 'won' && g.phase === 'won' && g.killed === 4 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `Knocking all four out holds the hill on both pages (${label})`,
+    won !== null,
+    won ? '' : JSON.stringify(await Promise.all([host, guest].map(hill))),
+  );
 
   await guest.page.evaluate(() => window.__hill.stop());
-  const off = await waitFor('the hill off on both pages', async () => {
-    const [h, g] = await Promise.all([hill(host), hill(guest)]);
-    const e = await guest.page.evaluate(() => window.__enemy.state());
-    return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the hill off on both pages',
+    async () => {
+      const [h, g] = await Promise.all([hill(host), hill(guest)]);
+      const e = await guest.page.evaluate(() => window.__enemy.state());
+      return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the hill on both pages and takes the enemy away (${label})`, off !== null);
   await bothOn(host, guest, 'training').catch(() => null);
-  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+  await host.page.evaluate(() => {
+    window.__damage.repair();
+    window.__drive.place(0, 0, 0);
+  });
 }
 
 /**
@@ -1182,32 +1759,50 @@ async function hillChecks(host, guest, label) {
 async function combatChecks(host, guest, label) {
   const combat = (p) => p.page.evaluate(() => window.__combat.state());
   await guest.page.evaluate(() => window.__combat.start());
-  const on = await waitFor('the scenario on both pages', async () => {
-    const [h, g] = await Promise.all([combat(host), combat(guest)]);
-    const e = await guest.page.evaluate(() => window.__enemy.state());
-    return h.phase === 'on' && g.phase === 'on' && e.present.slice(0, 3).every(Boolean) ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Battle → Start runs the scenario on the host, both pages showing it with the guns in (${label})`, on !== null,
-    on ? '' : JSON.stringify(await Promise.all([host, guest].map(combat))));
+  const on = await waitFor(
+    'the scenario on both pages',
+    async () => {
+      const [h, g] = await Promise.all([combat(host), combat(guest)]);
+      const e = await guest.page.evaluate(() => window.__enemy.state());
+      return h.phase === 'on' && g.phase === 'on' && e.present.slice(0, 3).every(Boolean) ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's Battle → Start runs the scenario on the host, both pages showing it with the guns in (${label})`,
+    on !== null,
+    on ? '' : JSON.stringify(await Promise.all([host, guest].map(combat))),
+  );
 
   await guest.page.evaluate(() => window.__combat.tune('aim', 1.4));
-  const tuned = await waitFor('the tuning on both pages', async () => {
-    const [h, g] = await Promise.all([combat(host), combat(guest)]);
-    const battery = await host.page.evaluate(() => window.__enemy.tuning());
-    return battery.aim === 1.4 && h.tune.aim === 1.4 && g.tune.aim === 1.4 ? g : null;
-  }, 8000).catch(() => null);
+  const tuned = await waitFor(
+    'the tuning on both pages',
+    async () => {
+      const [h, g] = await Promise.all([combat(host), combat(guest)]);
+      const battery = await host.page.evaluate(() => window.__enemy.tuning());
+      return battery.aim === 1.4 && h.tune.aim === 1.4 && g.tune.aim === 1.4 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Enemy accuracy → Low tunes the host's enemy and shows on both pages (${label})`, tuned !== null);
   await guest.page.evaluate(() => window.__combat.resetTuning());
   await waitFor('the recommended tuning back', async () => (await combat(guest)).tune.aim === 1, 8000).catch(() => null);
 
   await guest.page.evaluate(() => window.__combat.stop());
-  const off = await waitFor('the scenario off on both pages', async () => {
-    const [h, g] = await Promise.all([combat(host), combat(guest)]);
-    const e = await guest.page.evaluate(() => window.__enemy.state());
-    return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the scenario off on both pages',
+    async () => {
+      const [h, g] = await Promise.all([combat(host), combat(guest)]);
+      const e = await guest.page.evaluate(() => window.__enemy.state());
+      return h.phase === 'off' && g.phase === 'off' && !e.on ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the scenario on both pages and takes the enemy away (${label})`, off !== null);
-  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+  await host.page.evaluate(() => {
+    window.__damage.repair();
+    window.__drive.place(0, 0, 0);
+  });
 }
 
 /**
@@ -1220,30 +1815,57 @@ async function combatChecks(host, guest, label) {
 async function troopChecks(host, guest, label) {
   const units = (p) => p.page.evaluate(() => window.__units.state());
   await guest.page.evaluate(() => window.__combat.start(2, true));
-  const both = await waitFor('the troop drawn on both pages', async () => {
-    const [h, g] = await Promise.all([units(host), units(guest)]);
-    if (!h.on || !g.on || h.drawn.length !== 2 || g.drawn.length !== 2) return null;
-    const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
-    return apart < 3 ? { h, g, apart } : null;
-  }, 10000).catch(() => null);
-  check(`The guest's Advance with a troop → Contact brings Baker and Charlie out, drawn alike on both pages (${label})`, both !== null,
-    both ? `${both.g.names.join(', ')}, ${both.apart.toFixed(2)} m apart, ${both.g.packets} packets` : JSON.stringify(await Promise.all([host, guest].map(units))));
+  const both = await waitFor(
+    'the troop drawn on both pages',
+    async () => {
+      const [h, g] = await Promise.all([units(host), units(guest)]);
+      if (!h.on || !g.on || h.drawn.length !== 2 || g.drawn.length !== 2) return null;
+      const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
+      return apart < 3 ? { h, g, apart } : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The guest's Advance with a troop → Contact brings Baker and Charlie out, drawn alike on both pages (${label})`,
+    both !== null,
+    both
+      ? `${both.g.names.join(', ')}, ${both.apart.toFixed(2)} m apart, ${both.g.packets} packets`
+      : JSON.stringify(await Promise.all([host, guest].map(units))),
+  );
 
   await host.page.evaluate(() => window.__units.fire(0, 0));
-  const shot = await waitFor("Baker's shot on the guest's page", async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.shots())));
-    const last = h[h.length - 1];
-    return last && g.some((s) => s.side === 'ally' && s.by === 0 && s.at === 0 && s.result === last.result && Math.abs(s.range - last.range) < 0.01) ? last : null;
-  }, 8000).catch(() => null);
-  check(`A shot the host's Baker fires reaches the guest with the same outcome (${label})`, shot !== null, shot ? `${shot.result} from ${Math.round(shot.range)} m` : '');
+  const shot = await waitFor(
+    "Baker's shot on the guest's page",
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.shots())));
+      const last = h[h.length - 1];
+      return last &&
+        g.some((s) => s.side === 'ally' && s.by === 0 && s.at === 0 && s.result === last.result && Math.abs(s.range - last.range) < 0.01)
+        ? last
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `A shot the host's Baker fires reaches the guest with the same outcome (${label})`,
+    shot !== null,
+    shot ? `${shot.result} from ${Math.round(shot.range)} m` : '',
+  );
 
   await guest.page.evaluate(() => window.__combat.stop());
-  const off = await waitFor('the troop gone on both pages', async () => {
-    const [h, g] = await Promise.all([units(host), units(guest)]);
-    return !h.on && !g.on && g.drawn.length === 0 ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the troop gone on both pages',
+    async () => {
+      const [h, g] = await Promise.all([units(host), units(guest)]);
+      return !h.on && !g.on && g.drawn.length === 0 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop takes the troop away on both pages (${label})`, off !== null);
-  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+  await host.page.evaluate(() => {
+    window.__damage.repair();
+    window.__drive.place(0, 0, 0);
+  });
 }
 
 /**
@@ -1256,34 +1878,60 @@ async function skirmishChecks(host, guest, label) {
   const sk = (p) => p.page.evaluate(() => window.__units.skirmish());
   await bothOn(host, guest, 'two-farms').catch(() => null);
   await guest.page.evaluate(() => window.__units.startSkirmish(2, true));
-  const both = await waitFor('the skirmish drawn on both pages', async () => {
-    const [h, g] = await Promise.all([sk(host), sk(guest)]);
-    if (h.phase !== 'meet' || g.phase !== 'meet' || h.drawn.length !== 3 || g.drawn.length !== 3) return null;
-    const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
-    return apart < 3 && g.drawn.map((d) => d.name).join(',') === 'Baker,Tank A,Tank B' ? { h, g, apart } : null;
-  }, 15000).catch(() => null);
-  check(`The guest's Skirmish → Contact on Two Farms brings out Baker against Tank A and B, drawn alike on both pages (${label})`, both !== null,
-    both ? `${both.apart.toFixed(2)} m apart, enemies ${both.g.drawn.filter((d) => d.enemy).length}` : JSON.stringify((await Promise.all([host, guest].map(sk))).map((s) => [s.phase, s.drawn])));
+  const both = await waitFor(
+    'the skirmish drawn on both pages',
+    async () => {
+      const [h, g] = await Promise.all([sk(host), sk(guest)]);
+      if (h.phase !== 'meet' || g.phase !== 'meet' || h.drawn.length !== 3 || g.drawn.length !== 3) return null;
+      const apart = Math.max(...h.drawn.map((d, k) => Math.hypot(d.x - g.drawn[k].x, d.z - g.drawn[k].z)));
+      return apart < 3 && g.drawn.map((d) => d.name).join(',') === 'Baker,Tank A,Tank B' ? { h, g, apart } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The guest's Skirmish → Contact on Two Farms brings out Baker against Tank A and B, drawn alike on both pages (${label})`,
+    both !== null,
+    both
+      ? `${both.apart.toFixed(2)} m apart, enemies ${both.g.drawn.filter((d) => d.enemy).length}`
+      : JSON.stringify((await Promise.all([host, guest].map(sk))).map((s) => [s.phase, s.drawn])),
+  );
 
   await host.page.evaluate(() => {
     window.__units.fightSpot(1, 5);
     window.__units.fightFire(1, 5);
   });
-  const shot = await waitFor("Baker's shot at Tank A on the guest's page", async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.fightShots())));
-    const last = h.filter((s) => s.by === 1 && s.at === 5).pop();
-    return last && g.some((s) => s.by === 1 && s.at === 5 && s.result === last.result && Math.abs(s.range - last.range) < 0.01) ? last : null;
-  }, 8000).catch(() => null);
-  check(`A shot the host's Baker fires at Tank A reaches the guest with the same outcome (${label})`, shot !== null, shot ? `${shot.result} from ${Math.round(shot.range)} m` : '');
+  const shot = await waitFor(
+    "Baker's shot at Tank A on the guest's page",
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__units.fightShots())));
+      const last = h.filter((s) => s.by === 1 && s.at === 5).pop();
+      return last && g.some((s) => s.by === 1 && s.at === 5 && s.result === last.result && Math.abs(s.range - last.range) < 0.01)
+        ? last
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `A shot the host's Baker fires at Tank A reaches the guest with the same outcome (${label})`,
+    shot !== null,
+    shot ? `${shot.result} from ${Math.round(shot.range)} m` : '',
+  );
 
   await guest.page.evaluate(() => window.__units.stopSkirmish());
-  const off = await waitFor('the skirmish gone on both pages', async () => {
-    const [h, g] = await Promise.all([sk(host), sk(guest)]);
-    return h.phase === 'off' && g.phase === 'off' && g.drawn.length === 0 ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the skirmish gone on both pages',
+    async () => {
+      const [h, g] = await Promise.all([sk(host), sk(guest)]);
+      return h.phase === 'off' && g.phase === 'off' && g.drawn.length === 0 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop takes every AI tank away on both pages (${label})`, off !== null);
   await bothOn(host, guest, 'training').catch(() => null);
-  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+  await host.page.evaluate(() => {
+    window.__damage.repair();
+    window.__drive.place(0, 0, 0);
+  });
 }
 
 /**
@@ -1297,67 +1945,145 @@ async function ctfChecks(host, guest, label) {
   const ctf = (p) => p.page.evaluate(() => window.__ctf.state());
   await bothOn(host, guest, 'two-farms').catch(() => null);
   await guest.page.evaluate(() => window.__ctf.set({ size: 3 }));
-  const sized = await waitFor('3 a side on both pages', async () => {
-    const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
-    return h.settings.size === 3 && g.settings.size === 3 ? g : null;
-  }, 8000).catch(() => null);
+  const sized = await waitFor(
+    '3 a side on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
+      return h.settings.size === 3 && g.settings.size === 3 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Team size → 3 a side reaches the host (${label})`, sized !== null);
 
   await guest.page.evaluate(() => window.__ctf.start('their-flag'));
-  const on = await waitFor('the match on both pages', async () => {
-    const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
-    return h.phase === 'on' && g.phase === 'on' && g.size === 3 && g.drawn.mastFlag.every(Boolean) ? { h, g } : null;
-  }, 15000).catch(() => null);
-  check(`The guest's Flag practice → At their flag starts the match on both pages, both flags on their masts (${label})`, on !== null,
-    on ? `"${on.g.line}"` : JSON.stringify((await Promise.all([host, guest].map(ctf))).map((s) => [s.phase, s.flags])));
+  const on = await waitFor(
+    'the match on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
+      return h.phase === 'on' && g.phase === 'on' && g.size === 3 && g.drawn.mastFlag.every(Boolean) ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The guest's Flag practice → At their flag starts the match on both pages, both flags on their masts (${label})`,
+    on !== null,
+    on ? `"${on.g.line}"` : JSON.stringify((await Promise.all([host, guest].map(ctf))).map((s) => [s.phase, s.flags])),
+  );
 
   // The guest's board calls from here on, kept as each poll sees them: its log holds only the last 12, and the
   // AI tanks' calls can push "Flag aboard!" out of it between two polls on a slow page.
   const callMark = await guest.page.evaluate(() => window.__crewBoard.calls().at(-1)?.id ?? 0);
   const calledSince = new Set();
   const newCalls = async () => {
-    for (const text of await guest.page.evaluate((mark) => window.__crewBoard.calls().filter((c) => c.id > mark).map((c) => c.text), callMark)) calledSince.add(text);
+    for (const text of await guest.page.evaluate(
+      (mark) =>
+        window.__crewBoard
+          .calls()
+          .filter((c) => c.id > mark)
+          .map((c) => c.text),
+      callMark,
+    ))
+      calledSince.add(text);
     return calledSince;
   };
   // The host's tank into their ring, halted.
-  await host.page.evaluate(([x, z]) => { const t = window.__drive.state(); window.__drive.place(x, z + 6, t.heading); }, [on?.h.flags[1].x ?? 0, on?.h.flags[1].z ?? -552]);
+  await host.page.evaluate(
+    ([x, z]) => {
+      const t = window.__drive.state();
+      window.__drive.place(x, z + 6, t.heading);
+    },
+    [on?.h.flags[1].x ?? 0, on?.h.flags[1].z ?? -552],
+  );
   // The take's countdown on the guest's page too (docs/ctf-zone.md): the host's take run on there, its board counting, the flag coming down.
-  const counting = await waitFor("the take counted down on the guest's page", async () => {
-    const g = await ctf(guest);
-    const first = await guest.page.evaluate(() => window.__crewBoard.text().tasks[0]?.text ?? '');
-    return g.flags[1].at === 'home' && g.flags[1].by === 0 && g.drawn.flagDown[1] > 0 && /^Taking their flag: [1-5] s, stay halted$/.test(first) ? { g, first } : null;
-  }, 10000).catch(() => null);
-  check(`While the host's tank halts in their ring, the guest's board counts the take down and their flag comes down its mast (${label})`, counting !== null,
-    counting ? `"${counting.first}"` : JSON.stringify((await ctf(guest)).flags[1]));
-  const aboard = await waitFor("their flag aboard on the guest's page", async () => {
-    const g = await ctf(guest);
-    const said = await newCalls();
-    return g.flags[1].at === 'carried' && g.flags[1].carrier === 0 && !g.drawn.mastFlag[1] && said.has('Flag aboard! Drive it home') ? g : null;
-  }, 40000).catch(() => null);
-  check(`Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`, aboard !== null,
-    aboard ? '' : JSON.stringify({ flags: (await ctf(guest)).flags, mast: (await ctf(guest)).drawn.mastFlag, calls: [...await newCalls()] }));
+  const counting = await waitFor(
+    "the take counted down on the guest's page",
+    async () => {
+      const g = await ctf(guest);
+      const first = await guest.page.evaluate(() => window.__crewBoard.text().tasks[0]?.text ?? '');
+      return g.flags[1].at === 'home' &&
+        g.flags[1].by === 0 &&
+        g.drawn.flagDown[1] > 0 &&
+        /^Taking their flag: [1-5] s, stay halted$/.test(first)
+        ? { g, first }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `While the host's tank halts in their ring, the guest's board counts the take down and their flag comes down its mast (${label})`,
+    counting !== null,
+    counting ? `"${counting.first}"` : JSON.stringify((await ctf(guest)).flags[1]),
+  );
+  const aboard = await waitFor(
+    "their flag aboard on the guest's page",
+    async () => {
+      const g = await ctf(guest);
+      const said = await newCalls();
+      return g.flags[1].at === 'carried' && g.flags[1].carrier === 0 && !g.drawn.mastFlag[1] && said.has('Flag aboard! Drive it home')
+        ? g
+        : null;
+    },
+    40000,
+  ).catch(() => null);
+  check(
+    `Halted by their flag, the host takes it aboard and the guest's page shows it carried, "Flag aboard!" on its board (${label})`,
+    aboard !== null,
+    aboard
+      ? ''
+      : JSON.stringify({ flags: (await ctf(guest)).flags, mast: (await ctf(guest)).drawn.mastFlag, calls: [...(await newCalls())] }),
+  );
   // The carrier's smoke mortar (docs/ctf.md, "Getting away"): the host's clouds laid on the guest's page too, where the host laid them.
-  const smoked = await waitFor("the carrier's smoke on the guest's page", async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds() }))));
-    if (h.smoke.length < 6) return null;
-    const laid = [0, 3].map((k) => [h.smoke[k], h.smoke[k + 1]]);
-    return laid.every(([x, z]) => g.clouds.some((c) => Math.hypot(c.laidX - x, c.laidZ - z) < 0.5)) ? g : null;
-  }, 10000).catch(() => null);
-  check(`The host's smoke mortar, fired as the flag came aboard, lays the same clouds on the guest's page (${label})`, smoked !== null,
-    smoked ? '' : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds().map((c) => [c.laidX, c.laidZ]) }))))));
+  const smoked = await waitFor(
+    "the carrier's smoke on the guest's page",
+    async () => {
+      const [h, g] = await Promise.all(
+        [host, guest].map((p) => p.page.evaluate(() => ({ smoke: window.__ctf.state().smoke, clouds: window.__smoke.clouds() }))),
+      );
+      if (h.smoke.length < 6) return null;
+      const laid = [0, 3].map((k) => [h.smoke[k], h.smoke[k + 1]]);
+      return laid.every(([x, z]) => g.clouds.some((c) => Math.hypot(c.laidX - x, c.laidZ - z) < 0.5)) ? g : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The host's smoke mortar, fired as the flag came aboard, lays the same clouds on the guest's page (${label})`,
+    smoked !== null,
+    smoked
+      ? ''
+      : JSON.stringify(
+          await Promise.all(
+            [host, guest].map((p) =>
+              p.page.evaluate(() => ({
+                smoke: window.__ctf.state().smoke,
+                clouds: window.__smoke.clouds().map((c) => [c.laidX, c.laidZ]),
+              })),
+            ),
+          ),
+        ),
+  );
   // The guest's own commander calls its board's notes: the brief as the match began there, then the flag.
   const asked = await guest.page.evaluate(() => window.__commander.askedKeys());
-  check(`The guest's commander calls the brief and "Flag's aboard!" as its board posts them (${label})`,
-    asked.includes('ctf-brief') && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'), `asked [${asked.join(', ')}]`);
+  check(
+    `The guest's commander calls the brief and "Flag's aboard!" as its board posts them (${label})`,
+    asked.includes('ctf-brief') && asked.lastIndexOf('ctf-flag-aboard') > asked.lastIndexOf('ctf-brief'),
+    `asked [${asked.join(', ')}]`,
+  );
 
   await guest.page.evaluate(() => window.__ctf.stop());
-  const off = await waitFor('the match over on both pages', async () => {
-    const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
-    return h.phase === 'off' && g.phase === 'off' && g.drawn.guns.every((x) => !x.alive) ? g : null;
-  }, 8000).catch(() => null);
+  const off = await waitFor(
+    'the match over on both pages',
+    async () => {
+      const [h, g] = await Promise.all([ctf(host), ctf(guest)]);
+      return h.phase === 'off' && g.phase === 'off' && g.drawn.guns.every((x) => !x.alive) ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the match on both pages, every AI tank and gun gone (${label})`, off !== null);
   await bothOn(host, guest, 'training').catch(() => null);
-  await host.page.evaluate(() => { window.__damage.repair(); window.__drive.place(0, 0, 0); });
+  await host.page.evaluate(() => {
+    window.__damage.repair();
+    window.__drive.place(0, 0, 0);
+  });
 }
 
 /**
@@ -1374,54 +2100,85 @@ async function enemyChecks(host, guest, label) {
     window.__drive.place(0, -80, 0);
     window.__enemy.start(1);
   });
-  const started = await waitFor('both pages to draw the guns', async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    return h.on && g.on && g.guns.slice(0, 3).every((x) => x.drawn) && g.faceOff.slice(0, 3).every((off) => !off) ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The host's enemy guns appear on both pages, their shields there to hit (${label})`, started !== null,
-    started ? '' : JSON.stringify(await Promise.all([host, guest].map(enemy))));
+  const started = await waitFor(
+    'both pages to draw the guns',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      return h.on && g.on && g.guns.slice(0, 3).every((x) => x.drawn) && g.faceOff.slice(0, 3).every((off) => !off) ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The host's enemy guns appear on both pages, their shields there to hit (${label})`,
+    started !== null,
+    started ? '' : JSON.stringify(await Promise.all([host, guest].map(enemy))),
+  );
 
   const shotsBefore = (await guest.page.evaluate(() => window.__enemy.shots())).length;
   await host.page.evaluate(() => window.__enemy.fireNow(0));
-  const shot = await waitFor("gun A's shot on both pages", async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__enemy.shots())));
-    return g.length > shotsBefore && h.length > 0 ? { h: h[h.length - 1], g: g[g.length - 1] } : null;
-  }, 8000).catch(() => null);
-  check(`A shot from the host's gun A reaches the guest with the same outcome (${label})`,
+  const shot = await waitFor(
+    "gun A's shot on both pages",
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__enemy.shots())));
+      return g.length > shotsBefore && h.length > 0 ? { h: h[h.length - 1], g: g[g.length - 1] } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `A shot from the host's gun A reaches the guest with the same outcome (${label})`,
     shot !== null && shot.g.gun === 0 && shot.g.hit === shot.h.hit && Math.abs(shot.g.to[0] - shot.h.to[0]) < 1e-6,
-    shot ? `${shot.h.hit ? 'hit' : 'miss'} from ${Math.round(shot.h.range)} m at ${shot.h.clock} o'clock` : 'no shot');
+    shot ? `${shot.h.hit ? 'hit' : 'miss'} from ${Math.round(shot.h.range)} m at ${shot.h.clock} o'clock` : 'no shot',
+  );
 
   const records = (p) => p.page.evaluate(() => window.__firing.records());
   const before = (await records(host)).length;
   // The guest lays from where its page has the tank: wait for the place to reach it (at 150 ms RTT it can still be at the start).
-  await waitFor("the guest to have the tank parked at gun A's spot", async () => {
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
-  }, 8000).catch(() => null);
+  await waitFor(
+    "the guest to have the tank parked at gun A's spot",
+    async () => {
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
+    },
+    8000,
+  ).catch(() => null);
   const gunA = await guest.page.evaluate(() => window.__firing.enemyFirst);
   await guest.page.evaluate((t) => {
     window.__loading.loadNow('ap');
     window.__firing.aimAt(t, 'ap');
   }, gunA);
-  await waitFor('the host to draw the gun laid on gun A', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
-    return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
-  }, 8000).catch(() => null);
+  await waitFor(
+    'the host to draw the gun laid on gun A',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
+      return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__turret.pullTrigger());
-  const out = await waitFor('gun A knocked out on both pages', async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    return !h.alive[0] && !g.alive[0] && g.faceOff[0] ? { h, g } : null;
-  }, 15000).catch(() => null);
+  const out = await waitFor(
+    'gun A knocked out on both pages',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      return !h.alive[0] && !g.alive[0] && g.faceOff[0] ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
   const record = (await records(host))[before];
-  check(`The guest gunner's AP on gun A's shield knocks it out on both pages (${label})`,
+  check(
+    `The guest gunner's AP on gun A's shield knocks it out on both pages (${label})`,
     out !== null && record?.counted === gunA && out.g.alive[1] && out.g.alive[2],
-    `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
+    `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`,
+  );
 
   await host.page.evaluate(() => window.__enemy.stop());
-  const stopped = await waitFor('the guns gone on both pages', async () => {
-    const g = await enemy(guest);
-    return !g.on && g.guns.every((x) => !x.drawn) && g.faceOff.every(Boolean) ? g : null;
-  }, 8000).catch(() => null);
+  const stopped = await waitFor(
+    'the guns gone on both pages',
+    async () => {
+      const g = await enemy(guest);
+      return !g.on && g.guns.every((x) => !x.drawn) && g.faceOff.every(Boolean) ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`Stop takes the enemy guns away on both pages (${label})`, stopped !== null);
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
@@ -1439,32 +2196,49 @@ async function mapMarksChecks(host, guest, label) {
     window.__drive.place(0, -80, 0);
     window.__enemy.start(1);
   });
-  await waitFor("the guest to have the guns and the tank at gun A's spot", async () => {
-    const [t, e] = await Promise.all([guest.page.evaluate(() => window.__drive.state()), guest.page.evaluate(() => window.__enemy.state())]);
-    return e.on && Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
-  }, 8000).catch(() => null);
+  await waitFor(
+    "the guest to have the guns and the tank at gun A's spot",
+    async () => {
+      const [t, e] = await Promise.all([
+        guest.page.evaluate(() => window.__drive.state()),
+        guest.page.evaluate(() => window.__enemy.state()),
+      ]);
+      return e.on && Math.hypot(t.x, t.z + 80) < 0.5 && Math.abs(t.speed) < 0.05;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => {
     window.__sight.setMode('always');
     window.__mapMarks.layOn(0);
   });
-  const both = await waitFor('gun A on both maps', async () => {
-    const [h, g] = await Promise.all([host, guest].map(marks));
-    const a = h.marks.find((m) => m.enemy === 0);
-    const b = g.marks.find((m) => m.enemy === 0);
-    return a && b && a.x === b.x && a.z === b.z && a.n === b.n && a.kind === 'gun' ? { h, g } : null;
-  }, 15000).catch(() => null);
-  check(`The guest gunner sees gun A through the sight: the host pencils it and both maps show the same mark (${label})`,
+  const both = await waitFor(
+    'gun A on both maps',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(marks));
+      const a = h.marks.find((m) => m.enemy === 0);
+      const b = g.marks.find((m) => m.enemy === 0);
+      return a && b && a.x === b.x && a.z === b.z && a.n === b.n && a.kind === 'gun' ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The guest gunner sees gun A through the sight: the host pencils it and both maps show the same mark (${label})`,
     both !== null && both.h.looking === 0 && both.g.looking >= 1,
-    JSON.stringify(both ?? (await Promise.all([host, guest].map(marks)))));
+    JSON.stringify(both ?? (await Promise.all([host, guest].map(marks)))),
+  );
   await guest.page.evaluate(() => {
     window.__sight.setMode('auto');
     window.__turret.forward();
   });
   await host.page.evaluate(() => window.__enemy.stop());
-  const clean = await waitFor('both maps clean', async () => {
-    const [h, g] = await Promise.all([host, guest].map(marks));
-    return h.marks.length === 0 && g.marks.length === 0 ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const clean = await waitFor(
+    'both maps clean',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(marks));
+      return h.marks.length === 0 && g.marks.length === 0 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`Stopping the guns rubs their marks out on both maps (${label})`, clean !== null);
 }
 
@@ -1478,65 +2252,117 @@ async function navChecks(host, guest, label) {
   const nav = (p) => p.page.evaluate(() => window.__nav.state());
   const board = (p) => p.page.evaluate(() => window.__crewBoard.text());
   await guest.page.evaluate(() => window.__nav.start(77));
-  const started = await waitFor('the course on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map(nav));
-    return h.on && g.on && h.seed === 77 && g.refs.join() === h.refs.join() && g.v === h.v ? { h, g } : null;
-  }, 8000).catch(() => null);
-  const gb = await waitFor("the guest's board on CP1", async () => {
-    const b = await board(guest);
-    return started && b.tasks[0]?.text === `Next: CP1 at ${started.h.refs[0]}` ? b : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Start starts the host's course: both pages have the same five checkpoints, the guest's sign and board CP1 (${label})`,
+  const started = await waitFor(
+    'the course on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(nav));
+      return h.on && g.on && h.seed === 77 && g.refs.join() === h.refs.join() && g.v === h.v ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  const gb = await waitFor(
+    "the guest's board on CP1",
+    async () => {
+      const b = await board(guest);
+      return started && b.tasks[0]?.text === `Next: CP1 at ${started.h.refs[0]}` ? b : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's Start starts the host's course: both pages have the same five checkpoints, the guest's sign and board CP1 (${label})`,
     started !== null && started.h.cps.length === 5 && started.g.lastSign.startsWith('Map reading') && gb !== null,
-    JSON.stringify(started ?? (await Promise.all([host, guest].map(nav)))));
+    JSON.stringify(started ?? (await Promise.all([host, guest].map(nav)))),
+  );
   await host.page.evaluate(() => {
     const [x, z] = window.__nav.at(0);
     window.__drive.place(x, z, 0);
   });
-  const reached = await waitFor('CP1 reached on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map(nav));
-    const map = await guest.page.evaluate(() => window.__mapCase.state().checkpoints);
-    return h.next === 1 && g.next === 1 && g.splits.length === 1 && map[0]?.done ? { h, g, map } : null;
-  }, 10000).catch(() => null);
-  check(`The host's tank at CP1 reaches it on both pages, and the guest's map ticks it (${label})`,
+  const reached = await waitFor(
+    'CP1 reached on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(nav));
+      const map = await guest.page.evaluate(() => window.__mapCase.state().checkpoints);
+      return h.next === 1 && g.next === 1 && g.splits.length === 1 && map[0]?.done ? { h, g, map } : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The host's tank at CP1 reaches it on both pages, and the guest's map ticks it (${label})`,
     reached !== null && reached.g.splits[0] === reached.h.splits[0],
-    JSON.stringify(reached ?? (await Promise.all([host, guest].map(nav)))));
+    JSON.stringify(reached ?? (await Promise.all([host, guest].map(nav)))),
+  );
   await guest.page.evaluate(() => window.__nav.stop());
-  const stopped = await waitFor('the course stopped on both', async () => {
-    const [h, g] = await Promise.all([host, guest].map(nav));
-    return h.cps.length === 0 && g.cps.length === 0 ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const stopped = await waitFor(
+    'the course stopped on both',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(nav));
+      return h.cps.length === 0 && g.cps.length === 0 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop clears the course on both pages (${label})`, stopped !== null);
   await host.page.evaluate(() => window.__drive.place(0, 0, 0));
 
   // F2.13 (and F2.10's deferred check): the map case in the guest's hand is drawn in its hand on the host's page;
   // the guest's touch on it goes to the host as an order, pencilled on both maps.
   await guest.page.evaluate(() => window.__mapCase.holdFor('right'));
-  const inHand = await waitFor("the case in the guest's hand on the host's page", async () => {
-    const s = await host.page.evaluate(() => window.__mapCase.state());
-    return s.holder === 'crew-right' ? s : null;
-  }, 8000).catch(() => null);
-  check(`The map case in the guest's hand is drawn in its hand on the host's page (${label})`, inHand !== null,
-    JSON.stringify(await host.page.evaluate(() => window.__mapCase.state())));
+  const inHand = await waitFor(
+    "the case in the guest's hand on the host's page",
+    async () => {
+      const s = await host.page.evaluate(() => window.__mapCase.state());
+      return s.holder === 'crew-right' ? s : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The map case in the guest's hand is drawn in its hand on the host's page (${label})`,
+    inHand !== null,
+    JSON.stringify(await host.page.evaluate(() => window.__mapCase.state())),
+  );
   await guest.page.evaluate(() => window.__mapCase.touch(100, -300));
-  const ordered = await waitFor('the order on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
-    return h.goal?.[0] === 100 && h.goal?.[1] === -300 && g.goal?.[0] === 100 && h.lastSign.startsWith('Commander: Driver, go to') ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's touch on the map is an order the host's page shows, the spot pencilled on both maps (${label})`, ordered !== null,
-    JSON.stringify(ordered ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  const ordered = await waitFor(
+    'the order on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
+      return h.goal?.[0] === 100 && h.goal?.[1] === -300 && g.goal?.[0] === 100 && h.lastSign.startsWith('Commander: Driver, go to')
+        ? { h, g }
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's touch on the map is an order the host's page shows, the spot pencilled on both maps (${label})`,
+    ordered !== null,
+    JSON.stringify(ordered ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))),
+  );
   // Realistic map orders (1 December 2026): the guest's fix and goal, the leg ordered on the host's page and pencilled on both from the fix.
   await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-1'));
   await guest.page.evaluate(() => (window.__mapCase.touch(0, -100), window.__mapCase.touch(0, -400)));
-  const leg = await waitFor('the leg on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
-    return h.from?.[1] === -100 && h.goal?.[1] === -400 && g.from?.[1] === -100 && /^Commander: Driver, go to \d{6}: steer 000°, 300 m$/.test(h.lastSign) ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`Realistic map orders: the guest's fix and goal reach the host as the leg between them, pencilled on both maps (${label})`, leg !== null,
-    JSON.stringify(leg ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))));
+  const leg = await waitFor(
+    'the leg on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state())));
+      return h.from?.[1] === -100 &&
+        h.goal?.[1] === -400 &&
+        g.from?.[1] === -100 &&
+        /^Commander: Driver, go to \d{6}: steer 000°, 300 m$/.test(h.lastSign)
+        ? { h, g }
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `Realistic map orders: the guest's fix and goal reach the host as the leg between them, pencilled on both maps (${label})`,
+    leg !== null,
+    JSON.stringify(leg ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__navigator.state()))))),
+  );
   await guest.page.evaluate(() => window.__gameMenu.click('row-mapnav-0'));
   await guest.page.evaluate(() => window.__mapCase.holdFor(null));
-  const putBack = await waitFor("the case back on its clips on the host's page", async () => (await host.page.evaluate(() => window.__mapCase.state())).holder === null, 8000).catch(() => false);
+  const putBack = await waitFor(
+    "the case back on its clips on the host's page",
+    async () => (await host.page.evaluate(() => window.__mapCase.state())).holder === null,
+    8000,
+  ).catch(() => false);
   check(`Let go on the guest's page, the case goes back to its clips on the host's (${label})`, putBack === true);
 }
 
@@ -1551,16 +2377,32 @@ async function reportChecks(host, guest, label) {
   const report = (p) => p.page.evaluate(() => window.__report.state());
   const place = (x, z) => host.page.evaluate(([x, z]) => window.__drive.place(x, z, 0), [x, z]);
   await guest.page.evaluate(() => window.__report.march('ambush'));
-  const started = await waitFor('the march on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map(report));
-    const b = await guest.page.evaluate(() => window.__crewBoard.text());
-    return h.mission === 'ambush' && h.march && g.mission === 'ambush' && g.march && g.lastSign.startsWith('Approach march') && b.objective === 'Approach march: Ambush a column' ? { h, g } : null;
-  }, 60000).catch(() => null);
-  check(`The guest's March starts the host's approach march: the briefing and the board on the guest's page (${label})`, started !== null,
-    JSON.stringify(started ?? (await Promise.all([host, guest].map(report)))));
+  const started = await waitFor(
+    'the march on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(report));
+      const b = await guest.page.evaluate(() => window.__crewBoard.text());
+      return h.mission === 'ambush' &&
+        h.march &&
+        g.mission === 'ambush' &&
+        g.march &&
+        g.lastSign.startsWith('Approach march') &&
+        b.objective === 'Approach march: Ambush a column'
+        ? { h, g }
+        : null;
+    },
+    60000,
+  ).catch(() => null);
+  check(
+    `The guest's March starts the host's approach march: the briefing and the board on the guest's page (${label})`,
+    started !== null,
+    JSON.stringify(started ?? (await Promise.all([host, guest].map(report)))),
+  );
   const [, slZ] = await host.page.evaluate(() => window.__report.sl());
   await place(0, slZ + 8);
-  await waitFor('the tank short of the SL', async () => (await host.page.evaluate(() => window.__drive.state().z)) > slZ, 4000).catch(() => null);
+  await waitFor('the tank short of the SL', async () => (await host.page.evaluate(() => window.__drive.state().z)) > slZ, 4000).catch(
+    () => null,
+  );
   await new Promise((r) => setTimeout(r, 500));
   await place(0, slZ - 8);
   await waitFor('the SL crossed', async () => (await report(host)).slAt >= 0, 8000).catch(() => null);
@@ -1569,28 +2411,48 @@ async function reportChecks(host, guest, label) {
     await place(x, z);
     await waitFor(`RP${k + 1} passed`, async () => (await report(host)).next === k + 1, 8000).catch(() => null);
   }
-  const passed = await waitFor('RP2 passed on the guest\'s page', async () => {
-    const g = await report(guest);
-    const map = await guest.page.evaluate(() => window.__mapCase.state().route);
-    const b = await guest.page.evaluate(() => window.__crewBoard.text());
-    return g.next === 2 && g.slAt >= 0 && map?.sl.crossed && map.points[1].done && b.calls.some((c) => c.text.startsWith('Passing RP2')) ? g : null;
-  }, 10000).catch(() => null);
-  check(`The host's tank over the SL and on RP1 and RP2 reports them on the guest's board and ticks its map (${label})`, passed !== null,
-    JSON.stringify(await Promise.all([host, guest].map(report))));
+  const passed = await waitFor(
+    "RP2 passed on the guest's page",
+    async () => {
+      const g = await report(guest);
+      const map = await guest.page.evaluate(() => window.__mapCase.state().route);
+      const b = await guest.page.evaluate(() => window.__crewBoard.text());
+      return g.next === 2 && g.slAt >= 0 && map?.sl.crossed && map.points[1].done && b.calls.some((c) => c.text.startsWith('Passing RP2'))
+        ? g
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The host's tank over the SL and on RP1 and RP2 reports them on the guest's board and ticks its map (${label})`,
+    passed !== null,
+    JSON.stringify(await Promise.all([host, guest].map(report))),
+  );
   const [px, pz] = await host.page.evaluate(() => window.__report.at(2));
   await place(px, pz);
-  const inPlace = await waitFor('the ambush begun on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__ambush.state().phase)));
-    const r = await report(guest);
-    return h === 'on' && g === 'on' && r.next === 3 && !r.march ? r : null;
-  }, 10000).catch(() => null);
-  check(`In position at RP3 the ambush begins on both pages where the tank stands (${label})`, inPlace !== null,
-    JSON.stringify(await Promise.all([host, guest].map(report))));
+  const inPlace = await waitFor(
+    'the ambush begun on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__ambush.state().phase)));
+      const r = await report(guest);
+      return h === 'on' && g === 'on' && r.next === 3 && !r.march ? r : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `In position at RP3 the ambush begins on both pages where the tank stands (${label})`,
+    inPlace !== null,
+    JSON.stringify(await Promise.all([host, guest].map(report))),
+  );
   await guest.page.evaluate(() => window.__ambush.stop());
-  const stopped = await waitFor('the route gone on both', async () => {
-    const [h, g] = await Promise.all([host, guest].map(report));
-    return h.mission === '' && g.mission === '' ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const stopped = await waitFor(
+    'the route gone on both',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map(report));
+      return h.mission === '' && g.mission === '' ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Stop ends the ambush and the route goes from both pages (${label})`, stopped !== null);
   // Back to the training area for the checks after.
   await bothOn(host, guest, 'training').catch(() => null);
@@ -1615,50 +2477,83 @@ async function enemyTankChecks(host, guest, label) {
     window.__drive.place(0, 0, 0);
     window.__enemy.start(2, 'tanks');
   });
-  const started = await waitFor('both pages to draw the tanks driving', async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    return g.present[A] && g.guns[A].drawn && g.guns[B].drawn && !g.faceOff[A] && g.guns[A].moving && h.guns[A].along > 2 ? { h, g } : null;
-  }, 10000).catch(() => null);
+  const started = await waitFor(
+    'both pages to draw the tanks driving',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      return g.present[A] && g.guns[A].drawn && g.guns[B].drawn && !g.faceOff[A] && g.guns[A].moving && h.guns[A].along > 2
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
   const [h1, g1] = await Promise.all([enemy(host), enemy(guest)]);
   const apart = Math.hypot(h1.guns[A].x - g1.guns[A].x, h1.guns[A].z - g1.guns[A].z);
-  check(`The host's enemy tanks drive on both pages, drawn within a few metres of each other (${label})`, started !== null && apart < 6,
-    `tank A ${apart.toFixed(1)} m apart (host ${h1.guns[A].along.toFixed(1)} m along, guest ${g1.guns[A].along.toFixed(1)} m)`);
+  check(
+    `The host's enemy tanks drive on both pages, drawn within a few metres of each other (${label})`,
+    started !== null && apart < 6,
+    `tank A ${apart.toFixed(1)} m apart (host ${h1.guns[A].along.toFixed(1)} m along, guest ${g1.guns[A].along.toFixed(1)} m)`,
+  );
 
   await guest.page.evaluate(() => window.__enemy.meetTank(1));
-  const met = await waitFor("the guest's Meet B on both pages", async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return Math.abs(t.z + 300) < 1 && h.guns[B].sees && !g.guns[B].moving ? { h, g } : null;
-  }, 15000).catch(() => null);
-  check(`The guest's Meet B parks the tank where tank B sees it, and tank B halts on both pages (${label})`, met !== null,
-    met ? '' : JSON.stringify((await enemy(guest)).guns[B]));
+  const met = await waitFor(
+    "the guest's Meet B on both pages",
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return Math.abs(t.z + 300) < 1 && h.guns[B].sees && !g.guns[B].moving ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The guest's Meet B parks the tank where tank B sees it, and tank B halts on both pages (${label})`,
+    met !== null,
+    met ? '' : JSON.stringify((await enemy(guest)).guns[B]),
+  );
   await host.page.evaluate((i) => window.__enemy.hold(i, true), B);
 
   const records = (p) => p.page.evaluate(() => window.__firing.records());
   const before = (await records(host)).length;
-  await guest.page.evaluate((t) => {
-    window.__loading.loadNow('ap');
-    window.__firing.aimAt(t, 'ap');
-  }, (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B);
-  await waitFor('the host to draw the gun laid on tank B', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
-    return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
-  }, 8000).catch(() => null);
+  await guest.page.evaluate(
+    (t) => {
+      window.__loading.loadNow('ap');
+      window.__firing.aimAt(t, 'ap');
+    },
+    (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B,
+  );
+  await waitFor(
+    'the host to draw the gun laid on tank B',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
+      return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__turret.pullTrigger());
-  const out = await waitFor('tank B knocked out on both pages', async () => {
-    const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
-    return !h.alive[B] && !g.alive[B] && g.faceOff[B] ? { h, g } : null;
-  }, 15000).catch(() => null);
+  const out = await waitFor(
+    'tank B knocked out on both pages',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      return !h.alive[B] && !g.alive[B] && g.faceOff[B] ? { h, g } : null;
+    },
+    15000,
+  ).catch(() => null);
   const record = (await records(host))[before];
-  check(`The guest gunner's AP on tank B knocks it out on both pages (${label})`,
+  check(
+    `The guest gunner's AP on tank B knocks it out on both pages (${label})`,
     out !== null && record?.counted === (await guest.page.evaluate(() => window.__firing.enemyFirst)) + B && out.g.alive[A],
-    `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`);
+    `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`,
+  );
 
   await host.page.evaluate(() => window.__enemy.stop('tanks'));
-  const stopped = await waitFor('the tanks gone on both pages', async () => {
-    const g = await enemy(guest);
-    return !g.present[A] && !g.present[B] && !g.guns[A].drawn && !g.guns[B].drawn && g.faceOff[B] ? g : null;
-  }, 8000).catch(() => null);
+  const stopped = await waitFor(
+    'the tanks gone on both pages',
+    async () => {
+      const g = await enemy(guest);
+      return !g.present[A] && !g.present[B] && !g.guns[A].drawn && !g.guns[B].drawn && g.faceOff[B] ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`Stop takes the enemy tanks away on both pages (${label})`, stopped !== null);
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
@@ -1674,36 +2569,57 @@ async function enemyTankChecks(host, guest, label) {
 async function damageChecks(host, guest, label) {
   const damage = (p) => p.page.evaluate(() => window.__damage.state());
   await host.page.evaluate(() => window.__damage.test('turret'));
-  await waitFor("the guest to hear the traverse is out", async () => (await damage(guest)).traverse, 8000).catch(() => null);
+  await waitFor('the guest to hear the traverse is out', async () => (await damage(guest)).traverse, 8000).catch(() => null);
   const yaw0 = await guest.page.evaluate(() => window.__turret.state().yaw);
   await guest.page.evaluate(() => window.__turret.set({ traverse: 1 }));
   await new Promise((r) => setTimeout(r, 1500));
   const yaw1 = await guest.page.evaluate(() => window.__turret.state().yaw);
   await guest.page.evaluate(() => window.__turret.set(null));
-  check(`The host's turret hit knocks out the guest gunner's power traverse (${label})`, (await damage(guest)).traverse && Math.abs(yaw1 - yaw0) < 1e-3,
-    `turned ${(yaw1 - yaw0).toFixed(4)} rad`);
+  check(
+    `The host's turret hit knocks out the guest gunner's power traverse (${label})`,
+    (await damage(guest)).traverse && Math.abs(yaw1 - yaw0) < 1e-3,
+    `turned ${(yaw1 - yaw0).toFixed(4)} rad`,
+  );
 
   await guest.page.evaluate(() => window.__damage.test('crew'));
-  const wound = await waitFor('the gunner wounded on both pages', async () => {
-    const [h, g] = await Promise.all([damage(host), damage(guest)]);
-    return h.gunner === 1 && g.gunner === 1 && g.dark > 0 ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's own practice hit wounds the gunner on both pages, the red over the guest's eyes only (${label})`,
-    wound !== null && wound.h.dark === 0, wound ? `guest dark ${wound.g.dark.toFixed(2)}, host dark ${wound.h.dark}` : JSON.stringify(await damage(guest)));
+  const wound = await waitFor(
+    'the gunner wounded on both pages',
+    async () => {
+      const [h, g] = await Promise.all([damage(host), damage(guest)]);
+      return h.gunner === 1 && g.gunner === 1 && g.dark > 0 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's own practice hit wounds the gunner on both pages, the red over the guest's eyes only (${label})`,
+    wound !== null && wound.h.dark === 0,
+    wound ? `guest dark ${wound.g.dark.toFixed(2)}, host dark ${wound.h.dark}` : JSON.stringify(await damage(guest)),
+  );
 
-  await host.page.evaluate(() => { window.__damage.test('engine'); window.__damage.test('engine'); });
-  const dead = await waitFor('the engine stopped on both pages', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__drive.state())));
-    return !h.running && !g.running && g.stallCause === 'hit' && (await damage(guest)).engine === 2 ? g : null;
-  }, 8000).catch(() => null);
+  await host.page.evaluate(() => {
+    window.__damage.test('engine');
+    window.__damage.test('engine');
+  });
+  const dead = await waitFor(
+    'the engine stopped on both pages',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__drive.state())));
+      return !h.running && !g.running && g.stallCause === 'hit' && (await damage(guest)).engine === 2 ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`Two engine hits on the host stop the engine on both pages (${label})`, dead !== null);
 
   await guest.page.evaluate(() => window.__damage.repair());
-  const mended = await waitFor('repaired on both pages', async () => {
-    const [h, g] = await Promise.all([damage(host), damage(guest)]);
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return h.hits === 0 && g.hits === 0 && !g.traverse && t.running ? g : null;
-  }, 8000).catch(() => null);
+  const mended = await waitFor(
+    'repaired on both pages',
+    async () => {
+      const [h, g] = await Promise.all([damage(host), damage(guest)]);
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return h.hits === 0 && g.hits === 0 && !g.traverse && t.running ? g : null;
+    },
+    8000,
+  ).catch(() => null);
   check(`The guest's Repair mends it all on both pages, the engine running again (${label})`, mended !== null);
 }
 
@@ -1717,46 +2633,87 @@ async function damageChecks(host, guest, label) {
 async function runChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   await guest.page.evaluate(() => window.__rangeRun.start());
-  const started = await waitFor('both pages to run the same run', async () => {
-    const [h, g] = await Promise.all([run(host), run(guest)]);
-    return h.phase === 'running' && g.phase === 'running' && h.id === g.id && h.id > 0 ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const started = await waitFor(
+    'both pages to run the same run',
+    async () => {
+      const [h, g] = await Promise.all([run(host), run(guest)]);
+      return h.phase === 'running' && g.phase === 'running' && h.id === g.id && h.id > 0 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
-  check(`The guest's Start begins a run on the host, the tank back at the start (${label})`,
+  check(
+    `The guest's Start begins a run on the host, the tank back at the start (${label})`,
     started !== null && Math.hypot(tank.x, tank.z) < 0.5,
-    started ? `run ${started.h.id}, clocks ${started.h.clock.toFixed(2)} / ${started.g.clock.toFixed(2)} s` : JSON.stringify(await Promise.all([run(host), run(guest)])));
+    started
+      ? `run ${started.h.id}, clocks ${started.h.clock.toFixed(2)} / ${started.g.clock.toFixed(2)} s`
+      : JSON.stringify(await Promise.all([run(host), run(guest)])),
+  );
   // The clock counts in from about -3 s and a page moves it on by no more than a frame's worth at a time: at three
   // frames a second it takes 8 s to pass 0.5 s, so give it time. What is judged is that the two pages agree.
   await waitFor('the clock to run', async () => (await run(host)).clock > 0.5, 30000).catch(() => null);
   const [h1, g1] = await Promise.all([run(host), run(guest)]);
-  check(`Both pages' run clocks agree (${label})`, h1.clock > 0 && Math.abs(h1.clock - g1.clock) < 0.4,
-    `host ${h1.clock.toFixed(2)} s, guest ${g1.clock.toFixed(2)} s`);
+  check(
+    `Both pages' run clocks agree (${label})`,
+    h1.clock > 0 && Math.abs(h1.clock - g1.clock) < 0.4,
+    `host ${h1.clock.toFixed(2)} s, guest ${g1.clock.toFixed(2)} s`,
+  );
 
   // The host drives: its Ready to fire has the gunner's page lay and load.
   await host.page.evaluate(() => window.__rangeRun.ready(1));
-  const ready = await waitFor('the gunner laid and loaded', async () => guest.page.evaluate(() => window.__rangeRun.pending === -1 && window.__loading.state().loaded && window.__firing.predict().target === 1), 10000).catch(() => false);
-  check(`The driver's Ready to fire has the gunner's page lay the gun on the 250 m target and load it (${label})`, ready,
-    `gunner loaded ${await guest.page.evaluate(() => window.__loading.state().loaded)}, would: ${await guest.page.evaluate(() => window.__firing.predict().line)}`);
-  await waitFor('the host to draw the gun laid', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
-    return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
-  }, 8000).catch(() => null);
+  const ready = await waitFor(
+    'the gunner laid and loaded',
+    async () =>
+      guest.page.evaluate(
+        () => window.__rangeRun.pending === -1 && window.__loading.state().loaded && window.__firing.predict().target === 1,
+      ),
+    10000,
+  ).catch(() => false);
+  check(
+    `The driver's Ready to fire has the gunner's page lay the gun on the 250 m target and load it (${label})`,
+    ready,
+    `gunner loaded ${await guest.page.evaluate(() => window.__loading.state().loaded)}, would: ${await guest.page.evaluate(() => window.__firing.predict().line)}`,
+  );
+  await waitFor(
+    'the host to draw the gun laid',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__turret.state())));
+      return Math.abs(h.yaw - g.yaw) < 1e-4 && Math.abs(h.elevation - g.elevation) < 1e-4;
+    },
+    8000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__turret.pullTrigger());
-  const counted = await waitFor('both pages to count the hit', async () => {
-    const [h, g] = await Promise.all([run(host), run(guest)]);
-    // The flags are drawn on the next frame after the run event lands: wait for that too.
-    const up = await guest.page.evaluate(() => window.__rangeRun.flags()[1]);
-    return h.targets === 1 && g.targets === 1 && g.hitAt[1] >= 0 && up ? { h, g } : null;
-  }, 10000).catch(() => null);
+  const counted = await waitFor(
+    'both pages to count the hit',
+    async () => {
+      const [h, g] = await Promise.all([run(host), run(guest)]);
+      // The flags are drawn on the next frame after the run event lands: wait for that too.
+      const up = await guest.page.evaluate(() => window.__rangeRun.flags()[1]);
+      return h.targets === 1 && g.targets === 1 && g.hitAt[1] >= 0 && up ? { h, g } : null;
+    },
+    10000,
+  ).catch(() => null);
   const flags = await guest.page.evaluate(() => window.__rangeRun.flags());
-  check(`The gunner's hit counts on the host and comes back: one target, its flag up, the run assisted (${label})`,
-    counted !== null && counted.h.shots === 1 && counted.g.shots === 1 && counted.h.assisted && counted.g.assisted && flags.join() === 'false,true,false',
-    counted ? `host ${counted.h.line}; guest ${counted.g.line}; flags ${flags.join(', ')}` : JSON.stringify(await Promise.all([run(host), run(guest)])));
+  check(
+    `The gunner's hit counts on the host and comes back: one target, its flag up, the run assisted (${label})`,
+    counted !== null &&
+      counted.h.shots === 1 &&
+      counted.g.shots === 1 &&
+      counted.h.assisted &&
+      counted.g.assisted &&
+      flags.join() === 'false,true,false',
+    counted
+      ? `host ${counted.h.line}; guest ${counted.g.line}; flags ${flags.join(', ')}`
+      : JSON.stringify(await Promise.all([run(host), run(guest)])),
+  );
 
   await host.page.evaluate(() => window.__rangeRun.stop());
   const stopped = await waitFor('the guest to see the run stop', async () => (await run(guest)).phase === 'idle', 8000).catch(() => false);
   check(`Stop ends the run on both pages (${label})`, stopped, `guest ${(await run(guest)).line}`);
-  await guest.page.evaluate(() => { window.__loading.reset(); window.__turret.forward(); });
+  await guest.page.evaluate(() => {
+    window.__loading.reset();
+    window.__turret.forward();
+  });
 }
 
 /**
@@ -1779,10 +2736,16 @@ async function bothOn(host, guest, id, asker = host) {
   const maps = () => Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())));
   const [now] = await maps();
   if (now.id !== id || now.phase !== 'shown') await asker.page.evaluate((to) => window.__map.go(to), id);
-  return waitFor(`both pages on the ${id} map`, async () => {
-    const [h, g] = await maps();
-    return h.id === id && g.id === id && h.phase === 'shown' && g.phase === 'shown' && h.gen === g.gen && h.guestReady >= h.gen ? { h, g } : null;
-  }, 30000);
+  return waitFor(
+    `both pages on the ${id} map`,
+    async () => {
+      const [h, g] = await maps();
+      return h.id === id && g.id === id && h.phase === 'shown' && g.phase === 'shown' && h.gen === g.gen && h.guestReady >= h.gen
+        ? { h, g }
+        : null;
+    },
+    30000,
+  );
 }
 
 /**
@@ -1806,23 +2769,42 @@ async function mapChecks(host, guest, label) {
   });
   const there = await bothOn(host, guest, 'biathlon').catch(() => null);
   // The map can say 'shown' a frame before the seat's fade (SeatSystem runs before MapSystem) has cleared: wait for it.
-  await waitFor('the guest\'s view to clear', () => guest.page.evaluate(() => window.__seats.fade === 0), 3000).catch(() => null);
-  const watched = await guest.page.evaluate(() => (clearInterval(window.__mapWatch.timer), { ...window.__mapWatch, fade: window.__seats.fade }));
-  check(`The guest's whole view fades to black with "Loading the biathlon ground" in it, no board, and clears again (${label})`,
+  await waitFor("the guest's view to clear", () => guest.page.evaluate(() => window.__seats.fade === 0), 3000).catch(() => null);
+  const watched = await guest.page.evaluate(
+    () => (clearInterval(window.__mapWatch.timer), { ...window.__mapWatch, fade: window.__seats.fade }),
+  );
+  check(
+    `The guest's whole view fades to black with "Loading the biathlon ground" in it, no board, and clears again (${label})`,
     watched.darkest >= 0.5 && /^Loading the biathlon ground$/.test(watched.words) && !watched.board && watched.fade === 0,
-    `guest: darkest ${watched.darkest.toFixed(2)}, words "${watched.words}", board ${watched.board}, now ${watched.fade.toFixed(2)}`);
-  const seen = await waitFor("the guest to see the tank at the biathlon ground's start", async () => {
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
-  }, 8000).catch(() => null);
-  check(`The host's switch to the biathlon ground takes the guest with it, the guest ready and the tank at its start on both pages (${label})`,
-    there !== null && seen !== null && there.h.gen === before.gen + 1 && there.g.fixtures.join() === 'course' && there.g.version === there.h.version,
-    there ? `switch ${there.h.gen}, guest on ${there.g.id} (ready ${there.h.guestReady}), guest sees the tank at ${seen ? `${seen.x.toFixed(1)}, ${seen.z.toFixed(1)}` : 'the old place'}`
-      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+    `guest: darkest ${watched.darkest.toFixed(2)}, words "${watched.words}", board ${watched.board}, now ${watched.fade.toFixed(2)}`,
+  );
+  const seen = await waitFor(
+    "the guest to see the tank at the biathlon ground's start",
+    async () => {
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The host's switch to the biathlon ground takes the guest with it, the guest ready and the tank at its start on both pages (${label})`,
+    there !== null &&
+      seen !== null &&
+      there.h.gen === before.gen + 1 &&
+      there.g.fixtures.join() === 'course' &&
+      there.g.version === there.h.version,
+    there
+      ? `switch ${there.h.gen}, guest on ${there.g.id} (ready ${there.h.guestReady}), guest sees the tank at ${seen ? `${seen.x.toFixed(1)}, ${seen.z.toFixed(1)}` : 'the old place'}`
+      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))),
+  );
   const back = await bothOn(host, guest, 'training', guest).catch(() => null);
-  check(`The guest's Maps choice asks the host, and both pages go back to the training area together (${label})`,
+  check(
+    `The guest's Maps choice asks the host, and both pages go back to the training area together (${label})`,
     back !== null && there !== null && back.h.gen === there.h.gen + 1 && back.g.repeats,
-    back ? `switch ${back.h.gen}` : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))));
+    back
+      ? `switch ${back.h.gen}`
+      : JSON.stringify(await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__map.state())))),
+  );
 }
 
 async function courseChecks(host, guest, label) {
@@ -1835,77 +2817,148 @@ async function courseChecks(host, guest, label) {
   // Up the course a few metres a hop (each short of a jump), across the start line.
   for (const s of [-3, 5]) {
     const frames = await host.page.evaluate(() => window.__course.frames);
-    await host.page.evaluate((at) => { const p = window.__course.pointAt(at); window.__drive.place(p.x, p.z, p.heading); }, s);
-    await waitFor('a frame after the move', async () => (await host.page.evaluate(() => window.__course.frames)) >= frames + 2, 10000).catch(() => null);
+    await host.page.evaluate((at) => {
+      const p = window.__course.pointAt(at);
+      window.__drive.place(p.x, p.z, p.heading);
+    }, s);
+    await waitFor(
+      'a frame after the move',
+      async () => (await host.page.evaluate(() => window.__course.frames)) >= frames + 2,
+      10000,
+    ).catch(() => null);
   }
-  const started = await waitFor('the guest to hear lap 1 start', async () => {
-    const [h, g] = await Promise.all([course(host), course(guest)]);
-    return h.started && g.started && g.note === 'Lap 1: go!' ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const started = await waitFor(
+    'the guest to hear lap 1 start',
+    async () => {
+      const [h, g] = await Promise.all([course(host), course(guest)]);
+      return h.started && g.started && g.note === 'Lap 1: go!' ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   const received = await guest.page.evaluate(() => window.__course.received);
-  check(`The host's crossing of the start line starts lap 1 on both pages (${label})`,
+  check(
+    `The host's crossing of the start line starts lap 1 on both pages (${label})`,
     started !== null && received > heard && started.g.laps === 0,
-    started ? `guest "${started.g.line}", ${received - heard} course events heard` : JSON.stringify(await Promise.all([course(host), course(guest)])));
+    started
+      ? `guest "${started.g.line}", ${received - heard} course events heard`
+      : JSON.stringify(await Promise.all([course(host), course(guest)])),
+  );
 
   // Practice → Biathlon → Line 2 from the guest: the tank parked through the host, and line practice there (its board flags).
   await guest.page.evaluate(() => window.__rangeRun.practise(1));
-  const inBox = await waitFor('both pages to show the tank halted in box 2', async () => {
-    const [h, g] = await Promise.all([course(host), course(guest)]);
-    return h.box === 1 && h.halted && g.box === 1 && g.halted ? { h, g } : null;
-  }, 10000).catch(() => null);
+  const inBox = await waitFor(
+    'both pages to show the tank halted in box 2',
+    async () => {
+      const [h, g] = await Promise.all([course(host), course(guest)]);
+      return h.box === 1 && h.halted && g.box === 1 && g.halted ? { h, g } : null;
+    },
+    10000,
+  ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
-  check(`The guest's Line 2 parks the tank in firing box 2 with the engine running, halted there on both pages (${label})`,
+  check(
+    `The guest's Line 2 parks the tank in firing box 2 with the engine running, halted there on both pages (${label})`,
     inBox !== null && tank.running && !inBox.g.started,
-    inBox ? `tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}, engine ${tank.running ? 'running' : 'off'}; guest "${inBox.g.line}"` : JSON.stringify(await Promise.all([course(host), course(guest)])));
-  const practice = await waitFor('both pages to show line 2 practice flags', async () => {
-    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ mode: window.__rangeRun.state().mode, flags: window.__rangeRun.boardFlags() }))));
-    return h.mode === 'line' && g.mode === 'line' && g.flags.join() === 'none,none,none,aim,none,none' ? { h, g } : null;
-  }, 8000).catch(() => null);
-  check(`The guest's Line 2 starts line practice on the host, and the guest sees line 2's left board flagged yellow (${label})`,
-    practice !== null, practice ? `guest ${practice.g.flags.join()}` : JSON.stringify(await guest.page.evaluate(() => ({ mode: window.__rangeRun.state().mode, flags: window.__rangeRun.boardFlags() }))));
+    inBox
+      ? `tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}, engine ${tank.running ? 'running' : 'off'}; guest "${inBox.g.line}"`
+      : JSON.stringify(await Promise.all([course(host), course(guest)])),
+  );
+  const practice = await waitFor(
+    'both pages to show line 2 practice flags',
+    async () => {
+      const [h, g] = await Promise.all(
+        [host, guest].map((p) => p.page.evaluate(() => ({ mode: window.__rangeRun.state().mode, flags: window.__rangeRun.boardFlags() }))),
+      );
+      return h.mode === 'line' && g.mode === 'line' && g.flags.join() === 'none,none,none,aim,none,none' ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The guest's Line 2 starts line practice on the host, and the guest sees line 2's left board flagged yellow (${label})`,
+    practice !== null,
+    practice
+      ? `guest ${practice.g.flags.join()}`
+      : JSON.stringify(await guest.page.evaluate(() => ({ mode: window.__rangeRun.state().mode, flags: window.__rangeRun.boardFlags() }))),
+  );
 
   // The going (F5.3d): a thrown track reaches the guest in the tank's packet, with the crew's sign (out of the mud the sink goes at once).
   await host.page.evaluate(() => window.__drive.going({ thrown: 1, refit: 40 }));
-  const going = await waitFor('the guest to see the thrown track', async () => {
-    const t = await guest.page.evaluate(() => ({ ...window.__drive.state(), sign: window.__drive.sign }));
-    return t.thrown === 1 && t.refit > 30 && /Left track thrown/.test(t.sign) ? t : null;
-  }, 8000).catch(() => null);
-  check(`A track thrown on the host's tank reaches the guest with its refit, and the guest's sign says so (${label})`,
-    going !== null, going ? `guest: thrown ${going.thrown}, refit ${going.refit} s, sign "${going.sign}"` : JSON.stringify(await guest.page.evaluate(() => {
-      const t = window.__drive.state();
-      return { thrown: t.thrown, refit: t.refit, sign: window.__drive.sign };
-    })));
+  const going = await waitFor(
+    'the guest to see the thrown track',
+    async () => {
+      const t = await guest.page.evaluate(() => ({ ...window.__drive.state(), sign: window.__drive.sign }));
+      return t.thrown === 1 && t.refit > 30 && /Left track thrown/.test(t.sign) ? t : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `A track thrown on the host's tank reaches the guest with its refit, and the guest's sign says so (${label})`,
+    going !== null,
+    going
+      ? `guest: thrown ${going.thrown}, refit ${going.refit} s, sign "${going.sign}"`
+      : JSON.stringify(
+          await guest.page.evaluate(() => {
+            const t = window.__drive.state();
+            return { thrown: t.thrown, refit: t.refit, sign: window.__drive.sign };
+          }),
+        ),
+  );
   await host.page.evaluate(() => window.__drive.going({ thrown: 0, refit: 0 }));
 
   // A fall off the bridge: the guest's view goes dark and clears again with the host's, and the guest hears the penalty. A page
   // drawn in software may step past the 0.6 s of full black, so any deep fade passes here; the XR test checks the black.
   await guest.page.evaluate(() => {
     const w = { darkest: 0, timer: 0 };
-    w.timer = setInterval(() => { w.darkest = Math.max(w.darkest, window.__seats.fade); }, 10);
+    w.timer = setInterval(() => {
+      w.darkest = Math.max(w.darkest, window.__seats.fade);
+    }, 10);
     window.__fallWatch = w;
   });
   await host.page.evaluate(() => {
     const { bridge, obstacles } = window.__course.layout();
     window.__drive.place(bridge.x + 0.9, bridge.z - 10, obstacles.bridge.heading);
   });
-  const fell = await waitFor('the guest to see the fall and its view clear again', async () => {
-    const g = await guest.page.evaluate(() => ({ ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade, fall: window.__drive.state().fall }));
-    return g.falls >= 1 && /\+30 s/.test(g.note) && g.darkest >= 0.5 && g.fade === 0 && g.fall === 0 ? g : null;
-    // The fall's 2.3 s run on the game clock, which moves a frame's worth at most at a time: at 390 ms a frame it takes
-    // the host and then the guest several seconds each (docs/testing.md, "A check must hold at any frame rate").
-  }, 30000).catch(() => null);
-  const guestFall = await guest.page.evaluate(() => (clearInterval(window.__fallWatch.timer), { ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade }));
-  check(`A fall off the bridge fades the guest's view to black and back with the host's, and the guest hears the +30 s (${label})`,
-    fell !== null, `guest: darkest ${guestFall.darkest.toFixed(2)}, now ${guestFall.fade.toFixed(2)}, falls ${guestFall.falls}, note "${guestFall.note}"`);
+  const fell = await waitFor(
+    'the guest to see the fall and its view clear again',
+    async () => {
+      const g = await guest.page.evaluate(() => ({
+        ...window.__course.state(),
+        darkest: window.__fallWatch.darkest,
+        fade: window.__seats.fade,
+        fall: window.__drive.state().fall,
+      }));
+      return g.falls >= 1 && /\+30 s/.test(g.note) && g.darkest >= 0.5 && g.fade === 0 && g.fall === 0 ? g : null;
+      // The fall's 2.3 s run on the game clock, which moves a frame's worth at most at a time: at 390 ms a frame it takes
+      // the host and then the guest several seconds each (docs/testing.md, "A check must hold at any frame rate").
+    },
+    30000,
+  ).catch(() => null);
+  const guestFall = await guest.page.evaluate(
+    () => (
+      clearInterval(window.__fallWatch.timer),
+      { ...window.__course.state(), darkest: window.__fallWatch.darkest, fade: window.__seats.fade }
+    ),
+  );
+  check(
+    `A fall off the bridge fades the guest's view to black and back with the host's, and the guest hears the +30 s (${label})`,
+    fell !== null,
+    `guest: darkest ${guestFall.darkest.toFixed(2)}, now ${guestFall.fade.toFixed(2)}, falls ${guestFall.falls}, note "${guestFall.note}"`,
+  );
 
   // Back to the training area and the range start as the later checks expect, the ranges fixed again, the engine as it was (the fall stopped it).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
   await bothOn(host, guest, 'training').catch(() => null);
-  await host.page.evaluate((running) => { window.__drive.engine(running ? 'start' : 'stop'); window.__drive.reset(); }, wasRunning);
-  await waitFor('the guest to see the tank back', async () => {
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return Math.hypot(t.x, t.z) < 0.5;
-  }, 8000).catch(() => null);
+  await host.page.evaluate((running) => {
+    window.__drive.engine(running ? 'start' : 'stop');
+    window.__drive.reset();
+  }, wasRunning);
+  await waitFor(
+    'the guest to see the tank back',
+    async () => {
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return Math.hypot(t.x, t.z) < 0.5;
+    },
+    8000,
+  ).catch(() => null);
 }
 
 /**
@@ -1926,61 +2979,144 @@ async function raceChecks(host, guest, label) {
   // The host picks this race's ranges, as in play (the pages load with them fixed).
   await host.page.evaluate(() => window.__rangeRun.pickRanges(true));
   await host.page.evaluate(() => window.__rangeRun.race());
-  const started = await waitFor('both pages to show the race with three rounds in the rack', async () => {
-    const [h, g, hp, gp, rounds] = await Promise.all([run(host), run(guest), places(host), places(guest), guest.page.evaluate(() => window.__rangeRun.rounds())]);
-    const three = (p) => p.filter((x) => x === 'rack').length === 3 && p.filter((x) => x === 'spent').length === 1;
-    return h.mode === 'biathlon' && h.phase === 'running' && g.mode === 'biathlon' && g.phase === 'running' && rounds === 3 && three(gp) && three(hp) ? { h, g } : null;
-  }, 10000).catch(() => null);
+  const started = await waitFor(
+    'both pages to show the race with three rounds in the rack',
+    async () => {
+      const [h, g, hp, gp, rounds] = await Promise.all([
+        run(host),
+        run(guest),
+        places(host),
+        places(guest),
+        guest.page.evaluate(() => window.__rangeRun.rounds()),
+      ]);
+      const three = (p) => p.filter((x) => x === 'rack').length === 3 && p.filter((x) => x === 'spent').length === 1;
+      return h.mode === 'biathlon' &&
+        h.phase === 'running' &&
+        g.mode === 'biathlon' &&
+        g.phase === 'running' &&
+        rounds === 3 &&
+        three(gp) &&
+        three(hp)
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
-  check(`The host's Start begins a race at the course's start on both pages, the guest gunner's rack holding three rounds on both (${label})`,
+  check(
+    `The host's Start begins a race at the course's start on both pages, the guest gunner's rack holding three rounds on both (${label})`,
     started !== null && Math.abs(tank.x - 320) < 0.5 && Math.abs(tank.z + 225) < 0.5,
-    started ? `guest "${started.g.line}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}` : JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host), gp: await places(guest) }));
+    started
+      ? `guest "${started.g.line}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`
+      : JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host), gp: await places(guest) }),
+  );
 
-  const placed = await waitFor("the guest's boards at the host's ranges", async () => {
-    const [h, g, hb, gb] = await Promise.all([
-      host.page.evaluate(() => window.__rangeRun.ranges()),
-      guest.page.evaluate(() => window.__rangeRun.ranges()),
-      host.page.evaluate(() => window.__course.layout().boards),
-      guest.page.evaluate(() => window.__course.layout().boards),
-    ]);
-    return JSON.stringify(h) === JSON.stringify(g) && hb.every((b, j) => Math.hypot(b.x - gb[j].x, b.z - gb[j].z) < 0.01) ? { h, g } : null;
-  }, 10000).catch(() => null);
-  check(`The host's race picks its lines' ranges (350–450 m, 450–550 m) and the guest's boards stand at them too (${label})`,
+  const placed = await waitFor(
+    "the guest's boards at the host's ranges",
+    async () => {
+      const [h, g, hb, gb] = await Promise.all([
+        host.page.evaluate(() => window.__rangeRun.ranges()),
+        guest.page.evaluate(() => window.__rangeRun.ranges()),
+        host.page.evaluate(() => window.__course.layout().boards),
+        guest.page.evaluate(() => window.__course.layout().boards),
+      ]);
+      return JSON.stringify(h) === JSON.stringify(g) && hb.every((b, j) => Math.hypot(b.x - gb[j].x, b.z - gb[j].z) < 0.01)
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The host's race picks its lines' ranges (350–450 m, 450–550 m) and the guest's boards stand at them too (${label})`,
     placed !== null && placed.h[0] >= 350 && placed.h[0] <= 450 && placed.h[1] >= 450 && placed.h[1] <= 550,
-    placed ? `${placed.h.join(' and ')} m` : JSON.stringify({ h: await host.page.evaluate(() => window.__rangeRun.ranges()), g: await guest.page.evaluate(() => window.__rangeRun.ranges()) }));
+    placed
+      ? `${placed.h.join(' and ')} m`
+      : JSON.stringify({
+          h: await host.page.evaluate(() => window.__rangeRun.ranges()),
+          g: await guest.page.evaluate(() => window.__rangeRun.ranges()),
+        }),
+  );
 
   await waitFor('Go', async () => (await run(host)).clock >= 0.2, 30000).catch(() => null);
   await host.page.evaluate(() => window.__rangeRun.readyLine(0));
-  const laid = await waitFor("the guest's page laid and loaded in box 1", async () => {
-    const [loaded, line] = await Promise.all([guest.page.evaluate(() => window.__loading.state().loaded), guest.page.evaluate(() => window.__rangeRun.lineNow())]);
-    return loaded && line === 0;
-  }, 15000).catch(() => false);
+  const laid = await waitFor(
+    "the guest's page laid and loaded in box 1",
+    async () => {
+      const [loaded, line] = await Promise.all([
+        guest.page.evaluate(() => window.__loading.state().loaded),
+        guest.page.evaluate(() => window.__rangeRun.lineNow()),
+      ]);
+      return loaded && line === 0;
+    },
+    15000,
+  ).catch(() => false);
   await guest.page.evaluate(() => window.__turret.pullTrigger());
-  const down = await waitFor('the board down on both pages, a round spent', async () => {
-    const [h, g, gc, hp, gf] = await Promise.all([run(host), run(guest), guest.page.evaluate(() => window.__rangeRun.covers()), places(host), guest.page.evaluate(() => window.__rangeRun.boardFlags())]);
-    // The guest's board flags (docs/biathlon-race.md): green over the board down, yellow moved on to the next.
-    return h.boardAt[0] >= 0 && g.boardAt[0] >= 0 && gc[0] && gf[0] === 'hit' && gf[1] === 'aim' && h.rounds === 2 && g.rounds === 2 && hp.filter((x) => x === 'spent').length === 2 ? { h, g } : null;
-  }, 10000).catch(() => null);
-  check(`The host's Ready line 1 has the guest gunner lay and load; the guest's round brings the board down (its flag green, the next yellow) and spends a round on both pages (${label})`,
+  const down = await waitFor(
+    'the board down on both pages, a round spent',
+    async () => {
+      const [h, g, gc, hp, gf] = await Promise.all([
+        run(host),
+        run(guest),
+        guest.page.evaluate(() => window.__rangeRun.covers()),
+        places(host),
+        guest.page.evaluate(() => window.__rangeRun.boardFlags()),
+      ]);
+      // The guest's board flags (docs/biathlon-race.md): green over the board down, yellow moved on to the next.
+      return h.boardAt[0] >= 0 &&
+        g.boardAt[0] >= 0 &&
+        gc[0] &&
+        gf[0] === 'hit' &&
+        gf[1] === 'aim' &&
+        h.rounds === 2 &&
+        g.rounds === 2 &&
+        hp.filter((x) => x === 'spent').length === 2
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The host's Ready line 1 has the guest gunner lay and load; the guest's round brings the board down (its flag green, the next yellow) and spends a round on both pages (${label})`,
     laid && down !== null && down.h.shots === 1,
-    down ? `host "${down.h.line}"` : `laid ${laid}; ${JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host) })}`);
+    down ? `host "${down.h.line}"` : `laid ${laid}; ${JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host) })}`,
+  );
 
   await guest.page.evaluate(() => window.__rangeRun.stop());
-  const stopped = await waitFor('the race over on both pages, the rack full', async () => {
-    const [h, g, gp, rounds] = await Promise.all([run(host), run(guest), places(guest), guest.page.evaluate(() => window.__rangeRun.rounds())]);
-    return h.phase === 'idle' && g.phase === 'idle' && rounds === null && gp.every((x) => x === 'rack') ? { h, g } : null;
-  }, 10000).catch(() => null);
-  check(`The guest's Stop ends the race on both pages, the rack full again (${label})`, stopped !== null,
-    stopped ? '' : JSON.stringify({ h: await run(host), g: await run(guest), gp: await places(guest) }));
+  const stopped = await waitFor(
+    'the race over on both pages, the rack full',
+    async () => {
+      const [h, g, gp, rounds] = await Promise.all([
+        run(host),
+        run(guest),
+        places(guest),
+        guest.page.evaluate(() => window.__rangeRun.rounds()),
+      ]);
+      return h.phase === 'idle' && g.phase === 'idle' && rounds === null && gp.every((x) => x === 'rack') ? { h, g } : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The guest's Stop ends the race on both pages, the rack full again (${label})`,
+    stopped !== null,
+    stopped ? '' : JSON.stringify({ h: await run(host), g: await run(guest), gp: await places(guest) }),
+  );
 
   // Back to the training area and the range start as the later checks expect, the ranges fixed again.
   await host.page.evaluate(() => window.__rangeRun.pickRanges(false));
   await bothOn(host, guest, 'training').catch(() => null);
-  await host.page.evaluate((running) => { if (!running) window.__drive.engine('stop'); window.__drive.reset(); window.__turret.forward(); }, wasRunning);
-  await waitFor('the guest to see the tank back', async () => {
-    const t = await guest.page.evaluate(() => window.__drive.state());
-    return Math.hypot(t.x, t.z) < 0.5;
-  }, 8000).catch(() => null);
+  await host.page.evaluate((running) => {
+    if (!running) window.__drive.engine('stop');
+    window.__drive.reset();
+    window.__turret.forward();
+  }, wasRunning);
+  await waitFor(
+    'the guest to see the tank back',
+    async () => {
+      const t = await guest.page.evaluate(() => window.__drive.state());
+      return Math.hypot(t.x, t.z) < 0.5;
+    },
+    8000,
+  ).catch(() => null);
 }
 
 /**
@@ -1990,45 +3126,84 @@ async function raceChecks(host, guest, label) {
  * tank ride on reduced bumps (the `comfort` event).
  */
 async function statsChecks(host, guest, label) {
-  const lastRun = (p) => p.page.evaluate(() => window.__stats.rows().filter((r) => r.kind === 'run').at(-1) ?? null);
-  const rows = await waitFor("both pages' rows with the crewmate's numbers", async () => {
-    const [h, g] = await Promise.all([lastRun(host), lastRun(guest)]);
-    return h && g && h.run === g.run && h.crew && g.crew ? { h, g } : null;
-  }, 8000).catch(() => null);
+  const lastRun = (p) =>
+    p.page.evaluate(
+      () =>
+        window.__stats
+          .rows()
+          .filter((r) => r.kind === 'run')
+          .at(-1) ?? null,
+    );
+  const rows = await waitFor(
+    "both pages' rows with the crewmate's numbers",
+    async () => {
+      const [h, g] = await Promise.all([lastRun(host), lastRun(guest)]);
+      return h && g && h.run === g.run && h.crew && g.crew ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
   const both = rows ?? { h: await lastRun(host), g: await lastRun(guest) };
-  const say = (r) => (r ? `run ${r.run} ${r.result}, ${r.shots} shots, driver ${r.driver.toFixed(1)} s, gunner ${r.gunner.toFixed(1)} s, crewmate ${r.crewmate}` +
-    (r.crew ? ` (driver ${r.crew.driver.toFixed(1)} s, gunner ${r.crew.gunner.toFixed(1)} s)` : ' (no crew numbers)') : 'no row');
-  check(`Each page writes the stopped run's row with its own and the crewmate's seat times (${label})`,
-    rows !== null && rows.h.result === 'stopped' && rows.g.result === 'stopped' && rows.h.shots === 1 && rows.g.shots === 1 &&
-      rows.h.crewmate === 'player' && rows.g.crewmate === 'player' && rows.h.driver > 0.5 && rows.g.gunner > 0.5 &&
-      rows.h.crew.gunner > 0.5 && rows.g.crew.driver > 0.5,
-    `host ${say(both.h)}; guest ${say(both.g)}`);
+  const say = (r) =>
+    r
+      ? `run ${r.run} ${r.result}, ${r.shots} shots, driver ${r.driver.toFixed(1)} s, gunner ${r.gunner.toFixed(1)} s, crewmate ${r.crewmate}` +
+        (r.crew ? ` (driver ${r.crew.driver.toFixed(1)} s, gunner ${r.crew.gunner.toFixed(1)} s)` : ' (no crew numbers)')
+      : 'no row';
+  check(
+    `Each page writes the stopped run's row with its own and the crewmate's seat times (${label})`,
+    rows !== null &&
+      rows.h.result === 'stopped' &&
+      rows.g.result === 'stopped' &&
+      rows.h.shots === 1 &&
+      rows.g.shots === 1 &&
+      rows.h.crewmate === 'player' &&
+      rows.g.crewmate === 'player' &&
+      rows.h.driver > 0.5 &&
+      rows.g.gunner > 0.5 &&
+      rows.h.crew.gunner > 0.5 &&
+      rows.g.crew.driver > 0.5,
+    `host ${say(both.h)}; guest ${say(both.g)}`,
+  );
 
   const bumps = (p) => p.page.evaluate(() => ({ bumps: window.__drive.bumps, crew: window.__drive.crewBumps }));
   await guest.page.evaluate(() => window.__gameMenu.click('row-bumps-1'));
-  const reduced = await waitFor('the host to ride on reduced bumps', async () => {
-    const [h, g] = await Promise.all([bumps(host), bumps(guest)]);
-    return h.bumps === 'reduced' && h.crew === 'reduced' && g.bumps === 'reduced' ? { h, g } : null;
-  }, 5000).catch(() => null);
+  const reduced = await waitFor(
+    'the host to ride on reduced bumps',
+    async () => {
+      const [h, g] = await Promise.all([bumps(host), bumps(guest)]);
+      return h.bumps === 'reduced' && h.crew === 'reduced' && g.bumps === 'reduced' ? { h, g } : null;
+    },
+    5000,
+  ).catch(() => null);
   await guest.page.evaluate(() => window.__gameMenu.click('row-bumps-0'));
   const full = await waitFor('the host back on full bumps', async () => (await bumps(host)).bumps === 'full', 5000).catch(() => false);
-  check(`The guest's Bumps → Reduced makes the host's tank ride on reduced bumps, and Full puts it back (${label})`, reduced !== null && full,
-    `host ${JSON.stringify(reduced?.h ?? await bumps(host))}, then ${full ? 'full' : 'still reduced'}`);
+  check(
+    `The guest's Bumps → Reduced makes the host's tank ride on reduced bumps, and Full puts it back (${label})`,
+    reduced !== null && full,
+    `host ${JSON.stringify(reduced?.h ?? (await bumps(host)))}, then ${full ? 'full' : 'still reduced'}`,
+  );
 }
 
 async function coatChecks(host, guest) {
   // Coat colours: each player's pick, told on connecting and on changing.
-  const colors = async () => Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ mine: window.__net.color, theirs: window.__net.remoteColor }))));
+  const colors = async () =>
+    Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ mine: window.__net.color, theirs: window.__net.remoteColor }))));
   const [h0, g0] = await colors();
   // The game menu's coat swatches pick a colour.
   const pick = (g0.mine + 1) % 8;
   await guest.page.evaluate((i) => window.__gameMenu.click(`coat-${i}`), pick);
-  const recolored = await waitFor('the host to see the new coat', async () => {
-    const [h] = await colors();
-    return h.theirs === pick ? h : null;
-  }, 3000).catch(() => null);
-  check('Each player sees the coat colour the other picked', h0.theirs === g0.mine && g0.theirs === h0.mine && recolored !== null,
-    `host sees ${h0.theirs} (guest wears ${g0.mine}), guest sees ${g0.theirs} (host wears ${h0.mine}), then ${recolored ? `host sees ${recolored.theirs}` : 'no change seen'}`);
+  const recolored = await waitFor(
+    'the host to see the new coat',
+    async () => {
+      const [h] = await colors();
+      return h.theirs === pick ? h : null;
+    },
+    3000,
+  ).catch(() => null);
+  check(
+    'Each player sees the coat colour the other picked',
+    h0.theirs === g0.mine && g0.theirs === h0.mine && recolored !== null,
+    `host sees ${h0.theirs} (guest wears ${g0.mine}), guest sees ${g0.theirs} (host wears ${h0.mine}), then ${recolored ? `host sees ${recolored.theirs}` : 'no change seen'}`,
+  );
 }
 
 /**
@@ -2053,25 +3228,37 @@ async function soloPageChecks(browser) {
       Object.defineProperty(navigator, 'xr', { value: Object.assign(xr, { addEventListener() {}, removeEventListener() {} }) });
     }
   });
-  const mic = (page) => page.evaluate(() => ({ text: document.getElementById('crew-mic').textContent, button: getComputedStyle(document.getElementById('crew-allow-mic')).display !== 'none',
-    open: window.__net.voice.micTrack !== null }));
+  const mic = (page) =>
+    page.evaluate(() => ({
+      text: document.getElementById('crew-mic').textContent,
+      button: getComputedStyle(document.getElementById('crew-allow-mic')).display !== 'none',
+      open: window.__net.voice.micTrack !== null,
+    }));
   const before = await mic(solo.page);
   if (before.button) {
     await solo.page.evaluate(() => document.getElementById('crew-allow-mic').click());
   }
-  const after = await waitFor('the microphone to be allowed', async () => {
-    const m = await mic(solo.page);
-    return m.text.startsWith('Microphone allowed') ? m : null;
-  }, 5000).catch(() => null);
-  check('A page asks for the microphone up front without keeping it open', after !== null && !after.button && !after.open,
-    `before: "${before.text}"${before.button ? ' with the Allow button' : ''}; after: ${after ? `"${after.text}", mic ${after.open ? 'open' : 'closed'}` : 'never allowed'}`);
+  const after = await waitFor(
+    'the microphone to be allowed',
+    async () => {
+      const m = await mic(solo.page);
+      return m.text.startsWith('Microphone allowed') ? m : null;
+    },
+    5000,
+  ).catch(() => null);
+  check(
+    'A page asks for the microphone up front without keeping it open',
+    after !== null && !after.button && !after.open,
+    `before: "${before.text}"${before.button ? ' with the Allow button' : ''}; after: ${after ? `"${after.text}", mic ${after.open ? 'open' : 'closed'}` : 'never allowed'}`,
+  );
 
   // The page's own Enter VR button stays once a crew is joined (the browser's
   // offer can be withdrawn then), and asks for a VR session.
-  const enterVr = () => solo.page.evaluate(() => {
-    const b = document.getElementById('crew-enter-vr');
-    return b !== null && getComputedStyle(b).display !== 'none';
-  });
+  const enterVr = () =>
+    solo.page.evaluate(() => {
+      const b = document.getElementById('crew-enter-vr');
+      return b !== null && getComputedStyle(b).display !== 'none';
+    });
   const shownSolo = await waitFor('the Enter VR button', enterVr, 5000).catch(() => false);
   // Di joins a crew of her own by typing its code on the start screen's keypad.
   await solo.page.evaluate(() => {
@@ -2082,30 +3269,61 @@ async function soloPageChecks(browser) {
     }
     s.click('start-join-go');
   });
-  const typed = await waitFor('Di waiting in the lobby', async () => ((await state(solo.page)) === 'waiting'
-    ? solo.page.evaluate(() => ({ page: window.__startScreen.page, status: window.__startScreen.text('start-crew-status'), title: window.__startScreen.text('start-crew-title'), url: location.search }))
-    : null), 10000).catch(() => null);
-  check('The start screen joins a crew typed on its keypad', typed !== null && typed.page === 'crew' && typed.title === 'Crew SWRT' &&
-    typed.status === 'Waiting for your crewmate.' && typed.url.includes('room=SWRT'), JSON.stringify(typed));
+  const typed = await waitFor(
+    'Di waiting in the lobby',
+    async () =>
+      (await state(solo.page)) === 'waiting'
+        ? solo.page.evaluate(() => ({
+            page: window.__startScreen.page,
+            status: window.__startScreen.text('start-crew-status'),
+            title: window.__startScreen.text('start-crew-title'),
+            url: location.search,
+          }))
+        : null,
+    10000,
+  ).catch(() => null);
+  check(
+    'The start screen joins a crew typed on its keypad',
+    typed !== null &&
+      typed.page === 'crew' &&
+      typed.title === 'Crew SWRT' &&
+      typed.status === 'Waiting for your crewmate.' &&
+      typed.url.includes('room=SWRT'),
+    JSON.stringify(typed),
+  );
   const shownInCrew = await enterVr();
   await solo.page.evaluate(() => document.getElementById('crew-enter-vr').click());
   const requests = await waitFor('a VR session request', () => solo.page.evaluate(() => window.__vrRequests), 3000).catch(() => 0);
-  check('The page has its own Enter VR button, kept after joining a crew', shownSolo && shownInCrew && requests > 0,
-    `shown ${shownSolo ? 'solo' : 'not solo'}, ${shownInCrew ? 'and' : 'but not'} in a crew; ${requests} session request(s) on click`);
+  check(
+    'The page has its own Enter VR button, kept after joining a crew',
+    shownSolo && shownInCrew && requests > 0,
+    `shown ${shownSolo ? 'solo' : 'not solo'}, ${shownInCrew ? 'and' : 'but not'} in a crew; ${requests} session request(s) on click`,
+  );
   // A PC browser (this one) isn't asked for WebXR Layers (sessionInitFor in src/vr-messages.ts).
   const vrOptions = await solo.page.evaluate(() => window.__vrOptions ?? null);
-  check('A PC VR request leaves out WebXR Layers and keeps the floor', vrOptions !== null &&
-    !vrOptions.optionalFeatures.includes('layers') && vrOptions.optionalFeatures.includes('local-floor'), JSON.stringify(vrOptions));
+  check(
+    'A PC VR request leaves out WebXR Layers and keeps the floor',
+    vrOptions !== null && !vrOptions.optionalFeatures.includes('layers') && vrOptions.optionalFeatures.includes('local-floor'),
+    JSON.stringify(vrOptions),
+  );
   // A refused request says why under the button, and the button can be pressed again.
-  const vrNote = await waitFor('the reason VR didn\'t start', () => solo.page.evaluate(() => {
-    const note = document.getElementById('crew-vr-status');
-    const b = document.getElementById('crew-enter-vr');
-    return note && getComputedStyle(note).display !== 'none' && note.textContent.startsWith("VR didn't start")
-      ? { text: note.textContent, disabled: b.disabled } : null;
-  }), 3000).catch(() => null);
-  check('A refused VR request says why on the crew panel',
+  const vrNote = await waitFor(
+    "the reason VR didn't start",
+    () =>
+      solo.page.evaluate(() => {
+        const note = document.getElementById('crew-vr-status');
+        const b = document.getElementById('crew-enter-vr');
+        return note && getComputedStyle(note).display !== 'none' && note.textContent.startsWith("VR didn't start")
+          ? { text: note.textContent, disabled: b.disabled }
+          : null;
+      }),
+    3000,
+  ).catch(() => null);
+  check(
+    'A refused VR request says why on the crew panel',
     vrNote !== null && vrNote.text.includes('No headset in this test') && !vrNote.disabled,
-    vrNote ? `"${vrNote.text}", button ${vrNote.disabled ? 'disabled' : 'ready'}` : 'no reason shown');
+    vrNote ? `"${vrNote.text}", button ${vrNote.disabled ? 'disabled' : 'ready'}` : 'no reason shown',
+  );
 
   // The game menu changes the frame rate straight away, and keeps the choice.
   const hz = await solo.page.evaluate(() => {
@@ -2113,12 +3331,19 @@ async function soloPageChecks(browser) {
     m.toggle(true);
     const before = m.selected('row-hz-2');
     m.click('row-hz-0');
-    return { label: m.text('row-hz-label'), lit90Before: before, lit72: m.selected('row-hz-0'), hz: window.__settings.hz,
-      stored: localStorage.getItem('track-barrel.settings') };
+    return {
+      label: m.text('row-hz-label'),
+      lit90Before: before,
+      lit72: m.selected('row-hz-0'),
+      hz: window.__settings.hz,
+      stored: localStorage.getItem('track-barrel.settings'),
+    };
   });
-  check('The game menu changes the frame rate straight away',
+  check(
+    'The game menu changes the frame rate straight away',
     hz.label === 'Frame rate (Hz)' && hz.lit90Before && hz.lit72 && hz.hz === 72 && hz.stored === 'hz=72',
-    JSON.stringify(hz));
+    JSON.stringify(hz),
+  );
   const height = await solo.page.evaluate(() => {
     const m = window.__gameMenu;
     // Down a step, back up, then up twice: the second stops at +5 cm, all a Sherman's roof leaves room for.
@@ -2126,16 +3351,22 @@ async function soloPageChecks(browser) {
     m.click('height-up');
     m.click('height-up');
     m.click('height-up');
-    const result = { shown: m.text('height-value'), raise: window.__body.state.choice.raise, pointLit: m.selected('height-own'),
-      stored: localStorage.getItem('track-barrel.settings') };
+    const result = {
+      shown: m.text('height-value'),
+      raise: window.__body.state.choice.raise,
+      pointLit: m.selected('height-own'),
+      stored: localStorage.getItem('track-barrel.settings'),
+    };
     m.click('height-own');
     result.backToPoint = window.__body.state.choice.raise === 0 && m.selected('height-own');
     m.toggle(false);
     return result;
   });
-  check('The game menu steps the eye height 5 cm at a time, keeps it, and goes back to the seat\'s eye point',
+  check(
+    "The game menu steps the eye height 5 cm at a time, keeps it, and goes back to the seat's eye point",
     height.shown === '+5 cm' && height.raise === 0.05 && !height.pointLit && height.stored === 'hz=72&raise=0.05' && height.backToPoint,
-    JSON.stringify(height));
+    JSON.stringify(height),
+  );
 
   // The start-up settings on the page's panel: turning shadows on saves the
   // choice in the browser and reloads the page with it.
@@ -2148,19 +3379,31 @@ async function soloPageChecks(browser) {
     solo.page.evaluate(() => document.getElementById('settings-save').click()),
   ]);
   await waitFor('the game to reload', async () => (await state(solo.page).catch(() => 'loading')) !== 'loading', 60000);
-  const saved = await solo.page.evaluate(() => ({ shadows: window.__settings.shadows, hz: window.__settings.hz, url: location.search,
-    stored: localStorage.getItem('track-barrel.settings'), shown: document.getElementById('setting-shadows').value }));
-  check('The start-up settings save a choice and reload the game with it, keeping the game menu\'s',
+  const saved = await solo.page.evaluate(() => ({
+    shadows: window.__settings.shadows,
+    hz: window.__settings.hz,
+    url: location.search,
+    stored: localStorage.getItem('track-barrel.settings'),
+    shown: document.getElementById('setting-shadows').value,
+  }));
+  check(
+    "The start-up settings save a choice and reload the game with it, keeping the game menu's",
     saved.shadows === true && saved.shown === '1' && saved.hz === 72 && !saved.url.includes('shadows') && saved.url.includes('name=Di'),
-    `shadows ${saved.shadows ? 'on' : 'off'} (menu shows ${saved.shown}), ${saved.hz} Hz, URL ${saved.url}, saved ${saved.stored}`);
+    `shadows ${saved.shadows ? 'on' : 'off'} (menu shows ${saved.shown}), ${saved.hz} Hz, URL ${saved.url}, saved ${saved.stored}`,
+  );
   await solo.context.close();
   // The refusal the fake headset above gives is logged as an error by design.
   return solo.errors.filter((m) => !m.includes('No headset in this test'));
 }
 
 /** Spike S10: what one player sees of the crewmate. */
-const crew = (page) => page.evaluate(() => ({ status: window.__crew.status, paused: window.__crew.paused,
-  signVisible: window.__crew.signVisible, message: window.__crew.message }));
+const crew = (page) =>
+  page.evaluate(() => ({
+    status: window.__crew.status,
+    paused: window.__crew.paused,
+    signVisible: window.__crew.signVisible,
+    message: window.__crew.message,
+  }));
 
 /** Make `page` look hidden (headset off or tab switched), or visible again, through the real visibilitychange path. */
 function setPageHidden(page, hidden) {
@@ -2172,10 +3415,14 @@ function setPageHidden(page, hidden) {
 
 /** Wait for `page`'s crew status to become `status`; returns what it saw then. */
 function waitForCrew(page, status, timeoutMs = 10000) {
-  return waitFor(`crew status ${status}`, async () => {
-    const c = await crew(page);
-    return c.status === status ? c : null;
-  }, timeoutMs).catch(() => null);
+  return waitFor(
+    `crew status ${status}`,
+    async () => {
+      const c = await crew(page);
+      return c.status === status ? c : null;
+    },
+    timeoutMs,
+  ).catch(() => null);
 }
 
 /**
@@ -2188,24 +3435,36 @@ async function lifecycleChecks(host, guest) {
   const away = await waitForCrew(host.page, 'away');
   if (process.env.SHOT_DIR) {
     await host.page.setViewportSize({ width: 960, height: 600 });
-    await host.page.evaluate(() => document.querySelectorAll("body > div:not(#scene-container)").forEach((e) => { e.style.display = "none"; }));
+    await host.page.evaluate(() =>
+      document.querySelectorAll('body > div:not(#scene-container)').forEach((e) => {
+        e.style.display = 'none';
+      }),
+    );
     await host.page.waitForTimeout(500);
     await host.page.screenshot({ path: `${process.env.SHOT_DIR}/crew-away.png` });
   }
-  check('A crewmate who steps away pauses the game, with a sign saying so',
+  check(
+    'A crewmate who steps away pauses the game, with a sign saying so',
     away !== null && away.paused && away.signVisible,
-    away ? `"${away.message}"` : 'host never saw the crewmate away');
+    away ? `"${away.message}"` : 'host never saw the crewmate away',
+  );
   await setPageHidden(guest.page, false);
   const back = await waitForCrew(host.page, 'together');
-  check('The game carries on when the crewmate is back', back !== null && !back.paused && !back.signVisible,
-    back ? `status ${back.status}` : 'never back');
+  check(
+    'The game carries on when the crewmate is back',
+    back !== null && !back.paused && !back.signVisible,
+    back ? `status ${back.status}` : 'never back',
+  );
 
   // Nothing arrives from the guest for 3 s (a frozen page or a dying network).
   await host.page.evaluate(() => window.__net.session.blackout(3000));
   const silent = await waitForCrew(host.page, 'silent', 5000);
   const recovered = await waitForCrew(host.page, 'together', 8000);
-  check('A crewmate who goes quiet pauses the game until packets flow again', silent !== null && silent.paused && recovered !== null,
-    silent ? `"${silent.message}"` : 'never reported silent');
+  check(
+    'A crewmate who goes quiet pauses the game until packets flow again',
+    silent !== null && silent.paused && recovered !== null,
+    silent ? `"${silent.message}"` : 'never reported silent',
+  );
 
   // The guest's connection fails: both get back into the room on their own.
   // Reconnecting can take under a second (under a frame, on a slow runner), so look at each side's status
@@ -2214,14 +3473,20 @@ async function lifecycleChecks(host, guest) {
   const started = Date.now();
   const mark = (page) => page.evaluate(() => window.__crew.changes);
   const [hostMark, guestMark] = [await mark(host.page), await mark(guest.page)];
-  const since = (page, from) => page.evaluate((n) => {
-    const { history, changes } = window.__crew;
-    return history.slice(Math.max(0, history.length - (changes - n)));
-  }, from);
+  const since = (page, from) =>
+    page.evaluate((n) => {
+      const { history, changes } = window.__crew;
+      return history.slice(Math.max(0, history.length - (changes - n)));
+    }, from);
   await guest.page.evaluate(() => window.__net.session.breakConnection());
   let reconnected = true;
-  await waitFor('both reconnected', async () => (await state(host.page)) === 'connected' && (await state(guest.page)) === 'connected', 30000)
-    .catch(() => { reconnected = false; });
+  await waitFor(
+    'both reconnected',
+    async () => (await state(host.page)) === 'connected' && (await state(guest.page)) === 'connected',
+    30000,
+  ).catch(() => {
+    reconnected = false;
+  });
   const seconds = (Date.now() - started) / 1000;
   const rejoins = await guest.page.evaluate(() => window.__net.session.rejoins);
   const after = reconnected ? await waitForCrew(host.page, 'together') : null;
@@ -2229,9 +3494,11 @@ async function lifecycleChecks(host, guest) {
   const hostSaw = await since(host.page, hostMark);
   const guestSaw = await since(guest.page, guestMark);
   const pausedOn = (seen) => seen.some((st) => st === 'reconnecting' || st === 'waiting');
-  check('A failed connection reconnects by itself and the game carries on',
+  check(
+    'A failed connection reconnects by itself and the game carries on',
     reconnected && rejoins >= 1 && pausedOn(hostSaw) && pausedOn(guestSaw) && after !== null,
-    `guest saw ${guestSaw.join(' > ')}, host saw ${hostSaw.join(' > ')}, back in ${seconds.toFixed(1)} s after ${rejoins} rejoin(s)`);
+    `guest saw ${guestSaw.join(' > ')}, host saw ${hostSaw.join(' > ')}, back in ${seconds.toFixed(1)} s after ${rejoins} rejoin(s)`,
+  );
 }
 
 /**
@@ -2259,23 +3526,35 @@ async function botChecks(browser) {
     }));
     return { ...onBot, ...onMine };
   };
-  const sat = (playerSeat, seat) => waitFor(`the bot in the ${seat}'s seat`, async () => {
-    const b = await botSeat();
-    // The bot looks about on its neck and, as gunner, leans in to the sight while it lays (F1.1b), so its
-    // head is within a lean of the eye point.
-    return b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
-    // Its head slides over from the other seat at 1.5 m/s of the bot's time, which moves on by at most 0.1 s a frame:
-    // at a frame every 0.44 s that is 1.7 m in 5 s, drawn on this page a buffer later. The four failures of 10 s
-    // (2026-12-01 to 12-15) all had the legs seated and the head on the line between the two seats' eyes.
-  }, 30000).catch(() => null);
+  const sat = (playerSeat, seat) =>
+    waitFor(
+      `the bot in the ${seat}'s seat`,
+      async () => {
+        const b = await botSeat();
+        // The bot looks about on its neck and, as gunner, leans in to the sight while it lays (F1.1b), so its
+        // head is within a lean of the eye point.
+        return b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
+        // Its head slides over from the other seat at 1.5 m/s of the bot's time, which moves on by at most 0.1 s a frame:
+        // at a frame every 0.44 s that is 1.7 m in 5 s, drawn on this page a buffer later. The four failures of 10 s
+        // (2026-12-01 to 12-15) all had the legs seated and the head on the line between the two seats' eyes.
+      },
+      30000,
+    ).catch(() => null);
   const gunning = await sat('driver', 'gunner');
-  check('Practice crewmate: sits in the gunner\'s seat while the player drives', gunning !== null, JSON.stringify(gunning ?? await botSeat()));
+  check(
+    "Practice crewmate: sits in the gunner's seat while the player drives",
+    gunning !== null,
+    JSON.stringify(gunning ?? (await botSeat())),
+  );
 
   // F5.13: the bot is a page like any other: it follows the player's switch to the biathlon ground, says it is ready, and comes back.
   const botMaps = await bothOn(me, bot, 'biathlon').catch(() => null);
   const botBack = botMaps ? await bothOn(me, bot, 'training').catch(() => null) : null;
-  check('Practice crewmate: follows a switch of map, says it has built it, and comes back with the player',
-    botMaps !== null && botBack !== null, botMaps ? `switches ${botMaps.h.gen} and ${botBack?.h.gen}` : JSON.stringify(await bot.page.evaluate(() => window.__map.state())));
+  check(
+    'Practice crewmate: follows a switch of map, says it has built it, and comes back with the player',
+    botMaps !== null && botBack !== null,
+    botMaps ? `switches ${botMaps.h.gen} and ${botBack?.h.gen}` : JSON.stringify(await bot.page.evaluate(() => window.__map.state())),
+  );
   await sat('driver', 'gunner');
 
   // F1.13: as gunner the bot loads, lays on the nearest target (the 100 m tank, from the start) and fires
@@ -2303,39 +3582,74 @@ async function botChecks(browser) {
     const forward = b.head ? Math.hypot(b.head[0] - b.eye[0], b.head[2] - b.eye[2]) : 0;
     if (forward > 0.08 && near(b.pivot, b.hip, 0.01) && b.stretch > 0.85 && b.stretch < 1.2 && b.neck < 0.27) lean.seen = true;
   };
-  const fired = await waitFor('the bot to hit a target', async () => {
-    await crewHolds();
-    await crewLean();
-    const lamp = await me.page.evaluate(() => window.__firingLamp.state());
-    if (lamp.look === 'lit' && lamp.loaded && lamp.handOnTrigger && !lamp.practice) lampSeen.litByHand = true;
-    const records = await me.page.evaluate(() => window.__firing.records());
-    return records.find((r) => r.id % 2 === 1 && r.kind === 'target') ?? null;
-  }, 120000).catch(() => null);
+  const fired = await waitFor(
+    'the bot to hit a target',
+    async () => {
+      await crewHolds();
+      await crewLean();
+      const lamp = await me.page.evaluate(() => window.__firingLamp.state());
+      if (lamp.look === 'lit' && lamp.loaded && lamp.handOnTrigger && !lamp.practice) lampSeen.litByHand = true;
+      const records = await me.page.evaluate(() => window.__firing.records());
+      return records.find((r) => r.id % 2 === 1 && r.kind === 'target') ?? null;
+    },
+    120000,
+  ).catch(() => null);
   const bot1 = await bot.page.evaluate(() => ({ ...window.__bot.gunning, status: window.__bot.status, holding: window.__bot.holding() }));
-  check('Practice crewmate: as gunner it loads, lays on the nearest target and hits it, the host deciding',
+  check(
+    'Practice crewmate: as gunner it loads, lays on the nearest target and hits it, the host deciding',
     fired !== null && fired.target === 0 && bot1.loads >= 1,
-    fired ? `"${fired.line}", bot ${JSON.stringify(bot1)}` : JSON.stringify({ bot: bot1, mine: await me.page.evaluate(() => window.__firing.records()) }));
-  const lampAfter = await waitFor("the driver's lamp to flash at the bot's shot", async () => {
-    const lamp = await me.page.evaluate(() => window.__firingLamp.state());
-    return lamp.flashes > lampSeen.flashes ? lamp : null;
-  }, 5000).catch(() => me.page.evaluate(() => window.__firingLamp.state()));
-  check("Firing lamp: the driver's lamp lights while the crewmate gunner's gun is loaded with its hand on a trigger, and flashes at its shot",
-    lampSeen.litByHand && lampAfter.flashes > lampSeen.flashes, `lit by its hand ${lampSeen.litByHand}, ${JSON.stringify(lampAfter)}`);
+    fired
+      ? `"${fired.line}", bot ${JSON.stringify(bot1)}`
+      : JSON.stringify({ bot: bot1, mine: await me.page.evaluate(() => window.__firing.records()) }),
+  );
+  const lampAfter = await waitFor(
+    "the driver's lamp to flash at the bot's shot",
+    async () => {
+      const lamp = await me.page.evaluate(() => window.__firingLamp.state());
+      return lamp.flashes > lampSeen.flashes ? lamp : null;
+    },
+    5000,
+  ).catch(() => me.page.evaluate(() => window.__firingLamp.state()));
+  check(
+    "Firing lamp: the driver's lamp lights while the crewmate gunner's gun is loaded with its hand on a trigger, and flashes at its shot",
+    lampSeen.litByHand && lampAfter.flashes > lampSeen.flashes,
+    `lit by its hand ${lampSeen.litByHand}, ${JSON.stringify(lampAfter)}`,
+  );
   check('Seated avatar: the crewmate gunner leans in to the sight, its body bending on its hips', lean.seen, JSON.stringify(lean.last));
   // HoldKinds: 7 elevation wheel, 9 shell, 10 breech lever, 12 power grip.
   const seenAll = [7, 9, 10, 12].every((k) => holdsSeen.has(k));
-  check('Practice crewmate: the player sees its hands on the elevation wheel, a shell, the breech lever and the power grip',
-    seenAll, `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}`);
-  const heard = await waitFor('the bot\'s call on the player\'s sign', async () => {
-    const c = await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, sign: window.__crewCalls.sign, crewmate: window.__crewCalls.crewmate }));
-    return (c.heard === 'on-the-way' || c.heard === 'target') && c.crewmate !== '' ? c : null;
-  }, 8000).catch(() => null);
-  check('Practice crewmate: calls "On the way!" and "Target!", and tells the player\'s menu what it is doing', heard !== null,
-    JSON.stringify(heard ?? await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))));
+  check(
+    'Practice crewmate: the player sees its hands on the elevation wheel, a shell, the breech lever and the power grip',
+    seenAll,
+    `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}`,
+  );
+  const heard = await waitFor(
+    "the bot's call on the player's sign",
+    async () => {
+      const c = await me.page.evaluate(() => ({
+        heard: window.__crewCalls.lastHeard,
+        sign: window.__crewCalls.sign,
+        crewmate: window.__crewCalls.crewmate,
+      }));
+      return (c.heard === 'on-the-way' || c.heard === 'target') && c.crewmate !== '' ? c : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    'Practice crewmate: calls "On the way!" and "Target!", and tells the player\'s menu what it is doing',
+    heard !== null,
+    JSON.stringify(
+      heard ?? (await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))),
+    ),
+  );
 
   await me.page.evaluate(() => window.__practice.sitIn('gunner'));
   const driving = await sat('gunner', 'driver');
-  check('Practice crewmate: moves to the driver\'s seat when the player takes the gunner\'s', driving !== null, JSON.stringify(driving ?? await botSeat()));
+  check(
+    "Practice crewmate: moves to the driver's seat when the player takes the gunner's",
+    driving !== null,
+    JSON.stringify(driving ?? (await botSeat())),
+  );
 
   // F1.13: as driver it works the tillers on the player's calls: Advance drives the player's (the
   // host's) tank, the player's page drawing the bot's hands on the tillers; Halt stops it; Left turns it 45°.
@@ -2344,72 +3658,137 @@ async function botChecks(browser) {
   await waitFor('the tank parked', async () => Math.hypot((await tank()).x, (await tank()).z) < 0.01, 8000).catch(() => null);
   // F1.17: the engine stopped and cold, the bot starts it in the Full procedure before it drives.
   // F1.18: and its parking brake on, which it lets off.
-  await me.page.evaluate(() => { window.__drive.engine('stop'); return true; });
-  await bot.page.evaluate(() => { window.__drive.parkingBrake(true); return true; });
-  const botStarted = await waitFor('the bot to start the engine', async () => {
-    const t = await tank();
-    return t.running ? t : null;
-  }, 40000).catch(() => null);
+  await me.page.evaluate(() => {
+    window.__drive.engine('stop');
+    return true;
+  });
+  await bot.page.evaluate(() => {
+    window.__drive.parkingBrake(true);
+    return true;
+  });
+  const botStarted = await waitFor(
+    'the bot to start the engine',
+    async () => {
+      const t = await tank();
+      return t.running ? t : null;
+    },
+    40000,
+  ).catch(() => null);
   const botBox = await bot.page.evaluate(() => ({ ...window.__driverStation.engine(), status: window.__bot.status }));
-  check('Practice crewmate: with the engine stopped, its hand works the instrument box (Full procedure) and starts it',
+  check(
+    'Practice crewmate: with the engine stopped, its hand works the instrument box (Full procedure) and starts it',
     botStarted !== null && botBox.presses.starter >= 1 && botBox.on.battery && botBox.on.ignition,
-    `${botStarted ? `running at ${botStarted.rpm.toFixed(0)} rpm` : 'not started'}, box ${JSON.stringify(botBox)}`);
-  const brakeOff = await waitFor('the bot to let off the parking brake', async () => {
-    await crewHolds();
-    const st = await bot.page.evaluate(() => window.__driverStation.state());
-    return !st.parkingBrake && holdsSeen.has(13) ? st : null;
-  }, 20000).catch(() => null);
-  check('Practice crewmate: lets off the parking brake by its lever (the player sees its hand on it)', brakeOff !== null,
-    `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}, brake ${brakeOff ? 'off' : 'still on'}`);
+    `${botStarted ? `running at ${botStarted.rpm.toFixed(0)} rpm` : 'not started'}, box ${JSON.stringify(botBox)}`,
+  );
+  const brakeOff = await waitFor(
+    'the bot to let off the parking brake',
+    async () => {
+      await crewHolds();
+      const st = await bot.page.evaluate(() => window.__driverStation.state());
+      return !st.parkingBrake && holdsSeen.has(13) ? st : null;
+    },
+    20000,
+  ).catch(() => null);
+  check(
+    'Practice crewmate: lets off the parking brake by its lever (the player sees its hand on it)',
+    brakeOff !== null,
+    `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}, brake ${brakeOff ? 'off' : 'still on'}`,
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-advance'));
-  const advancing = await waitFor('the bot to drive the tank forwards', async () => {
-    await crewHolds();
-    const [t, st] = await Promise.all([tank(), me.page.evaluate(() => window.__driverStation.state())]);
-    // With the automatic box (F1.16) a tiller asks for a share of the top speed: 3 m/s is about a third of the way, 6°.
-    return t.speed > 1.5 && t.z < -2 && st.angles.tillerLeft > 3 && st.angles.tillerRight > 3 ? { t, st } : null;
-  }, 40000).catch(() => null);
-  check('Practice crewmate: "Driver, advance" — it takes both tillers and drives the tank forwards',
+  const advancing = await waitFor(
+    'the bot to drive the tank forwards',
+    async () => {
+      await crewHolds();
+      const [t, st] = await Promise.all([tank(), me.page.evaluate(() => window.__driverStation.state())]);
+      // With the automatic box (F1.16) a tiller asks for a share of the top speed: 3 m/s is about a third of the way, 6°.
+      return t.speed > 1.5 && t.z < -2 && st.angles.tillerLeft > 3 && st.angles.tillerRight > 3 ? { t, st } : null;
+    },
+    40000,
+  ).catch(() => null);
+  check(
+    'Practice crewmate: "Driver, advance" — it takes both tillers and drives the tank forwards',
     advancing !== null && holdsSeen.has(2) && holdsSeen.has(3),
-    advancing ? `${advancing.t.speed.toFixed(1)} m/s at z ${advancing.t.z.toFixed(1)}, tillers drawn at ${advancing.st.angles.tillerLeft.toFixed(0)}° and ${advancing.st.angles.tillerRight.toFixed(0)}°, holds ${[...holdsSeen].join(', ')}`
-      : JSON.stringify({ tank: await tank(), bot: await bot.page.evaluate(() => ({ ...window.__bot.driving, holding: window.__bot.holding() })) }));
+    advancing
+      ? `${advancing.t.speed.toFixed(1)} m/s at z ${advancing.t.z.toFixed(1)}, tillers drawn at ${advancing.st.angles.tillerLeft.toFixed(0)}° and ${advancing.st.angles.tillerRight.toFixed(0)}°, holds ${[...holdsSeen].join(', ')}`
+      : JSON.stringify({
+          tank: await tank(),
+          bot: await bot.page.evaluate(() => ({ ...window.__bot.driving, holding: window.__bot.holding() })),
+        }),
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
   const halted = await waitFor('the bot to halt', async () => ((await tank()).speed === 0 ? tank() : null), 20000).catch(() => null);
-  check('Practice crewmate: "Driver, halt" — it centres the tillers and the tank stops', halted !== null, JSON.stringify(halted ?? await tank()));
+  check(
+    'Practice crewmate: "Driver, halt" — it centres the tillers and the tank stops',
+    halted !== null,
+    JSON.stringify(halted ?? (await tank())),
+  );
   const heading = (await tank()).heading;
   await me.page.evaluate(() => window.__gameMenu.click('call-left'));
-  const turned = await waitFor('the bot to turn left', async () => {
-    const t = await tank();
-    return Math.abs(t.heading - heading - Math.PI / 4) < 3 * Math.PI / 180 && t.yawRate === 0 ? t : null;
-  }, 30000).catch(() => null);
-  check('Practice crewmate: "Driver, left" — at a halt it pivots 45° left', turned !== null,
-    `heading ${(((turned ?? await tank()).heading - heading) * 180 / Math.PI).toFixed(1)}° from ${(heading * 180 / Math.PI).toFixed(1)}°`);
+  const turned = await waitFor(
+    'the bot to turn left',
+    async () => {
+      const t = await tank();
+      return Math.abs(t.heading - heading - Math.PI / 4) < (3 * Math.PI) / 180 && t.yawRate === 0 ? t : null;
+    },
+    30000,
+  ).catch(() => null);
+  check(
+    'Practice crewmate: "Driver, left" — at a halt it pivots 45° left',
+    turned !== null,
+    `heading ${((((turned ?? (await tank())).heading - heading) * 180) / Math.PI).toFixed(1)}° from ${((heading * 180) / Math.PI).toFixed(1)}°`,
+  );
 
   // F2.5: the player (gunner) laid and loaded by Ready to fire, the bot advancing; the player's hand on the
   // power grip lights the firing lamp on the bot's page too, and it holds the tank steady until the hand lets go.
   await me.page.evaluate(() => window.__rangeRun.ready(0));
-  await waitFor('the player\'s gun loaded', async () => (await me.page.evaluate(() => window.__firingLamp.state())).loaded, 15000).catch(() => null);
+  await waitFor("the player's gun loaded", async () => (await me.page.evaluate(() => window.__firingLamp.state())).loaded, 15000).catch(
+    () => null,
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-advance'));
   await waitFor('the bot to drive off', async () => (await tank()).speed > 1, 30000).catch(() => null);
   await me.page.evaluate(() => window.__firingLamp.holdGrip(true));
-  const steady = await waitFor('the bot to hold the tank steady for the gun', async () => {
-    const [t, lamp, botLamp, driving] = await Promise.all([
-      tank(),
-      me.page.evaluate(() => window.__firingLamp.state()),
-      bot.page.evaluate(() => window.__firingLamp.state()),
-      bot.page.evaluate(() => window.__bot.driving),
-    ]);
-    return t.speed === 0 && lamp.look === 'lit' && botLamp.look === 'lit' && driving.steady ? { lamp, botLamp, driving } : null;
-  }, 20000).catch(() => null);
-  check('Firing lamp: with the gunner\'s hand on the grip of a loaded gun, the lamp lights on both pages and the crewmate driver halts and holds steady',
+  const steady = await waitFor(
+    'the bot to hold the tank steady for the gun',
+    async () => {
+      const [t, lamp, botLamp, driving] = await Promise.all([
+        tank(),
+        me.page.evaluate(() => window.__firingLamp.state()),
+        bot.page.evaluate(() => window.__firingLamp.state()),
+        bot.page.evaluate(() => window.__bot.driving),
+      ]);
+      return t.speed === 0 && lamp.look === 'lit' && botLamp.look === 'lit' && driving.steady ? { lamp, botLamp, driving } : null;
+    },
+    20000,
+  ).catch(() => null);
+  check(
+    "Firing lamp: with the gunner's hand on the grip of a loaded gun, the lamp lights on both pages and the crewmate driver halts and holds steady",
     steady !== null && !steady.lamp.practice && steady.botLamp.handOnTrigger,
-    JSON.stringify(steady ?? await Promise.all([tank(), me.page.evaluate(() => window.__firingLamp.state()), bot.page.evaluate(() => ({ lamp: window.__firingLamp.state(), driving: window.__bot.driving }))])));
+    JSON.stringify(
+      steady ??
+        (await Promise.all([
+          tank(),
+          me.page.evaluate(() => window.__firingLamp.state()),
+          bot.page.evaluate(() => ({ lamp: window.__firingLamp.state(), driving: window.__bot.driving })),
+        ])),
+    ),
+  );
   await me.page.evaluate(() => window.__firingLamp.holdGrip(false));
-  const movesOn = await waitFor('the bot to drive on once the lamp goes out', async () => {
-    const [t, driving] = await Promise.all([tank(), bot.page.evaluate(() => window.__bot.driving)]);
-    return t.speed > 1 && !driving.steady ? { t, driving } : null;
-  }, 20000).catch(() => null);
-  check('Firing lamp: the hand off the grip puts the lamp out and the crewmate drives on as it was told', movesOn !== null,
-    JSON.stringify(movesOn ?? await Promise.all([tank(), bot.page.evaluate(() => ({ lamp: window.__firingLamp.state(), driving: window.__bot.driving }))])));
+  const movesOn = await waitFor(
+    'the bot to drive on once the lamp goes out',
+    async () => {
+      const [t, driving] = await Promise.all([tank(), bot.page.evaluate(() => window.__bot.driving)]);
+      return t.speed > 1 && !driving.steady ? { t, driving } : null;
+    },
+    20000,
+  ).catch(() => null);
+  check(
+    'Firing lamp: the hand off the grip puts the lamp out and the crewmate drives on as it was told',
+    movesOn !== null,
+    JSON.stringify(
+      movesOn ??
+        (await Promise.all([tank(), bot.page.evaluate(() => ({ lamp: window.__firingLamp.state(), driving: window.__bot.driving }))])),
+    ),
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
   await me.page.evaluate(() => window.__drive.reset());
 
@@ -2437,23 +3816,33 @@ async function botChecks(browser) {
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   const heardOrder = await bot.page.evaluate(() => window.__navigator.state());
-  check('Navigator: a spot touched on the gunner\'s map sends the crewmate driver there, and it halts on it',
+  check(
+    "Navigator: a spot touched on the gunner's map sends the crewmate driver there, and it halts on it",
     arrived !== null && heardOrder.lastSign.startsWith('Commander: Driver, go to'),
-    JSON.stringify(arrived ?? { tank: await tank(), driving: await bot.page.evaluate(() => window.__bot.driving), heard: heardOrder }));
+    JSON.stringify(arrived ?? { tank: await tank(), driving: await bot.page.evaluate(() => window.__bot.driving), heard: heardOrder }),
+  );
 
   // F2.13: with the player driving the map course, the crewmate commander gives the next checkpoint's heading.
   await me.page.evaluate(() => window.__practice.sitIn('driver'));
   await sat('driver', 'gunner');
   await me.page.evaluate(() => window.__nav.start(5));
-  const headed = await waitFor("the crewmate's heading for CP1", async () => {
-    const n = await me.page.evaluate(() => window.__navigator.state());
-    return n.headings >= 1 && n.lastHeading.startsWith('CP1: steer') ? n : null;
-  }, 15000, 500).catch(() => null);
+  const headed = await waitFor(
+    "the crewmate's heading for CP1",
+    async () => {
+      const n = await me.page.evaluate(() => window.__navigator.state());
+      return n.headings >= 1 && n.lastHeading.startsWith('CP1: steer') ? n : null;
+    },
+    15000,
+    500,
+  ).catch(() => null);
   const cp1 = await me.page.evaluate(() => window.__nav.state().refs[0]);
-  check("Navigator: on the map course the crewmate commander gives the driver CP1's bearing, distance and turn, on the sign and the board",
-    headed !== null && headed.lastSign.startsWith('Commander: CP1: steer')
-      && (await me.page.evaluate(() => window.__crewBoard.text().calls.some((c) => c.text.startsWith('Commander: CP1: steer')))),
-    JSON.stringify(headed ?? await me.page.evaluate(() => window.__navigator.state())) + ` (CP1 at ${cp1})`);
+  check(
+    "Navigator: on the map course the crewmate commander gives the driver CP1's bearing, distance and turn, on the sign and the board",
+    headed !== null &&
+      headed.lastSign.startsWith('Commander: CP1: steer') &&
+      (await me.page.evaluate(() => window.__crewBoard.text().calls.some((c) => c.text.startsWith('Commander: CP1: steer')))),
+    JSON.stringify(headed ?? (await me.page.evaluate(() => window.__navigator.state()))) + ` (CP1 at ${cp1})`,
+  );
   await me.page.evaluate(() => window.__nav.stop());
 
   const errors = [...me.errors, ...bot.errors].filter((m) => !m.includes('net::ERR_') && !m.includes('Failed to load resource'));
@@ -2473,31 +3862,65 @@ async function botChecks(browser) {
 async function aiCrewChecks(browser) {
   const me = await openPlayer(browser, 'aicrew=1&engine=full&name=Ann');
   const near = (a, b, within) => a && Math.hypot(...a.map((v, i) => v - b[i])) < within;
-  const aiSeat = async () => me.page.evaluate(() => ({
-    ai: window.__bot.ai,
-    started: window.__bot.started,
-    seat: window.__bot.seat,
-    mine: window.__seats.mine,
-    eye: window.__seats.eye(window.__seats.crew),
-    head: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.position.toArray(),
-    shown: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.visible ?? false,
-    legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
-  }));
-  const sat = (playerSeat, seat) => waitFor(`the AI crewmate in the ${seat}'s seat`, async () => {
-    const b = await aiSeat();
-    return b.ai && b.started && b.shown && b.mine === playerSeat && b.seat === seat && near(b.head, b.eye, 0.25) && near(b.legs, HIPS[seat], 0.01) ? b : null;
-  }, 15000).catch(() => null);
+  const aiSeat = async () =>
+    me.page.evaluate(() => ({
+      ai: window.__bot.ai,
+      started: window.__bot.started,
+      seat: window.__bot.seat,
+      mine: window.__seats.mine,
+      eye: window.__seats.eye(window.__seats.crew),
+      head: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.position.toArray(),
+      shown: window.__debug.world.scene.getObjectByName('Crew 2 Head')?.visible ?? false,
+      legs: window.__debug.world.scene.getObjectByName('Crew 2 Body')?.position.toArray(),
+    }));
+  const sat = (playerSeat, seat) =>
+    waitFor(
+      `the AI crewmate in the ${seat}'s seat`,
+      async () => {
+        const b = await aiSeat();
+        return b.ai &&
+          b.started &&
+          b.shown &&
+          b.mine === playerSeat &&
+          b.seat === seat &&
+          near(b.head, b.eye, 0.25) &&
+          near(b.legs, HIPS[seat], 0.01)
+          ? b
+          : null;
+      },
+      15000,
+    ).catch(() => null);
   // At HQ it keeps out of the tank (John heard it load and lay behind HQ's front page on the Quest): the seat waits
   // for MOUNT UP. Free drive's briefing is the quickest way in.
   await me.page.waitForTimeout(2000);
-  const atHq = await me.page.evaluate(() => ({ page: window.__startScreen.page, ai: window.__bot.ai, started: window.__bot.started, holding: window.__bot.holding() }));
-  check('AI crewmate: at HQ it waits out of the tank (not loading or laying) until MOUNT UP',
-    atHq.page === 'home' && !atHq.ai && !atHq.started, JSON.stringify(atHq));
-  await me.page.evaluate(() => { window.__startScreen.click('hq-free'); window.__startScreen.click('hq-go'); return true; });
+  const atHq = await me.page.evaluate(() => ({
+    page: window.__startScreen.page,
+    ai: window.__bot.ai,
+    started: window.__bot.started,
+    holding: window.__bot.holding(),
+  }));
+  check(
+    'AI crewmate: at HQ it waits out of the tank (not loading or laying) until MOUNT UP',
+    atHq.page === 'home' && !atHq.ai && !atHq.started,
+    JSON.stringify(atHq),
+  );
+  await me.page.evaluate(() => {
+    window.__startScreen.click('hq-free');
+    window.__startScreen.click('hq-go');
+    return true;
+  });
   // Before it starts: the engine stopped and the parking brake on, for its turn as driver below.
-  await me.page.evaluate(() => { window.__drive.engine('stop'); window.__drive.parkingBrake(true); return true; });
+  await me.page.evaluate(() => {
+    window.__drive.engine('stop');
+    window.__drive.parkingBrake(true);
+    return true;
+  });
   const gunning = await sat('driver', 'gunner');
-  check('AI crewmate: alone with it on, it sits in the gunner\'s seat while the player drives, drawn on this page', gunning !== null, JSON.stringify(gunning ?? await aiSeat()));
+  check(
+    "AI crewmate: alone with it on, it sits in the gunner's seat while the player drives, drawn on this page",
+    gunning !== null,
+    JSON.stringify(gunning ?? (await aiSeat())),
+  );
 
   // The hold kinds its hands are drawn with, from here (the loading comes first).
   const holdsSeen = new Set();
@@ -2508,95 +3931,197 @@ async function aiCrewChecks(browser) {
   };
   // With the engine off the power traverse has no speed: it loads and waits on the grip, the turret still and the game
   // running (a NaN twist here once froze the Quest).
-  const loadedOff = await waitFor('the AI crewmate to load with the engine off', async () => {
-    await crewHolds();
-    const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
-    return g.loads >= 1 ? g : null;
-  }, 30000).catch(() => null);
+  const loadedOff = await waitFor(
+    'the AI crewmate to load with the engine off',
+    async () => {
+      await crewHolds();
+      const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
+      return g.loads >= 1 ? g : null;
+    },
+    30000,
+  ).catch(() => null);
   await me.page.waitForTimeout(1000);
-  const engineOff = await me.page.evaluate(() => new Promise((done) => {
-    const t = window.__turret.state();
-    requestAnimationFrame(() => requestAnimationFrame(() => done({ yaw: t.yaw, twist: t.twist, rate: t.rate, after: window.__turret.state().yaw })));
-  }));
-  check('AI crewmate: with the engine off it loads and waits on the power grip, the turret still (no NaN, no freeze)',
-    loadedOff !== null && engineOff.yaw === 0 && engineOff.after === 0 && engineOff.twist === 0 && engineOff.rate === 0 && me.errors.length === 0,
-    JSON.stringify({ loadedOff, engineOff, errors: me.errors.slice(0, 2) }));
+  const engineOff = await me.page.evaluate(
+    () =>
+      new Promise((done) => {
+        const t = window.__turret.state();
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => done({ yaw: t.yaw, twist: t.twist, rate: t.rate, after: window.__turret.state().yaw })),
+        );
+      }),
+  );
+  check(
+    'AI crewmate: with the engine off it loads and waits on the power grip, the turret still (no NaN, no freeze)',
+    loadedOff !== null &&
+      engineOff.yaw === 0 &&
+      engineOff.after === 0 &&
+      engineOff.twist === 0 &&
+      engineOff.rate === 0 &&
+      me.errors.length === 0,
+    JSON.stringify({ loadedOff, engineOff, errors: me.errors.slice(0, 2) }),
+  );
 
   // As gunner it loads, lays on the nearest target and fires; the player sees its hands on the shell, the breech lever,
   // the power grip and the elevation wheel, hears its calls, and the driver's firing lamp lights from them. The power
   // traverse needs the engine: the player starts it.
-  await me.page.evaluate(() => { window.__drive.engine('start'); return true; });
+  await me.page.evaluate(() => {
+    window.__drive.engine('start');
+    return true;
+  });
   const lampSeen = { litByHand: false };
-  const fired = await waitFor('the AI crewmate to hit a target', async () => {
-    await crewHolds();
-    const lamp = await me.page.evaluate(() => window.__firingLamp.state());
-    if (lamp.look === 'lit' && lamp.loaded && lamp.handOnTrigger && !lamp.practice) lampSeen.litByHand = true;
-    const records = await me.page.evaluate(() => window.__firing.records());
-    return records.find((r) => r.kind === 'target') ?? null;
-  }, 120000).catch(() => null);
+  const fired = await waitFor(
+    'the AI crewmate to hit a target',
+    async () => {
+      await crewHolds();
+      const lamp = await me.page.evaluate(() => window.__firingLamp.state());
+      if (lamp.look === 'lit' && lamp.loaded && lamp.handOnTrigger && !lamp.practice) lampSeen.litByHand = true;
+      const records = await me.page.evaluate(() => window.__firing.records());
+      return records.find((r) => r.kind === 'target') ?? null;
+    },
+    120000,
+  ).catch(() => null);
   const gun = await me.page.evaluate(() => ({ ...window.__bot.gunning, status: window.__bot.status, holding: window.__bot.holding() }));
-  check('AI crewmate: as gunner it loads, lays on the nearest target and hits it',
+  check(
+    'AI crewmate: as gunner it loads, lays on the nearest target and hits it',
     fired !== null && fired.target === 0 && gun.loads >= 1,
-    fired ? `"${fired.line}", ${JSON.stringify(gun)}` : JSON.stringify({ gun, records: await me.page.evaluate(() => window.__firing.records()) }));
-  check('AI crewmate: the player sees its hands on the elevation wheel, a shell, the breech lever and the power grip',
-    [7, 9, 10, 12].every((k) => holdsSeen.has(k)), `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}`);
-  check("Firing lamp: the driver's lamp lights while the AI gunner's gun is loaded with its hand on a trigger", lampSeen.litByHand, JSON.stringify(await me.page.evaluate(() => window.__firingLamp.state())));
-  const heard = await waitFor("the AI crewmate's call on the sign", async () => {
-    const c = await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }));
-    return (c.heard === 'on-the-way' || c.heard === 'target') && c.crewmate !== '' ? c : null;
-  }, 8000).catch(() => null);
-  check('AI crewmate: calls "On the way!" and "Target!", and tells the menu what it is doing', heard !== null,
-    JSON.stringify(heard ?? await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))));
+    fired
+      ? `"${fired.line}", ${JSON.stringify(gun)}`
+      : JSON.stringify({ gun, records: await me.page.evaluate(() => window.__firing.records()) }),
+  );
+  check(
+    'AI crewmate: the player sees its hands on the elevation wheel, a shell, the breech lever and the power grip',
+    [7, 9, 10, 12].every((k) => holdsSeen.has(k)),
+    `hold kinds seen ${[...holdsSeen].sort((a, b) => a - b).join(', ')}`,
+  );
+  check(
+    "Firing lamp: the driver's lamp lights while the AI gunner's gun is loaded with its hand on a trigger",
+    lampSeen.litByHand,
+    JSON.stringify(await me.page.evaluate(() => window.__firingLamp.state())),
+  );
+  const heard = await waitFor(
+    "the AI crewmate's call on the sign",
+    async () => {
+      const c = await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }));
+      return (c.heard === 'on-the-way' || c.heard === 'target') && c.crewmate !== '' ? c : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    'AI crewmate: calls "On the way!" and "Target!", and tells the menu what it is doing',
+    heard !== null,
+    JSON.stringify(
+      heard ?? (await me.page.evaluate(() => ({ heard: window.__crewCalls.lastHeard, crewmate: window.__crewCalls.crewmate }))),
+    ),
+  );
   // The player's own hands are back for the loading once it leaves the gunner's seat (checked by its driving below not
   // carrying a shell): the swap.
-  await me.page.evaluate(() => { window.__drive.engine('stop'); window.__drive.parkingBrake(true); return true; });
+  await me.page.evaluate(() => {
+    window.__drive.engine('stop');
+    window.__drive.parkingBrake(true);
+    return true;
+  });
   // The brake set by this player's hand reaches the controls the tank runs on a frame later: then the AI crewmate takes over.
-  await waitFor('the parking brake on', async () => (await me.page.evaluate(() => window.__drive.shownControls().parkingBrake)), 10000).catch(() => null);
+  await waitFor('the parking brake on', async () => await me.page.evaluate(() => window.__drive.shownControls().parkingBrake), 10000).catch(
+    () => null,
+  );
   await me.page.evaluate(() => window.__practice.sitIn('gunner'));
   const driving = await sat('gunner', 'driver');
-  check('AI crewmate: moves to the driver\'s seat when the player takes the gunner\'s', driving !== null, JSON.stringify(driving ?? await aiSeat()));
+  check(
+    "AI crewmate: moves to the driver's seat when the player takes the gunner's",
+    driving !== null,
+    JSON.stringify(driving ?? (await aiSeat())),
+  );
 
   // As driver: the Full procedure, the parking brake, then the player's calls.
   const tank = () => me.page.evaluate(() => window.__drive.state());
-  const started = await waitFor('the AI crewmate to start the engine', async () => {
-    await crewHolds();
-    const t = await tank();
-    return t.running ? t : null;
-  }, 40000).catch(() => null);
+  const started = await waitFor(
+    'the AI crewmate to start the engine',
+    async () => {
+      await crewHolds();
+      const t = await tank();
+      return t.running ? t : null;
+    },
+    40000,
+  ).catch(() => null);
   const box = await me.page.evaluate(() => ({ controls: window.__drive.controls?.() ?? null, status: window.__bot.status }));
-  check('AI crewmate: with the engine stopped, it works the instrument box (Full procedure) and starts it', started !== null,
-    `${started ? `running at ${started.rpm.toFixed(0)} rpm` : 'not started'}, ${JSON.stringify(box)}`);
-  const brakeOff = await waitFor('the AI crewmate to let off the parking brake', async () => {
-    await crewHolds();
-    const st = await me.page.evaluate(() => ({ ...window.__driverStation.state(), held: window.__bot.everHeld }));
-    return !st.parkingBrake && st.held.includes('parking-brake') ? st : null;
-  }, 20000).catch(() => null);
-  check('AI crewmate: lets off the parking brake by its lever', brakeOff !== null,
-    `held ${JSON.stringify(await me.page.evaluate(() => window.__bot.everHeld))}, brake ${brakeOff ? 'off' : 'still on'}`);
+  check(
+    'AI crewmate: with the engine stopped, it works the instrument box (Full procedure) and starts it',
+    started !== null,
+    `${started ? `running at ${started.rpm.toFixed(0)} rpm` : 'not started'}, ${JSON.stringify(box)}`,
+  );
+  const brakeOff = await waitFor(
+    'the AI crewmate to let off the parking brake',
+    async () => {
+      await crewHolds();
+      const st = await me.page.evaluate(() => ({ ...window.__driverStation.state(), held: window.__bot.everHeld }));
+      return !st.parkingBrake && st.held.includes('parking-brake') ? st : null;
+    },
+    20000,
+  ).catch(() => null);
+  check(
+    'AI crewmate: lets off the parking brake by its lever',
+    brakeOff !== null,
+    `held ${JSON.stringify(await me.page.evaluate(() => window.__bot.everHeld))}, brake ${brakeOff ? 'off' : 'still on'}`,
+  );
   holdsSeen.clear();
   await me.page.evaluate(() => window.__gameMenu.click('call-advance'));
-  const advancing = await waitFor('the AI crewmate to drive the tank forwards', async () => {
-    await crewHolds();
-    const [t, st] = await Promise.all([tank(), me.page.evaluate(() => window.__driverStation.state())]);
-    return t.speed > 1.5 && t.z < -2 && st.angles.tillerLeft > 3 && st.angles.tillerRight > 3 ? { t, st } : null;
-  }, 40000).catch(() => null);
-  check('AI crewmate: "Driver, advance" — it takes both tillers and drives the tank forwards',
+  const advancing = await waitFor(
+    'the AI crewmate to drive the tank forwards',
+    async () => {
+      await crewHolds();
+      const [t, st] = await Promise.all([tank(), me.page.evaluate(() => window.__driverStation.state())]);
+      return t.speed > 1.5 && t.z < -2 && st.angles.tillerLeft > 3 && st.angles.tillerRight > 3 ? { t, st } : null;
+    },
+    40000,
+  ).catch(() => null);
+  check(
+    'AI crewmate: "Driver, advance" — it takes both tillers and drives the tank forwards',
     advancing !== null && holdsSeen.has(2) && holdsSeen.has(3),
-    advancing ? `${advancing.t.speed.toFixed(1)} m/s at z ${advancing.t.z.toFixed(1)}, tillers drawn at ${advancing.st.angles.tillerLeft.toFixed(0)}° and ${advancing.st.angles.tillerRight.toFixed(0)}°, holds ${[...holdsSeen].join(', ')}`
-      : JSON.stringify({ tank: await tank(), driving: await me.page.evaluate(() => ({ ...window.__bot.driving, holding: window.__bot.holding() })) }));
+    advancing
+      ? `${advancing.t.speed.toFixed(1)} m/s at z ${advancing.t.z.toFixed(1)}, tillers drawn at ${advancing.st.angles.tillerLeft.toFixed(0)}° and ${advancing.st.angles.tillerRight.toFixed(0)}°, holds ${[...holdsSeen].join(', ')}`
+      : JSON.stringify({
+          tank: await tank(),
+          driving: await me.page.evaluate(() => ({ ...window.__bot.driving, holding: window.__bot.holding() })),
+        }),
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
-  const halted = await waitFor('the AI crewmate to halt', async () => ((await tank()).speed === 0 ? tank() : null), 20000).catch(() => null);
-  check('AI crewmate: "Driver, halt" — it centres the tillers and the tank stops', halted !== null, JSON.stringify(halted ?? await tank()));
+  const halted = await waitFor('the AI crewmate to halt', async () => ((await tank()).speed === 0 ? tank() : null), 20000).catch(
+    () => null,
+  );
+  check(
+    'AI crewmate: "Driver, halt" — it centres the tillers and the tank stops',
+    halted !== null,
+    JSON.stringify(halted ?? (await tank())),
+  );
 
   // F2.13 alone: a spot touched on the player's map is an order the AI driver hears on this page and drives to.
   const startAt = await tank();
   await me.page.evaluate(([x, z]) => window.__mapCase.touch(x, z), [startAt.x, startAt.z - 120]);
-  const going = await waitFor('the AI crewmate to drive to the spot on the map', async () => {
-    const [t, driving, nav] = await Promise.all([tank(), me.page.evaluate(() => window.__bot.driving), me.page.evaluate(() => window.__navigator.state())]);
-    return driving.mode === 'goto' && t.z < startAt.z - 5 && nav.lastSign.startsWith('To the driver') ? { driving, z: t.z, sign: nav.lastSign } : null;
-  }, 40000).catch(() => null);
-  check('AI crewmate: a spot touched on the gunner\'s map sends the AI driver there', going !== null,
-    JSON.stringify(going ?? { tank: await tank(), driving: await me.page.evaluate(() => window.__bot.driving), nav: await me.page.evaluate(() => window.__navigator.state()) }));
+  const going = await waitFor(
+    'the AI crewmate to drive to the spot on the map',
+    async () => {
+      const [t, driving, nav] = await Promise.all([
+        tank(),
+        me.page.evaluate(() => window.__bot.driving),
+        me.page.evaluate(() => window.__navigator.state()),
+      ]);
+      return driving.mode === 'goto' && t.z < startAt.z - 5 && nav.lastSign.startsWith('To the driver')
+        ? { driving, z: t.z, sign: nav.lastSign }
+        : null;
+    },
+    40000,
+  ).catch(() => null);
+  check(
+    "AI crewmate: a spot touched on the gunner's map sends the AI driver there",
+    going !== null,
+    JSON.stringify(
+      going ?? {
+        tank: await tank(),
+        driving: await me.page.evaluate(() => window.__bot.driving),
+        nav: await me.page.evaluate(() => window.__navigator.state()),
+      },
+    ),
+  );
   await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
   await waitFor('the AI crewmate to halt', async () => ((await tank()).speed === 0 ? true : null), 20000).catch(() => null);
 
@@ -2604,21 +4129,34 @@ async function aiCrewChecks(browser) {
   await me.page.evaluate(() => window.__practice.sitIn('driver'));
   await sat('driver', 'gunner');
   await me.page.evaluate(() => window.__nav.start(5));
-  const headed = await waitFor("the AI crewmate's heading for CP1", async () => {
-    const n = await me.page.evaluate(() => window.__navigator.state());
-    return n.headings >= 1 && n.lastSign.startsWith('Commander: CP1: steer') ? n : null;
-  }, 15000, 500).catch(() => null);
-  check("AI crewmate: on the map course the AI commander gives the driver CP1's heading", headed !== null, JSON.stringify(headed ?? await me.page.evaluate(() => window.__navigator.state())));
+  const headed = await waitFor(
+    "the AI crewmate's heading for CP1",
+    async () => {
+      const n = await me.page.evaluate(() => window.__navigator.state());
+      return n.headings >= 1 && n.lastSign.startsWith('Commander: CP1: steer') ? n : null;
+    },
+    15000,
+    500,
+  ).catch(() => null);
+  check(
+    "AI crewmate: on the map course the AI commander gives the driver CP1's heading",
+    headed !== null,
+    JSON.stringify(headed ?? (await me.page.evaluate(() => window.__navigator.state()))),
+  );
   await me.page.evaluate(() => window.__nav.stop());
 
   // Off in the menu: the seat is empty again, nobody drives.
   await me.page.evaluate(() => window.__gameMenu.click('row-aicrew-1'));
-  const gone = await waitFor('the AI crewmate to leave', async () => {
-    const b = await aiSeat();
-    const status = await me.page.evaluate(() => window.__drive.status?.() ?? '');
-    return !b.ai && !b.shown ? { ...b, status } : null;
-  }, 10000).catch(() => null);
-  check('AI crewmate: turned off in the menu, it leaves the other seat empty', gone !== null, JSON.stringify(gone ?? await aiSeat()));
+  const gone = await waitFor(
+    'the AI crewmate to leave',
+    async () => {
+      const b = await aiSeat();
+      const status = await me.page.evaluate(() => window.__drive.status?.() ?? '');
+      return !b.ai && !b.shown ? { ...b, status } : null;
+    },
+    10000,
+  ).catch(() => null);
+  check('AI crewmate: turned off in the menu, it leaves the other seat empty', gone !== null, JSON.stringify(gone ?? (await aiSeat())));
 
   const errors = me.errors.filter((m) => !m.includes('net::ERR_') && !m.includes('Failed to load resource'));
   await me.context.close();
@@ -2688,7 +4226,22 @@ async function main() {
       // and its reload took over three minutes of the clean link's sixteen on CI (2026-12-15).
       if (NET_PART === 3) pages.push({ errors: await soloPageChecks(browser) });
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
-      const quickLag = process.env.ONLY_SEATS === 'lag' || process.env.ONLY_DRIVE === 'lag' || process.env.ONLY_TURRET === 'lag' || process.env.ONLY_FIRING === 'lag' || process.env.ONLY_RUN === 'lag' || process.env.ONLY_COURSE === 'lag' || process.env.ONLY_RACE === 'lag' || process.env.ONLY_REPORT === 'lag' || process.env.ONLY_NAV === 'lag' || process.env.ONLY_MISSION === 'lag' || process.env.ONLY_TROOP === 'lag' || process.env.ONLY_SKIRMISH === 'lag' || process.env.ONLY_CTF === 'lag' ? '&netlag=60&netjitter=20&netloss=0.01' : '';
+      const quickLag =
+        process.env.ONLY_SEATS === 'lag' ||
+        process.env.ONLY_DRIVE === 'lag' ||
+        process.env.ONLY_TURRET === 'lag' ||
+        process.env.ONLY_FIRING === 'lag' ||
+        process.env.ONLY_RUN === 'lag' ||
+        process.env.ONLY_COURSE === 'lag' ||
+        process.env.ONLY_RACE === 'lag' ||
+        process.env.ONLY_REPORT === 'lag' ||
+        process.env.ONLY_NAV === 'lag' ||
+        process.env.ONLY_MISSION === 'lag' ||
+        process.env.ONLY_TROOP === 'lag' ||
+        process.env.ONLY_SKIRMISH === 'lag' ||
+        process.env.ONLY_CTF === 'lag'
+          ? '&netlag=60&netjitter=20&netloss=0.01'
+          : '';
       const a = await openPlayer(browser, `room=${room}&name=Ann${quickLag}`);
       await waitFor('Ann waiting in the lobby', async () => (await state(a.page)) === 'waiting');
       const b = await openPlayer(browser, `room=${room}&name=Bo${quickLag}`);
@@ -2696,14 +4249,30 @@ async function main() {
       check('Two players connect over WebRTC', true);
       // Opened from a link with the crew code, each page's start screen shows
       // the crew and gets out of the way once the crewmate is aboard.
-      const startScreens = () => Promise.all([a, b].map((p) => p.page.evaluate(() => ({ page: window.__startScreen.page, mode: window.__startScreen.mode, visible: window.__startScreen.visible }))));
-      const stepped = await waitFor('the start screens to step aside', async () => {
-        const s = await startScreens();
-        return s.every((x) => x.page === null && !x.visible) ? s : null;
-        // A cold CI runner can take over 5 s to load the panels on the first pages.
-      }, 10000).catch(() => null);
-      check('A crew link\'s start screen steps aside once the crewmate is aboard', stepped !== null && stepped.every((x) => x.mode === 'link'),
-        JSON.stringify(stepped ?? await startScreens()));
+      const startScreens = () =>
+        Promise.all(
+          [a, b].map((p) =>
+            p.page.evaluate(() => ({
+              page: window.__startScreen.page,
+              mode: window.__startScreen.mode,
+              visible: window.__startScreen.visible,
+            })),
+          ),
+        );
+      const stepped = await waitFor(
+        'the start screens to step aside',
+        async () => {
+          const s = await startScreens();
+          return s.every((x) => x.page === null && !x.visible) ? s : null;
+          // A cold CI runner can take over 5 s to load the panels on the first pages.
+        },
+        10000,
+      ).catch(() => null);
+      check(
+        "A crew link's start screen steps aside once the crewmate is aboard",
+        stepped !== null && stepped.every((x) => x.mode === 'link'),
+        JSON.stringify(stepped ?? (await startScreens())),
+      );
       if (part(1)) await sharedHq(a, b);
       if (process.env.ONLY_LIFECYCLE) {
         // Quick loop for spike S10: just pausing and reconnecting.
@@ -2792,7 +4361,6 @@ async function main() {
       }
 
       if (part(1)) {
-
         // A still pose arrives intact.
         const sent = {
           head: { px: 0.3, py: 1.52, pz: -0.45, qx: 0, qy: Math.sin(Math.PI / 12), qz: 0, qw: Math.cos(Math.PI / 12) },
@@ -2823,24 +4391,42 @@ async function main() {
         // buffer's delay later, on a frame of its own. With a frame every 400 ms (a slow runner) that is over a
         // second, and Bo's page would be read while still drawing its way over from the last pose.
         const remotePose = () => b.page.evaluate(() => window.__net.remotePose());
-        const got = await waitFor('the still pose to be drawn', async () => {
-          const pose = await remotePose();
-          return poseError(pose).intact ? pose : null;
-        }, 10000).catch(remotePose);
+        const got = await waitFor(
+          'the still pose to be drawn',
+          async () => {
+            const pose = await remotePose();
+            return poseError(pose).intact ? pose : null;
+          },
+          10000,
+        ).catch(remotePose);
         const { posErr, rotDot, intact } = poseError(got);
-        check('Head and hand poses arrive intact', intact,
-          `position error ${(posErr * 1000).toFixed(2)} mm, rotation error ${((Math.acos(Math.min(1, rotDot)) * 2 * 180) / Math.PI).toFixed(3)}°`);
+        check(
+          'Head and hand poses arrive intact',
+          intact,
+          `position error ${(posErr * 1000).toFixed(2)} mm, rotation error ${((Math.acos(Math.min(1, rotDot)) * 2 * 180) / Math.PI).toFixed(3)}°`,
+        );
         const fingers = await b.page.evaluate(() => {
           const pose = window.__net.remotePose();
           const hand = window.__debug.world.scene.getObjectByName('Crew 2 Right Hand');
           // Bone 1 is the index finger's first bone; bone 4 the middle finger's.
-          return { left: pose?.leftFingers, right: pose?.rightFingers, index: hand?.skeleton.bones[1].rotation.x, middle: hand?.skeleton.bones[4].rotation.x };
+          return {
+            left: pose?.leftFingers,
+            right: pose?.rightFingers,
+            index: hand?.skeleton.bones[1].rotation.x,
+            middle: hand?.skeleton.bones[4].rotation.x,
+          };
         });
         const near = (a, b) => a !== undefined && Math.abs(a - b) < 0.01;
-        check('Finger poses arrive and pose the crewmate\'s hands',
-          near(fingers.left?.index, 0.12) && near(fingers.left?.thumb, 0) && near(fingers.right?.grip, 1) && near(fingers.right?.index, 0.12) &&
-            fingers.index > -0.3 && fingers.middle < -1.3,
-          `left ${JSON.stringify(fingers.left)}, right ${JSON.stringify(fingers.right)}, drawn index bend ${fingers.index?.toFixed(2)}, middle ${fingers.middle?.toFixed(2)} rad`);
+        check(
+          "Finger poses arrive and pose the crewmate's hands",
+          near(fingers.left?.index, 0.12) &&
+            near(fingers.left?.thumb, 0) &&
+            near(fingers.right?.grip, 1) &&
+            near(fingers.right?.index, 0.12) &&
+            fingers.index > -0.3 &&
+            fingers.middle < -1.3,
+          `left ${JSON.stringify(fingers.left)}, right ${JSON.stringify(fingers.right)}, drawn index bend ${fingers.index?.toFixed(2)}, middle ${fingers.middle?.toFixed(2)} rad`,
+        );
         const visible = await b.page.evaluate(() =>
           ['Crew 2 Head', 'Crew 2 Body', 'Crew 2 Left Hand', 'Crew 2 Right Hand'].every(
             (name) => window.__debug.world.scene.getObjectByName(name)?.visible,
@@ -2858,7 +4444,11 @@ async function main() {
           });
           const size = b.page.viewportSize();
           await b.page.setViewportSize({ width: 960, height: 600 });
-          await b.page.evaluate(() => document.querySelectorAll('body > div:not(#scene-container)').forEach((e) => { e.style.display = 'none'; }));
+          await b.page.evaluate(() =>
+            document.querySelectorAll('body > div:not(#scene-container)').forEach((e) => {
+              e.style.display = 'none';
+            }),
+          );
           await b.page.waitForTimeout(1500);
           await b.page.screenshot({ path: `${process.env.SHOT_DIR}/crewmate.png` });
           // Back to the small page: software rendering at full size slows the timing checks that follow.
@@ -2876,19 +4466,29 @@ async function main() {
         // a beep a frame catches, for up to 15 s, and count a duck of half the 12 dB as the voice having ducked it.
         const ducks = await Promise.all([a, b].map((p) => deepestDuck(p.page, 15000, -6)));
         const modes = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__net.voice.mode)));
-        check('The intercom plays plain by default, and the tank sounds duck while someone speaks', modes.every((m) => m === 'plain') && ducks.every((d) => d <= -6),
-          `voice ${modes.join('/')}, deepest duck ${ducks.map((d) => `${d.toFixed(1)} dB`).join(' and ')}`);
+        check(
+          'The intercom plays plain by default, and the tank sounds duck while someone speaks',
+          modes.every((m) => m === 'plain') && ducks.every((d) => d <= -6),
+          `voice ${modes.join('/')}, deepest duck ${ducks.map((d) => `${d.toFixed(1)} dB`).join(' and ')}`,
+        );
         // John's play test (2026-11-07): the menu said -6 dB but the engine sounded no quieter. Measure
         // what the tank sounds actually put out, nobody speaking and then someone speaking.
         const out = await measureDuckedOutput(a.page);
-        check('The tank sounds come out about 12 dB quieter while someone speaks', out.db < -11 && out.db > -13,
-          `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz)`);
+        check(
+          'The tank sounds come out about 12 dB quieter while someone speaks',
+          out.db < -11 && out.db > -13,
+          `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz)`,
+        );
         // The game menu's mute buttons: Ann mutes her microphone, then Bo turns Ann's voice off.
         await a.page.evaluate(() => window.__gameMenu.click('row-mic-1'));
         await new Promise((r) => setTimeout(r, 500));
         const mutedPeak = await peakVoiceLevel(b.page, 2500);
         const mutedLit = await a.page.evaluate(() => window.__gameMenu.selected('row-mic-1'));
-        check('Mute silences the microphone', mutedPeak < 0.002 && mutedLit, `peak level ${mutedPeak.toFixed(4)}, Muted ${mutedLit ? '' : 'not '}highlighted`);
+        check(
+          'Mute silences the microphone',
+          mutedPeak < 0.002 && mutedLit,
+          `peak level ${mutedPeak.toFixed(4)}, Muted ${mutedLit ? '' : 'not '}highlighted`,
+        );
         await a.page.evaluate(() => window.__gameMenu.click('row-mic-0'));
         await b.page.evaluate(() => window.__gameMenu.click('row-crew-1'));
         await new Promise((r) => setTimeout(r, 500));
@@ -2896,15 +4496,26 @@ async function main() {
         await b.page.evaluate(() => window.__gameMenu.click('row-crew-0'));
         await new Promise((r) => setTimeout(r, 500));
         const crewBackPeak = await peakVoiceLevel(b.page, 2500);
-        check('Muting the crewmate silences their voice, and unmuting brings it back', crewMutedPeak < 0.002 && crewBackPeak > 0.01,
-          `peak level muted ${crewMutedPeak.toFixed(4)}, unmuted ${crewBackPeak.toFixed(3)}`);
+        check(
+          'Muting the crewmate silences their voice, and unmuting brings it back',
+          crewMutedPeak < 0.002 && crewBackPeak > 0.01,
+          `peak level muted ${crewMutedPeak.toFixed(4)}, unmuted ${crewBackPeak.toFixed(3)}`,
+        );
 
         // Spike S8: each player sees the other's platform report, with the microphone named.
-        const crews = await waitFor('platform reports', async () => {
-          const r = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__platform?.crew)));
-          return r.every((c) => c && c.mic !== 'not open') ? r : null;
-        }, 10000).catch(() => null);
-        check('Players swap platform reports', crews !== null, crews ? `Ann sees "${crews[0].browser} on ${crews[0].os}, mic ${crews[0].mic}"` : '');
+        const crews = await waitFor(
+          'platform reports',
+          async () => {
+            const r = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__platform?.crew)));
+            return r.every((c) => c && c.mic !== 'not open') ? r : null;
+          },
+          10000,
+        ).catch(() => null);
+        check(
+          'Players swap platform reports',
+          crews !== null,
+          crews ? `Ann sees "${crews[0].browser} on ${crews[0].os}, mic ${crews[0].mic}"` : '',
+        );
 
         await seatChecks(a, b, 'local network');
         await driveChecks(a, b, 'local network');
@@ -2929,25 +4540,42 @@ async function main() {
         const motion = await measureMotion(a, b, 3);
         report.local = { ...(await netStats(b.page)), motion };
         if (EXTRAS) {
-          check('Crewmate moves smoothly (local network)',
-            motion.frames >= 20 && motion.starved <= motion.frames / 2 && motion.backwards === 0 && motion.maxRate < Math.max(3, motion.median * 4) && motion.radiusError < motion.radiusAllowed,
-            motionDetail(motion));
+          check(
+            'Crewmate moves smoothly (local network)',
+            motion.frames >= 20 &&
+              motion.starved <= motion.frames / 2 &&
+              motion.backwards === 0 &&
+              motion.maxRate < Math.max(3, motion.median * 4) &&
+              motion.radiusError < motion.radiusAllowed,
+            motionDetail(motion),
+          );
         }
         // The smoothed round trip of a clean local link, once it has settled: this part measures it a minute after
         // the pair connected, not a dozen, and a page loading beside them (the third player) holds their frames up,
         // which the clock's average remembers for a while (75 ms locally, 2026-12-16).
-        const settled = await waitFor('the round trip to settle', async () => {
-          const n = await netStats(b.page);
-          return n.srtt < 50 ? n : null;
-        }, 30000).catch(() => null);
-        const s = { ...report.local, ...(settled ?? await netStats(b.page)) };
-        check('Round trip measured', Number.isFinite(s.srtt) && s.srtt < 50, `RTT ${s.srtt?.toFixed(1)} ms, route ${s.route}, connected in ${s.connectMs.toFixed(0)} ms`);
-        check('Pose packets arrive at about 45 Hz with no loss', s.lost === 0 && s.received > 100, `${s.received} received, ${s.lost} lost`);
+        const settled = await waitFor(
+          'the round trip to settle',
+          async () => {
+            const n = await netStats(b.page);
+            return n.srtt < 50 ? n : null;
+          },
+          30000,
+        ).catch(() => null);
+        const s = { ...report.local, ...(settled ?? (await netStats(b.page))) };
+        check(
+          'Round trip measured',
+          Number.isFinite(s.srtt) && s.srtt < 50,
+          `RTT ${s.srtt?.toFixed(1)} ms, route ${s.route}, connected in ${s.connectMs.toFixed(0)} ms`,
+        );
+        check(
+          'Pose packets arrive at about 45 Hz with no loss',
+          s.lost === 0 && s.received > 100,
+          `${s.received} received, ${s.lost} lost`,
+        );
       }
 
       pages.push(a, b);
       if (part(2)) {
-
         // Host leaves: Bo becomes host and Ann can come back.
         await a.context.close();
         await waitFor('Bo to be told the crewmate left', async () => (await state(b.page)) === 'waiting');
@@ -2971,7 +4599,6 @@ async function main() {
     }
 
     if (part(4)) {
-
       // The plan's worst playable case: about 150 ms RTT (60 ms each way plus
       // 0 to 20 ms jitter on each side, which also reorders packets) and 1% loss.
       // The loopback route only serves the spatial voice (plain is the default since F1.12).
@@ -2989,22 +4616,40 @@ async function main() {
       // The smoothed RTT once it has settled: a cold pair's first seconds of slow frames hold the pings up, and the
       // clock's average remembers them (405 ms locally on 2026-12-16; four CI failures, 2026-11-21 to -29). A link
       // whose lag were missing would stay under 115 ms however long it waited.
-      await waitFor('the lagged round trip to settle', async () => {
-        const n = await netStats(e.page);
-        return lagFits(n);
-      }, 30000).catch(() => null);
+      await waitFor(
+        'the lagged round trip to settle',
+        async () => {
+          const n = await netStats(e.page);
+          return lagFits(n);
+        },
+        30000,
+      ).catch(() => null);
       report.lagged = { ...(await netStats(e.page)), motion: lagMotion };
       const l = report.lagged;
-      check('RTT reflects simulated lag', lagFits(l), `RTT ${l.srtt.toFixed(1)} ms, arrival jitter ${l.arrivalJitterMs.toFixed(1)} ms, packet interval ${l.packetIntervalMs.toFixed(1)} ms, render delay ${l.renderDelayMs.toFixed(0)} ms`);
+      check(
+        'RTT reflects simulated lag',
+        lagFits(l),
+        `RTT ${l.srtt.toFixed(1)} ms, arrival jitter ${l.arrivalJitterMs.toFixed(1)} ms, packet interval ${l.packetIntervalMs.toFixed(1)} ms, render delay ${l.renderDelayMs.toFixed(0)} ms`,
+      );
       if (EXTRAS) {
-        check('Crewmate moves smoothly (simulated lag and jitter)',
-          lagMotion.frames >= 20 && lagMotion.starved <= lagMotion.frames / 2 && lagMotion.backwards === 0 && lagMotion.maxRate < Math.max(3, lagMotion.median * 4) && lagMotion.radiusError < lagMotion.radiusAllowed,
-          motionDetail(lagMotion));
+        check(
+          'Crewmate moves smoothly (simulated lag and jitter)',
+          lagMotion.frames >= 20 &&
+            lagMotion.starved <= lagMotion.frames / 2 &&
+            lagMotion.backwards === 0 &&
+            lagMotion.maxRate < Math.max(3, lagMotion.median * 4) &&
+            lagMotion.radiusError < lagMotion.radiusAllowed,
+          motionDetail(lagMotion),
+        );
       }
 
       const loopVoice = await peakVoiceLevel(e.page, 2500);
       const loopActive = await e.page.evaluate(() => window.__net.voice.loopbackActive);
-      check('Voice through the loopback route', loopActive && loopVoice > 0.01, `loopback ${loopActive}, peak level ${loopVoice.toFixed(3)}`);
+      check(
+        'Voice through the loopback route',
+        loopActive && loopVoice > 0.01,
+        `loopback ${loopActive}, peak level ${loopVoice.toFixed(3)}`,
+      );
 
       await seatChecks(d, e, '150 ms RTT');
       await driveChecks(d, e, '150 ms RTT');
@@ -3024,9 +4669,7 @@ async function main() {
       pages.push(d, e, { errors: await botChecks(browser) }, { errors: await aiCrewChecks(browser) });
     }
 
-    const errors = pages.flatMap((p) => p.errors).filter(
-      (m) => !m.includes('net::ERR_') && !m.includes('Failed to load resource'),
-    );
+    const errors = pages.flatMap((p) => p.errors).filter((m) => !m.includes('net::ERR_') && !m.includes('Failed to load resource'));
     check('No console errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   } finally {
     await browser.close();

@@ -55,7 +55,8 @@ export function placeOnLane(x: number, y: number, out: LanePlace): LanePlace {
   for (let i = 1; i < LANE.length; i++) {
     const [ax, ay] = LANE[i - 1];
     const [bx, by] = LANE[i];
-    const dx = bx - ax, dy = by - ay;
+    const dx = bx - ax,
+      dy = by - ay;
     const len = Math.hypot(dx, dy);
     let t = ((x - ax) * dx + (y - ay) * dy) / (len * len);
     t = t < 0 ? 0 : t > 1 ? 1 : t;

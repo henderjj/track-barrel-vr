@@ -167,7 +167,16 @@ export class CombatSystem extends createSystem({}) {
     });
     netLink.events.set('combat-ask', (e) => {
       if (!netLink.isHost) return;
-      const ask = e as { start?: unknown; stop?: unknown; key?: unknown; value?: unknown; reset?: unknown; troop?: unknown; contact?: unknown; skill?: unknown };
+      const ask = e as {
+        start?: unknown;
+        stop?: unknown;
+        key?: unknown;
+        value?: unknown;
+        reset?: unknown;
+        troop?: unknown;
+        contact?: unknown;
+        skill?: unknown;
+      };
       if (ALLY_SKILLS.includes(ask.skill as AllySkill)) setTroopSkill(ask.skill as AllySkill);
       else if (ask.start === true) this.start(typeof ask.troop === 'number' ? ask.troop : 0, ask.contact === true);
       else if (ask.stop === true) this.stop();
@@ -212,7 +221,9 @@ export class CombatSystem extends createSystem({}) {
     }
     this.run.start(this.tuning, allies);
     this.publish();
-    console.info(`[Combat] scenario started${allies > 0 ? ` with a troop of ${allies}${contact ? ', at contact' : ''}` : ''}. ${tuningLine(this.tuning)}`);
+    console.info(
+      `[Combat] scenario started${allies > 0 ? ` with a troop of ${allies}${contact ? ', at contact' : ''}` : ''}. ${tuningLine(this.tuning)}`,
+    );
   }
 
   /** Host: stop it: the enemy goes. */
@@ -268,8 +279,7 @@ export class CombatSystem extends createSystem({}) {
     if (s.phase === 'on') {
       const [head, line] = briefing(s.troop, troopShown().names.length > 0 ? troopShown().names : ALLY_NAMES);
       this.note(head, line, BRIEF_SECONDS, false);
-    }
-    else if (s.phase === 'won' || s.phase === 'lost') {
+    } else if (s.phase === 'won' || s.phase === 'lost') {
       const [head, counts] = debriefLines(s);
       this.note(head, counts, DEBRIEF_SECONDS, s.phase === 'lost');
       console.info(`[Combat] debrief: ${head}. ${counts}. ${tuningLine(s.tune)}`);

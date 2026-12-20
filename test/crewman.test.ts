@@ -45,7 +45,7 @@ describe('low-poly crewman (F6.3c)', () => {
     expect(bones.slice(1).every((b) => b.parent instanceof Bone)).toBe(true);
   });
 
-  it('is made to the seats: eyes 71 cm over the hips, the neck\'s base where the seated body puts it, boots on the floor', () => {
+  it("is made to the seats: eyes 71 cm over the hips, the neck's base where the seated body puts it, boots on the floor", () => {
     const hip = hipPoint(SEATS.driver, [0, 0, 0]);
     expect(CREWMAN_EYES[1]).toBeCloseTo(SEATS.driver.eye[1] - hip[1], 2);
     expect(CREWMAN_FLOOR).toBeCloseTo(SEATS.driver.floorY - hip[1], 6);
@@ -76,7 +76,7 @@ describe('low-poly crewman (F6.3c)', () => {
     expect(Object.keys(CREWMAN_COLORS).length).toBeGreaterThan(10);
   });
 
-  it('poses in its seat: hips on the hip point, the spine to the neck\'s base, leaning in to a sight', () => {
+  it("poses in its seat: hips on the hip point, the spine to the neck's base, leaning in to a sight", () => {
     const crew = new Crewman(CREW_COLORS[0], 0);
     expect(crew.body.name).toBe('Crew 1 Body');
     expect(crew.head.name).toBe('Crew 1 Head');

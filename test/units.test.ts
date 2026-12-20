@@ -53,8 +53,8 @@ function clearance(x: number, z: number): number {
   return d;
 }
 
-describe('the troop\'s wedge (F5.19)', () => {
-  it('puts Baker left and Charlie right behind the crew\'s tank, turning with it', () => {
+describe("the troop's wedge (F5.19)", () => {
+  it("puts Baker left and Charlie right behind the crew's tank, turning with it", () => {
     const at: [number, number] = [0, 0];
     expect(wedgePlace(0, crewAt(0, 0), at)).toEqual([-30, 25]);
     expect(wedgePlace(1, crewAt(0, 0), at)).toEqual([30, 25]);
@@ -66,11 +66,12 @@ describe('the troop\'s wedge (F5.19)', () => {
     // Places wider apart than the allies keep from each other and the crew.
     for (let a = 0; a < WEDGE.length; a++) {
       expect(Math.hypot(...WEDGE[a])).toBeGreaterThan(ALLY.keepApart);
-      for (let b = a + 1; b < WEDGE.length; b++) expect(Math.hypot(WEDGE[a][0] - WEDGE[b][0], WEDGE[a][1] - WEDGE[b][1])).toBeGreaterThan(ALLY.keepApart);
+      for (let b = a + 1; b < WEDGE.length; b++)
+        expect(Math.hypot(WEDGE[a][0] - WEDGE[b][0], WEDGE[a][1] - WEDGE[b][1])).toBeGreaterThan(ALLY.keepApart);
     }
   });
 
-  it('starts the troop on open ground behind the range\'s start, and at Contact', () => {
+  it("starts the troop on open ground behind the range's start, and at Contact", () => {
     const at: [number, number] = [0, 0];
     for (const crew of [crewAt(0, 0), crewAt(0, ENEMY_GUNS[0].meetZ)]) {
       for (let k = 0; k < 2; k++) {
@@ -118,10 +119,10 @@ describe('the troop\'s wedge (F5.19)', () => {
     t.start(2, crew, 1);
     let nearest = Infinity;
     run(t, context(b, crew), 90, 1 / 20, () => {
-      crew.heading = Math.max(-Math.PI / 2, crew.heading - (Math.PI / 2 / 10) / 20);
+      crew.heading = Math.max(-Math.PI / 2, crew.heading - Math.PI / 2 / 10 / 20);
       crew.speed = crew.x < 200 ? 4 : 0;
-      crew.x -= Math.sin(crew.heading) * crew.speed / 20;
-      crew.z -= Math.cos(crew.heading) * crew.speed / 20;
+      crew.x -= (Math.sin(crew.heading) * crew.speed) / 20;
+      crew.z -= (Math.cos(crew.heading) * crew.speed) / 20;
       for (let k = 0; k < 2; k++) nearest = Math.min(nearest, clearance(t.units[k].x, t.units[k].z));
     });
     const at: [number, number] = [0, 0];
@@ -133,7 +134,7 @@ describe('the troop\'s wedge (F5.19)', () => {
   });
 });
 
-describe('the troop\'s fight (F5.19)', () => {
+describe("the troop's fight (F5.19)", () => {
   /** The Contact shortcut: the guns in, the crew where gun A first sees the lane, the troop behind it with gun A spotted. */
   function contact(seed = 3): { b: EnemyBattery; t: Troop; crew: CrewTank } {
     const b = new EnemyBattery(seed);
@@ -228,7 +229,7 @@ describe('the troop\'s fight (F5.19)', () => {
     expect(b.guns[FIRST_TANK].engaged).toBe(false);
   });
 
-  it('rolls an ally\'s shot as the battery\'s spread: better aimed with each shot, a far tank\'s front sometimes turning it', () => {
+  it("rolls an ally's shot as the battery's spread: better aimed with each shot, a far tank's front sometimes turning it", () => {
     const { b, t } = contact(11);
     const firsts: UnitShot[] = [];
     const laters: UnitShot[] = [];
@@ -266,7 +267,7 @@ describe('the troop\'s fight (F5.19)', () => {
     expect(out).toBeGreaterThan(0);
   });
 
-  it('takes an enemy\'s hit through the crew\'s damage model: through the armour knocks it out, the running gear breaks a track', () => {
+  it("takes an enemy's hit through the crew's damage model: through the armour knocks it out, the running gear breaks a track", () => {
     const results = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       const b = new EnemyBattery(seed);
@@ -378,7 +379,7 @@ describe('Advance to contact with and without a troop: the headless simulation (
     const damage = freshDamage();
     const random = (() => {
       let a = seed * 7 + 3;
-      return () => ((a = (a * 16807) % 2147483647) / 2147483647);
+      return () => (a = (a * 16807) % 2147483647) / 2147483647;
     })();
     const tank: TankTarget = { x: 0, ground: 0, z: 0, heading: 0, speed: 3 };
     const out: EnemyShot[] = [];
@@ -394,7 +395,11 @@ describe('Advance to contact with and without a troop: the headless simulation (
       b.step(dt, tank, seeAll, out);
       for (const shot of out) {
         t.enemyFired(shot.gun, 9);
-        if (shot.hit) applyHit(damage, resolveDamage(shot.from, shot.to, shot.range, { x: 0, z: crew.z, ground: tank.ground, heading: 0, turretYaw: 0 }, random));
+        if (shot.hit)
+          applyHit(
+            damage,
+            resolveDamage(shot.from, shot.to, shot.range, { x: 0, z: crew.z, ground: tank.ground, heading: 0, turretYaw: 0 }, random),
+          );
       }
       if (allies > 0) t.step(dt, context(b, crew), unitOut);
       const gunsOut = 3 - b.alive('guns');
@@ -421,7 +426,9 @@ describe('Advance to contact with and without a troop: the headless simulation (
       kills += r.troopKills;
       lost += r.lost;
     }
-    console.info(`[units sim] ${seeds} runs straight up the lane, never firing: alone won ${aloneWins}; with two allies won ${troopWins}, the troop knocked out ${(kills / seeds).toFixed(1)} enemies a run and lost ${(lost / seeds).toFixed(1)} of 2`);
+    console.info(
+      `[units sim] ${seeds} runs straight up the lane, never firing: alone won ${aloneWins}; with two allies won ${troopWins}, the troop knocked out ${(kills / seeds).toFixed(1)} enemies a run and lost ${(lost / seeds).toFixed(1)} of 2`,
+    );
     expect(kills / seeds).toBeGreaterThan(0.5);
     expect(troopWins).toBeGreaterThanOrEqual(aloneWins);
   });

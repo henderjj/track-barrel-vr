@@ -134,7 +134,10 @@ export class LockedHand {
   private twist = new Quaternion();
 
   /** `own`: this player's hand (false: the crewmate's, drawn by NetSystem). */
-  constructor(readonly side: 'left' | 'right' = 'right', readonly own = true) {
+  constructor(
+    readonly side: 'left' | 'right' = 'right',
+    readonly own = true,
+  ) {
     const m = side === 'left' ? -1 : 1;
     this.fistAxis = new Vector3(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2]).normalize();
     this.centre = new Vector3(FIST_CENTRE[0] * m, FIST_CENTRE[1], FIST_CENTRE[2]);
@@ -148,15 +151,7 @@ export class LockedHand {
    * close `curls` round the handle as far as it is eased on. The hand is
    * turned only as far as it takes to lie along the handle. No allocation.
    */
-  update(
-    dt: number,
-    kind: number,
-    pos: Vector3,
-    quat: Quaternion,
-    outPos: Vector3,
-    outQuat: Quaternion,
-    curls: FingerCurls | null,
-  ): void {
+  update(dt: number, kind: number, pos: Vector3, quat: Quaternion, outPos: Vector3, outQuat: Quaternion, curls: FingerCurls | null): void {
     const resolver = kind === HoldKind.None ? undefined : lockResolvers.get(kind);
     this.handAxis.copy(this.fistAxis).applyQuaternion(quat);
     this.fist.copy(this.centre).applyQuaternion(quat).add(pos);

@@ -87,6 +87,11 @@ and subtle breakage. Exception: `import type { GLTF } from 'three/addons/...'`.
 **Always `npm run --if-present typecheck` before testing.** Type errors stop systems
 initialising without necessarily logging anything in the browser.
 
+**Then `npm run lint` and `npm run format`.** The linter checks the conventions below
+that a tool can see (no `three` imports, no allocation in a system's `update()`, no
+`entity.destroy()`, no `scene.add()`, no floating promises); CI fails on any finding
+or unformatted file ([docs/testing.md](docs/testing.md#lint-and-format)).
+
 For a new multi-file procedural model, finish the initial asset module and manifest
 registration before `npx @iwsdk/cli dev up`; do not keep the browser live while its import
 graph is half-written. Typecheck first, then launch the managed editor for inspection.

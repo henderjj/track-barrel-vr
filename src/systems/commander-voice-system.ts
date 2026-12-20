@@ -141,7 +141,7 @@ export class CommanderVoiceSystem extends createSystem({}) {
       out,
     ]);
     const flutter = new OscillatorNode(ctx, { frequency: p.flutterHz });
-    const depth = new GainNode(ctx, { gain: p.flutter / share * 10 ** (p.hissDb / 20) });
+    const depth = new GainNode(ctx, { gain: (p.flutter / share) * 10 ** (p.hissDb / 20) });
     flutter.connect(depth);
     // The flutter rides on the hiss's level (keyed after it, with the hiss).
     depth.connect(hissLevel.gain);
@@ -159,7 +159,12 @@ export class CommanderVoiceSystem extends createSystem({}) {
     this.click = clickBuffer(ctx, p.clickHz);
     this.hash = hashBuffer(ctx, p.hash);
     this.hashIn = new GainNode(ctx, { gain: 1 });
-    chain([this.hashIn, new BiquadFilterNode(ctx, { type: 'highpass', frequency: 700, Q: 0.7 }), new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4500, Q: 0.7 }), out]);
+    chain([
+      this.hashIn,
+      new BiquadFilterNode(ctx, { type: 'highpass', frequency: 700, Q: 0.7 }),
+      new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 4500, Q: 0.7 }),
+      out,
+    ]);
     hissSource.start();
     crackleSource.start();
     flutter.start();
@@ -336,7 +341,8 @@ function crackleBuffer(ctx: BaseAudioContext, seconds: number, rate: number): Au
 function clickBuffer(ctx: BaseAudioContext, hz: number): AudioBuffer {
   const buffer = ctx.createBuffer(1, Math.round(0.03 * ctx.sampleRate), ctx.sampleRate);
   const data = buffer.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = 0.35 * Math.sin((2 * Math.PI * hz * i) / ctx.sampleRate) * Math.exp(-i / (0.003 * ctx.sampleRate));
+  for (let i = 0; i < data.length; i++)
+    data[i] = 0.35 * Math.sin((2 * Math.PI * hz * i) / ctx.sampleRate) * Math.exp(-i / (0.003 * ctx.sampleRate));
   return buffer;
 }
 
@@ -345,6 +351,7 @@ function hashBuffer(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const buffer = ctx.createBuffer(1, Math.round(seconds * ctx.sampleRate), ctx.sampleRate);
   const data = buffer.getChannelData(0);
   const r = random(13);
-  for (let i = 0; i < data.length; i++) data[i] = 0.12 * (r() + r() + r() + r() - 2) * Math.sqrt(3) * Math.exp(-i / (0.04 * ctx.sampleRate));
+  for (let i = 0; i < data.length; i++)
+    data[i] = 0.12 * (r() + r() + r() + r() - 2) * Math.sqrt(3) * Math.exp(-i / (0.04 * ctx.sampleRate));
   return buffer;
 }

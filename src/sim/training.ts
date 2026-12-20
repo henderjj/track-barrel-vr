@@ -113,16 +113,51 @@ export const PROBE_BOARDS = 3;
 
 export function createProbe(): TrainingProbe {
   return {
-    seat: 'driver', map: 'training', switching: false,
-    running: false, cranking: false, power: false, ignition: false, choke: 0, coolant: 15, rpm: 0, stalls: 0,
-    mode: 'auto', lever: NEUTRAL, gear: NEUTRAL, clutch: 0, accel: 0, parkingBrake: false,
-    kmh: 0, heading: 0, odometer: 0,
-    periscopeOpen: false, periscopeDeg: 0, hatchOpen: false, headOut: false,
-    mud: 0, sink: 0, side: 0, strain: 0, thrown: 0,
-    atSight: false, turretDeg: 0, twist: 0, crankTurns: 0,
-    across: new Array<number>(PROBE_BOARDS).fill(Number.NaN), up: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
-    shellInHand: false, inBreech: false, rammed: false, loaded: false, round: '',
-    shots: 0, hits: 0, lastRound: '', lastCounted: -1, boardsDown: 0,
+    seat: 'driver',
+    map: 'training',
+    switching: false,
+    running: false,
+    cranking: false,
+    power: false,
+    ignition: false,
+    choke: 0,
+    coolant: 15,
+    rpm: 0,
+    stalls: 0,
+    mode: 'auto',
+    lever: NEUTRAL,
+    gear: NEUTRAL,
+    clutch: 0,
+    accel: 0,
+    parkingBrake: false,
+    kmh: 0,
+    heading: 0,
+    odometer: 0,
+    periscopeOpen: false,
+    periscopeDeg: 0,
+    hatchOpen: false,
+    headOut: false,
+    mud: 0,
+    sink: 0,
+    side: 0,
+    strain: 0,
+    thrown: 0,
+    atSight: false,
+    turretDeg: 0,
+    twist: 0,
+    crankTurns: 0,
+    across: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
+    up: new Array<number>(PROBE_BOARDS).fill(Number.NaN),
+    shellInHand: false,
+    inBreech: false,
+    rammed: false,
+    loaded: false,
+    round: '',
+    shots: 0,
+    hits: 0,
+    lastRound: '',
+    lastCounted: -1,
+    boardsDown: 0,
     commander: createCommanderProbe(),
   };
 }
@@ -211,7 +246,16 @@ export interface Lesson {
  * control's handle, bobbing `bob` m; the tag's middle `tagUp` m over the
  * tip, `tagWidth` by `tagHeight` m (its canvas TAG_PIXELS); amber.
  */
-export const MARKER = { arrow: 0.05, width: 0.02, above: 0.03, bob: 0.008, tagUp: 0.095, tagWidth: 0.2, tagHeight: 0.0625, color: 0xffb020 } as const;
+export const MARKER = {
+  arrow: 0.05,
+  width: 0.02,
+  above: 0.03,
+  bob: 0.008,
+  tagUp: 0.095,
+  tagWidth: 0.2,
+  tagHeight: 0.0625,
+  color: 0xffb020,
+} as const;
 export const TAG_PIXELS = [512, 160] as const;
 
 /** How long a step goes undone before its hint shows, s. */
@@ -333,7 +377,15 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     title: 'Move off and steer',
     button: 'Moving',
     // Facing east along the cross road, open fields ahead, so the hard turn has room (John's headset try, 4 December 2026).
-    setup: { seat: 'driver', map: 'training', place: 'start', heading: -Math.PI / 2, engine: 'warm', parkingBrake: true, settings: { gearbox: 'auto' } },
+    setup: {
+      seat: 'driver',
+      map: 'training',
+      place: 'start',
+      heading: -Math.PI / 2,
+      engine: 'warm',
+      parkingBrake: true,
+      settings: { gearbox: 'auto' },
+    },
     steps: [
       {
         do: 'Parking brake off: trigger, then push its lever down',
@@ -344,7 +396,7 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
       },
       {
         do: 'Push both tillers forward to drive off',
-        why: 'Automatic: each tiller is its own track\'s throttle',
+        why: "Automatic: each tiller is its own track's throttle",
         hint: 'Grip both handles by your knees and push them away from you',
         target: C.tillerRight,
         done: (p) => p.kmh >= MOVING_KMH,
@@ -541,7 +593,7 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
       },
       {
         do: 'Stop and let it idle before it knocks',
-        why: 'Too hot it knocks, then stalls and won\'t restart till it cools',
+        why: "Too hot it knocks, then stalls and won't restart till it cools",
         hint: 'Tillers back to stop, let the revs fall to idle',
         target: C.gauges,
         done: (p) => stopped(p) && p.rpm < 1000,
@@ -747,7 +799,10 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = ''): 
   if (run.phase === 'setup') return { objective: name, tasks: [{ text: 'Getting ready...', done: false }] };
   if (run.phase === 'done') {
     const tasks = [{ text: `Done in ${clock(run.seconds)}${run.skipped ? `, ${run.skipped} skipped` : ''}`, done: true }];
-    tasks.push({ text: choiceLabel ? `Choose your ${choiceLabel.toLowerCase()}: Menu, Training` : 'Next lesson: Menu, Training', done: false });
+    tasks.push({
+      text: choiceLabel ? `Choose your ${choiceLabel.toLowerCase()}: Menu, Training` : 'Next lesson: Menu, Training',
+      done: false,
+    });
     return { objective: name, tasks };
   }
   const step = lesson.steps[run.index];

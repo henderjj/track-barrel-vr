@@ -86,7 +86,8 @@ const FOG_FAR = 230;
  * until F1.4 moves the cabin with the tank. The test range's targets and
  * roads (F1.7) are part of `Ground`, so they go with it.
  */
-const DEMO_NAMES = /^(Hull|Turret|Driver Station|Ground|Sight|Sight Stand|Sight Lens|Loading Drill|Loading Station|Loading Board|Shell \d+|Breech Block|Breech Lever)$/;
+const DEMO_NAMES =
+  /^(Hull|Turret|Driver Station|Ground|Sight|Sight Stand|Sight Lens|Loading Drill|Loading Station|Loading Board|Shell \d+|Breech Block|Breech Lever)$/;
 
 let active: RideSystem | null = null;
 
@@ -294,7 +295,12 @@ export class RideSystem extends createSystem({}) {
       this.command.speed = 0;
       this.command.yawRate = 0;
     }
-    const traverse = ride.turret === 'scan' ? scanRate(ride.time) : ride.turret === 'stick' ? stickTraverse(actions.getAxis1D(InputActions.LocomotionTurn)) : 0;
+    const traverse =
+      ride.turret === 'scan'
+        ? scanRate(ride.time)
+        : ride.turret === 'stick'
+          ? stickTraverse(actions.getAxis1D(InputActions.LocomotionTurn))
+          : 0;
     for (let left = dt; left > 1e-6; left -= MAX_STEP) {
       const step = Math.min(left, MAX_STEP);
       stepTank(this.tank, this.command, step);

@@ -150,7 +150,7 @@ describe('how calls wait their turn', () => {
     expect(q.said.at(-1)?.lines).toEqual(['clock-11']);
   });
 
-  it("a note on the crew board asks for its call once, as the board logs it once", () => {
+  it('a note on the crew board asks for its call once, as the board logs it once', () => {
     const log = new CrewLog();
     let t = 0;
     log.now = () => t;

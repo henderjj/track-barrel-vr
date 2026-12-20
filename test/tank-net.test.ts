@@ -28,9 +28,25 @@ describe('tank packets (F1.4)', () => {
   it('round-trips the tank state', () => {
     const s = createTankDrive(1234.567, -987.654, 7.5);
     Object.assign(s, {
-      y: 0.83, pitch: 0.051, roll: -0.033, speed: 8.765, accel: -0.987, yawRate: 0.2345, pitchRate: -0.0123, rollRate: 0.0456,
-      leftTrack: 8.1, rightTrack: 9.4, rpm: 2143.6, gear: TOP_GEAR, grinding: true, touching: false, bogging: true, bumps: 3, odometer: 4321.5,
-      coolant: 81.4, fuel: 0.62,
+      y: 0.83,
+      pitch: 0.051,
+      roll: -0.033,
+      speed: 8.765,
+      accel: -0.987,
+      yawRate: 0.2345,
+      pitchRate: -0.0123,
+      rollRate: 0.0456,
+      leftTrack: 8.1,
+      rightTrack: 9.4,
+      rpm: 2143.6,
+      gear: TOP_GEAR,
+      grinding: true,
+      touching: false,
+      bogging: true,
+      bumps: 3,
+      odometer: 4321.5,
+      coolant: 81.4,
+      fuel: 0.62,
     });
     const controls = controlsOf({ left: 0.75, right: -0.25, gear: REVERSE, throttle: 0.3, accel: 0.8, clutch: 0.5, mode: 'clutch' });
     const buffer = new ArrayBuffer(TANK_STATE_BYTES);
@@ -83,7 +99,7 @@ describe('tank packets (F1.4)', () => {
     expect(controls).toEqual(createControls());
   });
 
-  it('still reads an F1.5 tank state and driver\'s controls, as the automatic box\'s', () => {
+  it("still reads an F1.5 tank state and driver's controls, as the automatic box's", () => {
     const s = Object.assign(createTankDrive(), { rpm: 1500, coolant: 90 });
     const buffer = new ArrayBuffer(TANK_STATE_BYTES);
     encodeTankState(buffer, 1, 10, s, controlsOf({ left: 1, right: 0.5, gear: 2, throttle: 1, accel: 1, clutch: 1, mode: 'stick' }));
@@ -102,7 +118,14 @@ describe('tank packets (F1.4)', () => {
 
   it('round-trips the engine and its switches (F1.17), and reads an F1.16 packet with the engine left running', () => {
     const s = Object.assign(createTankDrive(), {
-      running: false, cranking: true, power: true, rough: false, starterRest: 3, stalls: 258, coughs: 7, stallCause: 'choke' as const,
+      running: false,
+      cranking: true,
+      power: true,
+      rough: false,
+      starterRest: 3,
+      stalls: 258,
+      coughs: 7,
+      stallCause: 'choke' as const,
     });
     const controls = controlsOf({ battery: true, ignition: false, starter: true, choke: 1, siren: true, start: 'full' });
     const buffer = new ArrayBuffer(TANK_STATE_BYTES);
@@ -119,7 +142,12 @@ describe('tank packets (F1.4)', () => {
     expect(out.stallCause).toBe('choke');
     expect(outControls).toEqual(controls);
     // The choke knob half out (31 October 2026) has its own bit; a knob between reads as its level.
-    for (const [choke, read] of [[0.5, 0.5], [0.6, 0.5], [0.9, 1], [0.1, 0]]) {
+    for (const [choke, read] of [
+      [0.5, 0.5],
+      [0.6, 0.5],
+      [0.9, 1],
+      [0.1, 0],
+    ]) {
       encodeTankState(buffer, 1, 10, s, controlsOf({ choke }));
       decodeTankState(new DataView(buffer), { seq: 0, timeMs: 0 }, out, outControls);
       expect(outControls.choke).toBe(read);
@@ -163,7 +191,7 @@ describe('tank packets (F1.4)', () => {
     expect(v2.parkingBrake).toBe(false);
   });
 
-  it('round-trips the driver\'s controls, and turns away other packets', () => {
+  it("round-trips the driver's controls, and turns away other packets", () => {
     const c = controlsOf({ left: -0.5, right: 1, gear: NEUTRAL, throttle: 0.4, accel: 0.25, mode: 'stick' });
     const buffer = new ArrayBuffer(DRIVER_CONTROLS_BYTES);
     const length = encodeDriverControls(buffer, 7, 1000, c);

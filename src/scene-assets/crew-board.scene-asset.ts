@@ -29,14 +29,22 @@ export function crewBoardParts(place: BoardPlace): Part[] {
   const parts: Part[] = [{ geometry: new BoxGeometry(w, h, BOARD_THICK), color: BOARD, position: [0, 0, -PAPER_GAP - BOARD_THICK / 2] }];
   // The clip: a steel bar across the top border, standing proud of the paper, its lower edge just over the paper's top.
   const clipY = place.height / 2 + BOARD_BORDER / 2;
-  parts.push({ geometry: new BoxGeometry(CLIP.width, CLIP.height, CLIP.proud + PAPER_GAP), color: CLIP_STEEL, position: [0, clipY, (CLIP.proud - PAPER_GAP) / 2] });
+  parts.push({
+    geometry: new BoxGeometry(CLIP.width, CLIP.height, CLIP.proud + PAPER_GAP),
+    color: CLIP_STEEL,
+    position: [0, clipY, (CLIP.proud - PAPER_GAP) / 2],
+  });
   // Its hinge roll, a little proud of the bar.
   const roll = new CylinderGeometry(0.006, 0.006, CLIP.width * 0.7, 8, 1);
   roll.rotateZ(Math.PI / 2);
   parts.push({ geometry: roll, color: CLIP_STEEL, position: [0, clipY + CLIP.height / 2 - 0.002, CLIP.proud + 0.003] });
   // Two brackets behind the board, so it stands off what it is fixed to.
   for (const sx of [-1, 1]) {
-    parts.push({ geometry: new BoxGeometry(0.02, 0.04, 0.03), color: BRACKET, position: [sx * w * 0.3, 0, -PAPER_GAP - BOARD_THICK - 0.015] });
+    parts.push({
+      geometry: new BoxGeometry(0.02, 0.04, 0.03),
+      color: BRACKET,
+      position: [sx * w * 0.3, 0, -PAPER_GAP - BOARD_THICK - 0.015],
+    });
   }
   return parts;
 }

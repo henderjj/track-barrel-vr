@@ -288,7 +288,7 @@ export const MOVING = 0.5;
 export function pickCourse(heading: number, random: number, least = 60): number {
   const span = 360 - 2 * least;
   const off = least + Math.floor(random * (span / 10 + 1)) * 10;
-  return Math.round(wrapBearing(heading + off) / 10) * 10 % 360;
+  return (Math.round(wrapBearing(heading + off) / 10) * 10) % 360;
 }
 
 /** The drill's state: the ordered course, how long the hull has been held on it while moving, and whether it is done. */

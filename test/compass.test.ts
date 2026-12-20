@@ -40,7 +40,8 @@ const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b
 function caseCorners(p: CompassPlace): number[][] {
   const [w, h] = caseSize(p);
   const out: number[][] = [];
-  for (const x of [-w, w]) for (const y of [-h, h]) for (const z of [p.frameFront, backFront(p) - 0.004]) out.push(boxToFrame(p, [x, y, z], [0, 0, 0]));
+  for (const x of [-w, w])
+    for (const y of [-h, h]) for (const z of [p.frameFront, backFront(p) - 0.004]) out.push(boxToFrame(p, [x, y, z], [0, 0, 0]));
   return out;
 }
 
@@ -152,7 +153,8 @@ describe("the driver's compass (F2.9)", () => {
     }
     // The back plate's corners stand in front of the wall (a turned box's near side comes nearest it).
     const [w, h] = caseSize(p);
-    for (const x of [-w, w]) for (const y of [-h, h]) expect(boxToFrame(p, [x, y, backFront(p)], [0, 0, 0])[2] - p.wall).toBeGreaterThanOrEqual(0.003 - 1e-9);
+    for (const x of [-w, w])
+      for (const y of [-h, h]) expect(boxToFrame(p, [x, y, backFront(p)], [0, 0, 0])[2] - p.wall).toBeGreaterThanOrEqual(0.003 - 1e-9);
     // Turned towards the eyes: the window looks within 40° of them.
     const n = boxDirToFrame(p, [0, 0, 1]);
     const to = [eye[0] - p.x, eye[2] - p.z];
@@ -168,8 +170,15 @@ describe("the driver's compass (F2.9)", () => {
     for (let k = 0; k <= 8; k++) {
       const x = seat.eye[0] - left + ((left + right) * k) / 8;
       const z = seat.eye[2] - forward + ((forward + back) * k) / 8;
-      for (const at of [[x, seat.eye[1], seat.eye[2] - forward], [seat.eye[0] + right, seat.eye[1], z], [seat.eye[0], seat.eye[1] + seat.headUp, seat.eye[2]]]) {
-        for (const q of points) expect(dist(at, q), `head at ${at.map((v) => v.toFixed(2))}, box at ${q.map((v) => v.toFixed(3))}`).toBeGreaterThan(EYE_CLEARANCE - 0.01);
+      for (const at of [
+        [x, seat.eye[1], seat.eye[2] - forward],
+        [seat.eye[0] + right, seat.eye[1], z],
+        [seat.eye[0], seat.eye[1] + seat.headUp, seat.eye[2]],
+      ]) {
+        for (const q of points)
+          expect(dist(at, q), `head at ${at.map((v) => v.toFixed(2))}, box at ${q.map((v) => v.toFixed(3))}`).toBeGreaterThan(
+            EYE_CLEARANCE - 0.01,
+          );
       }
     }
   });
@@ -206,7 +215,13 @@ describe("the driver's compass (F2.9)", () => {
     for (let k = 0; k < 12; k++) {
       crank.rotation.z = (k / 12) * 2 * Math.PI;
       hull.updateMatrixWorld(true);
-      for (const [dx, dy] of [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]]) {
+      for (const [dx, dy] of [
+        [0, 0],
+        [0.03, 0],
+        [-0.03, 0],
+        [0, 0.03],
+        [0, -0.03],
+      ]) {
         const from = new Vector3(eye[0] + dx, eye[1] + dy, eye[2]);
         for (const t of targets) {
           const to = new Vector3(t[0], t[1], t[2]);
@@ -214,7 +229,10 @@ describe("the driver's compass (F2.9)", () => {
           ray.set(from, to.sub(from).normalize());
           ray.far = length - 0.002;
           const hit = ray.intersectObject(hull, true)[0];
-          expect(hit ? hit.object.name || 'a mesh' : 'nothing', `crank at ${k * 30}°, eyes moved (${dx}, ${dy}), at ${t.map((v) => v.toFixed(3))}, hit ${hit?.point.toArray().map((v) => v.toFixed(3))}`).toBe('nothing');
+          expect(
+            hit ? hit.object.name || 'a mesh' : 'nothing',
+            `crank at ${k * 30}°, eyes moved (${dx}, ${dy}), at ${t.map((v) => v.toFixed(3))}, hit ${hit?.point.toArray().map((v) => v.toFixed(3))}`,
+          ).toBe('nothing');
         }
       }
     }
@@ -293,7 +311,12 @@ describe("the gunner's compass (F2.9)", () => {
     for (let k = 0; k < 12; k++) {
       crank.rotation.z = (k / 12) * 2 * Math.PI;
       turret.updateMatrixWorld(true);
-      for (const [dx, dy] of [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03]]) {
+      for (const [dx, dy] of [
+        [0, 0],
+        [0.03, 0],
+        [-0.03, 0],
+        [0, 0.03],
+      ]) {
         const from = new Vector3(eye[0] + dx, eye[1] + dy, eye[2]);
         for (const t of targets) {
           const to = new Vector3(t[0], t[1], t[2]);
@@ -301,7 +324,10 @@ describe("the gunner's compass (F2.9)", () => {
           ray.set(from, to.sub(from).normalize());
           ray.far = length - 0.002;
           const hit = ray.intersectObject(turret, true)[0];
-          expect(hit ? hit.object.name || 'a mesh' : 'nothing', `crank at ${k * 30}°, eyes moved (${dx}, ${dy}), at ${t.map((v) => v.toFixed(3))}`).toBe('nothing');
+          expect(
+            hit ? hit.object.name || 'a mesh' : 'nothing',
+            `crank at ${k * 30}°, eyes moved (${dx}, ${dy}), at ${t.map((v) => v.toFixed(3))}`,
+          ).toBe('nothing');
         }
       }
     }

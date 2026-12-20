@@ -30,7 +30,11 @@ export function createMapCase(): Mesh {
   const back = -thick / 2;
   const depth = front - back;
   const mid = (front + back) / 2;
-  const bar = (w: number, h: number, x: number, y: number): Part => ({ geometry: new BoxGeometry(w, h, depth), color: LEATHER, position: [x, y, mid] });
+  const bar = (w: number, h: number, x: number, y: number): Part => ({
+    geometry: new BoxGeometry(w, h, depth),
+    color: LEATHER,
+    position: [x, y, mid],
+  });
   const parts: Part[] = [
     { geometry: new BoxGeometry(sheet, sheet, thick), color: BOARD, position: [0, 0, 0] },
     bar(2 * half, border, 0, sheet / 2 + border / 2),
@@ -38,7 +42,10 @@ export function createMapCase(): Mesh {
     bar(border, sheet, sheet / 2 + border / 2, 0),
     bar(border, sheet, -sheet / 2 - border / 2, 0),
   ];
-  const mesh = new Mesh(mergeParts(parts), litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }));
+  const mesh = new Mesh(
+    mergeParts(parts),
+    litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }),
+  );
   mesh.name = 'Map Case';
   return mesh;
 }
@@ -72,5 +79,9 @@ export function mapClipParts(): Part[] {
   const over = Math.max(e.topBack[1], e.topFront[1]) + 0.005 + thick / 2;
   const bottomFront = Math.min(e.bottomBack[0], e.bottomFront[0]);
   const topFront = Math.min(e.topBack[0], e.topFront[0]);
-  return [clip(under, bottomFront, c.z - CASE_HALF * 0.6, 0.03), clip(under, bottomFront, c.z + CASE_HALF * 0.6, 0.03), clip(over, topFront, c.z, 0.04)];
+  return [
+    clip(under, bottomFront, c.z - CASE_HALF * 0.6, 0.03),
+    clip(under, bottomFront, c.z + CASE_HALF * 0.6, 0.03),
+    clip(over, topFront, c.z, 0.04),
+  ];
 }

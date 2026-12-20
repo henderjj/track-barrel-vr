@@ -1,4 +1,15 @@
-import { CanvasTexture, createSystem, type Entity, Group, type Mesh, type MeshBasicMaterial, RepeatWrapping, SRGBColorSpace, type Texture, VisibilityState } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  createSystem,
+  type Entity,
+  Group,
+  type Mesh,
+  type MeshBasicMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Texture,
+  VisibilityState,
+} from '@iwsdk/core';
 import { createWheel } from '../scene-assets/mechanism.scene-asset.js';
 import { createCardEdge, createLubber } from '../scene-assets/compass.scene-asset.js';
 import { SEATS, seatToHull } from '../sim/cabin.js';
@@ -136,7 +147,7 @@ export class CompassSystem extends createSystem({}) {
       mount.add(lubber);
       if (id === 'gunner' && turret) this.world.createTransformEntity(mount, { parent: turret });
       else {
-        if (id === 'gunner') console.warn('[Compass] no turret in the scene for the gunner\'s compass');
+        if (id === 'gunner') console.warn("[Compass] no turret in the scene for the gunner's compass");
         this.world.createTransformEntity(mount);
       }
       return { place, mount, cards, maps, lubber };
@@ -186,7 +197,13 @@ export class CompassSystem extends createSystem({}) {
         const gb = gunBearing(t.heading, yaw);
         const d = self.drillState;
         return {
-          driver: { bearing: hb, reads: bearingText(hb), course: self.course, courseDeg: self.faces.driver.maps[0].offset.x * 360, gyroDeg: self.faces.driver.maps[1].offset.x * 360 },
+          driver: {
+            bearing: hb,
+            reads: bearingText(hb),
+            course: self.course,
+            courseDeg: self.faces.driver.maps[0].offset.x * 360,
+            gyroDeg: self.faces.driver.maps[1].offset.x * 360,
+          },
           gunner: { bearing: gb, reads: bearingText(gb), hull: hb, gyroDeg: self.faces.gunner.maps[0].offset.x * 360 },
           crankDeg: self.crank.angle / DEG,
           held: self.crank.held[0] || self.crank.held[1],
@@ -236,8 +253,11 @@ export class CompassSystem extends createSystem({}) {
     const text = bearingText(c);
     crewLog.post(`Commander: driver, steer ${text} (${pointName(c)})`, 'info');
     const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say(`Steer ${text}`, vr ? 'Turn the crank by the compass: set the upper card to it' : 'Compass right of the turret dial: set the upper card to it',
-      `Then steer till the lower card's figures line up with it, ${HOLD_COURSE} s`);
+    this.say(
+      `Steer ${text}`,
+      vr ? 'Turn the crank by the compass: set the upper card to it' : 'Compass right of the turret dial: set the upper card to it',
+      `Then steer till the lower card's figures line up with it, ${HOLD_COURSE} s`,
+    );
   }
 
   update(iwsdkDelta: number, time: number): void {

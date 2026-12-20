@@ -93,7 +93,21 @@ describe('the biathlon course, as it was on the training area', () => {
   });
 
   it('has the same course, boards, walls and routes', () => {
-    check('LAYOUT', of([COURSE_TARGETS, BOX_Z, COURSE_START, OBSTACLE_SPOTS, GATES, PENALTY_GATE, SLALOM_POSTS, BRIDGE, samplePath(COURSE_PATH, 0, COURSE_PATH.length, 5), samplePath(PENALTY_PATH, 0, PENALTY_PATH.length, 5)]));
+    check(
+      'LAYOUT',
+      of([
+        COURSE_TARGETS,
+        BOX_Z,
+        COURSE_START,
+        OBSTACLE_SPOTS,
+        GATES,
+        PENALTY_GATE,
+        SLALOM_POSTS,
+        BRIDGE,
+        samplePath(COURSE_PATH, 0, COURSE_PATH.length, 5),
+        samplePath(PENALTY_PATH, 0, PENALTY_PATH.length, 5),
+      ]),
+    );
     check('FACES', of(courseFaces()));
     check('WALLS', of(BYPASS_WALLS));
     check('ROUTES', of([COURSE_ROUTE, RACE_ROUTE]));
@@ -103,7 +117,10 @@ describe('the biathlon course, as it was on the training area', () => {
     const lines: boolean[] = [];
     for (const t of COURSE_TARGETS) {
       const box = OBSTACLE_SPOTS.slalom; // a fixed spot off the lanes, for a line that crosses the field
-      for (const [x, z] of [[320, BOX_Z[t.line]], [box.x, box.z]]) {
+      for (const [x, z] of [
+        [320, BOX_Z[t.line]],
+        [box.x, box.z],
+      ]) {
         const from = [x, groundHeight(x, z) + 2.4, z] as const;
         const to = [t.x, groundHeight(t.x, t.z) + 1.5, t.z] as const;
         lines.push(obstaclesBlock(from, to), groundBlocks(from, to));
@@ -117,7 +134,21 @@ describe('the biathlon course, as it was on the training area', () => {
       const names = Object.keys(g.attributes).sort();
       return `${names.join(',')}|${names.map((n) => hash(Array.from(g.attributes[n].array as ArrayLike<number>, (v) => Math.round(v * 1e4)).join(','))).join(',')}|${g.index ? hash(Array.from(g.index.array).join(',')) : '-'}`;
     };
-    check('TRACK', hash(trackParts().map(({ part }) => geometry(mergeParts([part]))).join('\n')));
-    check('FIXTURES', hash(courseFixtureParts().map(({ parts }) => geometry(mergeParts(parts))).join('\n')));
+    check(
+      'TRACK',
+      hash(
+        trackParts()
+          .map(({ part }) => geometry(mergeParts([part])))
+          .join('\n'),
+      ),
+    );
+    check(
+      'FIXTURES',
+      hash(
+        courseFixtureParts()
+          .map(({ parts }) => geometry(mergeParts(parts)))
+          .join('\n'),
+      ),
+    );
   });
 });

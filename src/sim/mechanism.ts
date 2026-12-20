@@ -83,7 +83,11 @@ export class OneEuro {
    * `beta` how much it rises with speed (higher lags less); `dCutoff` the
    * cut-off for the speed estimate, Hz.
    */
-  constructor(public minCutoff: number, public beta: number, public dCutoff = 1) {}
+  constructor(
+    public minCutoff: number,
+    public beta: number,
+    public dCutoff = 1,
+  ) {}
 
   reset(): void {
     this.x = Number.NaN;
@@ -330,7 +334,7 @@ class HandAngle {
    * middle than `near`; returns its steadied angle. The middle starts on the
    * axle.
    */
-  startDirect(x: number, y: number, angle: number, tracked: boolean, near: number): number {
+  startDirect(x: number, y: number, angle: number, tracked: boolean, _near: number): number {
     this.lastX = x;
     this.lastY = y;
     this.midX = 0;
@@ -493,7 +497,18 @@ class LimitBump {
 }
 
 /** Distance from `p` to the segment from `a` along unit `d` for `lo` to `hi`, and the parameter of the nearest point. */
-function segment(p: Vec3, ax: number, ay: number, az: number, dx: number, dy: number, dz: number, lo: number, hi: number, out: { t: number }): number {
+function segment(
+  p: Vec3,
+  ax: number,
+  ay: number,
+  az: number,
+  dx: number,
+  dy: number,
+  dz: number,
+  lo: number,
+  hi: number,
+  out: { t: number },
+): number {
   const along = (p[0] - ax) * dx + (p[1] - ay) * dy + (p[2] - az) * dz;
   const t = along < lo ? lo : along > hi ? hi : along;
   out.t = t;
@@ -1442,7 +1457,6 @@ export class Button extends Mechanism {
   }
 }
 
-
 // ---------------------------------------------------------------- Toggle
 
 export interface ToggleSpec {
@@ -1519,7 +1533,7 @@ export class Toggle extends Mechanism {
         events |= this.flip(side);
         continue;
       }
-      const tip = this.held[side] ? null : hands[side]?.tip ?? null;
+      const tip = this.held[side] ? null : (hands[side]?.tip ?? null);
       if (!this.inColumn(tip)) {
         this.wasBelow[side] = false;
         this.wasAbove[side] = false;
@@ -1672,7 +1686,7 @@ export class PullKnob extends Mechanism {
     this.out = to;
     const share = this.share;
     for (const d of this.spec.detents) {
-      if ((this.lastShare < d) !== (share < d)) events |= MechEvent.Detent;
+      if (this.lastShare < d !== share < d) events |= MechEvent.Detent;
     }
     const limit = share <= 0 || share >= 1;
     if (limit && !this.atLimit && share !== this.lastShare) events |= MechEvent.Limit;

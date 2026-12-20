@@ -217,8 +217,12 @@ export class SeatSystem extends createSystem({}) {
     });
     const self = this;
     const debug: SeatDebug = {
-      get mine() { return seating.mine; },
-      get crew() { return seating.crew; },
+      get mine() {
+        return seating.mine;
+      },
+      get crew() {
+        return seating.crew;
+      },
       ask: (seat) => this.ask(seat),
       reseat: () => seating.reseat(),
       eye: (seat) => {
@@ -228,18 +232,30 @@ export class SeatSystem extends createSystem({}) {
         return seatToHull(s, seating.turretYaw, [s.eye[0], s.eye[1] + s.sitUp, s.eye[2]], [0, 0, 0]);
       },
       head: () => this.player.head.getWorldPosition(new Vector3()).toArray(),
-      get fixes() { return self.fixes; },
+      get fixes() {
+        return self.fixes;
+      },
       recentre: () => {
         const space = this.renderer.xr.getReferenceSpace();
         if (!space) return false;
         space.dispatchEvent(new Event('reset'));
         return true;
       },
-      get outSign() { return self.outSign.visible ? OUT_SIGN_LINES.join(' / ') : ''; },
-      get fade() { return self.fade; },
-      get outside() { return { wanted: seating.outside, shown: seating.outsideShown, floor: self.outsideFloor }; },
-      get swap() { return seating.swap; },
-      get swapSign() { return self.sign.visible ? self.signText : ''; },
+      get outSign() {
+        return self.outSign.visible ? OUT_SIGN_LINES.join(' / ') : '';
+      },
+      get fade() {
+        return self.fade;
+      },
+      get outside() {
+        return { wanted: seating.outside, shown: seating.outsideShown, floor: self.outsideFloor };
+      },
+      get swap() {
+        return seating.swap;
+      },
+      get swapSign() {
+        return self.sign.visible ? self.signText : '';
+      },
     };
     (window as unknown as { __seats: SeatDebug }).__seats = debug;
   }

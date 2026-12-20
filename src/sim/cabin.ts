@@ -416,7 +416,15 @@ const tmpEye: [number, number, number] = [0, 0, 0];
  * the play space) ends up over (`eyeX`, `eyeZ`) facing `facing` (rad, as
  * Three.js turns about +Y: 0 faces -Z, the tank's front).
  */
-export function placeHead(eyeX: number, eyeZ: number, facing: number, headX: number, headZ: number, headYaw: number, out: RigPlace): RigPlace {
+export function placeHead(
+  eyeX: number,
+  eyeZ: number,
+  facing: number,
+  headX: number,
+  headZ: number,
+  headYaw: number,
+  out: RigPlace,
+): RigPlace {
   const yaw = facing - headYaw;
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);

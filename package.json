@@ -11,6 +11,9 @@
     "reference:status": "iwsdk reference status",
     "reference:warmup": "iwsdk reference warmup",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "build": "vite build",
     "preview": "vite preview",
     "test:xr": "node scripts/xr-smoke-test.mjs",
@@ -34,6 +37,9 @@
     "@types/three": "^0.185.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
     "playwright": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.8",
@@ -41,11 +47,11 @@
     "ws": "^8.23.3"
   },
   "overrides": {
-    "sharp": "0.35.6",
-    "three": "npm:super-three@0.185.0",
     "@iwsdk/vite-plugin-dev": {
       "playwright": "$playwright"
-    }
+    },
+    "sharp": "0.35.6",
+    "three": "npm:super-three@0.185.0"
   },
   "engines": {
     "node": ">=20.19.0 <21.0.0-0 || >=22.12.0 <23.0.0-0 || >=24.0.0"

@@ -488,7 +488,14 @@ export class EnemySystem extends createSystem({}) {
     // A new map brings its own enemies (F5.13): the battery and every enemy's meshes afresh, the old map's disposed.
     this.cleanupFuncs.push(onMapChange(() => this.remap()));
     for (let k = 0; k < SHELLS; k++) {
-      this.incoming.push({ shot: null, firedAt: 0, tracer: add(createTracer()), dirt: add(createBurst(false)), hit: add(createBurst(true)), struck: true });
+      this.incoming.push({
+        shot: null,
+        firedAt: 0,
+        tracer: add(createTracer()),
+        dirt: add(createBurst(false)),
+        hit: add(createBurst(true)),
+        struck: true,
+      });
     }
     this.sign = new FloatingSign('Enemy Sign', 0.85, [560, 120], 1.1, 0.12);
     this.world.createTransformEntity(this.sign.mesh);
@@ -754,7 +761,12 @@ export class EnemySystem extends createSystem({}) {
       const now = sharedGroupOn(s, group);
       // The column's coming is the ambush's briefing (AmbushSystem).
       if (now && !before && group !== 'column') {
-        const text = group === 'guns' ? 'Enemy guns ahead: watch for their flashes' : group === 'hill' ? 'Enemy tanks coming from the north' : 'Enemy tanks about: watch for them moving';
+        const text =
+          group === 'guns'
+            ? 'Enemy guns ahead: watch for their flashes'
+            : group === 'hill'
+              ? 'Enemy tanks coming from the north'
+              : 'Enemy tanks about: watch for them moving';
         this.note(text, [group === 'guns' ? 'guns-ahead' : 'tanks-about']);
       }
       if (!now || !before) continue;
@@ -774,9 +786,10 @@ export class EnemySystem extends createSystem({}) {
       if (knocked && left === 0 && group === 'column') {
         this.note('The whole column knocked out', ['won-all']);
       } else if (knocked && left === 0) {
-        this.note(group === 'guns' ? `All ${count} guns knocked out` : count === 2 ? 'Both tanks knocked out' : `All ${count} tanks knocked out`, [
-          group === 'guns' ? 'all-guns-out' : 'all-tanks-out',
-        ]);
+        this.note(
+          group === 'guns' ? `All ${count} guns knocked out` : count === 2 ? 'Both tanks knocked out' : `All ${count} tanks knocked out`,
+          [group === 'guns' ? 'all-guns-out' : 'all-tanks-out'],
+        );
       }
     }
     for (let i = 0; i < ENEMY_COUNT; i++) {
@@ -859,7 +872,9 @@ export class EnemySystem extends createSystem({}) {
     this.revealed[shot.gun] = true;
     this.seen.push(shot);
     if (this.seen.length > 50) this.seen.shift();
-    let slot = this.incoming.find((s) => s.shot === null || (s.struck && this.time - s.firedAt > s.shot.flight + STRIKE.grow + STRIKE.fade));
+    let slot = this.incoming.find(
+      (s) => s.shot === null || (s.struck && this.time - s.firedAt > s.shot.flight + STRIKE.grow + STRIKE.fade),
+    );
     if (!slot) slot = this.incoming.reduce((a, b) => (a.firedAt < b.firedAt ? a : b));
     slot.shot = shot;
     slot.firedAt = this.time;
@@ -1062,7 +1077,17 @@ export class EnemySystem extends createSystem({}) {
   }
 
   /** The flash at a muzzle `ahead` m along `yaw` from (x, z), `height` above the ground at y, its cone opening along the barrel, and the dust its blast raises. */
-  private muzzleAt(flash: Mesh, dust: Mesh, x: number, y: number, z: number, yaw: number, ahead: number, height: number, since: number): void {
+  private muzzleAt(
+    flash: Mesh,
+    dust: Mesh,
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    ahead: number,
+    height: number,
+    since: number,
+  ): void {
     flash.visible = since < FLASH.seconds;
     if (flash.visible) {
       flash.position.set(x + Math.sin(yaw) * ahead, y + height, z + Math.cos(yaw) * ahead);

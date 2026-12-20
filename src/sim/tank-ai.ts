@@ -43,7 +43,16 @@ import type { Vec3 } from './ballistics.js';
 import { action, RUNNING, selector, SUCCESS, type TreeContext, type TreeNode, when } from './behaviour-tree.js';
 import { SPOTTING, spotRate, type TankView } from './combat.js';
 import { type DamageHit, resolveDamage, type TankPose } from './damage.js';
-import { ENEMY_GUN, fallOfShot, groundBlocks, HULL_SIGHT, obstaclesBlock, type SightCheck, TANK_SILHOUETTE, type TankTarget } from './enemy-guns.js';
+import {
+  ENEMY_GUN,
+  fallOfShot,
+  groundBlocks,
+  HULL_SIGHT,
+  obstaclesBlock,
+  type SightCheck,
+  TANK_SILHOUETTE,
+  type TankTarget,
+} from './enemy-guns.js';
 import { driveHeight, waterDepth } from './course.js';
 import { onBridgeWay } from './map-bridges.js';
 import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
@@ -209,7 +218,22 @@ export function firingShots(shots: number, speed: number): number {
 export const AI_SPEC = ALLY_SPEC;
 
 /** The jobs a tank goes to by bounds on a long trip (one following the crew, carrying, chasing or escorting a flag keeps going). */
-const BOUNDS: Readonly<Record<string, boolean>> = { hold: true, advance: true, attack: true, support: true, take: false, defend: true, recover: false, follow: false, carry: false, chase: false, escort: false, hunt: false, regroup: false, none: false };
+const BOUNDS: Readonly<Record<string, boolean>> = {
+  hold: true,
+  advance: true,
+  attack: true,
+  support: true,
+  take: false,
+  defend: true,
+  recover: false,
+  follow: false,
+  carry: false,
+  chase: false,
+  escort: false,
+  hunt: false,
+  regroup: false,
+  none: false,
+};
 
 /** The jobs that push on past enemies further than TANK_AI.pushFight (capture the flag's, F5.22). */
 const PUSHES: Readonly<Record<string, boolean>> = { take: true, recover: true, chase: true };
@@ -512,21 +536,61 @@ function hardBlocked(x: number, z: number): boolean {
 /** The tree every AI tank runs (docs/tank-ai.md). Built once; stateless. */
 export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
   'tank',
-  when('knocked out', (c) => !c.u.alive, action('knocked out', (c) => c.f.halt(c.u, NaN))),
+  when(
+    'knocked out',
+    (c) => !c.u.alive,
+    action('knocked out', (c) => c.f.halt(c.u, NaN)),
+  ),
   // Capture the flag (F5.22): halted in a flag's ring until it has the flag (or has it home); it still fires.
-  when('at a flag', (c) => c.u.atFlag, action('hold at the flag', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
-  when('track off', (c) => c.u.immobile, action('fight where it stands', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
-  when('stuck', (c) => c.u.unstick > 0, action('back up, stuck', (c) => c.f.backOff(c.u))),
+  when(
+    'at a flag',
+    (c) => c.u.atFlag,
+    action('hold at the flag', (c) => c.f.halt(c.u, c.f.targetHeading(c.u))),
+  ),
+  when(
+    'track off',
+    (c) => c.u.immobile,
+    action('fight where it stands', (c) => c.f.halt(c.u, c.f.targetHeading(c.u))),
+  ),
+  when(
+    'stuck',
+    (c) => c.u.unstick > 0,
+    action('back up, stuck', (c) => c.f.backOff(c.u)),
+  ),
   // Carrying the flag home: it doesn't stop to fight or back off, firing on the move at anything close.
-  when('carrying the flag', (c) => c.u.carrying, action('carry it home', (c) => c.f.doJob(c.u, c.u.job))),
-  when('shot at unseen', (c) => c.u.backing > 0, action('back off from the flash', (c) => c.f.backOff(c.u))),
-  when('ordered', (c) => c.u.order !== null, action('carry out the order', (c) => c.f.doJob(c.u, c.u.order as Job))),
+  when(
+    'carrying the flag',
+    (c) => c.u.carrying,
+    action('carry it home', (c) => c.f.doJob(c.u, c.u.job)),
+  ),
+  when(
+    'shot at unseen',
+    (c) => c.u.backing > 0,
+    action('back off from the flash', (c) => c.f.backOff(c.u)),
+  ),
+  when(
+    'ordered',
+    (c) => c.u.order !== null,
+    action('carry out the order', (c) => c.f.doJob(c.u, c.u.order as Job)),
+  ),
   when(
     'enemy in sight',
     (c) => c.u.tracking && c.u.target >= 0 && c.f.fightsHere(c.u),
-    selector('fight', when('cover near', (c) => c.f.coverNear(c.u), action('into cover', (c) => c.f.intoCover(c.u))), action('halt and fire', (c) => c.f.halt(c.u, c.f.targetHeading(c.u)))),
+    selector(
+      'fight',
+      when(
+        'cover near',
+        (c) => c.f.coverNear(c.u),
+        action('into cover', (c) => c.f.intoCover(c.u)),
+      ),
+      action('halt and fire', (c) => c.f.halt(c.u, c.f.targetHeading(c.u))),
+    ),
   ),
-  when('job', (c) => c.u.job.kind !== 'none', action('do its job', (c) => c.f.doJob(c.u, c.u.job))),
+  when(
+    'job',
+    (c) => c.u.job.kind !== 'none',
+    action('do its job', (c) => c.f.doJob(c.u, c.u.job)),
+  ),
   action('watch', (c) => c.f.halt(c.u, NaN)),
 );
 
@@ -572,7 +636,6 @@ export class AiFight {
   private cursor = 0;
   private treeCursor = 0;
   private planCursor = 0;
-  private lookCursor = 0;
   private brainTurn = 0;
   /** Which team's tree comes first in each pair this round of the trees (swapped each round), so neither side always thinks first (docs/ctf-spawns.md, "Fair turns"). */
   private treeSide = 0;
@@ -861,7 +924,9 @@ export class AiFight {
 
   /** Whether tank `u` drives on past enemies rather than halting to fight: going for a flag, or a runner on any job but defending. */
   pushes(u: Readonly<AiTank>): boolean {
-    return PUSHES[u.job.kind] === true || (u.persona === 'runner' && u.job.kind !== 'defend' && u.job.kind !== 'hold' && u.job.kind !== 'none');
+    return (
+      PUSHES[u.job.kind] === true || (u.persona === 'runner' && u.job.kind !== 'defend' && u.job.kind !== 'hold' && u.job.kind !== 'none')
+    );
   }
 
   /** Whether tank `u` is in the last stretch to a flag (or its carrier): it drives on in, firing on the move. */
@@ -878,7 +943,8 @@ export class AiFight {
       const d = Math.hypot(pos.x - u.x, pos.z - u.z);
       if (d >= bestD) continue;
       let friend = false;
-      for (const f of this.units) if (f !== u && f.present && f.alive && f.team === u.team && Math.hypot(f.x - pos.x, f.z - pos.z) < 8) friend = true;
+      for (const f of this.units)
+        if (f !== u && f.present && f.alive && f.team === u.team && Math.hypot(f.x - pos.x, f.z - pos.z) < 8) friend = true;
       if (friend) continue;
       best = p;
       bestD = d;
@@ -1272,7 +1338,10 @@ export class AiFight {
     u.ready -= dt;
     // A carrier fires on the move, at what is close.
     const moving = Math.abs(u.speed) > 0.5;
-    const onTheMove = moving && (u.carrying || this.pushes(u)) && Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
+    const onTheMove =
+      moving &&
+      (u.carrying || this.pushes(u)) &&
+      Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
     if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || (moving && !onTheMove)) return;
     out.push(this.fire(u, this.units[u.target]));
     u.ready = spec.reload * react;
@@ -1295,7 +1364,11 @@ export class AiFight {
     tt.speed = t.speed;
     const h = u.gun ? headingTo(u.x, u.z, t.x, t.z) : u.heading + u.turret;
     const ahead = u.gun ? AI_GUN.muzzleAhead : ALLY.muzzleAhead;
-    const from: Vec3 = [u.x - Math.sin(h) * ahead, driveHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight), u.z - Math.cos(h) * ahead];
+    const from: Vec3 = [
+      u.x - Math.sin(h) * ahead,
+      driveHeight(u.x, u.z) + (u.gun ? ENEMY_GUN.muzzleHeight : ALLY.muzzleHeight),
+      u.z - Math.cos(h) * ahead,
+    ];
     const box = t.gun ? AI_GUN.box : crew ? this.tuning.box : 1;
     const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, firingShots(u.shots, u.speed), this.random, { aim, view, box });
     let result: FightShot['result'] = 'miss';
@@ -1316,7 +1389,16 @@ export class AiFight {
     u.shots++;
     u.firedAgo = 0;
     this.shotsFired++;
-    const fired: FightShot = { by: u.id, at: t.id, from: shot.from, to: shot.to, hit: shot.hit, result, flight: shot.flight, range: shot.range };
+    const fired: FightShot = {
+      by: u.id,
+      at: t.id,
+      from: shot.from,
+      to: shot.to,
+      hit: shot.hit,
+      result,
+      flight: shot.flight,
+      range: shot.range,
+    };
     if (crew && damage) fired.damage = damage;
     this.send(fired);
     return fired;
@@ -1369,7 +1451,8 @@ export class AiFight {
       // Keep apart: spread out where it halts (friends keepApart), but on the move only clear of anyone close,
       // so two can follow each other through a gateway.
       const arriving = u.intent !== DRIVE || u.tripAt >= u.trip.count - 1;
-      const goalD = u.intent === DRIVE ? Math.hypot(u.trip.x[u.tripAt] - u.x, u.trip.z[u.tripAt] - u.z) : Math.hypot(u.goalX - u.x, u.goalZ - u.z);
+      const goalD =
+        u.intent === DRIVE ? Math.hypot(u.trip.x[u.tripAt] - u.x, u.trip.z[u.tripAt] - u.z) : Math.hypot(u.goalX - u.x, u.goalZ - u.z);
       const spread = arriving && goalD < 40;
       let wx = -Math.sin(way);
       let wz = -Math.cos(way);
@@ -1382,7 +1465,14 @@ export class AiFight {
         const n = Math.hypot(ax, az);
         if (n < 1e-6) continue;
         // A friend driving just ahead, which has the way (the lower id): it follows on, no faster.
-        if (o.alive && o.team === u.team && o.id < u.id && Math.abs(o.speed) > 0.5 && n < TANK_AI.follow && (-ax * fx - az * fz) / n > 0.7) {
+        if (
+          o.alive &&
+          o.team === u.team &&
+          o.id < u.id &&
+          Math.abs(o.speed) > 0.5 &&
+          n < TANK_AI.follow &&
+          (-ax * fx - az * fz) / n > 0.7
+        ) {
           want = Math.min(want, Math.max(0, o.speed - 0.5));
           yielding = true;
         }
@@ -1573,7 +1663,16 @@ export function parseFightShot(raw: unknown): FightShot | null {
   const e = raw as Record<string, unknown>;
   const vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
   const index = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < MAX_UNITS;
-  if (e?.side !== 'fight' || !index(e.by) || !index(e.at) || !vec(e.from) || !vec(e.to) || typeof e.hit !== 'boolean' || typeof e.flight !== 'number') return null;
+  if (
+    e?.side !== 'fight' ||
+    !index(e.by) ||
+    !index(e.at) ||
+    !vec(e.from) ||
+    !vec(e.to) ||
+    typeof e.hit !== 'boolean' ||
+    typeof e.flight !== 'number'
+  )
+    return null;
   if (!['miss', 'bounce', 'tracked', 'out'].includes(e.result as string)) return null;
   return {
     by: e.by as number,

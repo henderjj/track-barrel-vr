@@ -24,7 +24,15 @@ import { RangeRun } from '../src/sim/range-run.js';
 import { SPEAKING_LEVEL } from '../src/sim/tank-audio.js';
 
 const DT = 1 / 90;
-const CONTEXT: RowContext = { at: '2026-10-28 12:00:00', seat: 'gunner', crewmate: 'player', vignette: 0.5, bumps: 'full', label: 'pair A', map: 'training' };
+const CONTEXT: RowContext = {
+  at: '2026-10-28 12:00:00',
+  seat: 'gunner',
+  crewmate: 'player',
+  vignette: 0.5,
+  bumps: 'full',
+  label: 'pair A',
+  map: 'training',
+};
 const group = (name: string) => FUMBLE_GROUPS.indexOf(name as never);
 
 /** The run stepped `seconds` on, with the recorder watching it each frame and counting the seat; returns any end it saw. */
@@ -171,7 +179,10 @@ describe('play-test stats (F1.14)', () => {
     t.stalls = 2;
     log.add(runRow({ run: 3, result: 'done', time: 41.25, shots: 4, targets: 3, assisted: false, tally: t }, CONTEXT));
     log.add(queasyRow(3, 12.5, 5, (10 * Math.PI) / 180, CONTEXT));
-    const csv = log.csv(visitRow(t, 300, CONTEXT)).trim().split('\n');
+    const csv = log
+      .csv(visitRow(t, 300, CONTEXT))
+      .trim()
+      .split('\n');
     const header = STATS_CSV_HEADER.split(',');
     expect(csv[0]).toBe(STATS_CSV_HEADER);
     expect(csv).toHaveLength(4);
@@ -207,7 +218,9 @@ describe('play-test stats (F1.14)', () => {
     kept.load('not json');
     kept.load('[{"kind":"nonsense"}]');
     expect(kept.rows).toHaveLength(2);
-    expect(lastRunLine(kept)).toBe('Last: run 3 0:41.3, 4 shots, 0 grinds, 2 stalls, 3 fumbles (most: shell). 1 run, 1 queasy mark recorded.');
+    expect(lastRunLine(kept)).toBe(
+      'Last: run 3 0:41.3, 4 shots, 0 grinds, 2 stalls, 3 fumbles (most: shell). 1 run, 1 queasy mark recorded.',
+    );
     expect(lastRunLine(new StatsLog())).toBe('No runs recorded yet: start a range run.');
   });
 

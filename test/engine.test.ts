@@ -190,7 +190,7 @@ describe('engine start-up and stalls (F1.17)', () => {
     expect(early.running).toBe(true);
   });
 
-  it('cold, coughs and stalls at an 800 rpm idle, but runs at the hand throttle\'s 1300 until warm, and pulls less', () => {
+  it("cold, coughs and stalls at an 800 rpm idle, but runs at the hand throttle's 1300 until warm, and pulls less", () => {
     const slow = stopped();
     timeToCatch(slow, full({ choke: 0 }), 4);
     let coughs = 0;

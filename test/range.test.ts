@@ -32,10 +32,7 @@ describe('test range (F1.7)', () => {
     RANGE_TARGETS.forEach((target, i) => {
       const [x, z] = targetFoot(i);
       // The range is measured from the gunner's sight with the tank at its start.
-      expect(Math.hypot(x - SIGHT_STAND.x, z - SIGHT_STAND.z)).toBeCloseTo(
-        Math.hypot(target.across, target.range),
-        6,
-      );
+      expect(Math.hypot(x - SIGHT_STAND.x, z - SIGHT_STAND.z)).toBeCloseTo(Math.hypot(target.across, target.range), 6);
       expect(SIGHT_STAND.z - z).toBeCloseTo(target.range, 6);
       // On the flat: the board's posts stand level and the lane is clear ground.
       expect(groundHeight(x, z)).toBe(0);
@@ -51,10 +48,7 @@ describe('test range (F1.7)', () => {
   it('shows all three targets at once through the sight, looking straight ahead', () => {
     RANGE_TARGETS.forEach((_, i) => {
       const [x, z] = targetFoot(i);
-      const angle = Math.atan2(
-        Math.hypot(x - SIGHT_STAND.x, targetMiddle(i) - SIGHT_STAND.lensHeight),
-        SIGHT_STAND.z - z,
-      );
+      const angle = Math.atan2(Math.hypot(x - SIGHT_STAND.x, targetMiddle(i) - SIGHT_STAND.lensHeight), SIGHT_STAND.z - z);
       expect(angle).toBeLessThan(TRUE_HALF_FIELD * 0.9);
     });
   });
@@ -78,7 +72,7 @@ describe('test range (F1.7)', () => {
     });
   });
 
-  it('keeps the targets clear of the road the tank drives up, and of the ground\'s obstacles', () => {
+  it("keeps the targets clear of the road the tank drives up, and of the ground's obstacles", () => {
     const normal: [number, number] = [0, 0];
     RANGE_TARGETS.forEach((_, i) => {
       const [x, z] = targetFoot(i);
@@ -114,7 +108,7 @@ describe('test range (F1.7)', () => {
     }
   });
 
-  it('lays both roads inside the ground\'s flat corridors, the two at different heights', () => {
+  it("lays both roads inside the ground's flat corridors, the two at different heights", () => {
     expect(ROAD.halfWidth).toBeLessThan(LANE_HALF);
     expect(ROAD.crossHalfWidth).toBeLessThan(CROSS_HALF);
     // Both roads lie on ground that is flat all the way across them.
@@ -133,7 +127,7 @@ describe('test range (F1.7)', () => {
     expect(onRoad(TILE, -250)).toBe(true);
   });
 
-  it('fogs the distance so the ground\'s drawn edge is never seen, and every target is clear', () => {
+  it("fogs the distance so the ground's drawn edge is never seen, and every target is clear", () => {
     expect(fogAmount(0)).toBe(0);
     expect(fogAmount(FOG.near)).toBe(0);
     expect(fogAmount(FOG.far)).toBe(1);

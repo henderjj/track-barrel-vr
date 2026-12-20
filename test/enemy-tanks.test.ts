@@ -217,7 +217,7 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
     expect(f.z).toBeCloseTo(later.z, 6);
   });
 
-  it('are among the shells\' targets, off until started, armoured: AP knocks one out, HE does not', () => {
+  it("are among the shells' targets, off until started, armoured: AP knocks one out, HE does not", () => {
     const faces = targetFaces();
     expect(faces).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS);
     expect(faces[ENEMY_TARGET_FIRST + TANK_A].off).toBe(true);
@@ -254,7 +254,9 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
     const he = shoot('he');
     expect(he.result.target).toBe(t);
     expect(he.decision.target).toBe(-1);
-    expect(describeRound('he', he.result, he.decision, he.origin, he.dir, faces, TARGET_NAMES)).toBe('HE on tank A: no effect on its armour');
+    expect(describeRound('he', he.result, he.decision, he.origin, he.dir, faces, TARGET_NAMES)).toBe(
+      'HE on tank A: no effect on its armour',
+    );
     // An HE burst on the ground beside it does nothing either: it is not soft.
     const beside = shoot('he', ENEMY_TANK.length / 2 + 2);
     expect(beside.decision.target).toBe(-1);

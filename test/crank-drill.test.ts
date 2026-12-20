@@ -27,7 +27,14 @@ describe('the crank drill', () => {
     const drill = new CrankDrill();
     drill.start(5, 30);
     // Up: past to -2, back to +1, then onto it. Across: wobbling within 0.3 mil of the mark.
-    for (const [across, up] of [[3, 10], [0.2, -2], [-0.2, -1], [0.25, 1], [0.1, 0.2]]) drill.step(DT, across, up);
+    for (const [across, up] of [
+      [3, 10],
+      [0.2, -2],
+      [-0.2, -1],
+      [0.25, 1],
+      [0.1, 0.2],
+    ])
+      drill.step(DT, across, up);
     let result = null;
     for (let t = 0; !result && t < 3; t += DT) result = drill.step(DT, 0.1, 0.2);
     expect(result).toMatchObject({ laid: true, overshootsUp: 2, overshootsAcross: 0 });

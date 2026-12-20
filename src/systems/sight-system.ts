@@ -142,9 +142,19 @@ export function boardError(i: number, out: SightError): boolean {
 export const SIGHT_BUTTONS: readonly PracticeButton[] = [
   { id: 'menu-sight-go', label: () => 'Go to it', press: () => active?.goTo(), closes: true },
   { id: 'menu-sight-lay-ahead', label: () => 'Ahead', press: () => active?.lay('ahead'), closes: true },
-  ...RANGE_TARGETS.map((t, i): PracticeButton => ({ id: `menu-sight-lay-${i}`, label: () => `${t.range} m`, press: () => active?.lay(i), closes: true })),
+  ...RANGE_TARGETS.map((t, i): PracticeButton => ({
+    id: `menu-sight-lay-${i}`,
+    label: () => `${t.range} m`,
+    press: () => active?.lay(i),
+    closes: true,
+  })),
   // The crank drill (docs/turret.md "Laying blind"): the gun off a board, the eye at the sight, timed back on by the cranks.
-  { id: 'menu-sight-drill', label: () => (active?.drill.running ? 'Stop drill' : 'Crank drill'), press: () => active?.toggleDrill(), closes: true },
+  {
+    id: 'menu-sight-drill',
+    label: () => (active?.drill.running ? 'Stop drill' : 'Crank drill'),
+    press: () => active?.toggleDrill(),
+    closes: true,
+  },
   {
     id: 'menu-sight-draw',
     label: () => ({ auto: 'Draw: near', always: 'Draw: always', off: 'Draw: off' })[sightStats.mode],
@@ -312,7 +322,11 @@ export class SightSystem extends createSystem({}) {
       lens: () => {
         const at = this.placer?.restAt(new Vector3()) ?? this.lens.getWorldPosition(new Vector3());
         this.lens.getWorldQuaternion(this.lensQuat);
-        return { at: at.toArray(), facing: new Vector3(0, 0, 1).applyQuaternion(this.lensQuat).toArray(), setback: this.placer?.setback ?? 0 };
+        return {
+          at: at.toArray(),
+          facing: new Vector3(0, 0, 1).applyQuaternion(this.lensQuat).toArray(),
+          setback: this.placer?.setback ?? 0,
+        };
       },
       view: () => {
         this.camera3.updateWorldMatrix(true, false);
@@ -324,7 +338,13 @@ export class SightSystem extends createSystem({}) {
       pictureSpread: () => this.pictureSpread(),
       drill: {
         toggle: () => this.toggleDrill(),
-        state: () => ({ running: this.drill.running, time: this.drill.time, target: this.drillTarget, error: { ...this.drillError }, result: this.drill.result }),
+        state: () => ({
+          running: this.drill.running,
+          time: this.drill.time,
+          target: this.drillTarget,
+          error: { ...this.drillError },
+          result: this.drill.result,
+        }),
       },
     };
   }
@@ -409,7 +429,8 @@ export class SightSystem extends createSystem({}) {
     player.rotateY(turn);
     player.position.x = this.turned[0];
     player.position.z = this.turned[1];
-    this.placer?.restAt(this.lensAt) ?? this.lens.getWorldPosition(this.lensAt);
+    if (this.placer) this.placer.restAt(this.lensAt);
+    else this.lens.getWorldPosition(this.lensAt);
     player.position.x += this.lensAt.x + Math.sin(yaw) * APPROACH - this.head.x;
     player.position.z += this.lensAt.z + Math.cos(yaw) * APPROACH - this.head.z;
     console.info('[Sight] player moved to the eyepiece');
@@ -471,7 +492,9 @@ export class SightSystem extends createSystem({}) {
     this.drill.start(this.drillError.across, this.drillError.up);
     this.goTo();
     this.status = `Crank drill: lay on the ${RANGE_TARGETS[this.drillTarget].range} m board with the cranks`;
-    console.info(`[Sight] crank drill on the ${RANGE_TARGETS[this.drillTarget].range} m board, ${this.drillError.across.toFixed(1)} mils across, ${this.drillError.up.toFixed(1)} up`);
+    console.info(
+      `[Sight] crank drill on the ${RANGE_TARGETS[this.drillTarget].range} m board, ${this.drillError.across.toFixed(1)} mils across, ${this.drillError.up.toFixed(1)} up`,
+    );
   }
 
   /** Step a running crank drill `dt` on: where the board is from its mark, and the result once it is laid. */

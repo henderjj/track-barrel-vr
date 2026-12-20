@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { type BoardInput, BOARD_CALLS, boardClock, boardKey, BOARDS, boardText, CrewLog, crewLines, damageLines, damageZones, LOG_SIZE, SAME_CALL_SECONDS, toGo } from '../src/sim/crew-board.js';
+import {
+  type BoardInput,
+  BOARD_CALLS,
+  boardClock,
+  boardKey,
+  BOARDS,
+  boardText,
+  CrewLog,
+  crewLines,
+  damageLines,
+  damageZones,
+  LOG_SIZE,
+  SAME_CALL_SECONDS,
+  toGo,
+} from '../src/sim/crew-board.js';
 import { Matrix4, Vector3 } from '@iwsdk/core';
 import { EYE_CLEARANCE, frontAt, HULL, SEATS, TURRET } from '../src/sim/cabin.js';
 import { DRIVER_CONTROLS } from '../src/sim/driver-station.js';
@@ -79,7 +93,9 @@ describe('what the crew board says (F6.5)', () => {
 
   it('in the fight: the objective and how far to go, the advance and the enemies to knock out', () => {
     const scenario = { ...noScenario(), phase: 'on' as const, time: 42, spottedAt: -1 };
-    const t = boardText(input({ scenario, timed: true, clock: 42, tankZ: -20, guns: { out: 1, total: 3, in: true }, tanks: { out: 0, total: 2, in: false } }));
+    const t = boardText(
+      input({ scenario, timed: true, clock: 42, tankZ: -20, guns: { out: 1, total: 3, in: true }, tanks: { out: 0, total: 2, in: false } }),
+    );
     expect(t.clock).toBe('0:42');
     expect(t.objective).toBe(`The 500 m board, ${toGo(-20)} m`);
     expect(toGo(-20)).toBe(460);
@@ -89,7 +105,9 @@ describe('what the crew board says (F6.5)', () => {
       { text: 'Guns: 1 of 3 out', done: false },
       { text: 'Tanks: not seen yet', done: false },
     ]);
-    const later = boardText(input({ scenario: { ...scenario, spottedAt: 12 }, guns: { out: 3, total: 3, in: true }, tanks: { out: 1, total: 2, in: true } }));
+    const later = boardText(
+      input({ scenario: { ...scenario, spottedAt: 12 }, guns: { out: 3, total: 3, in: true }, tanks: { out: 1, total: 2, in: true } }),
+    );
     expect(later.tasks.map((k) => k.done)).toEqual([true, true, false]);
     expect(later.tasks[2].text).toBe('Tanks: 1 of 2 out');
   });
@@ -121,7 +139,15 @@ describe('what the crew board says (F6.5)', () => {
     const d = { ...freshDamage(), engine: 1, immobile: 'left-track' as const, traverse: true, gunner: 2, hits: 4, through: 2 };
     expect(damageLines(d).map((l) => l.text)).toEqual(['Engine hit: weak, runs hot', 'Left track broken', 'Power traverse out: crank']);
     expect(damageLines(d).every((l) => l.bad)).toBe(true);
-    expect(damageZones(d)).toEqual({ engine: true, leftTrack: true, rightTrack: false, transmission: false, turret: true, driver: false, gunner: true });
+    expect(damageZones(d)).toEqual({
+      engine: true,
+      leftTrack: true,
+      rightTrack: false,
+      transmission: false,
+      turret: true,
+      driver: false,
+      gunner: true,
+    });
     expect(crewLines(d)).toEqual([{ text: 'Gunner badly wounded', bad: true }]);
     expect(boardText(input({ damage: d })).hits).toBe('4 (2 through)');
     const out = { ...freshDamage(), engine: 2, out: true, hits: 5, through: 3 };
@@ -138,7 +164,10 @@ describe('what the crew board says (F6.5)', () => {
     t = 97;
     const hit = log.post('Through the left side: left track broken', 'bad')!;
     const a = boardText(input({ calls: log.latest(BOARD_CALLS) }));
-    expect(a.calls.map((c) => `${c.time} ${c.text}`)).toEqual(['1:37 Through the left side: left track broken', "0:40 Gun A firing, 2 o'clock, 300 m"]);
+    expect(a.calls.map((c) => `${c.time} ${c.text}`)).toEqual([
+      '1:37 Through the left side: left track broken',
+      "0:40 Gun A firing, 2 o'clock, 300 m",
+    ]);
     expect(a.calls[0].tone).toBe('bad');
     log.update(hit, hit.text, 'Traverse left 20°');
     const b = boardText(input({ calls: log.latest(BOARD_CALLS) }));
@@ -166,7 +195,7 @@ describe('where the crew boards hang (F6.5)', () => {
       expect(distance, seat).toBeGreaterThan(0.45);
       expect(distance, seat).toBeLessThan(1);
       // Its writing looks at least as big as the callout card's driver's lines (36 px on 24 cm at 63 cm).
-      expect((b.height / 768) * 36 / distance, seat).toBeGreaterThan(0.95 * ((0.24 / 800) * 36) / 0.63);
+      expect(((b.height / 768) * 36) / distance, seat).toBeGreaterThan((0.95 * ((0.24 / 800) * 36)) / 0.63);
     }
   });
 

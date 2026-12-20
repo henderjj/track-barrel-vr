@@ -86,11 +86,7 @@ export function trianglesOf(root: Object3D, name = root.name): Tri[] {
 
 /** Whether two bounding boxes miss each other, allowing `gap` of slack in every direction. */
 function apart(a: Tri['box'], b: Tri['box'], gap: number): boolean {
-  return (
-    a[0] - gap > b[3] || b[0] - gap > a[3] ||
-    a[1] - gap > b[4] || b[1] - gap > a[4] ||
-    a[2] - gap > b[5] || b[2] - gap > a[5]
-  );
+  return a[0] - gap > b[3] || b[0] - gap > a[3] || a[1] - gap > b[4] || b[1] - gap > a[4] || a[2] - gap > b[5] || b[2] - gap > a[5];
 }
 
 /** The overlap of two triangles in one plane (normal `n`): its area, m², and its middle. */
@@ -117,7 +113,7 @@ function overlap(a: Tri['p'], b: Tri['p'], n: Vector3): { area: number; at: Vect
       const sp = side(p);
       const sq = side(q);
       if (sp >= 0) next.push(p);
-      if ((sp >= 0) !== (sq >= 0)) {
+      if (sp >= 0 !== sq >= 0) {
         const t = sp / (sp - sq);
         next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
       }
@@ -194,6 +190,9 @@ export function describeOverlaps(found: CoplanarOverlap[], limit = 30): string {
   const f = (v: number) => v.toFixed(3);
   return found
     .slice(0, limit)
-    .map((o) => `${o.a} × ${o.b}: ${(o.gap * 1000).toFixed(1)} mm apart, ${(o.area * 1e4).toFixed(1)} cm² at (${o.at.map(f).join(', ')}) facing (${o.normal.map((v) => v.toFixed(2)).join(', ')})`)
+    .map(
+      (o) =>
+        `${o.a} × ${o.b}: ${(o.gap * 1000).toFixed(1)} mm apart, ${(o.area * 1e4).toFixed(1)} cm² at (${o.at.map(f).join(', ')}) facing (${o.normal.map((v) => v.toFixed(2)).join(', ')})`,
+    )
     .join('\n');
 }

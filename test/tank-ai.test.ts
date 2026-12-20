@@ -14,7 +14,17 @@ import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
 import { TWO_FARMS, TWO_FARMS_BRIDGE, TWO_FARMS_GRAPH, TWO_FARMS_POSITIONS } from '../src/sim/maps/two-farms.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { createThreats, createTrip, exposure, LEG_SPEED, OFF_GRAPH, RoadPlanner, THREAT } from '../src/sim/road-graph.js';
-import { contactPlaces, homesOf, noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishLine, skirmishSetup, startPlaces } from '../src/sim/skirmish.js';
+import {
+  contactPlaces,
+  homesOf,
+  noSkirmish,
+  parseSkirmish,
+  Skirmish,
+  SKIRMISH,
+  skirmishLine,
+  skirmishSetup,
+  startPlaces,
+} from '../src/sim/skirmish.js';
 import {
   AiFight,
   type FightContext,
@@ -77,7 +87,7 @@ describe('the behaviour tree runtime (F5.20)', () => {
       return s;
     });
 
-  it('asks a selector\'s children until one doesn\'t fail, and a sequence\'s while they succeed', () => {
+  it("asks a selector's children until one doesn't fail, and a sequence's while they succeed", () => {
     const c: C = { branch: '', log: [], a: false, b: true };
     expect(selector<C>('s', leaf('x', FAILURE), leaf('y', RUNNING), leaf('z', SUCCESS)).tick(c)).toBe(RUNNING);
     expect(c.log).toEqual(['x', 'y']);
@@ -93,7 +103,11 @@ describe('the behaviour tree runtime (F5.20)', () => {
     const tree = selector<C>(
       'root',
       when('a', (c) => c.a, leaf('do a', SUCCESS)),
-      sequence('b', condition('b', (c) => c.b), leaf('do b', RUNNING)),
+      sequence(
+        'b',
+        condition('b', (c) => c.b),
+        leaf('do b', RUNNING),
+      ),
       leaf('idle', SUCCESS),
     );
     const c: C = { branch: '', log: [], a: false, b: true };
@@ -108,7 +122,7 @@ describe('the behaviour tree runtime (F5.20)', () => {
   });
 });
 
-describe('the road graph\'s trips (F5.20, Two Farms\' graph from F5.21)', () => {
+describe("the road graph's trips (F5.20, Two Farms' graph from F5.21)", () => {
   const planner = new RoadPlanner(TWO_FARMS_GRAPH);
 
   it('has every stretch of the graph drivable: on the map, clear of houses and walls, no deeper than a ford', () => {
@@ -196,7 +210,8 @@ describe('the road graph\'s trips (F5.20, Two Farms\' graph from F5.21)', () => 
         for (let s = 1; s <= steps; s++) {
           const px = x + ((trip.x[i] - x) * s) / steps;
           const pz = z + ((trip.z[i] - z) * s) / steps;
-          if (!onBridgeWay(px, pz, 2)) expect(waterDepth(px, pz), `(${px.toFixed(0)}, ${pz.toFixed(0)})`).toBeLessThanOrEqual(FORDING + 0.2);
+          if (!onBridgeWay(px, pz, 2))
+            expect(waterDepth(px, pz), `(${px.toFixed(0)}, ${pz.toFixed(0)})`).toBeLessThanOrEqual(FORDING + 0.2);
         }
         x = trip.x[i];
         z = trip.z[i];
@@ -208,7 +223,20 @@ describe('the road graph\'s trips (F5.20, Two Farms\' graph from F5.21)', () => 
 describe('the team brain (F5.20)', () => {
   const homes: [[number, number], [number, number]] = homesOf(TWO_FARMS);
   function tank(team: 0 | 1, x: number, z: number, slot = 0, ai = true): BrainTank {
-    return { team, ai, present: true, alive: true, immobile: false, x, z, heading: team === 0 ? 0 : Math.PI, speed: 0, tracking: false, job: noJob(), slot };
+    return {
+      team,
+      ai,
+      present: true,
+      alive: true,
+      immobile: false,
+      x,
+      z,
+      heading: team === 0 ? 0 : Math.PI,
+      speed: 0,
+      tracking: false,
+      job: noJob(),
+      slot,
+    };
   }
 
   it('holds at home: each tank its own position near its farm, facing out', () => {
@@ -272,7 +300,7 @@ describe('the team brain (F5.20)', () => {
   });
 });
 
-describe('an AI tank\'s behaviour tree (F5.20)', () => {
+describe("an AI tank's behaviour tree (F5.20)", () => {
   /** One tank of team 0 at (x, z), the rest out of the way. */
   function lone(x = 0, z = 400): AiFight {
     const f = new AiFight();
@@ -316,7 +344,7 @@ describe('an AI tank\'s behaviour tree (F5.20)', () => {
     expect(shots.some((s) => s.by === u.id)).toBe(true);
   });
 
-  it('backs off from a shot it didn\'t see coming, its turret on the flash; fights where it stands with a track off; does nothing knocked out', () => {
+  it("backs off from a shot it didn't see coming, its turret on the flash; fights where it stands with a track off; does nothing knocked out", () => {
     const f = lone(0, 300);
     const u = f.units[0];
     const e = f.units[MAX_SIDE];
@@ -352,7 +380,7 @@ describe('an AI tank\'s behaviour tree (F5.20)', () => {
     expect(u.by).toBe(e.id);
   });
 
-  it('carries out an order before its job (F5.23\'s slot)', () => {
+  it("carries out an order before its job (F5.23's slot)", () => {
     const f = lone(0, 500);
     const u = f.units[0];
     run(f, ctxOf(), 1);
@@ -383,7 +411,7 @@ describe('an AI tank\'s behaviour tree (F5.20)', () => {
   });
 });
 
-describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
+describe("an AI fight's work caps and the crew's place in it (F5.20)", () => {
   it('keeps every step within the caps in a full five-a-side fight', () => {
     const f = fightOf(5, 9, true);
     const most = { lines: 0, trees: 0, plans: 0, looks: 0, brains: 0 };
@@ -420,11 +448,20 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     if (back.hit) expect(back.to[1]).toBeGreaterThan(TWO_FARMS_BRIDGE.y);
   });
 
-  it('counts the crew\'s tank as team 0\'s first: the enemy spots it, fires on it and its hits come back as damage to take', () => {
+  it("counts the crew's tank as team 0's first: the enemy spots it, fires on it and its hits come back as damage to take", () => {
     const f = new AiFight();
     f.start(skirmishSetup(TWO_FARMS, 2, true, 5, true));
     expect(f.units[0].ai).toBe(false);
-    const crew: FightCrew = { in: true, alive: true, x: f.units[0].x, z: f.units[0].z, heading: 0, speed: 0, turretYaw: 0, firedAgo: Infinity };
+    const crew: FightCrew = {
+      in: true,
+      alive: true,
+      x: f.units[0].x,
+      z: f.units[0].z,
+      heading: 0,
+      speed: 0,
+      turretYaw: 0,
+      firedAgo: Infinity,
+    };
     // Their second, 60 m off the middle line: the church stands between the middle two (docs/two-farms-map.md, "The way to the bridge").
     const e = f.units[MAX_SIDE + 1];
     f.spotNow(e.id, 0);
@@ -444,7 +481,7 @@ describe('an AI fight\'s work caps and the crew\'s place in it (F5.20)', () => {
     expect(f.units[0].kills).toBe(1);
   });
 
-  it('has a shell face for each of team 1\'s tanks among the crew\'s targets, and (F5.22) each of its guns', () => {
+  it("has a shell face for each of team 1's tanks among the crew's targets, and (F5.22) each of its guns", () => {
     expect(AI_TANK_TARGETS).toBe(MAX_SIDE);
     expect(AI_TARGETS).toBe(MAX_SIDE + MAX_GUNS);
   });
@@ -538,7 +575,17 @@ describe('Battle → Skirmish (F5.20)', () => {
               busy[u.id] = 0;
               const same = was[u.id][2] === u.job.key;
               const far = Math.hypot(u.job.x - u.x, u.job.z - u.z) > 30;
-              if (u.present && u.alive && !u.immobile && !fought && same && far && u.job.kind !== 'none' && Math.hypot(u.x - was[u.id][0], u.z - was[u.id][1]) < 10) stalls++;
+              if (
+                u.present &&
+                u.alive &&
+                !u.immobile &&
+                !fought &&
+                same &&
+                far &&
+                u.job.kind !== 'none' &&
+                Math.hypot(u.x - was[u.id][0], u.z - was[u.id][1]) < 10
+              )
+                stalls++;
               was[u.id][0] = u.x;
               was[u.id][1] = u.z;
               was[u.id][2] = u.job.key;

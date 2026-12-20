@@ -131,21 +131,48 @@ describe('switching maps (F5.13)', () => {
     expect(staleEvent({ t: 'course', g: 3 }, 2)).toBe(false);
     expect(staleEvent({ t: 'course' }, 2)).toBe(false);
     // The crew's own: kept whatever their map.
-    for (const t of ['look', 'convoy', 'seats', 'seat-ask', 'presence', 'comfort', 'map', 'map-ready', 'map-ask']) expect(staleEvent({ t, g: 0 }, 5)).toBe(false);
+    for (const t of ['look', 'convoy', 'seats', 'seat-ask', 'presence', 'comfort', 'map', 'map-ready', 'map-ask'])
+      expect(staleEvent({ t, g: 0 }, 5)).toBe(false);
   });
 
   it('names every event the game has as about the map or about the crew', () => {
     // A new event must be put in MAP_EVENTS (dropped from an older map) or here (never dropped).
     const CREW_EVENTS = new Set([
-      'bot-status', 'claim', 'comfort', 'convoy', 'crew-call', 'engine-heat', 'engine-start', 'hatch-ask', 'hatches', 'hq', 'hq-ask', 'look', 'map', 'map-ask', 'map-ready', 'own',
-      'platform', 'presence', 'rack', 'run-stats', 'seat-ask', 'seat-offer', 'seats', 'seats-please', 'sight-lay', 'tank-park', 'turret-forward',
+      'bot-status',
+      'claim',
+      'comfort',
+      'convoy',
+      'crew-call',
+      'engine-heat',
+      'engine-start',
+      'hatch-ask',
+      'hatches',
+      'hq',
+      'hq-ask',
+      'look',
+      'map',
+      'map-ask',
+      'map-ready',
+      'own',
+      'platform',
+      'presence',
+      'rack',
+      'run-stats',
+      'seat-ask',
+      'seat-offer',
+      'seats',
+      'seats-please',
+      'sight-lay',
+      'tank-park',
+      'turret-forward',
     ]);
     const names = new Set<string>();
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const path = `${dir}/${entry.name}`;
         if (entry.isDirectory()) walk(path);
-        else if (path.endsWith('.ts')) for (const m of readFileSync(path, 'utf8').matchAll(/events\.set\(\s*[`'"]([a-z0-9-]+)[`'"]/g)) names.add(m[1]);
+        else if (path.endsWith('.ts'))
+          for (const m of readFileSync(path, 'utf8').matchAll(/events\.set\(\s*[`'"]([a-z0-9-]+)[`'"]/g)) names.add(m[1]);
       }
     };
     walk(new URL('../src', import.meta.url).pathname);

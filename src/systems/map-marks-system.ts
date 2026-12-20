@@ -3,7 +3,18 @@ import type { Vec3 } from '../sim/ballistics.js';
 import { smokeBlocks } from '../sim/ammo.js';
 import { onMapChange } from '../sim/maps/active-map.js';
 import { ENEMY_COUNT, ENEMY_GUNS, enemyName, gunNear, groundBlocks, obstaclesBlock } from '../sim/enemy-guns.js';
-import { createViewer, inField, kindOf, type MapMark, MarkBook, type MarkSeenEvent, parseMarkSeen, SeeingClocks, sightHeight, type Viewer } from '../sim/map-marks.js';
+import {
+  createViewer,
+  inField,
+  kindOf,
+  type MapMark,
+  MarkBook,
+  type MarkSeenEvent,
+  parseMarkSeen,
+  SeeingClocks,
+  sightHeight,
+  type Viewer,
+} from '../sim/map-marks.js';
 import { HALF_FIELD_X, HALF_FIELD_Y, PITCH } from '../sim/periscope.js';
 import { TRUE_HALF_FIELD } from '../sim/sight.js';
 import { groundHeight } from '../sim/terrain.js';
@@ -111,7 +122,13 @@ export class MapMarksSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __mapMarks: MapMarksDebug }).__mapMarks = {
-      state: () => ({ v: self.book.v, marks: self.book.marks.map((m) => ({ ...m })), looking: self.viewing, sign: self.sign.visible ? self.signText : '', lastSign: self.signText }),
+      state: () => ({
+        v: self.book.v,
+        marks: self.book.marks.map((m) => ({ ...m })),
+        looking: self.viewing,
+        sign: self.sign.visible ? self.signText : '',
+        lastSign: self.signText,
+      }),
       practice: () => self.practice(),
       layOn: (i) => self.layOn(i),
       where: (i) => {
@@ -197,7 +214,10 @@ export class MapMarksSystem extends createSystem({}) {
         this.target[0] = tx;
         this.target[1] = ty;
         this.target[2] = tz;
-        seen = !groundBlocks(this.eye, this.target) && !obstaclesBlock(this.eye, this.target) && !smokeBlocks(clouds, now, this.eye, this.target);
+        seen =
+          !groundBlocks(this.eye, this.target) &&
+          !obstaclesBlock(this.eye, this.target) &&
+          !smokeBlocks(clouds, now, this.eye, this.target);
       }
       if (this.clocks.step(i, seen, dt)) {
         if (host) this.seenAt(i, 'seen');
@@ -223,8 +243,10 @@ export class MapMarksSystem extends createSystem({}) {
     const turret = turretState();
     let n = 0;
     if (sightStats.open) n = this.put(n, SIGHT_Y, t.heading + turret.yaw, turret.elevation, TRUE_HALF_FIELD, TRUE_HALF_FIELD);
-    if (periscopeStats.gunner.open) n = this.put(n, GUNNER_PERISCOPE_Y, t.heading + turret.yaw + periscopeAngleNow('gunner'), PITCH, HALF_FIELD_X, HALF_FIELD_Y);
-    if (periscopeStats.driver.open && !convoyUp()) n = this.put(n, DRIVER_PERISCOPE_Y, t.heading + periscopeAngleNow('driver'), PITCH, HALF_FIELD_X, HALF_FIELD_Y);
+    if (periscopeStats.gunner.open)
+      n = this.put(n, GUNNER_PERISCOPE_Y, t.heading + turret.yaw + periscopeAngleNow('gunner'), PITCH, HALF_FIELD_X, HALF_FIELD_Y);
+    if (periscopeStats.driver.open && !convoyUp())
+      n = this.put(n, DRIVER_PERISCOPE_Y, t.heading + periscopeAngleNow('driver'), PITCH, HALF_FIELD_X, HALF_FIELD_Y);
     return n;
   }
 

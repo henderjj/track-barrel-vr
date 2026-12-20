@@ -269,7 +269,12 @@ export class TurretSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __turret: TurretDebug }).__turret = {
-      state: () => ({ ...self.shown, yawDeg: self.shown.yaw / DEG, elevationDeg: self.shown.elevation / DEG, rateDeg: self.shown.rate / DEG }),
+      state: () => ({
+        ...self.shown,
+        yawDeg: self.shown.yaw / DEG,
+        elevationDeg: self.shown.elevation / DEG,
+        rateDeg: self.shown.rate / DEG,
+      }),
       owner: () => self.isOwner(),
       set: (override) => {
         self.override = override === null ? null : { ...override };
@@ -288,11 +293,21 @@ export class TurretSystem extends createSystem({}) {
         self.player.head.getWorldPosition(self.head);
         return hullToSeat(SEATS.gunner, seating.turretYaw, self.head.toArray(), [0, 0, 0]);
       },
-      get sign() { return self.sign.visible ? self.signText : ''; },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
-      get lateFrames() { return self.buffer.late; },
-      get headOutStops() { return self.headOutStops; },
+      get sign() {
+        return self.sign.visible ? self.signText : '';
+      },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
+      get lateFrames() {
+        return self.buffer.late;
+      },
+      get headOutStops() {
+        return self.headOutStops;
+      },
     };
   }
 
@@ -321,20 +336,26 @@ export class TurretSystem extends createSystem({}) {
       this.world.createTransformEntity(mount, { parent: turret });
       this.parts[key] = part;
       this.names[key] = `turret-${key}`;
-      this.cleanupFuncs.push(addControl({
-        name: this.names[key],
-        mech,
-        frame: mount,
-        kind,
-        // Spike S2's ride hides the cabin while it runs. Only the gunner's seat is in reach of them.
-        active: () => !ride.active,
-        // The power grip's trigger, and the bar on the elevation handwheel's handle, are the gun's (F1.10).
-        moved: key !== 'crank' ? (events) => {
-          if (events & MechEvent.Press && this.isOwner()) this.triggerPulls++;
-        } : undefined,
-        // The cranks are laid blind, the eye at the sight: the left hand's is the elevation handle, the right's the traverse crank.
-        blind: key === 'twist' ? undefined : { side: key === 'elevation' ? 'left' : 'right', reach: BLIND_REACH, now: () => seating.atSight },
-      }));
+      this.cleanupFuncs.push(
+        addControl({
+          name: this.names[key],
+          mech,
+          frame: mount,
+          kind,
+          // Spike S2's ride hides the cabin while it runs. Only the gunner's seat is in reach of them.
+          active: () => !ride.active,
+          // The power grip's trigger, and the bar on the elevation handwheel's handle, are the gun's (F1.10).
+          moved:
+            key !== 'crank'
+              ? (events) => {
+                  if (events & MechEvent.Press && this.isOwner()) this.triggerPulls++;
+                }
+              : undefined,
+          // The cranks are laid blind, the eye at the sight: the left hand's is the elevation handle, the right's the traverse crank.
+          blind:
+            key === 'twist' ? undefined : { side: key === 'elevation' ? 'left' : 'right', reach: BLIND_REACH, now: () => seating.atSight },
+        }),
+      );
     }
   }
 
@@ -382,7 +403,13 @@ export class TurretSystem extends createSystem({}) {
 
   sayHowToLay(): void {
     const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say('Laying the gun', vr ? ['Right grip: twist to traverse. Crank: fine aim', 'Left crank: clockwise raises. Triggers fire'] : ['In a headset: twist grip, crank, elevation wheel', 'Practice: Forward puts the turret back'], 'setup');
+    this.say(
+      'Laying the gun',
+      vr
+        ? ['Right grip: twist to traverse. Crank: fine aim', 'Left crank: clockwise raises. Triggers fire']
+        : ['In a headset: twist grip, crank, elevation wheel', 'Practice: Forward puts the turret back'],
+      'setup',
+    );
   }
 
   update(iwsdkDelta: number, time: number): void {
@@ -444,11 +471,16 @@ export class TurretSystem extends createSystem({}) {
     else if (Math.abs(input.traverse) > 0.3 && !this.toldNoPower && !ride.active) {
       this.toldNoPower = true;
       // The engine knocked out by a hit won't start again: don't send the driver to the starter.
-      const why = knocked ? 'Its motor is knocked out by a hit' : damage.engine >= 2 ? 'The engine is knocked out by a hit' : 'The engine is stopped: the driver starts it';
+      const why = knocked
+        ? 'Its motor is knocked out by a hit'
+        : damage.engine >= 2
+          ? 'The engine is knocked out by a hit'
+          : 'The engine is stopped: the driver starts it';
       this.say('No power traverse', [why, 'The hand crank still turns the turret']);
     }
     // The Practice shortcut's turn (F2.3) gives way to the gunner's hands and to a test's traverse.
-    if (this.slewTarget !== null && (this.grip.anyHeld || this.crankWheel.anyHeld || o?.traverse !== undefined || ride.active)) this.slewTarget = null;
+    if (this.slewTarget !== null && (this.grip.anyHeld || this.crankWheel.anyHeld || o?.traverse !== undefined || ride.active))
+      this.slewTarget = null;
     // The driver's head out of the hatch (F2.8): the gun can't be turned through it, while the stop is on.
     const stop = HEAD_OUT_GUN_STOP && convoyUp() ? GUN_STOP : null;
     if (!stop) this.toldHeadOut = false;

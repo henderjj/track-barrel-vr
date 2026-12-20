@@ -111,7 +111,20 @@ export class Crewman {
     this.body.name = `Crew ${index + 1} Body`;
     this.body.add(this.mesh);
     this.body.updateMatrixWorld(true);
-    for (const name of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'lowerarm_l', 'hand_l', 'upperarm_r', 'lowerarm_r', 'hand_r']) {
+    for (const name of [
+      'pelvis',
+      'spine_01',
+      'spine_02',
+      'spine_03',
+      'neck_01',
+      'Head',
+      'upperarm_l',
+      'lowerarm_l',
+      'hand_l',
+      'upperarm_r',
+      'lowerarm_r',
+      'hand_r',
+    ]) {
       const bone = this.bone(name);
       this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone() });
     }

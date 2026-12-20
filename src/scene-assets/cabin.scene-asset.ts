@@ -16,16 +16,7 @@ import {
 import { createDriverSeat, driverSeatBaseParts, seatShellParts } from './convoy-seat.scene-asset.js';
 import { driverStationParts } from './driver-station.scene-asset.js';
 import { beam, mergeParts, type Part } from './lowpoly.js';
-import {
-  DRIVER_HATCH_ROUND,
-  GLACIS,
-  GUN,
-  HULL,
-  SEATS,
-  TURRET,
-  TURRET_RING,
-  VISION_SLIT,
-} from '../sim/cabin.js';
+import { DRIVER_HATCH_ROUND, GLACIS, GUN, HULL, SEATS, TURRET, TURRET_RING, VISION_SLIT } from '../sim/cabin.js';
 import { GLACIS_OUTSIDE, HULL_REAR, SPONSON, TURRET_INSIDE_ROUNDING } from '../sim/exterior.js';
 import { hullOutsideParts, mantletParts, turretShellParts } from './exterior.scene-asset.js';
 import { ELEVATING_GEAR, MANTLET_DEPTH, mountToTurret, POWER_GRIP, STATION, type StationMount, TRUNNION } from '../sim/turret.js';
@@ -135,15 +126,6 @@ function roundedSquare(half: number, radius: number): Shape {
   return shape;
 }
 
-function rectangle(path: Path, x0: number, z0: number, x1: number, z1: number): Path {
-  path.moveTo(x0, z0);
-  path.lineTo(x1, z0);
-  path.lineTo(x1, z1);
-  path.lineTo(x0, z1);
-  path.lineTo(x0, z0);
-  return path;
-}
-
 /** The gunner's round hatch in the turret roof, turret space, over their seat (src/sim/hatches.ts). */
 const GUNNER_HATCH = GUNNER_HATCH_ROUND;
 /**
@@ -156,10 +138,7 @@ const TURRET_FOOT = { lift: 0.01, thickness: 0.04, hole: TURRET_RING.radius + TU
 /** A seat: cushion, backrest and a post down to its floor, in its frame. */
 function seatParts(cushion: Vec3, floorY: number): Part[] {
   const [x, top, z] = cushion;
-  return [
-    ...seatShellParts(x, top, z),
-    box([0.06, top - 0.095 - floorY + 0.01, 0.06], [x, (top - 0.095 + floorY) / 2, z + 0.05], STEEL),
-  ];
+  return [...seatShellParts(x, top, z), box([0.06, top - 0.095 - floorY + 0.01, 0.06], [x, (top - 0.095 + floorY) / 2, z + 0.05], STEEL)];
 }
 
 /**
@@ -171,7 +150,13 @@ function seatParts(cushion: Vec3, floorY: number): Part[] {
 function frontProfile(out: number, bottom: number, top: number): [number, number][] {
   const { noseTop, hoodBottom, face } = GLACIS;
   const front = HULL.front;
-  if (out === 0) return [[front, bottom], [front, noseTop], [face, hoodBottom], [face, top]];
+  if (out === 0)
+    return [
+      [front, bottom],
+      [front, noseTop],
+      [face, hoodBottom],
+      [face, top],
+    ];
   // The glacis's outward normal (z, y): forwards and up.
   const len = Math.hypot(face - front, hoodBottom - noseTop);
   const nz = -(hoodBottom - noseTop) / len;
@@ -229,12 +214,23 @@ function sideWall(side: -1 | 1, bottom: number, top: number): Part[] {
   const floor = SPONSON.floor;
   const color = (_tri: number, c: Vector3) => (Math.abs(Math.abs(c.x) - w) < 0.001 ? IVORY : PAINT);
   // The lower wall's top runs up into the sponson, so no face of it lies in the sponson's floor.
-  const lower: [number, number][] = [[HULL.front - t, bottom], [HULL.front - t, floor + 0.04], [r.plate, floor + 0.04], [r.plate, r.lowY], [r.bellyEnd, bottom]];
+  const lower: [number, number][] = [
+    [HULL.front - t, bottom],
+    [HULL.front - t, floor + 0.04],
+    [r.plate, floor + 0.04],
+    [r.plate, r.lowY],
+    [r.bellyEnd, bottom],
+  ];
   // The cabin's wall above it, cut to the cabin's front; outboard of it the sponson, its front the long glacis
   // carried on up to the deck (src/sim/exterior.ts).
   const wall: [number, number][] = [...frontProfile(t, floor, top), [r.plate, top], [r.plate, floor]];
   const g = GLACIS_OUTSIDE;
-  const sponson: [number, number][] = [[g.foot[0], floor], [g.deck[0], top], [r.plate, top], [r.plate, floor]];
+  const sponson: [number, number][] = [
+    [g.foot[0], floor],
+    [g.deck[0], top],
+    [r.plate, top],
+    [r.plate, floor],
+  ];
   const out = SPONSON.halfWidth - w - t;
   return [
     sideways(lower, side < 0 ? -w - t : w, t, color),
@@ -250,13 +246,9 @@ function hullParts(): Part[] {
   const outer = w + t;
   const bottom = -0.1;
   const top = HULL.roof + t;
-  const front = HULL.front - t;
-  const rear = HULL.rear + t;
   const inside: Vec3 = [0, HULL.roof / 2, -0.2];
   const height = top - bottom;
   const midY = (top + bottom) / 2;
-  const length = rear - front;
-  const midZ = (rear + front) / 2;
   const parts: Part[] = [
     // Floor plate.
     box([2 * w, 0.1, HULL.rear - HULL.front], [0, -0.05, (HULL.rear + HULL.front) / 2], FLOOR),
@@ -331,7 +323,18 @@ function rearSlope(bottom: number): Part {
   const r = HULL_REAR;
   const t = HULL.wall;
   const w = HULL.halfWidth;
-  return sideways([[r.bellyEnd - 0.06, bottom], [r.bellyEnd, bottom], [r.plate, r.lowY], [r.plate, r.lowY + t], [r.plate - t, r.lowY + t]], -w, 2 * w, () => PAINT);
+  return sideways(
+    [
+      [r.bellyEnd - 0.06, bottom],
+      [r.bellyEnd, bottom],
+      [r.plate, r.lowY],
+      [r.plate, r.lowY + t],
+      [r.plate - t, r.lowY + t],
+    ],
+    -w,
+    2 * w,
+    () => PAINT,
+  );
 }
 
 const RED = 0xa8281c;
@@ -341,7 +344,13 @@ const RADIO = 0x55594a;
 
 /** A dome lamp's housing (steel, on the roof's underside at `roofY`) over the light's point, in its frame. */
 function lampHousing(at: Vec3, roofY: number): Part[] {
-  return [{ geometry: new CylinderGeometry(0.055, 0.06, roofY - at[1] + 0.005, 10, 1), color: STEEL_LIGHT, position: [at[0], (roofY + at[1]) / 2, at[2]] }];
+  return [
+    {
+      geometry: new CylinderGeometry(0.055, 0.06, roofY - at[1] + 0.005, 10, 1),
+      color: STEEL_LIGHT,
+      position: [at[0], (roofY + at[1]) / 2, at[2]],
+    },
+  ];
 }
 
 /**
@@ -381,12 +390,24 @@ function hullDetailParts(): Part[] {
     for (let col = 0; col < 2; col++) {
       const round = new CylinderGeometry(0.04, 0.04, rack.z1 - rack.z0 + 0.04, 8, 1);
       round.rotateX(Math.PI / 2);
-      parts.push({ geometry: round, color: BRASS, position: [rack.x - 0.05 + col * 0.1, rack.y - 0.12 + row * 0.12, (rack.z0 + rack.z1) / 2 + 0.02] });
+      parts.push({
+        geometry: round,
+        color: BRASS,
+        position: [rack.x - 0.05 + col * 0.1, rack.y - 0.12 + row * 0.12, (rack.z0 + rack.z1) / 2 + 0.02],
+      });
     }
   }
   // Cable conduits along both walls, standing 3 cm off them on their brackets.
   for (const side of [-1, 1]) {
-    parts.push(beam([side * (w - 0.03), HULL.roof - 0.08, GLACIS.face + 0.02], [side * (w - 0.03), HULL.roof - 0.08, HULL.rear - 0.02], 0.012, STEEL, 6));
+    parts.push(
+      beam(
+        [side * (w - 0.03), HULL.roof - 0.08, GLACIS.face + 0.02],
+        [side * (w - 0.03), HULL.roof - 0.08, HULL.rear - 0.02],
+        0.012,
+        STEEL,
+        6,
+      ),
+    );
     for (let z = -1.6; z < HULL.rear; z += 0.7) parts.push(box([0.05, 0.02, 0.02], [side * (w - 0.02), HULL.roof - 0.08, z], STEEL));
   }
   // The ammunition racks either side of the turret basket.
@@ -417,7 +438,13 @@ function turretDetailParts(): Part[] {
   parts.push(box([0.66, 0.03, depth + 0.04], [0, shelfY - 0.015, back - depth / 2 - 0.01], STEEL));
   // The shelf's brackets down the wall.
   for (const x of [-0.28, 0.28]) parts.push(box([0.03, 0.12, 0.03], [x, shelfY - 0.09, back - 0.025], STEEL));
-  const knob = (x: number, y: number, z: number, r: number) => parts.push({ geometry: new CylinderGeometry(r, r * 0.9, 0.026, 10, 1), color: RUBBER, position: [x, y, z - 0.013], rotation: [Math.PI / 2, 0, 0] });
+  const knob = (x: number, y: number, z: number, r: number) =>
+    parts.push({
+      geometry: new CylinderGeometry(r, r * 0.9, 0.026, 10, 1),
+      color: RUBBER,
+      position: [x, y, z - 0.013],
+      rotation: [Math.PI / 2, 0, 0],
+    });
   for (const unit of [
     { x: -0.15, width: 0.3, height: 0.32, knobs: 3, switches: 3 },
     { x: 0.17, width: 0.26, height: 0.27, knobs: 2, switches: 0 },
@@ -430,10 +457,13 @@ function turretDetailParts(): Part[] {
     // The dial's window and its frame.
     parts.push(box([unit.width - 0.09, 0.075, 0.008], [unit.x, y + unit.height / 2 - 0.07, front - 0.008], STEEL));
     parts.push(box([unit.width - 0.11, 0.055, 0.008], [unit.x, y + unit.height / 2 - 0.07, front - 0.012], IVORY));
-    for (let i = 0; i < unit.knobs; i++) knob(unit.x - unit.width / 2 + ((i + 0.5) / unit.knobs) * unit.width, y - 0.04, front - 0.004, 0.022);
-    for (let i = 0; i < unit.switches; i++) parts.push(box([0.012, 0.03, 0.02], [unit.x - 0.08 + i * 0.08, y - 0.11, front - 0.012], STEEL_LIGHT));
+    for (let i = 0; i < unit.knobs; i++)
+      knob(unit.x - unit.width / 2 + ((i + 0.5) / unit.knobs) * unit.width, y - 0.04, front - 0.004, 0.022);
+    for (let i = 0; i < unit.switches; i++)
+      parts.push(box([0.012, 0.03, 0.02], [unit.x - 0.08 + i * 0.08, y - 0.11, front - 0.012], STEEL_LIGHT));
     // Carrying handles at each side of the panel.
-    for (const side of [-1, 1]) parts.push(box([0.014, 0.12, 0.03], [unit.x + side * (unit.width / 2 - 0.02), y + 0.02, front - 0.02], STEEL_LIGHT));
+    for (const side of [-1, 1])
+      parts.push(box([0.014, 0.12, 0.03], [unit.x + side * (unit.width / 2 - 0.02), y + 0.02, front - 0.02], STEEL_LIGHT));
   }
   // The headset on a hook right of the receivers: a band and two ear cups.
   const hook: Vec3 = [0.36, shelfY + 0.22, back - 0.06];
@@ -441,7 +471,13 @@ function turretDetailParts(): Part[] {
   const band = new TorusGeometry(0.08, 0.008, 4, 12, Math.PI);
   band.rotateY(Math.PI / 2);
   parts.push({ geometry: band, color: RUBBER, position: [hook[0], hook[1] - 0.08, hook[2]] });
-  for (const dz of [-0.08, 0.08]) parts.push({ geometry: new CylinderGeometry(0.035, 0.035, 0.03, 10, 1), color: LEATHER, position: [hook[0], hook[1] - 0.09, hook[2] + dz], rotation: [Math.PI / 2, 0, 0] });
+  for (const dz of [-0.08, 0.08])
+    parts.push({
+      geometry: new CylinderGeometry(0.035, 0.035, 0.03, 10, 1),
+      color: LEATHER,
+      position: [hook[0], hook[1] - 0.09, hook[2] + dz],
+      rotation: [Math.PI / 2, 0, 0],
+    });
   for (const lamp of DOME_LAMPS) if (lamp.frame === 'turret') parts.push(...lampHousing(lamp.at, TURRET.roof));
   return parts;
 }
@@ -463,7 +499,11 @@ function turretRoofParts(): Part[] {
   parts.push({ geometry: collar, color: STEEL_LIGHT, position: [h.x, TURRET.roof - 0.015, h.z] });
   // The ventilator's round housing over the loader's side, with a grille of bars under it.
   const vent = { x: -0.5, z: -0.5, radius: 0.12, depth: 0.08 };
-  parts.push({ geometry: new CylinderGeometry(vent.radius, vent.radius, vent.depth, 14, 1), color: STEEL, position: [vent.x, TURRET.roof - vent.depth / 2, vent.z] });
+  parts.push({
+    geometry: new CylinderGeometry(vent.radius, vent.radius, vent.depth, 14, 1),
+    color: STEEL,
+    position: [vent.x, TURRET.roof - vent.depth / 2, vent.z],
+  });
   for (let i = -2; i <= 2; i++) {
     const half = Math.sqrt(vent.radius * vent.radius - (i * 0.045) ** 2) - 0.01;
     parts.push(box([2 * half, 0.012, 0.014], [vent.x, TURRET.roof - vent.depth - 0.012, vent.z + i * 0.045], STEEL_LIGHT));
@@ -506,7 +546,11 @@ function createHatchLids(hatch: 'driver' | 'gunner'): Mesh[] {
     const a = LID_ASIDE;
     const lid = new CylinderGeometry((a.x1 - a.x0) / 2, (a.x1 - a.x0) / 2, a.y1 - a.y0, 28, 1);
     open.push({ geometry: lid, color: PAINT_DARK, position: [(a.x0 + a.x1) / 2, (a.y0 + a.y1) / 2, (a.z0 + a.z1) / 2] });
-    open.push({ geometry: new CylinderGeometry(a.post.radius, a.post.radius, a.y0 - top + 0.02, 8, 1), color: PAINT_DARK, position: [a.post.x, (top - 0.01 + a.y0 + 0.01) / 2, a.post.z] });
+    open.push({
+      geometry: new CylinderGeometry(a.post.radius, a.post.radius, a.y0 - top + 0.02, 8, 1),
+      color: PAINT_DARK,
+      position: [a.post.x, (top - 0.01 + a.y0 + 0.01) / 2, a.post.z],
+    });
     // Its arm from the post to the lid's edge.
     open.push(box([a.post.x - a.x1 + 0.06, 0.02, 0.05], [(a.post.x + a.x1) / 2 - 0.03, (a.y0 + a.y1) / 2, a.post.z], PAINT_DARK));
     underside = HULL.roof - LID_PLUG.under;
@@ -533,7 +577,10 @@ function createHatchLids(hatch: 'driver' | 'gunner'): Mesh[] {
   opened.name = names.open;
   opened.position.set(...axis);
   if (hatch === 'gunner') opened.rotation.x = GUNNER_LID_HINGE.open;
-  const closed = new Mesh(mergeParts([{ geometry: shut, color: (_tri, c) => (c.y < underside + 0.005 ? IVORY : PAINT_DARK) }], interiorFinish), material);
+  const closed = new Mesh(
+    mergeParts([{ geometry: shut, color: (_tri, c) => (c.y < underside + 0.005 ? IVORY : PAINT_DARK) }], interiorFinish),
+    material,
+  );
   closed.name = names.closed;
   closed.visible = false;
   return [opened, closed];
@@ -566,7 +613,10 @@ function turretParts(): Part[] {
   const inner = TURRET.halfWidth - HULL.wall + 0.01;
   const foot = roundedSquare(inner, TURRET_INSIDE_ROUNDING + 0.01);
   foot.holes.push(new Path().absarc(0, 0, TURRET_FOOT.hole, 0, Math.PI * 2, true));
-  parts.push({ ...roof(foot, footTop, TURRET_FOOT.thickness), color: (_tri: number, c: Vector3) => (c.y > footTop - 0.005 ? IVORY : PAINT) });
+  parts.push({
+    ...roof(foot, footTop, TURRET_FOOT.thickness),
+    color: (_tri: number, c: Vector3) => (c.y > footTop - 0.005 ? IVORY : PAINT),
+  });
   // The roof's underside: the hatch's collar, the ventilator and a rib.
   parts.push(...turretRoofParts());
   // The ring the turret turns on.
@@ -586,7 +636,11 @@ function turretParts(): Part[] {
 
   // The basket: its floor, and posts up to the ring with a rail round them at hand height.
   const floor = TURRET.basketFloor;
-  parts.push({ geometry: new CylinderGeometry(TURRET.basketRadius, TURRET.basketRadius, 0.04, 20, 1), color: BASKET, position: [0, floor - 0.02, 0] });
+  parts.push({
+    geometry: new CylinderGeometry(TURRET.basketRadius, TURRET.basketRadius, 0.04, 20, 1),
+    color: BASKET,
+    position: [0, floor - 0.02, 0],
+  });
   const postRadius = 0.86;
   for (let i = 0; i < 8; i++) {
     const a = ((i + 0.5) / 8) * Math.PI * 2;
@@ -625,7 +679,12 @@ function stationParts(): Part[] {
     // The gearbox sits behind the wheel's hub, which ends inside it; its column stands on the basket floor.
     const centre = mountToTurret(mount, [0, 0, -0.04], [0, 0, 0]);
     // Either a tilt or a turn, so the order of the two doesn't matter.
-    parts.push({ geometry: new BoxGeometry(0.08, 0.08, 0.05), color: STEEL_LIGHT, position: centre, rotation: [mount.tilt, mount.yaw ?? 0, 0] });
+    parts.push({
+      geometry: new BoxGeometry(0.08, 0.08, 0.05),
+      color: STEEL_LIGHT,
+      position: centre,
+      rotation: [mount.tilt, mount.yaw ?? 0, 0],
+    });
     parts.push(beam([centre[0], floor - 0.01, centre[2]], [centre[0], centre[1] - 0.02, centre[2]], 0.022, STEEL, 6));
     if (key === 'elevation') {
       // As on the Sherman: the drive rises from the gearbox, right of the wheel, to a bevel box above it, and a shaft runs
@@ -635,13 +694,22 @@ function stationParts(): Part[] {
       parts.push({ geometry: new BoxGeometry(0.05, 0.05, 0.05), color: STEEL_LIGHT, position: bevel });
       parts.push(beam([bevel[0] - 0.02, bevel[1], bevel[2]], [housing[0] + 0.012, housing[1], housing[2]], 0.014, STEEL, 6));
       parts.push({ geometry: new BoxGeometry(0.035, 0.05, 0.06), color: STEEL_LIGHT, position: housing });
-      parts.push({ geometry: new CylinderGeometry(pinionRadius, pinionRadius, 0.03, 10, 1), color: STEEL, position: pinion, rotation: [0, 0, Math.PI / 2] });
+      parts.push({
+        geometry: new CylinderGeometry(pinionRadius, pinionRadius, 0.03, 10, 1),
+        color: STEEL,
+        position: pinion,
+        rotation: [0, 0, Math.PI / 2],
+      });
     }
   }
   // The power grip's pedestal: its top 15 mm under the grip's flange, as the kit's bench has it.
   const { at } = STATION.twist;
   const top = at[1] + POWER_GRIP.base - 0.015;
-  parts.push({ geometry: new CylinderGeometry(0.034, 0.042, top - floor + 0.01, 10, 1), color: PAINT_DARK, position: [at[0], (top + floor - 0.01) / 2, at[2]] });
+  parts.push({
+    geometry: new CylinderGeometry(0.034, 0.042, top - floor + 0.01, 10, 1),
+    color: PAINT_DARK,
+    position: [at[0], (top + floor - 0.01) / 2, at[2]],
+  });
   return parts;
 }
 
@@ -743,7 +811,9 @@ function gunRecoilParts(): Part[] {
   return parts;
 }
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 /** The name of the hull's outside's mesh: the tracks and running gear, the nose's cover, the hoods, lights, the engine deck and the rear (docs/exterior.md). */
 export const HULL_OUTSIDE_NAME = 'Hull Outside';

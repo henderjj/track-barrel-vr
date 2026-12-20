@@ -64,7 +64,8 @@ export class HandGrip {
   /** Update from this frame's joints; returns whether the hand grips. */
   update(joints: Float32Array): boolean {
     this.curl =
-      (fingerCurl(joints, Joint.IndexMetacarpal) + fingerCurl(joints, Joint.MiddleMetacarpal) + fingerCurl(joints, Joint.RingMetacarpal)) / 3;
+      (fingerCurl(joints, Joint.IndexMetacarpal) + fingerCurl(joints, Joint.MiddleMetacarpal) + fingerCurl(joints, Joint.RingMetacarpal)) /
+      3;
     this.fist = this.curl < this.fistClose + (this.fist ? FIST_HYSTERESIS : 0);
     this.pinchDistance = distance(joints, Joint.ThumbTip, Joint.IndexTip);
     this.pinch = this.pinchDistance < this.pinchClose * (this.pinch ? 2 : 1);

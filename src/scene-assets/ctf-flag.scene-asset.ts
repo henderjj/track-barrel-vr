@@ -76,15 +76,28 @@ function flagGeometry(length: number, height: number, thick: number): BufferGeom
 export function mastParts(team: number): Part[] {
   const parts: Part[] = [];
   parts.push({ geometry: new BoxGeometry(1.1, 0.5, 1.1), color: STONE, position: [0, 0.25, 0] });
-  parts.push({ geometry: new CylinderGeometry(0.06, 0.09, MAST.height, 8, 1), color: POLE, position: [0, 0.5 + MAST.height / 2 - 0.25, 0] });
+  parts.push({
+    geometry: new CylinderGeometry(0.06, 0.09, MAST.height, 8, 1),
+    color: POLE,
+    position: [0, 0.5 + MAST.height / 2 - 0.25, 0],
+  });
   // A ball on top.
-  parts.push({ geometry: new CylinderGeometry(0.12, 0.12, 0.16, 8, 1), color: shade(POLE, 0.8), position: [0, 0.25 + MAST.height + 0.05, 0] });
+  parts.push({
+    geometry: new CylinderGeometry(0.12, 0.12, 0.16, 8, 1),
+    color: shade(POLE, 0.8),
+    position: [0, 0.25 + MAST.height + 0.05, 0],
+  });
   // The ring: a kerb of whitewashed stones all the way round, its middle CTF.ring out, its pieces meeting at their outer corners.
   const { width, height, pieces } = RING_MARK.kerb;
   const length = 2 * (CTF.ring + width / 2) * Math.tan(Math.PI / pieces);
   for (let k = 0; k < pieces; k++) {
     const a = ((k + 0.5) / pieces) * Math.PI * 2;
-    parts.push({ geometry: new BoxGeometry(length, height, width), color: RING, position: [Math.sin(a) * CTF.ring, height / 2, Math.cos(a) * CTF.ring], rotation: [0, a, 0] });
+    parts.push({
+      geometry: new BoxGeometry(length, height, width),
+      color: RING,
+      position: [Math.sin(a) * CTF.ring, height / 2, Math.cos(a) * CTF.ring],
+      rotation: [0, a, 0],
+    });
   }
   // Small flags just outside it in the team's colour.
   const F = RING_MARK.flags;
@@ -97,14 +110,25 @@ export function mastParts(team: number): Part[] {
 }
 
 /** A small marker flag standing at x, z: a white pole `height` tall, its flag in `colour` at the top flying along the ring (turned `a`, so it shows broadside from inside and outside). */
-function markerFlag(x: number, z: number, a: number, m: { height: number; pole: number; length: number; depth: number }, colour: number): Part[] {
+function markerFlag(
+  x: number,
+  z: number,
+  a: number,
+  m: { height: number; pole: number; length: number; depth: number },
+  colour: number,
+): Part[] {
   // Along the ring at x, z: the flag's fly from the pole.
   const along = m.pole + m.length / 2 - 0.005;
   const fx = x + Math.cos(a) * along;
   const fz = z - Math.sin(a) * along;
   return [
     { geometry: new CylinderGeometry(m.pole, m.pole, m.height, 6, 1), color: RING, position: [x, m.height / 2, z], rotation: [0, a, 0] },
-    { geometry: new BoxGeometry(m.length, m.depth, 0.02), color: colour, position: [fx, m.height - 0.03 - m.depth / 2, fz], rotation: [0, a, 0] },
+    {
+      geometry: new BoxGeometry(m.length, m.depth, 0.02),
+      color: colour,
+      position: [fx, m.height - 0.03 - m.depth / 2, fz],
+      rotation: [0, a, 0],
+    },
   ];
 }
 
@@ -122,7 +146,12 @@ export function ringFillParts(ring: number): Part[] {
   const parts: Part[] = [];
   for (let k = 0; k < pieces; k++) {
     const a = ((k + 0.5) / pieces) * Math.PI * 2;
-    parts.push({ geometry: new BoxGeometry(length, thick, w), color: TEAM_COLOURS[1 - ring], position: [Math.sin(a) * CTF.ring, height - F.down + thick / 2, Math.cos(a) * CTF.ring], rotation: [0, a, 0] });
+    parts.push({
+      geometry: new BoxGeometry(length, thick, w),
+      color: TEAM_COLOURS[1 - ring],
+      position: [Math.sin(a) * CTF.ring, height - F.down + thick / 2, Math.cos(a) * CTF.ring],
+      rotation: [0, a, 0],
+    });
   }
   return parts;
 }
@@ -149,7 +178,13 @@ export function dropStakeAt(k: number): [number, number] {
 /** Team `team`'s flag on its mast, alone (its hoist just clear of the pole). */
 export function mastFlagParts(team: number): Part[] {
   const top = 0.25 + MAST.height - 0.1;
-  return [{ geometry: flagGeometry(MAST.flag.length, MAST.flag.height, 0.03), color: TEAM_COLOURS[team], position: [0.1, top - MAST.flag.height, 0] }];
+  return [
+    {
+      geometry: flagGeometry(MAST.flag.length, MAST.flag.height, 0.03),
+      color: TEAM_COLOURS[team],
+      position: [0.1, top - MAST.flag.height, 0],
+    },
+  ];
 }
 
 /** Team `team`'s pennant on its aerial, in a tank's space (its foot on the ground, the aerial from the hull's top). */
@@ -157,7 +192,11 @@ export function pennantParts(team: number): Part[] {
   const top = AERIAL.base + AERIAL.height;
   return [
     { geometry: new CylinderGeometry(0.02, 0.03, AERIAL.height, 6, 1), color: POLE, position: [0, AERIAL.base + AERIAL.height / 2, 0] },
-    { geometry: flagGeometry(AERIAL.flag.length, AERIAL.flag.height, 0.025), color: TEAM_COLOURS[team], position: [0.04, top - AERIAL.flag.height - 0.05, 0] },
+    {
+      geometry: flagGeometry(AERIAL.flag.length, AERIAL.flag.height, 0.025),
+      color: TEAM_COLOURS[team],
+      position: [0.04, top - AERIAL.flag.height - 0.05, 0],
+    },
   ];
 }
 
@@ -170,7 +209,13 @@ export function droppedStakeParts(): Part[] {
 /** A dropped flag's pennant where it flies on its stake (it comes down the stake by DROP_FLAG_TRAVEL as it is picked up). */
 export function droppedFlagParts(team: number): Part[] {
   const top = AERIAL.base + AERIAL.height;
-  return [{ geometry: flagGeometry(AERIAL.flag.length, AERIAL.flag.height, 0.025), color: TEAM_COLOURS[team], position: [0.05, top - AERIAL.flag.height - 0.05, 0] }];
+  return [
+    {
+      geometry: flagGeometry(AERIAL.flag.length, AERIAL.flag.height, 0.025),
+      color: TEAM_COLOURS[team],
+      position: [0.05, top - AERIAL.flag.height - 0.05, 0],
+    },
+  ];
 }
 
 /** A dropped flag: its pennant on a stake. */

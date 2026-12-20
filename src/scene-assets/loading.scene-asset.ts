@@ -1,4 +1,13 @@
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial } from '@iwsdk/core';
+import {
+  BoxGeometry,
+  type BufferGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  IcosahedronGeometry,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+} from '@iwsdk/core';
 import { mergeParts, type Part } from './lowpoly.js';
 import { AMMO, type AmmoKind } from '../sim/ammo.js';
 import { SEATS, TURRET } from '../sim/cabin.js';
@@ -160,7 +169,9 @@ export function breechFittings(halfWidth: number): Part[] {
   ];
 }
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 /** Each round's shell geometry, built once (F3.1): LoadingSystem swaps a shell's geometry when its slot's round changes. */
 const shellGeometries = new Map<AmmoKind, BufferGeometry>();
@@ -178,15 +189,18 @@ export function shellGeometry(kind: AmmoKind): BufferGeometry {
   const h = SHELL_LENGTH / 2;
   const caseFront = h - CASE_LENGTH;
   const { body, band } = AMMO[kind];
-  const geometry = mergeParts([
-    tubeZ(SHELL_RADIUS, 0, 0, h - 0.005, caseFront, BRASS, 10),
-    tubeZ(SHELL_RADIUS + 0.004, 0, 0, h, h - 0.01, BRASS, 10),
-    tubeZ(0.01, 0, 0, h + 0.004, h - 0.004, PRIMER, 6),
-    tubeZ(0.04, 0, 0, caseFront + 0.005, -0.215, body, 10),
-    tubeZ(0.045, 0, 0, caseFront - 0.01, caseFront - 0.025, COPPER, 10),
-    tubeZ(0.044, 0, 0, -0.165, -0.195, band, 10),
-    { geometry: new ConeGeometry(0.04, h - 0.21, 10, 1), color: body, position: [0, 0, -(h + 0.21) / 2], rotation: ALONG_Z },
-  ], interiorFinish);
+  const geometry = mergeParts(
+    [
+      tubeZ(SHELL_RADIUS, 0, 0, h - 0.005, caseFront, BRASS, 10),
+      tubeZ(SHELL_RADIUS + 0.004, 0, 0, h, h - 0.01, BRASS, 10),
+      tubeZ(0.01, 0, 0, h + 0.004, h - 0.004, PRIMER, 6),
+      tubeZ(0.04, 0, 0, caseFront + 0.005, -0.215, body, 10),
+      tubeZ(0.045, 0, 0, caseFront - 0.01, caseFront - 0.025, COPPER, 10),
+      tubeZ(0.044, 0, 0, -0.165, -0.195, band, 10),
+      { geometry: new ConeGeometry(0.04, h - 0.21, 10, 1), color: body, position: [0, 0, -(h + 0.21) / 2], rotation: ALONG_Z },
+    ],
+    interiorFinish,
+  );
   shellGeometries.set(kind, geometry);
   return geometry;
 }
@@ -201,13 +215,16 @@ export function createShell(i: number, kind: AmmoKind = 'ap'): Mesh {
 /** A spent casing, centred on its middle with its open mouth to -Z: the shell's brass case with its rim and primer, and a dark mouth. */
 export function createCasing(i: number): Mesh {
   const h = CASE_LENGTH / 2;
-  const geometry = mergeParts([
-    tubeZ(SHELL_RADIUS, 0, 0, h - 0.005, -h, BRASS, 10),
-    tubeZ(SHELL_RADIUS + 0.004, 0, 0, h, h - 0.01, BRASS, 10),
-    tubeZ(0.01, 0, 0, h + 0.004, h - 0.004, PRIMER, 6),
-    // The open mouth, dark, standing 4 mm proud of the brass so the two never share a plane.
-    tubeZ(SHELL_RADIUS - 0.006, 0, 0, -h + 0.01, -h - 0.004, BIN_DARK, 10),
-  ], interiorFinish);
+  const geometry = mergeParts(
+    [
+      tubeZ(SHELL_RADIUS, 0, 0, h - 0.005, -h, BRASS, 10),
+      tubeZ(SHELL_RADIUS + 0.004, 0, 0, h, h - 0.01, BRASS, 10),
+      tubeZ(0.01, 0, 0, h + 0.004, h - 0.004, PRIMER, 6),
+      // The open mouth, dark, standing 4 mm proud of the brass so the two never share a plane.
+      tubeZ(SHELL_RADIUS - 0.006, 0, 0, -h + 0.01, -h - 0.004, BIN_DARK, 10),
+    ],
+    interiorFinish,
+  );
   const mesh = new Mesh(geometry, material);
   mesh.name = `Casing ${i + 1}`;
   return mesh;
@@ -216,11 +233,14 @@ export function createCasing(i: number): Mesh {
 /** The breech block, centred; the system slides it between BLOCK_OPEN_Y and BLOCK_CLOSED_Y in gun space. */
 export function createBreechBlock(): Mesh {
   const mesh = new Mesh(
-    mergeParts([
-      box([BLOCK.width, BLOCK.height, BLOCK.depth], [0, 0, 0], BLOCK_STEEL),
-      // A grip ridge across its back, standing proud.
-      box([BLOCK.width - 0.04, 0.02, 0.01], [0, -0.03, BLOCK.depth / 2 + 0.004], STEEL_DARK),
-    ], interiorFinish),
+    mergeParts(
+      [
+        box([BLOCK.width, BLOCK.height, BLOCK.depth], [0, 0, 0], BLOCK_STEEL),
+        // A grip ridge across its back, standing proud.
+        box([BLOCK.width - 0.04, 0.02, 0.01], [0, -0.03, BLOCK.depth / 2 + 0.004], STEEL_DARK),
+      ],
+      interiorFinish,
+    ),
     material,
   );
   mesh.name = 'Breech Block';
@@ -235,16 +255,19 @@ export function createBreechBlock(): Mesh {
  */
 export function createBreechLever(): Mesh {
   const mesh = new Mesh(
-    mergeParts([
-      { geometry: new CylinderGeometry(0.022, 0.022, 0.03, 8, 1), color: STEEL_DARK, rotation: ALONG_X },
-      box([0.016, LEVER_LENGTH, 0.022], [0, LEVER_LENGTH / 2, 0], LEVER_RED),
-      {
-        geometry: new CylinderGeometry(0.017, 0.017, 2 * Math.abs(LEVER_HANDLE_X) + 0.01, 8, 1),
-        color: LEVER_RED,
-        position: [LEVER_HANDLE_X, LEVER_LENGTH, 0],
-        rotation: ALONG_X,
-      },
-    ], interiorFinish),
+    mergeParts(
+      [
+        { geometry: new CylinderGeometry(0.022, 0.022, 0.03, 8, 1), color: STEEL_DARK, rotation: ALONG_X },
+        box([0.016, LEVER_LENGTH, 0.022], [0, LEVER_LENGTH / 2, 0], LEVER_RED),
+        {
+          geometry: new CylinderGeometry(0.017, 0.017, 2 * Math.abs(LEVER_HANDLE_X) + 0.01, 8, 1),
+          color: LEVER_RED,
+          position: [LEVER_HANDLE_X, LEVER_LENGTH, 0],
+          rotation: ALONG_X,
+        },
+      ],
+      interiorFinish,
+    ),
     material,
   );
   mesh.name = 'Breech Lever';

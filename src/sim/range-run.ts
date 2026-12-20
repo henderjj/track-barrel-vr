@@ -136,9 +136,30 @@ export interface RunSnapshot {
 
 export function createRunSnapshot(): RunSnapshot {
   return {
-    id: 0, phase: 'idle', clock: 0, paused: false, shots: 0, hitAt: RANGE_TARGETS.map(() => -1), time: -1, best: -1, assisted: false,
-    mode: 'range', laps: 0, rounds: 0, boardAt: COURSE_TARGETS.map(() => -1), owed: 0, loops: 0, skipped: 0, faults: 0, falls: 0, closed: 0, note: '', noteId: 0,
-    ranges: [...LINE_RANGES], misses: 0, missAt: -1,
+    id: 0,
+    phase: 'idle',
+    clock: 0,
+    paused: false,
+    shots: 0,
+    hitAt: RANGE_TARGETS.map(() => -1),
+    time: -1,
+    best: -1,
+    assisted: false,
+    mode: 'range',
+    laps: 0,
+    rounds: 0,
+    boardAt: COURSE_TARGETS.map(() => -1),
+    owed: 0,
+    loops: 0,
+    skipped: 0,
+    faults: 0,
+    falls: 0,
+    closed: 0,
+    note: '',
+    noteId: 0,
+    ranges: [...LINE_RANGES],
+    misses: 0,
+    missAt: -1,
   };
 }
 
@@ -291,7 +312,14 @@ export class RangeRun {
       else if (this.practice.arrived || s.clock > LINE_ARRIVE) this.stop();
     }
     const counting = s.mode === 'biathlon' && s.phase === 'running' && seen.fed;
-    if (!counting || c.laps < seen.laps || c.missed < seen.missed || c.penalties < seen.penalties || c.faults < seen.faults || c.falls < seen.falls) {
+    if (
+      !counting ||
+      c.laps < seen.laps ||
+      c.missed < seen.missed ||
+      c.penalties < seen.penalties ||
+      c.faults < seen.faults ||
+      c.falls < seen.falls
+    ) {
       seen.laps = c.laps;
       seen.missed = c.missed;
       seen.penalties = c.penalties;

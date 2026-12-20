@@ -173,7 +173,23 @@ export interface HillSnapshot {
 }
 
 export function noHill(): HillSnapshot {
-  return { phase: 'off', time: 0, wave: 0, killed: 0, came: 0, total: HILL_TANKS.length, spottedAt: -1, shots: 0, hits: 0, through: 0, loss: '', seenFull: 0, seenTurret: 0, view: 'off', v: 0 };
+  return {
+    phase: 'off',
+    time: 0,
+    wave: 0,
+    killed: 0,
+    came: 0,
+    total: HILL_TANKS.length,
+    spottedAt: -1,
+    shots: 0,
+    hits: 0,
+    through: 0,
+    loss: '',
+    seenFull: 0,
+    seenTurret: 0,
+    view: 'off',
+    v: 0,
+  };
 }
 
 /** What the scenario reads from the fight each step. */
@@ -270,7 +286,10 @@ export function hullDownShare(s: Readonly<HillSnapshot>): number {
 }
 
 /** The briefing, on the sign as the scenario starts. */
-export const HILL_BRIEFING = ['Hold the hill: take up a hull-down position on the crest', 'Four enemy tanks coming from the north. Get there first, and knock them out before they reach the hill'] as const;
+export const HILL_BRIEFING = [
+  'Hold the hill: take up a hull-down position on the crest',
+  'Four enemy tanks coming from the north. Get there first, and knock them out before they reach the hill',
+] as const;
 
 /** The debrief: the result, then the counts. */
 export function hillDebrief(s: Readonly<HillSnapshot>): [string, string] {
@@ -289,7 +308,10 @@ export function hillDebrief(s: Readonly<HillSnapshot>): [string, string] {
   const spotted = s.spottedAt < 0 ? 'never spotted' : `spotted at ${clock(s.spottedAt)}`;
   const share = hullDownShare(s);
   const hullDown = share < 0 ? '' : `, hull down ${share}% of the time in their sight`;
-  return [head, `${s.killed} of ${s.total} tanks out, ${spotted}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through${hullDown}`];
+  return [
+    head,
+    `${s.killed} of ${s.total} tanks out, ${spotted}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through${hullDown}`,
+  ];
 }
 
 /** One line for the menu. */

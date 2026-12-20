@@ -105,7 +105,9 @@ describe('ballistics (F1.10)', () => {
       const result = flyShell(origin, d, faces, createShotResult());
       expect(result.kind, RANGE_TARGET_NAMES[i]).toBe('target');
       expect(result.target).toBe(i);
-      expect(describeShot(result, origin, d, faces, RANGE_TARGET_NAMES)).toBe(`Hit: the ${RANGE_TARGETS[i].range} m ${RANGE_TARGETS[i].kind}`);
+      expect(describeShot(result, origin, d, faces, RANGE_TARGET_NAMES)).toBe(
+        `Hit: the ${RANGE_TARGETS[i].range} m ${RANGE_TARGETS[i].kind}`,
+      );
     });
   });
 

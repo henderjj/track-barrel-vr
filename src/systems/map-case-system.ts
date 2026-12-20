@@ -1,9 +1,52 @@
-import { CanvasTexture, createSystem, InputComponent, type Entity, Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  createSystem,
+  InputComponent,
+  type Entity,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  SphereGeometry,
+  SRGBColorSpace,
+  Vector3,
+  VisibilityState,
+} from '@iwsdk/core';
 import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
 import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
 import { onMapChange } from '../sim/maps/active-map.js';
-import { contours, FIELD_MAP, gridLines, gridRef, type MapFeature, mapFeatures, MAP_HEIGHT, MAP_WIDTH, sampleGround } from '../sim/field-map.js';
-import { canGrab, MAP_CASE, sheetToWorld, MAP_LEFT, MAP_PX, MAP_SCALE, MAP_TOP, mapPx, mapPy, clippedPose, createHeldPose, gripHold, type HeldPose, heldPose, RELAXED_HOLD, relaxedGripOrigin, SPRING_BACK, TO_HAND } from '../sim/map-case.js';
+import {
+  contours,
+  FIELD_MAP,
+  gridLines,
+  gridRef,
+  type MapFeature,
+  mapFeatures,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  sampleGround,
+} from '../sim/field-map.js';
+import {
+  canGrab,
+  MAP_CASE,
+  sheetToWorld,
+  MAP_LEFT,
+  MAP_PX,
+  MAP_SCALE,
+  MAP_TOP,
+  mapPx,
+  mapPy,
+  clippedPose,
+  createHeldPose,
+  gripHold,
+  type HeldPose,
+  heldPose,
+  RELAXED_HOLD,
+  relaxedGripOrigin,
+  SPRING_BACK,
+  TO_HAND,
+} from '../sim/map-case.js';
 import type { MapMark } from '../sim/map-marks.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { grip, handUse } from './grip-system.js';
@@ -114,7 +157,17 @@ export function readTheMap(): void {
 
 interface MapCaseDebug {
   /** Who holds it, whether it is on its clips, its middle and the way its face looks (turret space), how square its face is to this player's eyes (1 square on), and the sign. */
-  state(): { holder: Holder; clipped: boolean; centre: number[]; facing: number[]; facesEyes: number; sign: string; lastSign: string; checkpoints: MapCheckpoint[]; route: MapRoute | null };
+  state(): {
+    holder: Holder;
+    clipped: boolean;
+    centre: number[];
+    facing: number[];
+    facesEyes: number;
+    sign: string;
+    lastSign: string;
+    checkpoints: MapCheckpoint[];
+    route: MapRoute | null;
+  };
   /** The middle of the case on its clips, `out` m in front of its face, scene space (with the turret as drawn): where a hand goes to take it. */
   at(out?: number): number[];
   /** Hold it up in front of the eyes on a PC page (G), or put it back. */
@@ -162,7 +215,8 @@ export class MapCaseSystem extends createSystem({}) {
   private wasPressed: Record<Side, boolean> = { left: false, right: false };
   private flat = false;
   private keyDown = (event: KeyboardEvent) => {
-    if (event.key.toLowerCase() === 'g' && !event.repeat && this.world.visibilityState.peek() === VisibilityState.NonImmersive) this.flat = !this.flat;
+    if (event.key.toLowerCase() === 'g' && !event.repeat && this.world.visibilityState.peek() === VisibilityState.NonImmersive)
+      this.flat = !this.flat;
   };
   /** Blending from `from` (turret space) to where it should be, over `blendTime` s; 1 when there. */
   private blend = 1;
@@ -282,7 +336,10 @@ export class MapCaseSystem extends createSystem({}) {
           lastSign: self.signText,
           checkpoints: self.paintedMarks === marksVersion ? shownCheckpoints.map((c) => ({ ...c })) : [],
           // The mission's route as painted (F2.12b): null until the paper shows it.
-          route: self.paintedMarks === marksVersion && shownRoute ? { sl: { ...shownRoute.sl }, points: shownRoute.points.map((c) => ({ ...c })) } : null,
+          route:
+            self.paintedMarks === marksVersion && shownRoute
+              ? { sl: { ...shownRoute.sl }, points: shownRoute.points.map((c) => ({ ...c })) }
+              : null,
         };
       },
       touch: (x, z) => touchHandler?.(x, z),
@@ -303,7 +360,10 @@ export class MapCaseSystem extends createSystem({}) {
       relaxedGrip: (eye) => {
         const o = relaxedGripOrigin(FIST_CENTRE);
         const half = RELAXED_HOLD.pitch / 2;
-        return { position: [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]], quaternion: { x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) } };
+        return {
+          position: [eye[0] + o[0], eye[1] + o[1], eye[2] + o[2]],
+          quaternion: { x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) },
+        };
       },
       inHand: () => {
         const h = self.holder;
@@ -336,8 +396,13 @@ export class MapCaseSystem extends createSystem({}) {
   practice(): void {
     if (!netLink.connected) seating.ask('gunner');
     const vr = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.say('Read the map', vr ? 'Map case on the wall to your right, over the shells: squeeze to take it' : 'G: hold the map up, G again to put it back',
-      vr ? 'North up, 100 m squares. Other hand\'s trigger on it: send the driver there' : 'North up, 100 m squares. Click on it: send the driver there');
+    this.say(
+      'Read the map',
+      vr ? 'Map case on the wall to your right, over the shells: squeeze to take it' : 'G: hold the map up, G again to put it back',
+      vr
+        ? "North up, 100 m squares. Other hand's trigger on it: send the driver there"
+        : 'North up, 100 m squares. Click on it: send the driver there',
+    );
   }
 
   update(iwsdkDelta: number, time: number): void {
@@ -358,7 +423,16 @@ export class MapCaseSystem extends createSystem({}) {
       const down = pressed && !this.wasPressed[side];
       this.wasPressed[side] = pressed;
       if (holder === side && !pressed) holder = null;
-      if (holder === null && down && handUse[side] === null && vr && this.input.xr.gamepads[side] && this.fistInTurret(side) && canGrab(this.fist)) holder = side;
+      if (
+        holder === null &&
+        down &&
+        handUse[side] === null &&
+        vr &&
+        this.input.xr.gamepads[side] &&
+        this.fistInTurret(side) &&
+        canGrab(this.fist)
+      )
+        holder = side;
     }
     // A test's hand on it (no controllers on the page).
     if (this.heldFor !== null) holder = this.heldFor;
@@ -480,11 +554,19 @@ export class MapCaseSystem extends createSystem({}) {
   /** From a grip pose in scene space: the fist's middle and the handle's way, turret space. */
   private fistFrom(side: Side, pos: Vector3, quat: Quaternion): void {
     const m = side === 'left' ? -1 : 1;
-    this.tmpVec.set(FIST_CENTRE[0] * m, FIST_CENTRE[1], FIST_CENTRE[2]).applyQuaternion(quat).add(pos).applyMatrix4(this.toTurret);
+    this.tmpVec
+      .set(FIST_CENTRE[0] * m, FIST_CENTRE[1], FIST_CENTRE[2])
+      .applyQuaternion(quat)
+      .add(pos)
+      .applyMatrix4(this.toTurret);
     this.fist[0] = this.tmpVec.x;
     this.fist[1] = this.tmpVec.y;
     this.fist[2] = this.tmpVec.z;
-    this.tmpVec.set(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2]).normalize().applyQuaternion(quat).transformDirection(this.toTurret);
+    this.tmpVec
+      .set(FIST_AXIS[0] * m, FIST_AXIS[1], FIST_AXIS[2])
+      .normalize()
+      .applyQuaternion(quat)
+      .transformDirection(this.toTurret);
     this.axis[0] = this.tmpVec.x;
     this.axis[1] = this.tmpVec.y;
     this.axis[2] = this.tmpVec.z;
@@ -927,7 +1009,15 @@ export function paintFieldMap(): HTMLCanvasElement {
   return canvas;
 }
 
-function paintFeature(ctx: CanvasRenderingContext2D, f: MapFeature, px: (x: number) => number, py: (z: number) => number, scale: number, ink: string, red: string): void {
+function paintFeature(
+  ctx: CanvasRenderingContext2D,
+  f: MapFeature,
+  px: (x: number) => number,
+  py: (z: number) => number,
+  scale: number,
+  ink: string,
+  red: string,
+): void {
   const line = (points: readonly (readonly [number, number])[]) => {
     ctx.beginPath();
     points.forEach(([x, z], i) => (i === 0 ? ctx.moveTo(px(x), py(z)) : ctx.lineTo(px(x), py(z))));

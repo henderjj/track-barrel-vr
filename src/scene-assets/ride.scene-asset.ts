@@ -67,7 +67,12 @@ export function createRideHull(): Mesh {
     parts.push(box([0.48, 0.49, HULL.length - 0.3], [side * (halfW - 0.26), -HULL.clearance + 0.245, 0], TRACK));
     for (let i = 0; i < 8; i++) {
       const z = -halfL + 0.55 + (i * (HULL.length - 1.1)) / 7;
-      parts.push({ geometry: new CylinderGeometry(0.36, 0.36, 0.06, 10), color: WHEEL, position: [side * (halfW + 0.01), -0.2, z], rotation: [0, 0, Math.PI / 2] });
+      parts.push({
+        geometry: new CylinderGeometry(0.36, 0.36, 0.06, 10),
+        color: WHEEL,
+        position: [side * (halfW + 0.01), -0.2, z],
+        rotation: [0, 0, Math.PI / 2],
+      });
     }
     parts.push(box([WALL, wallH, HULL.length], [side * (halfW - WALL / 2), HULL.wallTop - wallH / 2, 0], IVORY));
     // Ammunition bins along the walls, by the turret.
@@ -242,7 +247,12 @@ export function createRideGround(): Mesh {
     const rock = i % 3 !== 0;
     const size = rock ? 0.15 + random() * 0.25 : 0.3 + random() * 0.2;
     const geometry = jitter(new DodecahedronGeometry(size, 0), size * 0.4, random);
-    tile.push({ geometry, color: rock ? shade(ROCK, 0.85 + random() * 0.3) : shade(LEAVES, 0.9 + random() * 0.3), position: [x, 0, z], scale: [1, rock ? 0.6 : 0.8, 1] });
+    tile.push({
+      geometry,
+      color: rock ? shade(ROCK, 0.85 + random() * 0.3) : shade(LEAVES, 0.9 + random() * 0.3),
+      position: [x, 0, z],
+      scale: [1, rock ? 0.6 : 0.8, 1],
+    });
   }
   for (let ix = -1; ix <= 1; ix++) {
     for (let iz = -1; iz <= 1; iz++) {

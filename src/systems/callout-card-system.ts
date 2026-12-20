@@ -1,4 +1,13 @@
-import { CanvasTexture, createSystem, type Entity, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3 } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  createSystem,
+  type Entity,
+  type Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  SRGBColorSpace,
+  Vector3,
+} from '@iwsdk/core';
 import { onSettingChange } from '../live-settings.js';
 import { createCalloutCard } from '../scene-assets/callout-card.scene-asset.js';
 import { settings } from '../settings.js';

@@ -1,4 +1,14 @@
-import { BoxGeometry, CylinderGeometry, ExtrudeGeometry, LatheGeometry, Mesh, MeshStandardMaterial, Shape, TorusGeometry, Vector2 } from '@iwsdk/core';
+import {
+  BoxGeometry,
+  CylinderGeometry,
+  ExtrudeGeometry,
+  LatheGeometry,
+  Mesh,
+  MeshStandardMaterial,
+  Shape,
+  TorusGeometry,
+  Vector2,
+} from '@iwsdk/core';
 import { beam, mergeParts, type Part } from './lowpoly.js';
 import { litInside } from './cabin-light.js';
 import { GUN, HULL, TURRET } from '../sim/cabin.js';
@@ -45,7 +55,9 @@ type Vec3 = readonly [number, number, number];
 const ALONG_X: Vec3 = [0, 0, Math.PI / 2];
 const ALONG_Z: Vec3 = [Math.PI / 2, 0, 0];
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 function box(size: Vec3, position: Vec3, color: number, rotation?: Vec3): Part {
   return { geometry: new BoxGeometry(...size), color, position, rotation };
@@ -70,7 +82,14 @@ function caseOutline(out: number): [number, number][] {
   const w = t.halfWidth + out;
   const tw = t.topHalfWidth + out;
   const top = GEARBOX.top + out;
-  return [[x - w, -0.01], [x + w, -0.01], [x + w, t.shoulder], [x + tw, top], [x - tw, top], [x - w, t.shoulder]];
+  return [
+    [x - w, -0.01],
+    [x + w, -0.01],
+    [x + w, t.shoulder],
+    [x + tw, top],
+    [x - tw, top],
+    [x - w, t.shoulder],
+  ];
 }
 
 /**
@@ -90,18 +109,23 @@ export function driveTrainParts(): Part[] {
   parts.push(extrudeXY(caseOutline(0), t.flangeZ + 0.02, GEARBOX.z1, C.casting));
   // Bolts round the flange's sides, on its back face.
   for (const side of [-1, 1]) {
-    for (const y of [0.04, 0.1, 0.16]) parts.push(cylinder(0.011, 0.04, [t.x + side * (t.halfWidth - 0.004), y, t.flangeZ + 0.01], C.steel, ALONG_Z, 6));
+    for (const y of [0.04, 0.1, 0.16])
+      parts.push(cylinder(0.011, 0.04, [t.x + side * (t.halfWidth - 0.004), y, t.flangeZ + 0.01], C.steel, ALONG_Z, 6));
   }
   // Cooling ribs down the case's sides, behind the steering levers' pedestals.
   for (const side of [-1, 1]) {
-    for (const z of [-1.62, -1.48, -1.34, -1.2]) parts.push(box([0.026, t.shoulder - 0.02, 0.016], [t.x + side * (t.halfWidth + 0.003), (t.shoulder - 0.02) / 2, z], C.casting));
+    for (const z of [-1.62, -1.48, -1.34, -1.2])
+      parts.push(box([0.026, t.shoulder - 0.02, 0.016], [t.x + side * (t.halfWidth + 0.003), (t.shoulder - 0.02) / 2, z], C.casting));
   }
   // The filler cap on top at the back right.
   parts.push(cylinder(0.03, 0.035, [t.x + 0.12, GEARBOX.top + 0.0125, -1.32], C.steel, undefined, 8));
 
   // The differential's cover: an arch facing the crew, ribs fanning out from its boss.
   const d = DIFFERENTIAL;
-  const arch: [number, number][] = [[d.x - d.radius, -0.01], [d.x + d.radius, -0.01]];
+  const arch: [number, number][] = [
+    [d.x - d.radius, -0.01],
+    [d.x + d.radius, -0.01],
+  ];
   const steps = 14;
   for (let i = 0; i <= steps; i++) {
     const a = (Math.PI * i) / steps;
@@ -165,10 +189,17 @@ export function driveTrainParts(): Part[] {
   const bore = py - c.clevis;
   parts.push(box([0.09, pb.top - (bore - m.radius - 0.02), 0.01], [c.x, (pb.top + bore - m.radius - 0.02) / 2, front + 0.004], C.steel));
   for (const side of [-1, 1]) {
-    parts.push(box([pb.cheek, pb.top - pb.bottom, pb.back - front - 0.008], [c.x + side * (pb.cheekGap + pb.cheek / 2), (pb.top + pb.bottom) / 2, (front + 0.008 + pb.back) / 2], C.steel));
+    parts.push(
+      box(
+        [pb.cheek, pb.top - pb.bottom, pb.back - front - 0.008],
+        [c.x + side * (pb.cheekGap + pb.cheek / 2), (pb.top + pb.bottom) / 2, (front + 0.008 + pb.back) / 2],
+        C.steel,
+      ),
+    );
   }
   parts.push(cylinder(0.008, 2 * (pb.cheekGap + pb.cheek) + 0.012, [c.x, py, pz], C.steel, ALONG_X, 8));
-  for (const side of [-1, 1]) parts.push(cylinder(0.011, 0.006, [c.x + side * (pb.cheekGap + pb.cheek + 0.006), py, pz], C.steel, ALONG_X, 6));
+  for (const side of [-1, 1])
+    parts.push(cylinder(0.011, 0.006, [c.x + side * (pb.cheekGap + pb.cheek + 0.006), py, pz], C.steel, ALONG_X, 6));
   // The master cylinder: its body with a flange on the backing plate, and a boot where the push rod goes in.
   parts.push(cylinder(m.radius, m.back - front - 0.01, [c.x, bore, (front + 0.009 + m.back) / 2], C.casting, ALONG_Z, 12));
   parts.push(box([2 * pb.cheekGap - 0.004, 0.07, 0.008], [c.x, bore, front + 0.013], C.casting));
@@ -184,13 +215,19 @@ export function driveTrainParts(): Part[] {
   parts.push(beam([c.x - 0.03, 0.12, front + 0.012], [c.x - 0.03, -0.01, front + 0.012], 0.004, C.steel, 6));
   const a = PEDALS.accelerator;
   for (const side of [-1, 1]) {
-    parts.push(box([0.008, a.pivot[0] + 0.012 - f.top, 0.03], [a.x + side * (a.width / 2 + 0.006), (a.pivot[0] + 0.012 + f.top) / 2, a.pivot[1]], C.steel));
+    parts.push(
+      box(
+        [0.008, a.pivot[0] + 0.012 - f.top, 0.03],
+        [a.x + side * (a.width / 2 + 0.006), (a.pivot[0] + 0.012 + f.top) / 2, a.pivot[1]],
+        C.steel,
+      ),
+    );
   }
   parts.push(cylinder(0.006, a.width + 0.024, [a.x, a.pivot[0], a.pivot[1]], C.steel, ALONG_X, 8));
   // The toe's rubber stop: a post from the plate and a buffer on it tilted to meet the pressed pad's underside flat.
   const st = ACCELERATOR_STOP;
   const cap = 0.008;
-  const capMid = [st.top[0] - Math.cos(st.tilt) * cap / 2, st.top[1] - Math.sin(st.tilt) * cap / 2];
+  const capMid = [st.top[0] - (Math.cos(st.tilt) * cap) / 2, st.top[1] - (Math.sin(st.tilt) * cap) / 2];
   parts.push(cylinder(st.radius, cap, [a.x, capMid[0], capMid[1]], C.rubber, [st.tilt, 0, 0], 8));
   const postTop = capMid[0];
   parts.push(cylinder(st.radius * 0.8, postTop - f.top, [a.x, (postTop + f.top) / 2, capMid[1]], C.rubber, undefined, 8));
@@ -288,7 +325,8 @@ export function recoilRodParts(): Part[] {
   const r = RECOIL_CYLINDERS;
   const back = 0.42;
   const parts: Part[] = [];
-  for (const side of [-1, 1]) parts.push(cylinder(r.rod, back - 0.01 - r.rodFront, [side * r.x, r.y, (back - 0.01 + r.rodFront) / 2], C.bright, ALONG_Z, 8));
+  for (const side of [-1, 1])
+    parts.push(cylinder(r.rod, back - 0.01 - r.rodFront, [side * r.x, r.y, (back - 0.01 + r.rodFront) / 2], C.bright, ALONG_Z, 8));
   parts.push(box([2 * r.x + 0.05, r.y - 0.145, 0.045], [0, (r.y + 0.145) / 2, back - 0.02], C.steel));
   return parts;
 }
@@ -306,7 +344,18 @@ export function turretFittingParts(): Part[] {
   // Its cover plate on the gunner's side, standing proud, and bolts at its corners.
   const face = g.at[2] + g.size[2] / 2;
   parts.push(box([g.size[0] - 0.03, g.size[1] - 0.03, 0.01], [g.at[0], g.at[1], face + 0.004], C.casting));
-  for (const sx of [-1, 1]) for (const sy of [-1, 1]) parts.push(cylinder(0.007, 0.012, [g.at[0] + sx * (g.size[0] / 2 - 0.01), g.at[1] + sy * (g.size[1] / 2 - 0.01), face + 0.004], C.steel, ALONG_Z, 6));
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1])
+      parts.push(
+        cylinder(
+          0.007,
+          0.012,
+          [g.at[0] + sx * (g.size[0] / 2 - 0.01), g.at[1] + sy * (g.size[1] / 2 - 0.01), face + 0.004],
+          C.steel,
+          ALONG_Z,
+          6,
+        ),
+      );
   // The shaft from the crank's gearbox into it.
   parts.push(beam([0.52, 1.595, -0.58], [0.535, 1.62, g.at[2]], 0.014, C.steel, 6));
   // The motor lying along its right side: its body, cooling ribs, end cap and cable box on top.
@@ -326,7 +375,9 @@ export function turretFittingParts(): Part[] {
   parts.push({ geometry: rim, color: C.red, position: [l.x, l.y, l.z] });
   for (let i = 0; i < 3; i++) {
     const a = (i * 2 * Math.PI) / 3;
-    parts.push(beam([l.x, l.y, l.z], [l.x + Math.cos(a) * (l.radius - 0.004), l.y, l.z + Math.sin(a) * (l.radius - 0.004)], 0.005, C.red, 4));
+    parts.push(
+      beam([l.x, l.y, l.z], [l.x + Math.cos(a) * (l.radius - 0.004), l.y, l.z + Math.sin(a) * (l.radius - 0.004)], 0.005, C.red, 4),
+    );
   }
 
   // The basket's skirt round its back half: a thin shell of sheet steel from the floor up, a rolled edge along its top.
@@ -376,7 +427,13 @@ export function createPedal(id: PedalId): Mesh {
     const along = [Math.sin(tilt), -Math.cos(tilt)];
     for (let k = -2; k <= 2; k++) {
       const d = (k * length) / 5.5;
-      parts.push(box([width - 0.012, t, 0.008], [at[0], at[1] + n[0] * 0.004 + along[0] * d, at[2] + n[1] * 0.004 + along[1] * d], C.rubber, [tilt, 0, 0]));
+      parts.push(
+        box([width - 0.012, t, 0.008], [at[0], at[1] + n[0] * 0.004 + along[0] * d, at[2] + n[1] * 0.004 + along[1] * d], C.rubber, [
+          tilt,
+          0,
+          0,
+        ]),
+      );
     }
   };
   if (id === 'clutch') {
@@ -396,7 +453,12 @@ export function createPedal(id: PedalId): Mesh {
     parts.push(cylinder(0.011, a.width - 0.004, [0, 0, 0], C.steel, ALONG_X, 8));
     const mid = a.length / 2;
     const lift = ACCELERATOR_PAD_LIFT;
-    pad(a.width, a.length, [0, Math.sin(a.rise) * mid + Math.cos(a.rise) * lift, -Math.cos(a.rise) * mid + Math.sin(a.rise) * lift], a.rise);
+    pad(
+      a.width,
+      a.length,
+      [0, Math.sin(a.rise) * mid + Math.cos(a.rise) * lift, -Math.cos(a.rise) * mid + Math.sin(a.rise) * lift],
+      a.rise,
+    );
   }
   const mesh = new Mesh(mergeParts(parts, interiorFinish), material);
   mesh.name = id === 'clutch' ? 'Clutch Pedal' : 'Accelerator Pedal';

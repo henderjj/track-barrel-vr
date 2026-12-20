@@ -56,7 +56,7 @@ describe('road layout', () => {
     });
   }
 
-  it('rounds both corners of the ambush farm road\'s T on the main road, and runs the farm road only to the main road\'s middle', () => {
+  it("rounds both corners of the ambush farm road's T on the main road, and runs the farm road only to the main road's middle", () => {
     const { ribbons, fans } = roadLayout(AMBUSH_ROADS);
     expect(fans).toHaveLength(2);
     for (const f of fans) {

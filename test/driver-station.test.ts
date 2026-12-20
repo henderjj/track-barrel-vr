@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rigOffset, targetEyeHeight } from '../src/sim/body-height.js';
-import { EYE_CLEARANCE, frontAt, GLACIS, HULL, SEATS, VISION_SLIT } from '../src/sim/cabin.js';
+import { EYE_CLEARANCE, frontAt, HULL, SEATS, VISION_SLIT } from '../src/sim/cabin.js';
 import {
   DIALS,
   dialCentre,
@@ -75,7 +75,7 @@ function handleAt(id: (typeof DRIVER_CONTROL_IDS)[number], angle: number): Vec3 
   return [pivot[0] + p[0], pivot[1] + p[1], pivot[2] + p[2]];
 }
 
-describe('the driver\'s controls (F1.5)', () => {
+describe("the driver's controls (F1.5)", () => {
   it('puts every handle in reach from a chair, between knee and chest height, at either end of its travel', () => {
     // As test/body-height.test.ts: a seated player's hands reach from about
     // 0.45 m to 1.4 m above their real floor, which the seat system puts on the hull floor.
@@ -115,7 +115,7 @@ describe('the driver\'s controls (F1.5)', () => {
     }
   });
 
-  it('stands the tillers outside the driver\'s knees, and the gear lever on the gearbox\'s hump', () => {
+  it("stands the tillers outside the driver's knees, and the gear lever on the gearbox's hump", () => {
     // The crewman's drawn shins, anklets and boots, by the pedestals, reach 15.5 cm either side of the seat's middle
     // (KNEE_SPLAY in src/scene-assets/crewman.ts, measured from the posed model, F6.3c).
     const legOuter = 0.16;
@@ -132,7 +132,7 @@ describe('the driver\'s controls (F1.5)', () => {
     expect(gz).toBeLessThan(GEARBOX.z1);
   });
 
-  it('reads the tillers as the drive\'s demand and draws a demand back on them', () => {
+  it("reads the tillers as the drive's demand and draws a demand back on them", () => {
     const lever = new Lever(DRIVER_TILLER);
     for (const demand of [-1, -0.5, -0.1, 0, 0.3, 1]) {
       lever.angle = tillerAngle(demand);
@@ -143,7 +143,7 @@ describe('the driver\'s controls (F1.5)', () => {
     expect(tillerAngle(5)).toBeCloseTo(DRIVER_TILLER.max, 6);
   });
 
-  it('puts the gear lever in a gear only near that gear\'s notch (F1.16): reverse furthest back, neutral, then 1st to 5th forwards', () => {
+  it("puts the gear lever in a gear only near that gear's notch (F1.16): reverse furthest back, neutral, then 1st to 5th forwards", () => {
     const order = [REVERSE, NEUTRAL, 1, 2, 3, 4, 5] as const;
     for (let i = 0; i < order.length; i++) {
       expect(gearOfLever(GEAR_ANGLES[order[i]])).toBe(order[i]);
@@ -202,7 +202,7 @@ describe('the driver\'s controls (F1.5)', () => {
   });
 });
 
-describe('the driver\'s gauges (F1.5)', () => {
+describe("the driver's gauges (F1.5)", () => {
   it('sweeps each needle from the bottom left to the bottom right, pinned at its ends', () => {
     for (const dial of DIALS) {
       expect(needleAngle(dial, dial.min)).toBeCloseTo(-135 * DEG, 6);
@@ -269,7 +269,7 @@ describe('the driver\'s gauges (F1.5)', () => {
     }
   });
 
-  it('hangs the choke\'s T-handle on a plate of its own under the strip, clear of the switches and the hands on the levers (1 November 2026)', () => {
+  it("hangs the choke's T-handle on a plate of its own under the strip, clear of the switches and the hands on the levers (1 November 2026)", () => {
     const plate = CHOKE_PLATE;
     const choke = ENGINE_CONTROLS.choke;
     expect(choke.kind).toBe('pull');
@@ -309,7 +309,7 @@ describe('the driver\'s gauges (F1.5)', () => {
     }
   });
 
-  it('draws the tillers with a Sherman\'s controls only braking: never forwards of upright (1 November 2026)', () => {
+  it("draws the tillers with a Sherman's controls only braking: never forwards of upright (1 November 2026)", () => {
     expect(tillerAngle(1)).toBeCloseTo(DRIVER_TILLER.max);
     expect(tillerAngle(1, true)).toBe(DRIVER_TILLER.rest);
     expect(tillerAngle(-1, true)).toBeCloseTo(DRIVER_TILLER.min);
@@ -386,7 +386,13 @@ describe('the trip counter (docs/navigator.md)', () => {
     const bottom = TRIP_COUNTER.y - TRIP_COUNTER.height / 2;
     const half = TRIP_COUNTER.width / 2;
     // Every corner inside the dial's rim.
-    for (const [x, y] of [[-half, top], [half, top], [-half, bottom], [half, bottom]]) expect(Math.hypot(x, y)).toBeLessThan(r * 0.9);
+    for (const [x, y] of [
+      [-half, top],
+      [half, top],
+      [-half, bottom],
+      [half, bottom],
+    ])
+      expect(Math.hypot(x, y)).toBeLessThan(r * 0.9);
     // The needle (4 mm wide, from its hub to past the marks) at every reading misses the window by a margin.
     const needleHalf = 0.002;
     for (let v = speed.min; v <= speed.max; v += 0.5) {
@@ -403,7 +409,7 @@ describe('the trip counter (docs/navigator.md)', () => {
   });
 });
 
-describe('the gauges\' coloured bands (docs/gauge-zones.md)', () => {
+describe("the gauges' coloured bands (docs/gauge-zones.md)", () => {
   const dial = (id: string) => [...DIALS, VOLT_DIAL].find((d) => d.id === id)!;
 
   it('keeps every band inside its dial, lowest first and apart', () => {
@@ -430,7 +436,7 @@ describe('the gauges\' coloured bands (docs/gauge-zones.md)', () => {
     expect(zoneOf(rpm, MAX_RPM - 1)).toBe('caution');
   });
 
-  it('marks the coolant from the engine\'s own numbers: blue needs the choke, red only labouring in a low gear, nothing between (F3.7; John, 12 November 2026)', () => {
+  it("marks the coolant from the engine's own numbers: blue needs the choke, red only labouring in a low gear, nothing between (F3.7; John, 12 November 2026)", () => {
     const coolant = dial('coolant');
     expect(coolant.zones.map((z) => z.kind)).toEqual(['cold', 'danger']);
     expect(zoneOf(coolant, COOLANT_START)).toBe('cold');
@@ -456,7 +462,7 @@ describe('the gauges\' coloured bands (docs/gauge-zones.md)', () => {
     expect(zoneOf(coolant, s.coolant)).toBeNull();
   });
 
-  it('keeps a running engine\'s oil pressure in the green and puts a stopped one\'s in the red', () => {
+  it("keeps a running engine's oil pressure in the green and puts a stopped one's in the red", () => {
     const oil = dial('oil');
     for (let rpm = IDLE_RPM; rpm <= MAX_RPM; rpm += 100) {
       for (const coolant of [COOLANT_START, COOLANT_IDLE, COOLANT_FULL]) {
@@ -487,7 +493,7 @@ describe('the gauges\' coloured bands (docs/gauge-zones.md)', () => {
 });
 
 describe('the vision slit (F1.5)', () => {
-  it('keeps its frame off the opening and its brow pad just out of the eyes\' reach', () => {
+  it("keeps its frame off the opening and its brow pad just out of the eyes' reach", () => {
     const f = SLIT_FRAME;
     expect(f.inset).toBeGreaterThan(0.008);
     // The furthest forwards the eyes go before the view fades (the head box): EYE_CLEARANCE from the pad's bottom edge.

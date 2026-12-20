@@ -24,11 +24,15 @@ import { DRIVER_PERISCOPE, HEAD_SIZE } from '../src/sim/periscope.js';
 import { FOOTPRINT } from '../src/sim/tank-drive.js';
 
 describe("the tank's outside, an M4A4's (docs/exterior.md)", () => {
-  it('keeps everything on the hull\'s outside out of the cabin, however the turret is turned', () => {
+  it("keeps everything on the hull's outside out of the cabin, however the turret is turned", () => {
     const hull = createHull();
     hull.updateMatrixWorld(true);
     const outside = hull.getObjectByName(HULL_OUTSIDE_NAME)!;
-    const pos = (outside as unknown as { geometry: { getAttribute(n: string): { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } } }).geometry.getAttribute('position');
+    const pos = (
+      outside as unknown as {
+        geometry: { getAttribute(n: string): { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number } };
+      }
+    ).geometry.getAttribute('position');
     for (const yaw of [0, Math.PI / 4, Math.PI / 2, Math.PI, -Math.PI / 3]) {
       let inside = 0;
       // Under the turret's overhang (lower than its foot) the deck is lit as the turret's inside, its shade, as a corner
@@ -62,7 +66,7 @@ describe("the tank's outside, an M4A4's (docs/exterior.md)", () => {
   });
 });
 
-describe("the tracks and running gear (docs/exterior.md)", () => {
+describe('the tracks and running gear (docs/exterior.md)', () => {
   it('runs the track round the sprocket, road wheels, rollers and idler, flat on the ground and under the sponson', () => {
     const loop = trackLoop();
     const ys = loop.map(([, y]) => y);
@@ -89,7 +93,7 @@ describe("the tracks and running gear (docs/exterior.md)", () => {
 describe("the cast turret's shell (docs/exterior.md)", () => {
   const angles = Array.from({ length: 180 }, (_, i) => (i / 180) * Math.PI * 2);
 
-  it('keeps the outside clear of the cabin\'s inside all round, from foot to roof, so it is lit as outside', () => {
+  it("keeps the outside clear of the cabin's inside all round, from foot to roof, so it is lit as outside", () => {
     const p: [number, number] = [0, 0];
     for (const y of turretShellRings()) {
       for (const a of angles) {
@@ -132,7 +136,12 @@ describe("the driver's round hatch (John, 2026-11-11)", () => {
     const h = DRIVER_HATCH_ROUND;
     const [left, right, forward, back] = CONVOY_SEAT.headBox;
     const [ex, , ez] = CONVOY_SEAT.eye;
-    for (const [x, z] of [[ex - left, ez - forward], [ex + right, ez - forward], [ex - left, ez + back], [ex + right, ez + back]]) {
+    for (const [x, z] of [
+      [ex - left, ez - forward],
+      [ex + right, ez - forward],
+      [ex - left, ez + back],
+      [ex + right, ez + back],
+    ]) {
       expect(h.radius - Math.hypot(x - h.x, z - h.z)).toBeGreaterThanOrEqual(NECK_CLEARANCE - 1e-9);
     }
     // About as much room to move the head as the square hatch gave (34 cm each way).

@@ -50,7 +50,14 @@ export const INTERIOR_LIGHTS: readonly InteriorLight[] = [
     range: 1.2,
     cone: 12,
   },
-  { id: 'gunner-hatch', frame: 'turret', at: [GUNNER_HATCH_MIDDLE[0], TURRET.roof + 0.45, GUNNER_HATCH_MIDDLE[1]], color: scaled(DAY, 1.2), range: 1.2, cone: 12 },
+  {
+    id: 'gunner-hatch',
+    frame: 'turret',
+    at: [GUNNER_HATCH_MIDDLE[0], TURRET.roof + 0.45, GUNNER_HATCH_MIDDLE[1]],
+    color: scaled(DAY, 1.2),
+    range: 1.2,
+    cone: 12,
+  },
   // A little daylight in through the slit.
   { id: 'slit', frame: 'hull', at: [VISION_SLIT.x, VISION_SLIT.y, VISION_SLIT.z - 0.1], color: scaled(DAY, 0.25), range: 0.35, cone: 0 },
   // The dome lamps: one on the hull roof over the transmission, one on the turret roof behind the gun, and one over the
@@ -188,7 +195,8 @@ export function turretToHull(p: readonly number[], yaw: number, out: [number, nu
 /** Whether a hull-space point is inside the crew compartment: the hull's or the turret's (turned `yaw`). */
 export function insideCabin(p: readonly number[], yaw: number): boolean {
   const [x, y, z] = p;
-  const inHull = Math.abs(x) < HULL.halfWidth + MARGIN && y > -MARGIN && y < HULL.roof + MARGIN && z > frontAt(y) - MARGIN && z < HULL.rear + MARGIN;
+  const inHull =
+    Math.abs(x) < HULL.halfWidth + MARGIN && y > -MARGIN && y < HULL.roof + MARGIN && z > frontAt(y) - MARGIN && z < HULL.rear + MARGIN;
   if (inHull) return true;
   const t = hullToTurret(p, yaw, tmp);
   const i = TURRET_INSIDE;

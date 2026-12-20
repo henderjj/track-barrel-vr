@@ -87,7 +87,7 @@ PC VR over Link and Air Link: Chrome or Edge only, Meta Horizon Link as the acti
 
 Read `docs/testing.md` first. While developing:
 
-1. Always `npm run typecheck` (type errors can stop systems initialising without a console error) and `npm test`.
+1. Always `npm run typecheck` (type errors can stop systems initialising without a console error), `npm run lint`, `npm run format` and `npm test`.
 2. Then the browser test that covers the change: `npm run test:xr` for one player's hands, controls, physics and flow (`XR_PART=1` to `6` runs only the part with your steps); `npm run build && npm run test:net` for anything shared, narrowed with `ONLY_SEATS=1` (or `=lag`), `ONLY_BOT=1` or `ONLY_LIFECYCLE=1`.
 3. Both browser tests before marking a PR ready.
 

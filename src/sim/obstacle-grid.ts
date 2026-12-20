@@ -59,7 +59,15 @@ function indexOf(list: readonly Obstacle[]): ObstacleIndex {
   if (index && index.size === TILE && index.repeats === map.repeats) return index;
   const count = Math.max(1, Math.round(TILE / BUCKET));
   const buckets: number[][] = Array.from({ length: count * count }, () => []);
-  index = { size: TILE, repeats: map.repeats, count, buckets, seen: new Int32Array(list.length), walked: new Int32Array(count * count), stamp: 0 };
+  index = {
+    size: TILE,
+    repeats: map.repeats,
+    count,
+    buckets,
+    seen: new Int32Array(list.length),
+    walked: new Int32Array(count * count),
+    stamp: 0,
+  };
   const built = index;
   list.forEach((o, i) => {
     // Every square its circle reaches into (each once, on a finite map where the edge holds several steps).
@@ -78,7 +86,16 @@ function indexOf(list: readonly Obstacle[]): ObstacleIndex {
 }
 
 /** Gather the obstacles in the squares within `span` squares of (bx, bz) into `out`. */
-function gather(list: readonly Obstacle[], index: ObstacleIndex, stamp: number, bx: number, bz: number, span: number, out: Obstacle[], once = false): void {
+function gather(
+  list: readonly Obstacle[],
+  index: ObstacleIndex,
+  stamp: number,
+  bx: number,
+  bz: number,
+  span: number,
+  out: Obstacle[],
+  once = false,
+): void {
   for (let a = -span; a <= span; a++) {
     for (let b = -span; b <= span; b++) {
       const square = stepBucket(index, bx, a) * index.count + stepBucket(index, bz, b);

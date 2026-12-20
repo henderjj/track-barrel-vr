@@ -127,13 +127,21 @@ export class PlayStatsSystem extends createSystem({}) {
       csv: () => self.csv(),
       tally: () => ({ ...self.recorder.tally, fumbles: [...self.recorder.tally.fumbles] }),
       visit: () => ({ ...self.visit, fumbles: [...self.visit.fumbles] }),
-      get counting() { return self.recorder.counting; },
-      get line() { return self.status(); },
+      get counting() {
+        return self.recorder.counting;
+      },
+      get line() {
+        return self.status();
+      },
       queasy: () => self.markQueasy(),
       clear: () => self.clear(),
       fumble: (control, how = 'miss') => self.fumble(control, how),
-      get sent() { return self.sent; },
-      get received() { return self.received; },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
     };
   }
 

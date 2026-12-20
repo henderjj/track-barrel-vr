@@ -83,9 +83,22 @@ export class PerfRecorder {
   readonly cpu = new RingBuffer(270);
   readonly rows: string[] = [CSV_HEADER];
   latest: SecondSummary = {
-    seconds: 0, hz: 0, fps: 0, frameAvg: 0, frameP95: 0, frameMax: 0, dropped: 0,
-    cpuAvg: 0, cpuP95: 0, drawCalls: 0, triangles: 0, heapMb: 0, rttMs: Number.NaN,
-    gpuAvg: Number.NaN, systemsMs: Number.NaN, busiest: '',
+    seconds: 0,
+    hz: 0,
+    fps: 0,
+    frameAvg: 0,
+    frameP95: 0,
+    frameMax: 0,
+    dropped: 0,
+    cpuAvg: 0,
+    cpuP95: 0,
+    drawCalls: 0,
+    triangles: 0,
+    heapMb: 0,
+    rttMs: Number.NaN,
+    gpuAvg: Number.NaN,
+    systemsMs: Number.NaN,
+    busiest: '',
   };
   label = '';
   /** Network round trip, set by the network layer. NaN when not connected. */
@@ -173,13 +186,23 @@ export class PerfRecorder {
     if (this.rows.length < this.maxRows) {
       this.rows.push(
         [
-          s.seconds, s.hz, s.fps.toFixed(1), s.frameAvg.toFixed(2), s.frameP95.toFixed(2),
-          s.frameMax.toFixed(2), s.dropped, s.cpuAvg.toFixed(2), s.cpuP95.toFixed(2),
-          s.drawCalls, s.triangles, Number.isNaN(heapMb) ? '' : heapMb.toFixed(1),
+          s.seconds,
+          s.hz,
+          s.fps.toFixed(1),
+          s.frameAvg.toFixed(2),
+          s.frameP95.toFixed(2),
+          s.frameMax.toFixed(2),
+          s.dropped,
+          s.cpuAvg.toFixed(2),
+          s.cpuP95.toFixed(2),
+          s.drawCalls,
+          s.triangles,
+          Number.isNaN(heapMb) ? '' : heapMb.toFixed(1),
           Number.isNaN(s.rttMs) ? '' : s.rttMs.toFixed(1),
           Number.isNaN(s.gpuAvg) ? '' : s.gpuAvg.toFixed(2),
           Number.isNaN(s.systemsMs) ? '' : s.systemsMs.toFixed(2),
-          s.busiest.replace(/,/g, ' '), this.label,
+          s.busiest.replace(/,/g, ' '),
+          this.label,
         ].join(','),
       );
     }

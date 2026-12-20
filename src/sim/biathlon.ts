@@ -179,7 +179,8 @@ export function raceLine(s: Readonly<RunSnapshot>, fmt: (t: number) => string): 
     }
     case 'done': {
       const medal = medalFor(s.time);
-      const faults = (s.faults > 0 ? `, ${plural(s.faults, 'slalom fault')}` : '') + (s.falls > 0 ? `, ${plural(s.falls, 'bridge fall')}` : '');
+      const faults =
+        (s.faults > 0 ? `, ${plural(s.faults, 'slalom fault')}` : '') + (s.falls > 0 ? `, ${plural(s.falls, 'bridge fall')}` : '');
       return `Finished in ${fmt(s.time)}${medal ? ` (${medal})` : ''}${s.assisted ? ', assisted' : ''}: ${boardsDown(s)} of ${BOARD_COUNT} boards, ${plural(s.loops, 'penalty loop')}${faults}.${best}`;
     }
   }
@@ -203,7 +204,11 @@ export function raceClockLines(s: Readonly<RunSnapshot>, fmt: (t: number) => str
     case 'done': {
       const medal = medalWord(medalFor(s.time));
       const faults = (s.faults > 0 ? `   Faults ${s.faults}` : '') + (s.falls > 0 ? `   Falls ${s.falls}` : '');
-      return [s.assisted ? 'Finished (assisted)' : medal ? `${medal}!` : 'Finished', fmt(s.time), `Down ${boardsDown(s)}/${BOARD_COUNT}   Loops ${s.loops}${faults}`];
+      return [
+        s.assisted ? 'Finished (assisted)' : medal ? `${medal}!` : 'Finished',
+        fmt(s.time),
+        `Down ${boardsDown(s)}/${BOARD_COUNT}   Loops ${s.loops}${faults}`,
+      ];
     }
   }
 }

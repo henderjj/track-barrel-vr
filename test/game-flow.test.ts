@@ -1,6 +1,19 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { calibrationShown, codeShown, crewScreen, MENU_TABS, menuCrewLine, menuTab, parseMenuTab, practiceStatusShown, raiseShown, seatsLine, stepRaise, typeCode } from '../src/game-flow.js';
+import {
+  calibrationShown,
+  codeShown,
+  crewScreen,
+  MENU_TABS,
+  menuCrewLine,
+  menuTab,
+  parseMenuTab,
+  practiceStatusShown,
+  raiseShown,
+  seatsLine,
+  stepRaise,
+  typeCode,
+} from '../src/game-flow.js';
 
 describe('start screen', () => {
   it('types a four-letter crew code', () => {
@@ -151,7 +164,9 @@ describe('eye height in the game menu', () => {
 
 describe('seats on the crew page', () => {
   it('says where this player sits, and who keeps a seat both pick', () => {
-    expect(seatsLine('driver', 'gunner', false, 'none')).toBe('You drive. If your crewmate picks the same seat, whoever started the crew keeps it.');
+    expect(seatsLine('driver', 'gunner', false, 'none')).toBe(
+      'You drive. If your crewmate picks the same seat, whoever started the crew keeps it.',
+    );
     expect(seatsLine('gunner', 'driver', true, 'none')).toBe('You lay and fire the gun; your crewmate is the driver.');
   });
 

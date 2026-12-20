@@ -32,7 +32,11 @@ describe('field map (F2.10)', () => {
   it('puts the map north up: west edge at u 0, north edge at v 0, and back again', () => {
     expect(mapUV(FIELD_MAP.west, FIELD_MAP.north)).toEqual([0, 0]);
     expect(mapUV(FIELD_MAP.east, FIELD_MAP.south)).toEqual([1, 1]);
-    for (const [x, z] of [[0, 0], [123, -456], [-300, 80]]) {
+    for (const [x, z] of [
+      [0, 0],
+      [123, -456],
+      [-300, 80],
+    ]) {
       const [u, v] = mapUV(x, z);
       const back = mapToWorld(u, v);
       expect(back[0]).toBeCloseTo(x, 9);
@@ -116,7 +120,10 @@ describe('field map (F2.10)', () => {
     for (const level of [1, 2, 3, 4]) {
       const ring = segs.filter((s) => s.level === level);
       expect(ring.length).toBeGreaterThanOrEqual(4);
-      const ends = ring.flatMap((s) => [[s.x0, s.z0], [s.x1, s.z1]]);
+      const ends = ring.flatMap((s) => [
+        [s.x0, s.z0],
+        [s.x1, s.z1],
+      ]);
       for (const [x, z] of ends) {
         const meets = ends.filter(([x2, z2]) => Math.hypot(x2 - x, z2 - z) < 1e-6).length;
         expect(meets).toBe(2);
@@ -143,7 +150,10 @@ describe('field map (F2.10)', () => {
     const segs = contours(field);
     expect(segs.length).toBeGreaterThan(100);
     for (const s of segs) {
-      for (const [x, z] of [[s.x0, s.z0], [s.x1, s.z1]]) {
+      for (const [x, z] of [
+        [s.x0, s.z0],
+        [s.x1, s.z1],
+      ]) {
         expect(x).toBeGreaterThanOrEqual(FIELD_MAP.west - 1e-6);
         expect(x).toBeLessThanOrEqual(FIELD_MAP.east + 1e-6);
         expect(z).toBeGreaterThanOrEqual(FIELD_MAP.north - 1e-6);
@@ -166,7 +176,8 @@ describe('field map (F2.10)', () => {
     try {
       const hill = mapFeatures();
       const hillKinds = new Set(hill.map((f) => f.kind));
-      for (const k of ['spot', 'name', 'building', 'wall', 'objective-line', 'objective-point']) expect(hillKinds.has(k as never), k).toBe(true);
+      for (const k of ['spot', 'name', 'building', 'wall', 'objective-line', 'objective-point'])
+        expect(hillKinds.has(k as never), k).toBe(true);
       for (const k of ['road', 'marker', 'target', 'track']) expect(hillKinds.has(k as never), k).toBe(false);
       expect(hill.some((f) => f.kind === 'objective-line' && f.text === 'HOLD')).toBe(true);
     } finally {
@@ -196,7 +207,8 @@ describe('field map (F2.10)', () => {
     try {
       const features = mapFeatures();
       const kinds = new Set(features.map((f) => f.kind));
-      for (const k of ['road', 'building', 'wall', 'name', 'objective-line', 'objective-point']) expect(kinds.has(k as never), k).toBe(true);
+      for (const k of ['road', 'building', 'wall', 'name', 'objective-line', 'objective-point'])
+        expect(kinds.has(k as never), k).toBe(true);
       for (const k of ['track', 'mud', 'bridge', 'box', 'marker', 'target']) expect(kinds.has(k as never), k).toBe(false);
       // Its road and the farm road, each drawn once.
       expect(features.filter((f) => f.kind === 'road')).toHaveLength(2);
@@ -211,9 +223,11 @@ describe('field map (F2.10)', () => {
         if ('text' in f) expect(f.text).not.toMatch(/\b(you|us|our|own|tank|gun|AT)\b/i);
       }
       // Everything on the sheet: the roads are cut at its edge.
-      const on = (x: number, z: number) => x >= FIELD_MAP.west - 40 && x <= FIELD_MAP.east + 40 && z >= FIELD_MAP.north - 40 && z <= FIELD_MAP.south + 40;
+      const on = (x: number, z: number) =>
+        x >= FIELD_MAP.west - 40 && x <= FIELD_MAP.east + 40 && z >= FIELD_MAP.north - 40 && z <= FIELD_MAP.south + 40;
       for (const f of features) {
-        const points: number[][] = f.kind === 'road' ? [f.from, f.to] : f.kind === 'objective-line' ? f.points : 'x' in f ? [[f.x, f.z]] : [];
+        const points: number[][] =
+          f.kind === 'road' ? [f.from, f.to] : f.kind === 'objective-line' ? f.points : 'x' in f ? [[f.x, f.z]] : [];
         for (const [x, z] of points) expect(on(x, z), `${f.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(true);
       }
     } finally {
@@ -222,10 +236,20 @@ describe('field map (F2.10)', () => {
   });
 
   it('keeps everything it draws on the sheet', () => {
-    const on = (x: number, z: number) => x >= FIELD_MAP.west - 40 && x <= FIELD_MAP.east + 40 && z >= FIELD_MAP.north - 40 && z <= FIELD_MAP.south + 40;
+    const on = (x: number, z: number) =>
+      x >= FIELD_MAP.west - 40 && x <= FIELD_MAP.east + 40 && z >= FIELD_MAP.north - 40 && z <= FIELD_MAP.south + 40;
     for (const f of mapFeatures()) {
       const points: number[][] =
-        f.kind === 'road' ? [f.from, f.to] : f.kind === 'track' || f.kind === 'objective-line' ? f.points : f.kind === 'mud' ? [[f.west, f.north], [f.east, f.south]] : [[f.x, f.z]];
+        f.kind === 'road'
+          ? [f.from, f.to]
+          : f.kind === 'track' || f.kind === 'objective-line'
+            ? f.points
+            : f.kind === 'mud'
+              ? [
+                  [f.west, f.north],
+                  [f.east, f.south],
+                ]
+              : [[f.x, f.z]];
       for (const [x, z] of points) expect(on(x, z), `${f.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`).toBe(true);
     }
   });

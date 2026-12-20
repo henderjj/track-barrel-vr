@@ -35,7 +35,14 @@ export function createSignLabels(): Mesh {
   texture.colorSpace = SRGBColorSpace;
   texture.anisotropy = 8;
   // Lit as the signs' faces are (the ground's material); only the letters show, the face round them its own.
-  const material = new MeshStandardMaterial({ map: texture, roughness: 1, metalness: 0, flatShading: true, transparent: true, depthWrite: false });
+  const material = new MeshStandardMaterial({
+    map: texture,
+    roughness: 1,
+    metalness: 0,
+    flatShading: true,
+    transparent: true,
+    depthWrite: false,
+  });
   const mesh = new Mesh(signLabelGeometry(labelCopies()), material);
   mesh.name = 'Sign Labels';
   const draw = () => {

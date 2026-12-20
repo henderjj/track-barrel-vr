@@ -61,7 +61,7 @@ const GUN = RANGE_TARGETS.findIndex((t) => t.kind === 'gun');
 const NEAR_TANK = 0;
 
 describe('ammunition (F3.1)', () => {
-  it('has AP at Phase 1\'s speed and slower HE and smoke, which drop more', () => {
+  it("has AP at Phase 1's speed and slower HE and smoke, which drop more", () => {
     expect(AMMO.ap.speed).toBe(MUZZLE_SPEED);
     expect(AMMO.he.speed).toBeLessThan(AMMO.ap.speed);
     expect(dropAt(500, AMMO.he.speed)).toBeGreaterThan(dropAt(500) * 1.5);
@@ -203,7 +203,9 @@ describe('smoke screen (F3.1)', () => {
     // And one past its end.
     const x2 = at[0] + SMOKE_WIND_DIR[0] * (l + 2);
     const z2 = at[2] + SMOKE_WIND_DIR[1] * (l + 2);
-    expect(smokeBlocks([c], t, [x2 - across[0] * 100, 2, z2 - across[1] * 100], [x2 + across[0] * 100, 2, z2 + across[1] * 100])).toBe(false);
+    expect(smokeBlocks([c], t, [x2 - across[0] * 100, 2, z2 - across[1] * 100], [x2 + across[0] * 100, 2, z2 + across[1] * 100])).toBe(
+      false,
+    );
   });
 
   it('blocks a line through it, not one beside it or over it, and not once gone', () => {
@@ -222,7 +224,7 @@ describe('smoke screen (F3.1)', () => {
 });
 
 describe('rounds in the loading (F3.1)', () => {
-  it('gives each shell its slot\'s round and keeps the rack through a reset', () => {
+  it("gives each shell its slot's round and keeps the rack through a reset", () => {
     const drill = new LoadingDrill();
     expect(drill.kinds).toEqual([...MIXED_RACK]);
     drill.setRack('he');
@@ -254,7 +256,7 @@ describe('rounds in the loading (F3.1)', () => {
     expect(drill.loadedKind()).toBe('ap');
   });
 
-  it('sends each shell\'s round in the loading packet, and reads one from before F3.1 as the mixed rack', () => {
+  it("sends each shell's round in the loading packet, and reads one from before F3.1 as the mixed rack", () => {
     const drill = new LoadingDrill();
     drill.setRack('smoke');
     const a = drill.snapshot(createLoadingSnapshot());

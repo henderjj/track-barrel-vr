@@ -45,7 +45,17 @@ import type { Vec3 } from './ballistics.js';
 import { clock } from './combat.js';
 import type { MapDef, MapPosition } from './maps/map-def.js';
 import { lineAbreast, teamStarts } from './skirmish.js';
-import { AiFight, type AiTank, type FightContext, type FightShot, type FightTuning, fightName, MAX_FIGHT, MAX_SIDE, type Team } from './tank-ai.js';
+import {
+  AiFight,
+  type AiTank,
+  type FightContext,
+  type FightShot,
+  type FightTuning,
+  fightName,
+  MAX_FIGHT,
+  MAX_SIDE,
+  type Team,
+} from './tank-ai.js';
 import { along, type BrainFlags, headingTo, parseMix, type Persona } from './team-ai.js';
 import { driveHeight } from './course.js';
 import { allyBlocked } from './units.js';
@@ -262,7 +272,11 @@ export function noCtf(): CtfShared {
 export function flagHomes(map: Readonly<MapDef>): [[number, number], [number, number]] {
   const t = map.teams;
   // A map without teams: the start, and 1,100 m ahead of it (as the skirmish's homes).
-  if (!t) return [[map.start.x, map.start.z], [map.start.x - Math.sin(map.start.heading) * 1100, map.start.z - Math.cos(map.start.heading) * 1100]];
+  if (!t)
+    return [
+      [map.start.x, map.start.z],
+      [map.start.x - Math.sin(map.start.heading) * 1100, map.start.z - Math.cos(map.start.heading) * 1100],
+    ];
   return [
     [t[0].flag.x, t[0].flag.z],
     [t[1].flag.x, t[1].flag.z],
@@ -548,7 +562,8 @@ export class CaptureTheFlag {
     let result: CtfPhase | null = null;
     if (this.score[0] >= win) result = 'won';
     else if (this.score[1] >= win) result = 'lost';
-    else if (this.time >= this.lengthOf.limit) result = this.score[0] > this.score[1] ? 'won' : this.score[1] > this.score[0] ? 'lost' : 'draw';
+    else if (this.time >= this.lengthOf.limit)
+      result = this.score[0] > this.score[1] ? 'won' : this.score[1] > this.score[0] ? 'lost' : 'draw';
     if (result) {
       this.phase = result;
       this.fight.stance[0] = this.fight.stance[1] = 'hold';
@@ -806,7 +821,8 @@ export class CaptureTheFlag {
       const fx = this.homes[other][0];
       const fz = this.homes[other][1];
       let near = false;
-      for (const u of units) if (u.present && u.alive && u.team === t && !u.gun && u.job.kind === 'take' && Math.hypot(u.x - fx, u.z - fz) < S.at) near = true;
+      for (const u of units)
+        if (u.present && u.alive && u.team === t && !u.gun && u.job.kind === 'take' && Math.hypot(u.x - fx, u.z - fz) < S.at) near = true;
       if (!near) continue;
       this.screened[t] = true;
       let rounds = S.rounds;
@@ -815,7 +831,14 @@ export class CaptureTheFlag {
         const e = units[k % units.length];
         if (rounds <= 0) break;
         if (e.gun !== k < units.length) continue;
-        if (!e.present || !e.alive || e.team !== other || !(e.gun ? S.guns : e.known) || Math.hypot(e.x - fx, e.z - fz) > (e.gun ? Infinity : S.near)) continue;
+        if (
+          !e.present ||
+          !e.alive ||
+          e.team !== other ||
+          !(e.gun ? S.guns : e.known) ||
+          Math.hypot(e.x - fx, e.z - fz) > (e.gun ? Infinity : S.near)
+        )
+          continue;
         this.smoke.push({ x: e.x, y: driveHeight(e.x, e.z), z: e.z, laidAt: this.time });
         rounds--;
       }
@@ -1070,7 +1093,10 @@ export function ctfDebrief(s: Readonly<CtfShared>): string {
 export function ctfBrief(s: Readonly<CtfShared>, homes: readonly (readonly [number, number])[]): string {
   const d = Math.round(Math.hypot(homes[1][0] - homes[0][0], homes[1][1] - homes[0][1]) / 100) * 100;
   const allies = ['Baker', 'Charlie', 'Dog', 'Easy'].slice(0, Math.max(0, s.size - 1));
-  const with_ = allies.length === 0 ? '' : ` ${allies.length === 1 ? allies[0] : `${allies.slice(0, -1).join(', ')} and ${allies[allies.length - 1]}`} with us.`;
+  const with_ =
+    allies.length === 0
+      ? ''
+      : ` ${allies.length === 1 ? allies[0] : `${allies.slice(0, -1).join(', ')} and ${allies[allies.length - 1]}`} with us.`;
   return `Capture the flag: their flag is at the north farm, ${d.toLocaleString('en-GB')} m. Bring it home to ours.${with_} First to ${s.captures}`;
 }
 
@@ -1149,9 +1175,14 @@ export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): Ctf
       else if (a.carrier === 0) out.push({ text: 'We dropped their flag', tone: 'bad' });
       else out.push({ text: `${fightName(a.carrier)} dropped their flag`, tone: 'bad', say: ['ctf-carrier-down'] });
     } else if (a.at !== 'home' && b.at === 'home') {
-      out.push(ours ? { text: "Our flag's back home", tone: 'good', say: ['ctf-our-flag-back'] } : { text: 'Their flag has gone back home', tone: 'bad', say: ['ctf-their-flag-back'] });
+      out.push(
+        ours
+          ? { text: "Our flag's back home", tone: 'good', say: ['ctf-our-flag-back'] }
+          : { text: 'Their flag has gone back home', tone: 'bad', say: ['ctf-their-flag-back'] },
+      );
     }
-    if (!ours && b.at === 'carried' && b.waiting && !a.waiting) out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad', say: ['ctf-hold-here'] });
+    if (!ours && b.at === 'carried' && b.waiting && !a.waiting)
+      out.push({ text: "Our flag is taken: hold here until it's back", tone: 'bad', say: ['ctf-hold-here'] });
   }
   if (now.crewDown >= 0 && now.crewOut && !(was.crewDown >= 0 && was.crewOut)) {
     out.push({ text: `Knocked out! A new tank behind our farm in ${crewBackIn(now.crewDown)} s`, tone: 'bad', say: ['ctf-knocked-out'] });
@@ -1159,8 +1190,10 @@ export function ctfNews(was: Readonly<CtfShared>, now: Readonly<CtfShared>): Ctf
     out.push({ text: `Disabled! Keep firing: a new tank in ${crewBackIn(now.crewDown)} s`, tone: 'bad', say: ['ctf-disabled'] });
   }
   if (was.crewDown >= 0 && now.crewDown < 0) out.push({ text: 'New tank: back in the fight', tone: 'good', say: ['ctf-back-in'] });
-  if (now.stats.reinforced[0] > was.stats.reinforced[0]) out.push({ text: 'Reinforcements: a new tank of ours coming up', tone: 'good', say: ['ctf-reinforcements'] });
-  if (now.stats.reinforced[1] > was.stats.reinforced[1]) out.push({ text: 'Enemy reinforcements: another of theirs coming', tone: 'bad', say: ['ctf-enemy-reinforcements'] });
+  if (now.stats.reinforced[0] > was.stats.reinforced[0])
+    out.push({ text: 'Reinforcements: a new tank of ours coming up', tone: 'good', say: ['ctf-reinforcements'] });
+  if (now.stats.reinforced[1] > was.stats.reinforced[1])
+    out.push({ text: 'Enemy reinforcements: another of theirs coming', tone: 'bad', say: ['ctf-enemy-reinforcements'] });
   return out;
 }
 

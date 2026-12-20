@@ -13,7 +13,7 @@
  */
 
 import { type Gear, DOWN_RPM, LEVER_ORDER, MAX_RPM, NEUTRAL, UP_RPM } from './gearbox.js';
-import { SEATS, VISION_SLIT } from './cabin.js';
+import { SEATS } from './cabin.js';
 import { BATTERY_VOLTS, CHOKE_COOLANT, HOT_COOLANT, RUNNING_VOLTS } from './engine.js';
 import { TILLER } from './lever.js';
 import type { ButtonSpec, LeverSpec, PullSpec, ToggleSpec } from './mechanism.js';
@@ -125,7 +125,14 @@ export const ENGINE_NAMES = {
 export function pedalHandUse(use: string | null, clutch: boolean, tillersHeld: boolean): boolean {
   if (use === null) return !tillersHeld;
   if (use === TILLER_NAMES.left || use === TILLER_NAMES.right || use === GEAR_LEVER_NAME) return true;
-  return clutch && (use === ENGINE_NAMES.battery || use === ENGINE_NAMES.ignition || use === ENGINE_NAMES.choke || use === ENGINE_NAMES.starter || use === ENGINE_NAMES.siren);
+  return (
+    clutch &&
+    (use === ENGINE_NAMES.battery ||
+      use === ENGINE_NAMES.ignition ||
+      use === ENGINE_NAMES.choke ||
+      use === ENGINE_NAMES.starter ||
+      use === ENGINE_NAMES.siren)
+  );
 }
 
 /** How far each tiller's pivot is to the side of the driver's eyes, m: outside the knees. */
@@ -249,7 +256,12 @@ export interface Dial {
 export const DIALS: readonly Dial[] = [
   { id: 'speed', label: 'KM/H', min: 0, max: 40, marks: [0, 10, 20, 30, 40], text: String, zones: [] },
   {
-    id: 'rpm', label: 'RPM ×100', min: 0, max: 3000, marks: [0, 500, 1000, 1500, 2000, 2500, 3000], text: (m) => String(m / 100),
+    id: 'rpm',
+    label: 'RPM ×100',
+    min: 0,
+    max: 3000,
+    marks: [0, 500, 1000, 1500, 2000, 2500, 3000],
+    text: (m) => String(m / 100),
     // Green where the automatic box keeps it; amber above where it changes up; red past the governor's top, which the needle stops at.
     zones: [
       { from: DOWN_RPM, to: UP_RPM, kind: 'normal' },
@@ -258,7 +270,12 @@ export const DIALS: readonly Dial[] = [
     ],
   },
   {
-    id: 'coolant', label: 'WATER °C', min: 0, max: 120, marks: [0, 30, 60, 90, 120], text: String,
+    id: 'coolant',
+    label: 'WATER °C',
+    min: 0,
+    max: 120,
+    marks: [0, 30, 60, 90, 120],
+    text: String,
     // Blue needs the choke to start; red boils. Nothing between (John, 12 November 2026: a green band ending short of the red looked odd).
     zones: [
       { from: 0, to: CHOKE_COOLANT, kind: 'cold' },
@@ -266,14 +283,24 @@ export const DIALS: readonly Dial[] = [
     ],
   },
   {
-    id: 'oil', label: 'OIL BAR', min: 0, max: 6, marks: [0, 2, 4, 6], text: String,
+    id: 'oil',
+    label: 'OIL BAR',
+    min: 0,
+    max: 6,
+    marks: [0, 2, 4, 6],
+    text: String,
     zones: [
       { from: 0, to: LOW_OIL, kind: 'danger' },
       { from: OIL_NORMAL.from, to: OIL_NORMAL.to, kind: 'normal' },
     ],
   },
   {
-    id: 'fuel', label: 'FUEL', min: 0, max: 1, marks: [0, 0.5, 1], text: (m) => (m === 0 ? 'E' : m === 1 ? 'F' : '½'),
+    id: 'fuel',
+    label: 'FUEL',
+    min: 0,
+    max: 1,
+    marks: [0, 0.5, 1],
+    text: (m) => (m === 0 ? 'E' : m === 1 ? 'F' : '½'),
     zones: [{ from: 0, to: LOW_FUEL, kind: 'danger' }],
   },
 ];

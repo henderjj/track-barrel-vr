@@ -117,6 +117,15 @@ export class MenuPointerSystem extends createSystem({}) {
   private quat = new Quaternion();
   private scale = new Vector3();
   private lift = new Vector3();
+  /** What pointerLook() is asked, refilled for each hand every frame. */
+  private lookAsk: Parameters<typeof pointerLook>[0] = {
+    immersive: false,
+    connected: false,
+    rayEnabled: false,
+    activeKind: null,
+    hit: false,
+    panelShown: false,
+  };
 
   init(): void {
     const multi = this.input.xr.multiPointers as unknown as Record<Side, IwsdkMultiPointer>;
@@ -150,7 +159,10 @@ export class MenuPointerSystem extends createSystem({}) {
           radius: h.radius,
           hover: h.hoverId,
           pressed: h.pressed,
-          drawnOver: !h.beam.material.depthTest && h.beam.renderOrder > PANEL_RENDER_ORDER && h.reticle.children.every((c) => c.renderOrder > PANEL_RENDER_ORDER),
+          drawnOver:
+            !h.beam.material.depthTest &&
+            h.beam.renderOrder > PANEL_RENDER_ORDER &&
+            h.reticle.children.every((c) => c.renderOrder > PANEL_RENDER_ORDER),
           iwsdkHidden: (multi[side].ray?.visual?.ray?.layers.mask ?? 0) === 0 && (multi[side].cursorVisual?.cursor?.layers.mask ?? 0) === 0,
         };
       },
@@ -189,7 +201,14 @@ export class MenuPointerSystem extends createSystem({}) {
     );
     const dot = new Mesh(
       new CircleGeometry(0.62, 32),
-      new MeshBasicMaterial({ color: DOT_IDLE.clone(), transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({
+        color: DOT_IDLE.clone(),
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
     );
     ring.renderOrder = RETICLE_ORDER;
     dot.renderOrder = RETICLE_ORDER;
@@ -220,14 +239,14 @@ export class MenuPointerSystem extends createSystem({}) {
       const ray = pointer.getPointer('ray');
       const hit = ray.getIntersection();
       const valid = hit !== undefined && hit.object.isVoidObject !== true;
-      const look = pointerLook({
-        immersive,
-        connected: this.input.xr.getPrimaryInputSource(side) !== undefined,
-        rayEnabled: ray.getEnabled(),
-        activeKind: pointer.getActiveKind(),
-        hit: valid,
-        panelShown,
-      });
+      const ask = this.lookAsk;
+      ask.immersive = immersive;
+      ask.connected = this.input.xr.getPrimaryInputSource(side) !== undefined;
+      ask.rayEnabled = ray.getEnabled();
+      ask.activeKind = pointer.getActiveKind();
+      ask.hit = valid;
+      ask.panelShown = panelShown;
+      const look = pointerLook(ask);
       hand.look = look;
       const gamepad = this.input.xr.gamepads[side];
       const pressed = look !== 'off' && (gamepad?.getSelecting() ?? false);

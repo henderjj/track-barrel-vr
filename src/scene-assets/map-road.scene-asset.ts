@@ -154,7 +154,8 @@ export function mapRoadParts(roads: readonly MapRoad[] = MAP_ROADS): { part: Par
   const out: { part: Part; x: number; z: number }[] = [];
   const { ribbons, fans } = roadLayout(roads);
   for (const r of ribbons) {
-    for (const { rows, at } of ribbonPieces(r)) out.push({ part: { geometry: ribbonGeometry(rows), color: ROAD_DIRT }, x: at[0], z: at[1] });
+    for (const { rows, at } of ribbonPieces(r))
+      out.push({ part: { geometry: ribbonGeometry(rows), color: ROAD_DIRT }, x: at[0], z: at[1] });
   }
   for (const f of fans) out.push({ part: { geometry: fanGeometry(f), color: ROAD_DIRT }, x: f.centre[0], z: f.centre[1] });
   return out;

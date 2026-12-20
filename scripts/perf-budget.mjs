@@ -41,7 +41,7 @@ const SCENES = [
 const METRICS = {
   drawCalls: 'draw calls in the main view',
   triangles: 'triangles drawn in the main view',
-  sceneTriangles: "triangles of every visible mesh, wherever the camera looks",
+  sceneTriangles: 'triangles of every visible mesh, wherever the camera looks',
   visibleMeshes: 'visible meshes, wherever the camera looks',
   programs: 'shader programs compiled',
   geometries: 'geometries on the GPU',
@@ -129,10 +129,11 @@ async function measure(browser, scene) {
   // Set up: on the scene's map with any switch over (its fade done), then a moment for the first frames.
   await waitFor(
     `the ${scene.map} map`,
-    () => page.evaluate((map) => {
-      const s = window.__map.state();
-      return s.id === map && s.drawn === map && s.phase === 'shown';
-    }, scene.map),
+    () =>
+      page.evaluate((map) => {
+        const s = window.__map.state();
+        return s.id === map && s.drawn === map && s.phase === 'shown';
+      }, scene.map),
     120000,
   );
   await page.waitForTimeout(3000);
@@ -163,7 +164,12 @@ async function main() {
   await start('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], 'Local');
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+    args: [
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      '--autoplay-policy=no-user-gesture-required',
+    ],
   });
   const report = {};
   const failures = [];
@@ -178,7 +184,9 @@ async function main() {
         const limit = Math.min(budget[key] ?? Infinity, LIMITS[key] ?? Infinity);
         const over = !UPDATE && count > limit;
         if (over) failures.push(`${scene.name}: ${METRICS[key]} ${count}, budget ${limit}`);
-        console.log(`  ${over ? 'OVER' : 'ok  '}  ${key.padEnd(15)} ${String(count).padStart(8)}  budget ${Number.isFinite(limit) ? limit : '-'}`);
+        console.log(
+          `  ${over ? 'OVER' : 'ok  '}  ${key.padEnd(15)} ${String(count).padStart(8)}  budget ${Number.isFinite(limit) ? limit : '-'}`,
+        );
       }
       if (errors.length > 0) failures.push(`${scene.name}: console errors: ${errors.slice(0, 3).join(' | ')}`);
     }

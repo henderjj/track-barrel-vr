@@ -120,7 +120,11 @@ export const PAPER_GAP = 0.004;
 /** The clip's size across and up, and how far it stands proud of the paper, m. */
 export const CLIP = { width: 0.11, height: 0.03, proud: 0.006 } as const;
 
-const GUNNER_BOARD = { x: LAMP_REPEATER.x + 0.23, y: SEATS.gunner.eye[1] - 0.2, z: TURRET.front + HULL.wall + BOARD_THICK + PAPER_GAP + 0.03 };
+const GUNNER_BOARD = {
+  x: LAMP_REPEATER.x + 0.23,
+  y: SEATS.gunner.eye[1] - 0.2,
+  z: TURRET.front + HULL.wall + BOARD_THICK + PAPER_GAP + 0.03,
+};
 
 /**
  * The two boards, 4:3 as the face's canvas (docs/crew-board.md). The
@@ -277,13 +281,12 @@ export function boardText(input: Readonly<BoardInput>): BoardText {
     objective = `${capitalise(SCENARIO.objective)}, ${toGo(input.tankZ)} m`;
     tasks = [{ text: 'Advance to contact', done: s.spottedAt >= 0 }, enemyTask('Guns', input.guns), enemyTask('Tanks', input.tanks)];
   } else if (s.phase === 'won' || s.phase === 'lost') {
-    const [head, counts] = debriefLines(s);
+    const [head] = debriefLines(s);
     objective = head;
     tasks = [
       { text: `${s.killed} of ${s.enemies} enemies out`, done: s.killed >= s.enemies && s.enemies > 0 },
       { text: `Hit ${s.hits} times, ${s.through} through`, done: false },
     ];
-    void counts;
   } else if (input.drill !== '') {
     objective = input.drill;
     tasks = input.drillTasks.map((text, i) => ({ text, done: input.drillDone?.[i] ?? false }));
@@ -323,7 +326,9 @@ export function boardKey(t: Readonly<BoardText>): string {
     t.damage.map((l) => l.text).join('|'),
     t.crew.map((l) => l.text).join('|'),
     t.hits,
-    Object.values(z).map((b) => (b ? 1 : 0)).join(''),
+    Object.values(z)
+      .map((b) => (b ? 1 : 0))
+      .join(''),
     t.calls.map((c) => `${c.time} ${c.text}${c.detail ? ` (${c.detail})` : ''}`).join('|'),
   ].join(' / ');
 }

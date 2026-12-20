@@ -37,7 +37,10 @@ const DT = 1 / 90;
 const DEG = Math.PI / 180;
 
 /** Ride the scripted route for `seconds`, calling `each` after every step. */
-function rideRoute(seconds: number, each: (s: ReturnType<typeof createTankState>, prevYawRate: number) => void): ReturnType<typeof createTankState> {
+function rideRoute(
+  seconds: number,
+  each: (s: ReturnType<typeof createTankState>, prevYawRate: number) => void,
+): ReturnType<typeof createTankState> {
   const s = createTankState();
   const command: TankCommand = { speed: 0, yawRate: 0 };
   for (let t = 0; t < seconds; t += DT) {
@@ -103,7 +106,11 @@ describe('riding the tank (spike S2)', () => {
   });
 
   it('repeats the ground every tile, so the world can be moved less whole tiles', () => {
-    for (const [x, z] of [[3, 7], [-50, 101], [119, -119]]) {
+    for (const [x, z] of [
+      [3, 7],
+      [-50, 101],
+      [119, -119],
+    ]) {
       expect(groundHeight(x + TILE, z)).toBeCloseTo(groundHeight(x, z), 9);
       expect(groundHeight(x, z - 2 * TILE)).toBeCloseTo(groundHeight(x, z), 9);
     }
@@ -128,7 +135,7 @@ describe('riding the tank (spike S2)', () => {
     expect(stickTraverse(1)).toBeCloseTo(-TRAVERSE_MAX, 9);
   });
 
-  it('puts the rider\'s head at their seat\'s eyes wherever they sit in the room, and turns the gunner with the turret', () => {
+  it("puts the rider's head at their seat's eyes wherever they sit in the room, and turns the gunner with the turret", () => {
     const rig: [number, number, number] = [0, 0, 0];
     const eye: [number, number] = [0, 0];
     // A head 0.4 m right of and 0.3 m behind the room's middle, looking 30° left.
@@ -152,10 +159,13 @@ describe('riding the tank (spike S2)', () => {
     }
     // The gunner's eyes go round the turret's middle with it.
     seatEye('gunner', Math.PI / 2, eye);
-    expect(Math.hypot(eye[0] - TURRET.x, eye[1] - TURRET.z)).toBeCloseTo(Math.hypot(...seatEye('gunner', 0, [0, 0]).map((v, i) => v - [TURRET.x, TURRET.z][i])), 9);
+    expect(Math.hypot(eye[0] - TURRET.x, eye[1] - TURRET.z)).toBeCloseTo(
+      Math.hypot(...seatEye('gunner', 0, [0, 0]).map((v, i) => v - [TURRET.x, TURRET.z][i])),
+      9,
+    );
   });
 
-  it('seats both crew inside the hull, with the driver\'s slit at seated eye height', () => {
+  it("seats both crew inside the hull, with the driver's slit at seated eye height", () => {
     const eye: [number, number] = [0, 0];
     for (const turret of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
       seatEye('gunner', turret, eye);
@@ -178,7 +188,7 @@ describe('riding the tank (spike S2)', () => {
     expect(vignetteLevel(90 * DEG, 5, 1, 50)).toBe(1);
   });
 
-  it('sinks trees in the tank\'s way and grows them back behind it', () => {
+  it("sinks trees in the tank's way and grows them back behind it", () => {
     expect(treeScale(0)).toBe(0);
     expect(treeScale(TREE_GONE)).toBe(0);
     expect(treeScale(TREE_FULL)).toBe(1);

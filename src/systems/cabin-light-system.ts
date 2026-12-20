@@ -34,7 +34,10 @@ export class CabinLightSystem extends createSystem({}) {
   init(): void {
     const hull = this.world.getSceneEntity('hull')?.object3D ?? null;
     const turret = this.world.getSceneEntity('turret')?.object3D ?? null;
-    for (const [hatch, root] of [['driver', hull], ['gunner', turret]] as const) {
+    for (const [hatch, root] of [
+      ['driver', hull],
+      ['gunner', turret],
+    ] as const) {
       const names = HATCH_LID_NAMES[hatch];
       this.lids.push({ hatch, open: root?.getObjectByName(names.open) ?? null, closed: root?.getObjectByName(names.closed) ?? null });
     }

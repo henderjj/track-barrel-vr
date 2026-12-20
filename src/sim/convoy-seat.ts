@@ -172,7 +172,16 @@ export const SEAT_LEVER_FROM_CUSHION: Readonly<Vec3> = [0.26, -0.01, -0.06];
  * top, and an arm `armDepth` deep rising from it to `armAbove` over the
  * lever's pivot; the lever's boss runs from the plate out round its foot.
  */
-export const SEAT_LEVER_BRACKET = { from: 0.224, thickness: 0.01, strapFront: -0.16, strapBack: 0.08, strapTop: 0.062, strapBottom: 0.1, armDepth: 0.06, armAbove: 0.022 } as const;
+export const SEAT_LEVER_BRACKET = {
+  from: 0.224,
+  thickness: 0.01,
+  strapFront: -0.16,
+  strapBack: 0.08,
+  strapTop: 0.062,
+  strapBottom: 0.1,
+  armDepth: 0.06,
+  armAbove: 0.022,
+} as const;
 
 /**
  * The seat lever's latch: true once a pull has moved the seat, until it

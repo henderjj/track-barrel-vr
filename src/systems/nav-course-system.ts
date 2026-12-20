@@ -1,6 +1,19 @@
 import { createSystem, VisibilityState } from '@iwsdk/core';
 import { crewLog } from '../sim/crew-board.js';
-import { applyNav, cpRef, NAV, createNav, navDone, navEvent, navResult, NAV_PLACES, type NavState, startNav, stepNav, stopNav } from '../sim/nav-course.js';
+import {
+  applyNav,
+  cpRef,
+  NAV,
+  createNav,
+  navDone,
+  navEvent,
+  navResult,
+  NAV_PLACES,
+  type NavState,
+  startNav,
+  stepNav,
+  stopNav,
+} from '../sim/nav-course.js';
 import { shownScenario, stopScenario } from './combat-system.js';
 import { repairTank } from './damage-system.js';
 import { placeTank, resetTank, tankState } from './drive-system.js';
@@ -91,7 +104,13 @@ export class NavCourseSystem extends createSystem({}) {
     );
     const self = this;
     (window as unknown as { __nav: NavDebug }).__nav = {
-      state: () => ({ ...self.shown, cps: [...self.shown.cps], splits: [...self.shown.splits], refs: self.shown.cps.map(cpRef), lastSign: self.signText }),
+      state: () => ({
+        ...self.shown,
+        cps: [...self.shown.cps],
+        splits: [...self.shown.splits],
+        refs: self.shown.cps.map(cpRef),
+        lastSign: self.signText,
+      }),
       start: (seed) => self.start(seed),
       stop: () => self.stop(),
       at: (k) => {
@@ -137,7 +156,8 @@ export class NavCourseSystem extends createSystem({}) {
     const s = this.shown;
     if (netLink.isHost) {
       // A fight, a mission or a range run starting gives the course way: the board shows one thing at a time.
-      const busy = shownScenario().phase === 'on' || shownEscort().phase === 'on' || shownHill().phase === 'on' || shownRun().phase === 'running';
+      const busy =
+        shownScenario().phase === 'on' || shownEscort().phase === 'on' || shownHill().phase === 'on' || shownRun().phase === 'running';
       if (busy && !this.wasBusy && s.cps.length > 0) {
         stopNav(s);
         console.info('[Nav] stopped: a fight or a run began');
@@ -168,6 +188,7 @@ export class NavCourseSystem extends createSystem({}) {
     }
     if (s.v !== this.mapV) {
       this.mapV = s.v;
+      // oxlint-disable-next-line house/no-update-allocation -- only when the course changes
       showMapCheckpoints(s.cps.map((place, k) => ({ x: NAV_PLACES[place].x, z: NAV_PLACES[place].z, n: k + 1, done: k < s.next })));
     }
     if (this.sign.visible) {
@@ -179,8 +200,11 @@ export class NavCourseSystem extends createSystem({}) {
   /** The sign for a new run, on both pages. */
   private sayStart(): void {
     const alone = !netLink.connected;
-    this.say('Map reading', `CP1 at ${cpRef(this.shown.cps[0])}: the board has the next two`,
-      alone ? 'Swap to the gunner\'s seat to read the map, back to drive' : 'Commander: find them on the map and steer the driver');
+    this.say(
+      'Map reading',
+      `CP1 at ${cpRef(this.shown.cps[0])}: the board has the next two`,
+      alone ? "Swap to the gunner's seat to read the map, back to drive" : 'Commander: find them on the map and steer the driver',
+    );
   }
 
   private say(title: string, line1: string, line2: string): void {

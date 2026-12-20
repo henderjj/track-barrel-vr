@@ -121,7 +121,12 @@ export class GripSystem extends createSystem({}) {
       let pressed = !!pad?.getButtonPressed(InputComponent.Squeeze);
       const hand = session && frame && space ? this.findHand(session, side) : null;
       state.hand = hand !== null;
-      if (hand && frame && space && (frame as XRFrame & { fillPoses?: FillPoses }).fillPoses?.(this.spacesFor(side, hand), space, this.joints)) {
+      if (
+        hand &&
+        frame &&
+        space &&
+        (frame as XRFrame & { fillPoses?: FillPoses }).fillPoses?.(this.spacesFor(side, hand), space, this.joints)
+      ) {
         pressed = this.hands[side].update(this.joints) || pressed;
         curlsFromJoints(this.joints, this.targetCurls[side]);
       } else {

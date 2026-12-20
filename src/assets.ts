@@ -2,8 +2,7 @@ import { AssetType, defineAssets } from '@iwsdk/core';
 import { createHull, createTurret } from './scene-assets/cabin.scene-asset.js';
 import { createTerrain } from './scene-assets/terrain.scene-asset.js';
 
-const publicAssetUrl = (filePath: string): string =>
-  `${import.meta.env.BASE_URL}${filePath.replace(/^\/+/u, '')}`;
+const publicAssetUrl = (filePath: string): string => `${import.meta.env.BASE_URL}${filePath.replace(/^\/+/u, '')}`;
 
 export default defineAssets({
   hull: createHull(),

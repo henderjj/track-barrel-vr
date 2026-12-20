@@ -257,7 +257,10 @@ export class MechanismSystem extends createSystem({}) {
   private acrossGrip = { left: new Vector3(), right: new Vector3() };
   private tipGrip = { left: new Vector3(), right: new Vector3() };
   private inputs: [HandInput, HandInput] = [newInput(), newInput()];
-  private tips: [Vec3, Vec3] = [[0, 0, 0], [0, 0, 0]];
+  private tips: [Vec3, Vec3] = [
+    [0, 0, 0],
+    [0, 0, 0],
+  ];
   private given: (HandInput | null)[] = [null, null];
   private tmp = new Vector3();
   /** Each hand's squeeze this frame and whether it is a fresh one: the grip's, or a scripted hand's. */

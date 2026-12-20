@@ -147,7 +147,8 @@ describe('perf log', () => {
     perf.label = 'test';
     perf.systemsMs = 1.234;
     perf.busiest = 'PanelUI 0.50 Drive 0.20';
-    for (let now = 0; now <= 1100; now += 11) perf.record(now, { intervalMs: 11, cpuMs: 2, drawCalls: 90, triangles: 1000, gpuMs: now % 22 === 0 ? 5 : Number.NaN }, 90, 100);
+    for (let now = 0; now <= 1100; now += 11)
+      perf.record(now, { intervalMs: 11, cpuMs: 2, drawCalls: 90, triangles: 1000, gpuMs: now % 22 === 0 ? 5 : Number.NaN }, 90, 100);
     const row = perf.rows[1].split(',');
     expect(row).toHaveLength(header.length);
     expect(row.slice(-4)).toEqual(['5.00', '1.23', 'PanelUI 0.50 Drive 0.20', 'test']);

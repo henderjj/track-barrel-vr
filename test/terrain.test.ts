@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { CELL, cornerHeight, groundHeight, type Obstacle, obstacleDistance, OBSTACLES, roughness, TILE, wrapTile } from '../src/sim/terrain.js';
+import {
+  CELL,
+  cornerHeight,
+  groundHeight,
+  type Obstacle,
+  obstacleDistance,
+  OBSTACLES,
+  roughness,
+  TILE,
+  wrapTile,
+} from '../src/sim/terrain.js';
 import { CROSS_HALF, FLAT_RADIUS, LANE_HALF, outsideHoldHill } from '../src/sim/maps/training.js';
 
 describe('terrain (F1.4)', () => {
   it('repeats every tile, so a drive of any length stays on it', () => {
-    for (const [x, z] of [[37.3, -112.9], [301, 250.5], [-5, 7]]) {
+    for (const [x, z] of [
+      [37.3, -112.9],
+      [301, 250.5],
+      [-5, 7],
+    ]) {
       expect(groundHeight(x + TILE, z)).toBeCloseTo(groundHeight(x, z), 9);
       expect(groundHeight(x, z - 3 * TILE)).toBeCloseTo(groundHeight(x, z), 9);
     }
@@ -23,7 +37,8 @@ describe('terrain (F1.4)', () => {
     expect(CROSS_HALF).toBeGreaterThan(CELL);
     let max = 0;
     // Off the hold hill (F5.9), whose 6 m ridge stands in this quarter.
-    for (let x = 60; x < 400; x += 7) for (let z = 0; z < 400; z += 11) if (outsideHoldHill(x, z) > 0) max = Math.max(max, Math.abs(groundHeight(x, z)));
+    for (let x = 60; x < 400; x += 7)
+      for (let z = 0; z < 400; z += 11) if (outsideHoldHill(x, z) > 0) max = Math.max(max, Math.abs(groundHeight(x, z)));
     expect(max).toBeGreaterThan(0.8);
     expect(max).toBeLessThan(2.5);
     expect(roughness(200, 200)).toBe(1);

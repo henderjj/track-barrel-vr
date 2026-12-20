@@ -41,7 +41,14 @@ function clearance(x: number, z: number): number {
 
 describe('a road path (F5.16)', () => {
   it('rounds its corners and measures along them', () => {
-    const r = new RoadPath([[0, 0], [0, -100], [100, -100]], 30);
+    const r = new RoadPath(
+      [
+        [0, 0],
+        [0, -100],
+        [100, -100],
+      ],
+      30,
+    );
     // Two straights of 70 m and a quarter circle of 30 m radius.
     expect(r.length).toBeCloseTo(70 + 70 + (Math.PI / 2) * 30, 0);
     const p = r.at(35);
@@ -162,7 +169,10 @@ describe('the convoy road (F5.16)', () => {
     // Bending well north and south of that line elsewhere, both ways, east and west of the bridge.
     let north = 0;
     let south = 0;
-    for (const [from, to] of [[-960, ESCORT_BRIDGE.x - 200], [ESCORT_BRIDGE.x + 200, 960]]) {
+    for (const [from, to] of [
+      [-960, ESCORT_BRIDGE.x - 200],
+      [ESCORT_BRIDGE.x + 200, 960],
+    ]) {
       let lo = Infinity;
       let hi = -Infinity;
       for (let x = from; x <= to; x += 4) {
@@ -203,7 +213,7 @@ describe('the convoy road (F5.16)', () => {
     expect(riverOffset(VILLAGE.x, VILLAGE.z)).toBeGreaterThan(VILLAGE.radius + 100);
   });
 
-  it("gives the crewmate a way over the bridge and none across the water", () => {
+  it('gives the crewmate a way over the bridge and none across the water', () => {
     expect(pathBlocked(ESCORT_BRIDGE.x, RIVER.z)).toBe(false);
     expect(pathBlocked(ESCORT_BRIDGE.x + 200, riverZ(ESCORT_BRIDGE.x + 200))).toBe(true);
     const from = convoyPoint(CONVOY.bridgeD - 100);
