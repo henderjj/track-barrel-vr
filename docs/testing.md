@@ -77,7 +77,7 @@ To see how a check fares on a slow machine, run the test on two cores: `taskset 
 
 The house rules are an oxlint JS plugin in `scripts/lint/house-rules.mjs`, checked by `test/lint-rules.test.ts`. `house/no-update-allocation` sees only what is written in `update()` itself, not what the functions it calls allocate. When an allocation there happens only on a rare event (a message when something changes), say so on the line before: `// oxlint-disable-next-line house/no-update-allocation -- only when the course changes`. Scripts and tests may allocate freely. The `frameDelta()` rule stays in `test/frame-clock.test.ts`.
 
-`npm run format` formats the code with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) (Prettier's output; `.oxfmtrc.json`: 140 columns, single quotes); `npm run format:check` is what CI runs. Docs, `public/`, `index.html` and `iwsdk.config.json` are left alone. The whole tree was formatted in one commit, listed in `.git-blame-ignore-revs` so `git blame` skips it (GitHub does this on its own; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`). Editors can format on save with the oxc extension (VS Code: `oxc.oxc-vscode`).
+`npm run format` formats the code with [oxfmt](https://oxc.rs/docs/guide/usage/formatter) (Prettier's output; `.oxfmtrc.json`: 140 columns, single quotes); `npm run format:check` is what CI runs. Docs, `public/`, `index.html` and `iwsdk.config.json` are left alone. The whole tree was formatted in formatting-only commits, listed in `.git-blame-ignore-revs` so `git blame` skips it (GitHub does this on its own; locally, `git config blame.ignoreRevsFile .git-blame-ignore-revs`). Editors can format on save with the oxc extension (VS Code: `oxc.oxc-vscode`).
 
 ## Z-fighting
 
