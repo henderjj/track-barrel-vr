@@ -92,6 +92,8 @@ export class CtfSystem extends createSystem({}) {
   private fade = 0;
   private readonly at = { x: 0, z: 0, heading: 0, carrying: false, alive: false };
   private readonly pennantAt: (null | { x: number; z: number })[] = [null, null];
+  /** Each pennant's place, made once and pointed to by pennantAt while it flies: set every frame. */
+  private readonly pennantPlace = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
   /** The carriers' smoke this page has laid: up to this match time, s, and the match's time last frame (a new match starts it again). */
   private smokeTo = -1;
   private matchTime = 0;
@@ -211,7 +213,7 @@ export class CtfSystem extends createSystem({}) {
         p.position.set(x - offX, groundHeight(x, z), z - offZ);
         p.rotation.set(0, yaw, 0);
         p.visible = true;
-        this.pennantAt[t] = { x, z };
+        this.pennantAt[t] = this.placePennant(t, x, z);
       } else {
         const d = this.dropped[t];
         const stake = this.droppedStakes[t];
@@ -223,7 +225,7 @@ export class CtfSystem extends createSystem({}) {
         d.position.copy(stake.position);
         d.position.y -= this.shownDroppedDown[t];
         d.visible = true;
-        this.pennantAt[t] = { x: flag.x, z: flag.z };
+        this.pennantAt[t] = this.placePennant(t, flag.x, flag.z);
         this.drawDropRing(t, flag.x, flag.z, stake.position.x, stake.position.y, stake.position.z);
       }
       if (flag.at !== 'dropped') this.shownDroppedDown[t] = 0;
@@ -269,6 +271,14 @@ export class CtfSystem extends createSystem({}) {
   }
 
   /** A dropped flag's ring of stakes round it, each stood on the ground where it is (moved only when the flag drops somewhere new). */
+  /** Team `t`'s pennant at (x, z), in its own object: no allocation. */
+  private placePennant(t: number, x: number, z: number): { x: number; z: number } {
+    const place = this.pennantPlace[t];
+    place.x = x;
+    place.z = z;
+    return place;
+  }
+
   private drawDropRing(t: number, wx: number, wz: number, x: number, y: number, z: number): void {
     const ring = this.dropRings[t];
     const at = this.dropRingAt[t];
