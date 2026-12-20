@@ -90,6 +90,8 @@ interface RayIntersection {
 interface IwsdkMultiPointer {
   getActiveKind(): string | null;
   getPointer(kind: 'ray'): { getEnabled(): boolean; getIntersection(): RayIntersection | undefined };
+  /** Turns one of the hand's pointers on or off; false if it already was (IWSDK 1.2.0). */
+  toggleSubPointer?(kind: 'ray', enabled: boolean): boolean;
   /** IWSDK's own ray and cursor visuals, hidden here (private in IWSDK 1.2.0; both looked for before use). */
   ray?: { visual?: { ray?: Object3D } };
   cursorVisual?: { cursor?: Object3D };
@@ -229,6 +231,11 @@ export class MenuPointerSystem extends createSystem({}) {
     for (const side of SIDES) {
       const hand = this.hands[side];
       const pointer = multi[side];
+      // The ray only does something over a panel. Off, IWSDK stops aiming it at
+      // the panels every frame (their whole element trees, shown or not: IWSDK's
+      // InputSystem was the busiest system on the Quest, 1.2 ms a frame,
+      // 2026-12-20). It comes back on, a frame later, when a panel shows.
+      pointer.toggleSubPointer?.('ray', panelShown);
       const ray = pointer.getPointer('ray');
       const hit = ray.getIntersection();
       const valid = hit !== undefined && hit.object.isVoidObject !== true;
