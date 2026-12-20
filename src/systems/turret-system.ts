@@ -47,6 +47,7 @@ import { bufferDelayMs, netLink } from './net-system.js';
 import { ride } from './ride-system.js';
 import { seating } from './seating.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { setHullTurretYaw } from './hull-clip.js';
 
 const DEG = Math.PI / 180;
 const SEND_HZ = 45;
@@ -554,6 +555,7 @@ export class TurretSystem extends createSystem({}) {
     const turn = angleDelta(seating.turretYaw, s.yaw);
     seating.turretYaw = s.yaw;
     seating.turretRate = s.rate;
+    setHullTurretYaw(s.yaw);
     if (this.turret) this.turret.rotation.y = s.yaw;
     if (this.gun) this.gun.rotation.x = s.elevation;
     const parts = this.parts;

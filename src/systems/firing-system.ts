@@ -35,6 +35,7 @@ import { tankState } from './drive-system.js';
 import { netLink } from './net-system.js';
 import { aimTurret, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** Shots followed at once: a tracer and a burst each. A gun that loads in about 5 s never has more than one or two in the air. */
 const SHOTS = 4;
@@ -223,6 +224,7 @@ export class FiringSystem extends createSystem({}) {
       for (const mesh of [tracer, burst, hitBurst, heBurst]) {
         mesh.visible = false;
         mesh.frustumCulled = false;
+        hideInsideHull(mesh);
         if (ground) this.world.createTransformEntity(mesh, { parent: ground });
       }
       this.shots.push({

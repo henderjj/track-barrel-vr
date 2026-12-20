@@ -58,6 +58,7 @@ import { turretState } from './turret-system.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
 const SHELLS = 6;
@@ -481,6 +482,7 @@ export class EnemySystem extends createSystem({}) {
     const add = (mesh: Mesh) => {
       mesh.visible = false;
       mesh.frustumCulled = false;
+      hideInsideHull(mesh);
       if (ground) this.world.createTransformEntity(mesh, { parent: ground });
       return mesh;
     };
@@ -644,6 +646,7 @@ export class EnemySystem extends createSystem({}) {
     const add = (mesh: Mesh) => {
       mesh.visible = false;
       mesh.frustumCulled = false;
+      hideInsideHull(mesh);
       if (this.ground) this.entities.push(this.world.createTransformEntity(mesh, { parent: this.ground }));
       return mesh;
     };
@@ -667,6 +670,8 @@ export class EnemySystem extends createSystem({}) {
         hull.visible = false;
         hull.frustumCulled = false;
         turret.frustumCulled = false;
+        hideInsideHull(hull);
+        hideInsideHull(turret);
         // The turret a child of the hull, so it turns and tilts with it.
         const hullEntity = this.ground ? this.world.createTransformEntity(hull, { parent: this.ground }) : null;
         if (hullEntity) this.entities.push(this.world.createTransformEntity(turret, { parent: hullEntity }), hullEntity);

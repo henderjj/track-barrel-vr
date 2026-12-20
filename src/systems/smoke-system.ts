@@ -7,6 +7,7 @@ import { wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
 import { landedListeners } from './firing-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 let active: SmokeSystem | null = null;
 
@@ -60,6 +61,7 @@ export class SmokeSystem extends createSystem({}) {
       mesh.rotation.y = Math.atan2(-SMOKE_WIND_DIR[1], SMOKE_WIND_DIR[0]);
       mesh.frustumCulled = false;
       this.meshes.push(mesh);
+      hideInsideHull(mesh);
       if (ground) this.world.createTransformEntity(mesh, { parent: ground });
     }
     const onLanded = (ammo: string, point: Readonly<Vec3>) => {

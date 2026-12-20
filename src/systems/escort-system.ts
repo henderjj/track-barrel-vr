@@ -43,6 +43,7 @@ import { CONVOY, convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js'
 import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
 const RESYNC_SECONDS = 2;
@@ -164,6 +165,7 @@ export class EscortSystem extends createSystem({}) {
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.rotation.order = 'YXZ';
+      hideInsideHull(mesh);
       if (ground) this.world.createTransformEntity(mesh, { parent: ground });
       return mesh;
     };
