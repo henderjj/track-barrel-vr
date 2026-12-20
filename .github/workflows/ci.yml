@@ -26,8 +26,8 @@ env:
   TEST_EXTRAS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'deps/')) && '1' || '' }}
 
 # The tests run as parallel jobs, each on its own runner: quick checks, the
-# emulated-headset test (in six parts) and the two-player network test (in
-# four). The `check` job at
+# emulated-headset test (in six parts), the two-player network test (in
+# four) and the performance budget. The `check` job at
 # the end gates on all of them; it is the status check the main ruleset
 # requires, so keep its name. See docs/testing.md for how to run each part.
 jobs:
@@ -241,11 +241,39 @@ jobs:
             artifacts/net-report.json
           if-no-files-found: ignore
 
+  budget:
+    # The performance budget (docs/testing.md#performance-budget): the built
+    # game in three fixed scenes, its draw calls, triangles, shader programs,
+    # geometries, textures and scene objects counted against
+    # test/perf-budget.json. Counts, not times, so a slow runner can't fail
+    # it. About two minutes.
+    needs: plan
+    if: needs.plan.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: ./.github/actions/playwright-chromium
+      - name: Performance budget
+        run: npm run test:budget
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: perf-budget-report
+          path: artifacts/perf-budget-report.json
+          if-no-files-found: ignore
+
   check:
     # The status check the main ruleset requires. A job skipped because a job
     # it needs failed counts as passed, so this one runs whatever happened
     # above and fails unless every test job passed or was skipped on purpose.
-    needs: [plan, quick, xr, net]
+    needs: [plan, quick, xr, net, budget]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -257,8 +285,9 @@ jobs:
           QUICK: ${{ needs.quick.result }}
           XR: ${{ needs.xr.result }}
           NET: ${{ needs.net.result }}
+          BUDGET: ${{ needs.budget.result }}
         run: |
-          echo "plan $PLAN (tests $TESTS, browser $BROWSER), quick $QUICK, xr $XR, net $NET"
+          echo "plan $PLAN (tests $TESTS, browser $BROWSER), quick $QUICK, xr $XR, net $NET, budget $BUDGET"
           ok=true
           [ "$PLAN" = success ] || ok=false
           want() { # job result, whether it was meant to run
@@ -267,6 +296,7 @@ jobs:
           want "$QUICK" "$TESTS" || ok=false
           want "$XR" "$BROWSER" || ok=false
           want "$NET" "$BROWSER" || ok=false
+          want "$BUDGET" "$BROWSER" || ok=false
           if [ "$ok" != true ]; then
             echo "::error::A test job failed or was cancelled (see the jobs above)."
             exit 1

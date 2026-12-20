@@ -19,7 +19,8 @@
     "test:xr": "node scripts/xr-smoke-test.mjs",
     "test": "vitest run",
     "lobby": "node --experimental-strip-types lobby/dev-server.ts",
-    "test:net": "node scripts/net-test.mjs"
+    "test:net": "node scripts/net-test.mjs",
+    "test:budget": "node scripts/perf-budget.mjs"
   },
   "dependencies": {
     "@iwsdk/core": "1.2.0",
