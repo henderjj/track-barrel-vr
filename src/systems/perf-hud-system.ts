@@ -119,6 +119,7 @@ export function timeSystems(world: { getSystems(): { update(delta: number, time:
 const CANVAS_W = 512;
 const CANVAS_H = 550;
 const HUD_REFRESH_MS = 250;
+const BENCH_HUD_REFRESH_MS = 1000;
 /** Recent frames used to measure the refresh rate when the runtime doesn't report it. */
 const MEASURE_FRAMES = 90;
 
@@ -320,7 +321,8 @@ export class PerfHudSystem extends createSystem({}) {
     if (this.overlay) {
       this.overlay.style.display = shown && !immersive ? 'block' : 'none';
     }
-    if (shown && now - this.lastHudDraw > HUD_REFRESH_MS) {
+    // A benchmark draws it once a second, so its own canvas uploads don't weigh on what it measures.
+    if (shown && now - this.lastHudDraw > (bench.busy ? BENCH_HUD_REFRESH_MS : HUD_REFRESH_MS)) {
       this.lastHudDraw = now;
       if (immersive) {
         this.drawCanvas();

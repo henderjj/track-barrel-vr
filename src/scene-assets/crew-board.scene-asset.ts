@@ -1,5 +1,5 @@
 import { BoxGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
-import { BOARD_BORDER, BOARD_THICK, type BoardPlace, CLIP, PAPER_GAP } from '../sim/crew-board.js';
+import { BOARD_BORDER, BOARD_PX, BOARD_THICK, type BoardPlace, CLIP, CLOCK_PROUD, CLOCK_PX, PAPER_GAP } from '../sim/crew-board.js';
 import { litInside } from './cabin-light.js';
 import { mergeParts, type Part } from './lowpoly.js';
 
@@ -51,10 +51,16 @@ export function crewBoardParts(place: BoardPlace): Part[] {
 
 /**
  * A crew board at `place`, in its seat's frame: the board (this mesh) with
- * the paper as its child, named 'Crew Board Paper'. The paper's material is
- * `paper` (CrewBoardSystem gives it the board's canvas).
+ * the paper as its child, named 'Crew Board Paper', and the clock's clear
+ * sheet over the paper's top right corner as the paper's child, named
+ * 'Crew Board Clock'. The paper's material is `paper` and the clock's
+ * `clock` (CrewBoardSystem gives them the board's two canvases).
  */
-export function createCrewBoard(place: BoardPlace, paper: MeshBasicMaterial = new MeshBasicMaterial({ color: 0xefe6cc })): Mesh {
+export function createCrewBoard(
+  place: BoardPlace,
+  paper: MeshBasicMaterial = new MeshBasicMaterial({ color: 0xefe6cc }),
+  clock: MeshBasicMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+): Mesh {
   const board = new Mesh(mergeParts(crewBoardParts(place)), boardMaterial);
   board.name = 'Crew Board';
   board.position.set(place.x, place.y, place.z);
@@ -62,5 +68,16 @@ export function createCrewBoard(place: BoardPlace, paper: MeshBasicMaterial = ne
   const sheet = new Mesh(new PlaneGeometry(place.width, place.height), paper);
   sheet.name = 'Crew Board Paper';
   board.add(sheet);
+  // The clock's sheet: the same metres a canvas pixel as the paper, a few millimetres in front of it.
+  const mx = place.width / BOARD_PX.width;
+  const my = place.height / BOARD_PX.height;
+  const corner = new Mesh(new PlaneGeometry(CLOCK_PX.width * mx, CLOCK_PX.height * my), clock);
+  corner.name = 'Crew Board Clock';
+  corner.position.set(
+    (CLOCK_PX.x + CLOCK_PX.width / 2) * mx - place.width / 2,
+    place.height / 2 - (CLOCK_PX.y + CLOCK_PX.height / 2) * my,
+    CLOCK_PROUD,
+  );
+  sheet.add(corner);
   return board;
 }

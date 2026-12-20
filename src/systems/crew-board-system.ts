@@ -17,10 +17,12 @@ import {
   type BoardCall,
   type BoardInput,
   boardKey,
+  BOARD_PX,
   BOARDS,
   type BoardText,
   boardText,
   type CallTone,
+  CLOCK_PX,
   crewLog,
   type EnemyCount,
   toGo,
@@ -67,9 +69,8 @@ interface CrewBoardDebug {
   face(seat: SeatId): { at: number[]; normal: number[] };
 }
 
-/** The canvas: the board's 4:3, about 3.2 px a millimetre on the driver's board. */
-const PX_W = 1024;
-const PX_H = 768;
+const PX_W = BOARD_PX.width;
+const PX_H = BOARD_PX.height;
 const PHASES = ['off', 'on', 'won', 'lost'];
 /** How often the board looks for a change, s. */
 const LOOK_EVERY = 0.25;
@@ -100,14 +101,22 @@ const FONTS: readonly (readonly [family: string, file: string, weight: string])[
  * right, turning with it. Both papers show one canvas, drawn for this
  * page's seat (the gunner's calls carry their traverse). Four times a
  * second it checks what the board would show, and redraws only when that
- * has changed: the clock's second, the distance to go, a call, a hit, the
- * round in the gun.
+ * has changed: the distance to go, a call, a hit, the round in the gun.
+ * The clock in the corner is its own small canvas on a clear sheet over the
+ * paper, so its second ticking over doesn't send the whole face to the GPU
+ * again (each upload of the face cost a dropped frame on the Quest).
  */
 export class CrewBoardSystem extends createSystem({}) {
   private boards: { seat: SeatId; mesh: Mesh }[] = [];
   private canvas!: HTMLCanvasElement;
   private ctx!: CanvasRenderingContext2D;
   private texture!: CanvasTexture;
+  private clockCtx!: CanvasRenderingContext2D;
+  private clockTexture!: CanvasTexture;
+  private clockSheets: Object3D[] = [];
+  /** The paper's digest without the clock, and the clock, as last drawn. */
+  private drawnFace = '';
+  private drawnClock: string | null = null;
   private time = 0;
   private lookAt = 0;
   private drawnKey = '';
@@ -129,9 +138,18 @@ export class CrewBoardSystem extends createSystem({}) {
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 4;
     const material = new MeshBasicMaterial({ map: this.texture, toneMapped: false });
+    const clockCanvas = document.createElement('canvas');
+    clockCanvas.width = CLOCK_PX.width;
+    clockCanvas.height = CLOCK_PX.height;
+    this.clockCtx = clockCanvas.getContext('2d')!;
+    this.clockTexture = new CanvasTexture(clockCanvas);
+    this.clockTexture.colorSpace = SRGBColorSpace;
+    this.clockTexture.anisotropy = 4;
+    const clockMaterial = new MeshBasicMaterial({ map: this.clockTexture, transparent: true, depthWrite: false, toneMapped: false });
     for (const seat of SEAT_IDS) {
       const place = BOARDS[seat];
-      const mesh = createCrewBoard(place, material);
+      const mesh = createCrewBoard(place, material, clockMaterial);
+      this.clockSheets.push(mesh.getObjectByName('Crew Board Clock')!);
       mesh.name = `Crew Board ${seat}`;
       const parent: Entity | undefined = this.world.getSceneEntity(place.frame) ?? undefined;
       if (parent === undefined) console.warn(`[CrewBoard] no ${place.frame} in the scene: the ${seat}'s board hangs in the world`);
@@ -141,6 +159,8 @@ export class CrewBoardSystem extends createSystem({}) {
     this.cleanupFuncs.push(() => {
       this.texture.dispose();
       material.dispose();
+      this.clockTexture.dispose();
+      clockMaterial.dispose();
       crewLog.now = () => 0;
     });
     crewLog.now = () => this.clock();
@@ -194,7 +214,8 @@ export class CrewBoardSystem extends createSystem({}) {
     Promise.all(loads)
       .then(() => {
         this.fontsReady = true;
-        this.drawnKey = '';
+        this.drawnFace = '';
+        this.drawnClock = null;
         this.redraw();
       })
       .catch((error: unknown) => console.warn(`[CrewBoard] fonts didn't load, drawing in the fallbacks: ${String(error)}`));
@@ -380,12 +401,37 @@ export class CrewBoardSystem extends createSystem({}) {
 
   private redraw(): void {
     const text = boardText(this.boardInput());
-    const key = boardKey(text);
-    if (key === this.drawnKey) return;
-    this.drawnKey = key;
-    this.draw(text);
-    this.texture.needsUpdate = true;
-    this.draws++;
+    const face = boardKey(text, false);
+    const faceChanged = face !== this.drawnFace;
+    const clockChanged = text.clock !== this.drawnClock;
+    if (faceChanged) {
+      this.drawnFace = face;
+      this.draw(text);
+      this.texture.needsUpdate = true;
+    }
+    if (clockChanged) {
+      this.drawnClock = text.clock;
+      this.drawClock(text.clock);
+    }
+    if (faceChanged || clockChanged) {
+      this.drawnKey = boardKey(text);
+      this.draws++;
+    }
+  }
+
+  /** The clock's corner: the time in type, on a clear canvas; its sheet hidden while nothing is timed. */
+  private drawClock(clock: string): void {
+    const ctx = this.clockCtx;
+    ctx.clearRect(0, 0, CLOCK_PX.width, CLOCK_PX.height);
+    for (const sheet of this.clockSheets) sheet.visible = clock !== '';
+    if (clock === '') return;
+    // Where the face drew it: right-aligned 26 px in from the paper's edge, on the header's baseline.
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#222';
+    ctx.font = `40px ${TYPE}`;
+    ctx.fillText(clock, PX_W - 26 - CLOCK_PX.x, 54 - CLOCK_PX.y);
+    this.clockTexture.needsUpdate = true;
   }
 
   /** The paper: the orders on the left, the tank and its damage on the right, the latest calls along the bottom. */
@@ -404,11 +450,7 @@ export class CrewBoardSystem extends createSystem({}) {
     ctx.fillStyle = '#222';
     ctx.font = `700 46px ${STENCIL}`;
     ctx.fillText('ORDERS', 26, 56);
-    if (t.clock) {
-      ctx.textAlign = 'right';
-      ctx.font = `40px ${TYPE}`;
-      ctx.fillText(t.clock, PX_W - 26, 54);
-    }
+    // The clock is drawn on its own canvas (drawClock).
 
     // The orders.
     const label = (text: string, x: number, y: number) => {

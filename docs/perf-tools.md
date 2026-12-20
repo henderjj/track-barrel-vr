@@ -12,7 +12,7 @@ From the code quality and performance review of 2026-12-20 ([the review](https:/
   `Benchmark flag: 71.8 fps at 72 Hz, frame 13.93 p95 14.10 ms, dropped 3, cpu 6.20 (systems 2.50), gpu 8.10 ms, 113 calls, 142k tris; busiest Units 0.40 Drive 0.20 …`
 
   The perf log's rows are labelled `bench <name>` while it measures. `window.__perf.bench(name, settleS, runS)` runs one from a test.
-- **IWSDK's panel UI system no longer walks the scene every frame.** In `@iwsdk/core` 1.2.0, `PanelUISystem.update()` walked all of the scene's 2,176 objects and the camera every frame, into a new `Set`, to find the menus' UIKit documents. `src/systems/panel-ui-scan.ts` keeps them in a list instead, walked again every 0.5 s (and every frame until the first is found), and ticks them exactly as IWSDK does. Measured headless on capture the flag at about 10 fps: 0.99 ms a frame before, 0.24 ms after (there it still walks every fifth frame; at 72 Hz it walks once in 36 frames). Remove it once IWSDK caches its documents itself.
+- **IWSDK's panel UI system no longer walks the scene every frame.** In `@iwsdk/core` 1.2.0, `PanelUISystem.update()` walked all of the scene's 2,176 objects and the camera every frame, into a new `Set`, to find the menus' UIKit documents. `src/systems/panel-ui-scan.ts` keeps them in a list instead, and ticks them exactly as IWSDK does. Measured headless on capture the flag at about 10 fps: 0.99 ms a frame before, 0.24 ms after. Since the frame spike pass ([below](#frame-spikes-2026-12-20)) the list comes from the game's own panels and IWSDK's configured-panel query, rebuilt only when either count changes, and the scene is walked only until a document is found. Remove it once IWSDK caches its documents itself.
 - **Less garbage each frame.** `goingUnder` and `fellOffBridge` (`src/sim/course.ts`, run for every tank every frame) no longer make a new `[-1, 1]` array per call, and capture the flag's pennant places are reused instead of a new object per flag per frame.
 
 ## Numbers
@@ -29,6 +29,17 @@ Nothing is shared: each page times itself. The practice crewmate has nothing to 
 - No net check: nothing is shared.
 - The Benchmark row is in the Dev menu's Practice tab, not a new tab: it is a developer's tool.
 
+## Frame spikes (2026-12-20)
+
+John's Quest benchmarks ran at 88 to 89 fps of 90 with 23 (Range), 54 (Battle) and 50 (Flag) dropped frames in 30 s, while OVR Metrics showed the GPU at 63 to 67 % and the CPU at 42 to 46 % on Flag: neither near its limit, so the drops are occasional spikes, not a steady cost. A headless profile of each frame's systems, render call, garbage collections, shader programs and texture uploads found four causes; no shader compiled during play (programs stay at 17).
+
+- **The orders board sent its whole 1024 × 768 canvas to the GPU every second** in a battle or capture the flag, because its clock's second changed: 6.4 ms a second headless, in one frame. Range has no clock, and Battle and Flag dropped about 30 more frames than Range in their 30 s, one a second. The clock is now its own 256 × 64 canvas on a clear sheet 4 mm in front of the paper ([crew-board.md](crew-board.md#drawing)): 0.3 ms a second. The paper's canvas is drawn and sent only when something else on it changes.
+- **The menu panel rescan** every 0.5 s cost 2 to 3 ms headless in that frame. It now rebuilds its list only when a panel comes or goes.
+- **IWSDK's synced positions and rotations made garbage on every read.** IWSDK 1.2.0 gives each entity's `position`, `quaternion` and `scale` their own `x`/`y`/`z` getters and setters, made per object, so V8 can't inline them and boxes every number read through them: about 40 KB of garbage a frame, from three.js composing the 535 moving objects' matrices. `src/perf/synced-accessors.ts` puts one shared getter and setter on the prototypes before any entity exists, reading and writing the same array slots (`test/synced-accessors.test.ts`). Headless on Range: garbage 120 KB a frame down to 75 KB, the scene's matrix update 0.65 ms down to 0.32 ms, frame CPU median 4.45 ms down to 3.30 ms and p95 6.90 down to 4.60. Less garbage means fewer garbage collections; a full one took 25 to 50 ms headless, about 4 times in 30 s on Flag.
+- **The benchmark's own HUD** redrew its 512 × 550 canvas four times a second; while a benchmark runs it now redraws once a second.
+
+Flag headless, 300 frames: frames over 1.5 times the median plus 1 ms went from 35 to 14; the ones left are full garbage collections and runs of busier frames during the AI fight. The garbage left (75 KB a frame) is spread thinly over three.js's matrix and uniform updates and the driving and tank AI code.
+
 ## Tests
 
 - `test/perf-tools.test.ts`: system names shortened, the busiest systems per timed frame, frames counted only while timing is on, snapshots and reused entries, the slot limit; a benchmark settling, measuring, counting dropped frames at 72 Hz, its GPU average and busiest systems, holding its settle clock during a map switch, a browser without GPU timing, cancelling; the perf CSV's new columns.
@@ -44,3 +55,9 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R).
 4. Open the menu again: the Benchmark line under the buttons shows the last result.
 5. Open the menus (HQ, the Dev menu, the field menu) and press a few buttons: everything should look and respond as before (the panel UI change).
 6. Optional: on a PC page, the perf overlay's CSV link saves the log, with the benchmark's rows labelled `bench range` and so on.
+
+After the frame spike pass:
+
+7. Benchmark Range, Battle and Flag again and read out the results: compare the dropped frames with the 23, 54 and 50 of 2026-12-20.
+8. In a battle or capture the flag, look at your orders board from your seat and lean to either side: the clock in the top right corner ticks each second and sits on the paper like the rest of the writing, with no box or shadow round it. Outside a timed game it is blank.
+9. Move about the cabin, turn the turret and drive for a minute: everything moves as before (the position and rotation change).
