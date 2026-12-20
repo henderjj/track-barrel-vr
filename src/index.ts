@@ -1,6 +1,7 @@
 import { PhysicsSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { preferHighPerformanceGpu } from './gpu-preference.js';
+import { patchSyncedAccessors } from './perf/synced-accessors.js';
 import { patchPanelUiScan } from './systems/panel-ui-scan.js';
 import { settings } from './settings.js';
 import { useMap } from './sim/maps/active-map.js';
@@ -64,6 +65,9 @@ import { TrainingSystem } from './systems/training-system.js';
 
 // On a two-GPU PC, start on the graphics card Link uses (src/gpu-preference.ts).
 preferHighPerformanceGpu();
+
+// Entities' positions and rotations read without making garbage (src/perf/synced-accessors.ts): before any entity exists.
+patchSyncedAccessors();
 
 // The map to start on (F5.12, docs/map-framework.md; `?map=`). The `ground` asset holds the default map's ground; on
 // another, MapSystem builds its ground behind the black before the first view (F5.13, docs/map-switching.md).

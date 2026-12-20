@@ -120,6 +120,19 @@ export const PAPER_GAP = 0.004;
 /** The clip's size across and up, and how far it stands proud of the paper, m. */
 export const CLIP = { width: 0.11, height: 0.03, proud: 0.006 } as const;
 
+/** The paper's canvas, px: 4:3 like the paper, about 3.2 px a millimetre on the driver's board. */
+export const BOARD_PX = { width: 1024, height: 768 } as const;
+/**
+ * The clock in the paper's top right corner, in the paper's canvas px, and
+ * how far its sheet stands off the paper, m. The clock is its own small
+ * canvas on a clear sheet just in front of the paper, so the time ticking
+ * over each second sends 64 KB to the GPU rather than the whole 3 MB face
+ * (docs/crew-board.md). 4 mm clears the 3 mm that faces need apart
+ * (test/z-fighting.test.ts).
+ */
+export const CLOCK_PX = { x: 758, y: 6, width: 256, height: 64 } as const;
+export const CLOCK_PROUD = 0.004;
+
 const GUNNER_BOARD = {
   x: LAMP_REPEATER.x + 0.23,
   y: SEATS.gunner.eye[1] - 0.2,
@@ -314,11 +327,15 @@ function capitalise(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** A one-line digest of the board, for tests and the console: changes whenever the drawn face would. */
-export function boardKey(t: Readonly<BoardText>): string {
+/**
+ * A one-line digest of the board, for tests and the console: changes
+ * whenever the drawn face would. Without `withClock` it leaves the clock
+ * out: what the paper's own canvas shows.
+ */
+export function boardKey(t: Readonly<BoardText>, withClock = true): string {
   const z = t.zones;
   return [
-    t.clock,
+    withClock ? t.clock : '',
     t.objective,
     t.tasks.map((k) => `${k.done ? '-' : ''}${k.text}`).join('|'),
     t.round,
