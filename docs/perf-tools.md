@@ -40,6 +40,27 @@ John's Quest benchmarks ran at 88 to 89 fps of 90 with 23 (Range), 54 (Battle) a
 
 Flag headless, 300 frames: frames over 1.5 times the median plus 1 ms went from 35 to 14; the ones left are full garbage collections and runs of busier frames during the AI fight. The garbage left (75 KB a frame) is spread thinly over three.js's matrix and uniform updates and the driving and tank AI code.
 
+### Garbage in the driving and tank AI (2026-12-20)
+
+After the pass above John's Flag benchmark dropped 15 frames in 30 s (50 before), likely the full garbage collections. Measured in Node, stepping the sim 72 times a second (`v8 --trace-gc-nvp` totals over 60 s of a capture the flag match), the AI tanks and the crew tank's drive were the biggest makers of garbage in the game's own code:
+
+| Sim, 72 steps a second | Before | After |
+|---|---|---|
+| AI tanks, capture the flag 5 a side | 5.9 MB/s | 1.8 MB/s |
+| AI tanks, 3 a side | 4.2 MB/s | 1.7 MB/s |
+| Crew tank against farm buildings | 4.7 MB/s | 1.1 MB/s |
+| Crew tank near obstacles | 1.1 MB/s | 0.5 MB/s |
+| Crew tank in the open | 0.27 MB/s | 0.20 MB/s |
+
+What made it, and the rules that follow for code that runs every step:
+
+- **A number passed to or returned from a function V8 doesn't inline is boxed into a new heap number** (12 bytes). The drive tested 28 hull outline points against every obstacle near the tank, two calls each: it now checks the hull's middle against each obstacle once (no point can be nearer than the middle less the hull's reach) and skips the points when none can be in reach. Sight lines sample the ground every 8 m through `groundAboveLine` (`src/sim/terrain.ts`), one call a line rather than one a point.
+- **`Math.hypot` boxes its answer every call.** The AI, the obstacle and road distances and the sight lines use `Math.sqrt(dx * dx + dz * dz)` (a small `dist()` in `tank-ai.ts`), or compare squares.
+- **`list.length = 0` gives the list's storage back**, so refilling it allocated again on every lookup. The obstacle grid's lookups fill `NEAR` and `ALONG` by count (`nearCount`, `alongCount`, `src/sim/obstacle-grid.ts`); `obstaclesNear`/`obstaclesAlong` remain for tests and make a new list.
+- **Destructuring in a hot loop** (`for (const [hx, hz] of OUTLINE)`, `for (const [p, d, h] of [[...], [...]])`) goes through the iterator, and the second built arrays for every obstacle: flat arrays and an indexed loop instead.
+
+The CTF AI-against-AI test plays the same matches to within a capture (square roots and `Math.hypot` can differ in the last bit).
+
 ## Tests
 
 - `test/perf-tools.test.ts`: system names shortened, the busiest systems per timed frame, frames counted only while timing is on, snapshots and reused entries, the slot limit; a benchmark settling, measuring, counting dropped frames at 72 Hz, its GPU average and busiest systems, holding its settle clock during a map switch, a browser without GPU timing, cancelling; the perf CSV's new columns.
@@ -61,3 +82,8 @@ After the frame spike pass:
 7. Benchmark Range, Battle and Flag again and read out the results: compare the dropped frames with the 23, 54 and 50 of 2026-12-20.
 8. In a battle or capture the flag, look at your orders board from your seat and lean to either side: the clock in the top right corner ticks each second and sits on the paper like the rest of the writing, with no box or shadow round it. Outside a timed game it is blank.
 9. Move about the cabin, turn the turret and drive for a minute: everything moves as before (the position and rotation change).
+
+After the driving and tank AI garbage pass:
+
+10. Benchmark Flag and Battle again: compare the dropped frames with 15 (Flag, 2026-12-20, after the spike pass).
+11. Drive along a farm's walls and into a gateway, and watch the AI tanks in capture the flag: they stop at walls and drive round houses as before.

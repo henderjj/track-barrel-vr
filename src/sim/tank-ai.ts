@@ -64,6 +64,15 @@ import { type BrainFlags, headingTo, noJob, type Job, type Persona, type Stance,
 import { wrapAngle } from './turret.js';
 import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
 
+/**
+ * The length of (dx, dz), m. Not Math.hypot: its answer comes back boxed in
+ * a new heap number every call, and the AI asks this hundreds of times a
+ * step (docs/perf-tools.md). Small enough for V8 to inline.
+ */
+function dist(dx: number, dz: number): number {
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
 export type Team = 0 | 1;
 
 /** Most tanks a side, the players' included (docs/ctf-plan.md: the menu's top size). */
@@ -516,7 +525,7 @@ function freshTank(id: number): AiTank {
 function laneOf(t: Readonly<Trip>, from: number, x: number, z: number, gx: number, gz: number): number {
   const dx = gx - x;
   const dz = gz - z;
-  const d = Math.hypot(dx, dz) || 1;
+  const d = dist(dx, dz) || 1;
   let side = 0;
   for (let k = from; k < t.count; k++) {
     const a = ((t.x[k] - x) * -dz + (t.z[k] - z) * dx) / d;
@@ -912,14 +921,14 @@ export class AiFight {
     // Near their farm a taker halts to fight what it sees (a runner never does).
     if (this.pushes(u) && !(u.job.kind === 'take' && u.persona !== 'runner' && this.nearTheirFlag(u, TANK_AI.takerFights))) return false;
     if (u.job.kind !== 'follow') return true;
-    return Math.hypot(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
+    return dist(u.job.x - u.x, u.job.z - u.z) < ALLY.breakOff;
   }
 
   /** Whether tank `u` is within `within` m of the other team's flag's home (capture the flag). */
   nearTheirFlag(u: Readonly<AiTank>, within: number): boolean {
     if (within <= 0 || !this.flags) return false;
     const o = 1 - u.team;
-    return Math.hypot(this.flags.homeX[o] - u.x, this.flags.homeZ[o] - u.z) < within;
+    return dist(this.flags.homeX[o] - u.x, this.flags.homeZ[o] - u.z) < within;
   }
 
   /** Whether tank `u` drives on past enemies rather than halting to fight: going for a flag, or a runner on any job but defending. */
@@ -931,7 +940,7 @@ export class AiFight {
 
   /** Whether tank `u` is in the last stretch to a flag (or its carrier): it drives on in, firing on the move. */
   rushing(u: AiTank): boolean {
-    return PUSHES[u.job.kind] === true && !u.order && Math.hypot(u.job.x - u.x, u.job.z - u.z) < TANK_AI.rush;
+    return PUSHES[u.job.kind] === true && !u.order && dist(u.job.x - u.x, u.job.z - u.z) < TANK_AI.rush;
   }
 
   /** A fighting position within coverReach, not where it is already, and not a friend's: its index, or -1. */
@@ -940,11 +949,11 @@ export class AiFight {
     let bestD: number = TANK_AI.coverReach * (u.persona === 'defender' ? PERSONA_TREE.defenderCover : 1);
     for (let p = 0; p < this.positions.length; p++) {
       const pos = this.positions[p];
-      const d = Math.hypot(pos.x - u.x, pos.z - u.z);
+      const d = dist(pos.x - u.x, pos.z - u.z);
       if (d >= bestD) continue;
       let friend = false;
       for (const f of this.units)
-        if (f !== u && f.present && f.alive && f.team === u.team && Math.hypot(f.x - pos.x, f.z - pos.z) < 8) friend = true;
+        if (f !== u && f.present && f.alive && f.team === u.team && dist(f.x - pos.x, f.z - pos.z) < 8) friend = true;
       if (friend) continue;
       best = p;
       bestD = d;
@@ -954,7 +963,7 @@ export class AiFight {
 
   coverNear(u: AiTank): boolean {
     const p = this.coverOf(u);
-    return p >= 0 && Math.hypot(this.positions[p].x - u.x, this.positions[p].z - u.z) > TANK_AI.arrive;
+    return p >= 0 && dist(this.positions[p].x - u.x, this.positions[p].z - u.z) > TANK_AI.arrive;
   }
 
   /** Drive straight into the nearest cover. */
@@ -970,7 +979,7 @@ export class AiFight {
 
   /** Go to the job's place by its trip, in bounds; there, halt facing its way. */
   doJob(u: AiTank, job: Job): typeof SUCCESS | typeof RUNNING {
-    const d = Math.hypot(job.x - u.x, job.z - u.z);
+    const d = dist(job.x - u.x, job.z - u.z);
     if (d <= TANK_AI.arrive) return this.halt(u, job.heading);
     if (u.tripKey !== job.key) {
       u.wantsPlan = true;
@@ -1004,7 +1013,7 @@ export class AiFight {
       if (!t?.present || !t.alive) continue;
       // A shell landing near it from someone it hasn't spotted: it backs off from the flash.
       if (t.ai && this.spotted[t.id * MAX_UNITS + shot.by] < 1) {
-        const near = shot.hit || Math.hypot(shot.to[0] - t.x, shot.to[2] - t.z) < TANK_AI.nearMiss;
+        const near = shot.hit || dist(shot.to[0] - t.x, shot.to[2] - t.z) < TANK_AI.nearMiss;
         if (near && t.wary <= 0 && !t.immobile && !t.gun) {
           t.alarmX = shot.from[0];
           t.alarmZ = shot.from[2];
@@ -1076,7 +1085,7 @@ export class AiFight {
         this.view[p] = VIEW_NONE;
         continue;
       }
-      if (Math.hypot(t.x - v.x, t.z - v.z) > TANK_AI.spotRange) {
+      if (dist(t.x - v.x, t.z - v.z) > TANK_AI.spotRange) {
         this.view[p] = VIEW_NONE;
         continue;
       }
@@ -1125,7 +1134,7 @@ export class AiFight {
         const i = v.id * MAX_UNITS + t.id;
         const view = VIEWS[this.view[i]];
         if (view !== 'none' && t.alive && this.spotted[i] < 1) {
-          s.range = Math.hypot(t.x - v.x, t.z - v.z);
+          s.range = dist(t.x - v.x, t.z - v.z);
           s.view = view;
           s.moving = Math.abs(t.speed) > SPOTTING.movingSpeed;
           s.fired = t.firedAgo < SPOTTING.firedFor;
@@ -1236,7 +1245,7 @@ export class AiFight {
     let bestD = within;
     for (const e of this.units) {
       if (!e.present || !e.alive || e.team === u.team) continue;
-      const d = Math.hypot(e.x - u.x, e.z - u.z);
+      const d = dist(e.x - u.x, e.z - u.z);
       if (d >= bestD) continue;
       for (const v of this.units) {
         if (v.present && v.alive && v.team === u.team && this.spotted[v.id * MAX_UNITS + e.id] >= TANK_AI.known) {
@@ -1294,7 +1303,7 @@ export class AiFight {
       // A gun lays only within its arc.
       if (u.gun && Math.abs(wrapAngle(headingTo(u.x, u.z, t.x, t.z) - u.heading)) > AI_GUN.arc) continue;
       // A flag's carrier first: every enemy that sees it takes it.
-      const range = Math.hypot(t.x - u.x, t.z - u.z) * (t.carrying ? 0.25 : 1);
+      const range = dist(t.x - u.x, t.z - u.z) * (t.carrying ? 0.25 : 1);
       if (range < bestRange) {
         best = t.id;
         bestRange = range;
@@ -1339,9 +1348,7 @@ export class AiFight {
     // A carrier fires on the move, at what is close.
     const moving = Math.abs(u.speed) > 0.5;
     const onTheMove =
-      moving &&
-      (u.carrying || this.pushes(u)) &&
-      Math.hypot(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
+      moving && (u.carrying || this.pushes(u)) && dist(this.units[u.target].x - u.x, this.units[u.target].z - u.z) < TANK_AI.carrierFire;
     if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || (moving && !onTheMove)) return;
     out.push(this.fire(u, this.units[u.target]));
     u.ready = spec.reload * react;
@@ -1430,13 +1437,13 @@ export class AiFight {
       let legSpeed: number = ALLY.speed;
       if (u.intent === DRIVE) {
         const trip = u.trip;
-        while (u.tripAt < trip.count - 1 && Math.hypot(trip.x[u.tripAt] - u.x, trip.z[u.tripAt] - u.z) < TANK_AI.waypoint) u.tripAt++;
+        while (u.tripAt < trip.count - 1 && dist(trip.x[u.tripAt] - u.x, trip.z[u.tripAt] - u.z) < TANK_AI.waypoint) u.tripAt++;
         gx = trip.x[u.tripAt];
         gz = trip.z[u.tripAt];
         last = u.tripAt >= trip.count - 1;
         legSpeed = trip.speed[u.tripAt];
       }
-      const d = Math.hypot(gx - u.x, gz - u.z);
+      const d = dist(gx - u.x, gz - u.z);
       if (last && d < TANK_AI.arrive) {
         if (!Number.isNaN(u.face)) way = u.face;
       } else {
@@ -1451,8 +1458,7 @@ export class AiFight {
       // Keep apart: spread out where it halts (friends keepApart), but on the move only clear of anyone close,
       // so two can follow each other through a gateway.
       const arriving = u.intent !== DRIVE || u.tripAt >= u.trip.count - 1;
-      const goalD =
-        u.intent === DRIVE ? Math.hypot(u.trip.x[u.tripAt] - u.x, u.trip.z[u.tripAt] - u.z) : Math.hypot(u.goalX - u.x, u.goalZ - u.z);
+      const goalD = u.intent === DRIVE ? dist(u.trip.x[u.tripAt] - u.x, u.trip.z[u.tripAt] - u.z) : dist(u.goalX - u.x, u.goalZ - u.z);
       const spread = arriving && goalD < 40;
       let wx = -Math.sin(way);
       let wz = -Math.cos(way);
@@ -1462,7 +1468,7 @@ export class AiFight {
         if (o === u || !o.present) continue;
         const ax = u.x - o.x;
         const az = u.z - o.z;
-        const n = Math.hypot(ax, az);
+        const n = dist(ax, az);
         if (n < 1e-6) continue;
         // A friend driving just ahead, which has the way (the lower id): it follows on, no faster.
         if (
@@ -1542,7 +1548,7 @@ export class AiFight {
         if (u.boundLeft <= 0) {
           u.boundLeft = TANK_AI.bound;
           const job = u.job;
-          if (Math.hypot(job.x - u.x, job.z - u.z) > TANK_AI.boundNear) {
+          if (dist(job.x - u.x, job.z - u.z) > TANK_AI.boundNear) {
             u.haltFor = TANK_AI.boundHalt[0] + this.random() * (TANK_AI.boundHalt[1] - TANK_AI.boundHalt[0]);
             u.treeIn = 0;
           }
@@ -1553,7 +1559,7 @@ export class AiFight {
     if ((u.intent === DRIVE || u.intent === DIRECT) && !yielding && steerable) {
       u.checkFor += dt;
       if (u.checkFor >= TANK_AI.stuckAfter) {
-        if (Math.hypot(u.x - u.checkX, u.z - u.checkZ) < TANK_AI.stuckMove) {
+        if (dist(u.x - u.checkX, u.z - u.checkZ) < TANK_AI.stuckMove) {
           u.unstick = TANK_AI.reverseFor / 2;
           u.bias = (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random());
           u.biasFor = TANK_AI.reverseFor + 3;

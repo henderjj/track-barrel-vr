@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CELL,
   cornerHeight,
+  groundAboveLine,
   groundHeight,
   type Obstacle,
   obstacleDistance,
@@ -78,5 +79,28 @@ describe('terrain (F1.4)', () => {
       for (let z = -TILE / 2; z < TILE / 2; z += 2) expect(obstacleDistance(o, 0, z, n)).toBeGreaterThan(1.8 + 1);
       for (let x = -TILE / 2; x < TILE / 2; x += 2) expect(obstacleDistance(o, x, 0, n)).toBeGreaterThan(1.8 + 1);
     }
+  });
+
+  it('groundAboveLine answers exactly as groundHeight at each point along the line (sight lines, docs/perf-tools.md)', () => {
+    // A seeded spread of lines, some skimming the ground and some well over it.
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+    let above = 0;
+    for (let i = 0; i < 400; i++) {
+      const ax = (rnd() - 0.5) * 600;
+      const az = (rnd() - 0.5) * 600;
+      const dx = (rnd() - 0.5) * 400;
+      const dz = (rnd() - 0.5) * 400;
+      const ay = groundHeight(ax, az) + rnd() * 3;
+      const dy = groundHeight(ax + dx, az + dz) + rnd() * 3 - ay;
+      const n = Math.max(2, Math.ceil(Math.hypot(dx, dz) / 8));
+      let want = false;
+      for (let k = 1; k < n && !want; k++) want = groundHeight(ax + dx * (k / n), az + dz * (k / n)) > ay + dy * (k / n);
+      expect(groundAboveLine(ax, ay, az, dx, dy, dz, n)).toBe(want);
+      if (want) above++;
+    }
+    // Both answers are exercised.
+    expect(above).toBeGreaterThan(20);
+    expect(above).toBeLessThan(380);
   });
 });

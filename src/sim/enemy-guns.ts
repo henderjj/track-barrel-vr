@@ -26,8 +26,8 @@ import {
 import { TRUCK } from './escort.js';
 import { rng } from './random.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
-import { obstaclesAlong } from './obstacle-grid.js';
-import { groundHeight, OBSTACLES, wrapTile } from './terrain.js';
+import { ALONG, alongCount } from './obstacle-grid.js';
+import { groundAboveLine, groundHeight, OBSTACLES, wrapTile } from './terrain.js';
 import { clockHour } from './turret-dial.js';
 
 /**
@@ -316,13 +316,9 @@ export function groundBlocks(a: Readonly<Vec3>, b: Readonly<Vec3>, step = 8): bo
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const dz = b[2] - a[2];
-  const n = Math.max(2, Math.ceil(Math.hypot(dx, dz) / step));
+  const n = Math.max(2, Math.ceil(Math.sqrt(dx * dx + dz * dz) / step));
   // Not the ends: each stands on the ground.
-  for (let k = 1; k < n; k++) {
-    const t = k / n;
-    if (groundHeight(a[0] + dx * t, a[2] + dz * t) > a[1] + dy * t) return true;
-  }
-  return false;
+  return groundAboveLine(a[0], a[1], a[2], dx, dy, dz, n);
 }
 
 /**
@@ -337,13 +333,18 @@ export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const dz = b[2] - a[2];
   const midX = (a[0] + b[0]) / 2;
   const midZ = (a[2] + b[2]) / 2;
-  const half = Math.hypot(dx, dz) / 2;
-  for (const o of obstaclesAlong(OBSTACLES, a[0], a[2], b[0], b[2])) {
+  // Indexed, squared and without Math.hypot or a list per obstacle: every tank's sight lines run through here
+  // several times a second, and those made garbage for every obstacle near a line (docs/perf-tools.md).
+  const half = Math.sqrt(dx * dx + dz * dz) / 2;
+  const count = alongCount(OBSTACLES, a[0], a[2], b[0], b[2]);
+  for (let i = 0; i < count; i++) {
+    const o = ALONG[i];
     if (o.kind === 'fence') continue;
     const ox = midX + wrapTile(o.x - midX);
     const oz = midZ + wrapTile(o.z - midZ);
     // Too far from the line's middle to touch it.
-    if (Math.hypot(ox - midX, oz - midZ) > half + o.r) continue;
+    const reach = half + o.r;
+    if ((ox - midX) * (ox - midX) + (oz - midZ) * (oz - midZ) > reach * reach) continue;
     // The line in the obstacle's own axes, from its middle (as obstacleDistance turns them).
     const c = Math.cos(o.yaw);
     const sn = Math.sin(o.yaw);
@@ -367,10 +368,10 @@ export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
       const laz = ax * sn + az * c;
       const ldx = dx * c - dz * sn;
       const ldz = dx * sn + dz * c;
-      for (const [p, d, h] of [
-        [lax, ldx, o.hx],
-        [laz, ldz, o.hz],
-      ] as const) {
+      for (let axis = 0; axis < 2; axis++) {
+        const p = axis === 0 ? lax : laz;
+        const d = axis === 0 ? ldx : ldz;
+        const h = axis === 0 ? o.hx : o.hz;
         if (Math.abs(d) < 1e-9) {
           if (Math.abs(p) > h) t1 = -1;
           continue;

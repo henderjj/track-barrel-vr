@@ -17,7 +17,7 @@ import { COURSE, waterDepth } from './course.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { onBridgeWay } from './map-bridges.js';
 import { MUD } from './mud-bypass.js';
-import { obstaclesNear } from './obstacle-grid.js';
+import { NEAR, nearCount } from './obstacle-grid.js';
 import { groundHeight, obstacleDistance, OBSTACLES, TILE, wrapTile } from './terrain.js';
 
 /** The grid's squares, m. */
@@ -69,6 +69,8 @@ function cellNear(i: number, nearX: number, nearZ: number, out: [number, number]
   return out;
 }
 
+const pathNormal: [number, number] = [0, 0];
+
 /** Whether a point is somewhere the crewmate won't drive: by an obstacle, in the ditch, the water or the mud. */
 export function pathBlocked(x: number, z: number): boolean {
   // A finite map's edge (F5.13): nothing past the line of its barrier, so no way leads out of the map or round it.
@@ -76,8 +78,8 @@ export function pathBlocked(x: number, z: number): boolean {
   if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
   // A map's own bridge's deck (F5.16) is open between its parapets, over the river's bed, and so is the way onto it past their ends.
   if (onBridgeWay(x, z, PATH_CLEAR)) return false;
-  const normal: [number, number] = [0, 0];
-  for (const o of obstaclesNear(OBSTACLES, x, z, PATH_CLEAR)) if (obstacleDistance(o, x, z, normal) < PATH_CLEAR) return true;
+  const count = nearCount(OBSTACLES, x, z, PATH_CLEAR);
+  for (let i = 0; i < count; i++) if (obstacleDistance(NEAR[i], x, z, pathNormal) < PATH_CLEAR) return true;
   if (groundHeight(x, z) < LOW_GROUND || waterDepth(x, z) > 0) return true;
   if (x > MUD.from - MUD_MARGIN && x < MUD.to + MUD_MARGIN && Math.abs(z - COURSE.south) < MUD.half + MUD_MARGIN) return true;
   return false;
