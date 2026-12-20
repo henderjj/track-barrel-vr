@@ -24,7 +24,9 @@ export default defineConfig({
     target: 'esnext',
     rollupOptions: { input: './index.html' },
   },
-  esbuild: { target: 'esnext' },
+  // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
+  // which minifying would otherwise shorten to T1t and the like.
+  esbuild: { target: 'esnext', keepNames: true },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph
   // whenever its three doesn't match the app's super-three (as three@0.185
   // against super-three@0.181 once did). Duplicate Component classes break
