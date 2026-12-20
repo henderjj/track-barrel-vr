@@ -51,21 +51,28 @@ export function describeBrowser(ua: string): BrowserInfo {
     const match = ua.match(pattern);
     return match ? match[1].split('.').slice(0, 2).join('.') : '';
   };
-  const os = /Windows/.test(ua) ? 'Windows'
-    : /Android/.test(ua) ? 'Android'
-    : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
-    : /Linux/.test(ua) ? 'Linux'
-    : 'unknown';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /Mac OS X|Macintosh/.test(ua)
+        ? 'macOS'
+        : /Linux/.test(ua)
+          ? 'Linux'
+          : 'unknown';
   let browser: string;
   let kind: PlatformKind;
   if (/OculusBrowser\//.test(ua)) {
     browser = `Quest Browser ${version(/OculusBrowser\/([\d.]+)/)}`;
     kind = 'quest';
   } else {
-    browser = /Edg\//.test(ua) ? `Edge ${version(/Edg\/([\d.]+)/).split('.')[0]}`
-      : /Firefox\//.test(ua) ? `Firefox ${version(/Firefox\/([\d.]+)/).split('.')[0]}`
-      : /Chrome\//.test(ua) ? `Chrome ${version(/Chrome\/([\d.]+)/).split('.')[0]}`
-      : 'unknown browser';
+    browser = /Edg\//.test(ua)
+      ? `Edge ${version(/Edg\/([\d.]+)/).split('.')[0]}`
+      : /Firefox\//.test(ua)
+        ? `Firefox ${version(/Firefox\/([\d.]+)/).split('.')[0]}`
+        : /Chrome\//.test(ua)
+          ? `Chrome ${version(/Chrome\/([\d.]+)/).split('.')[0]}`
+          : 'unknown browser';
     kind = os === 'Android' ? 'android' : os === 'unknown' ? 'other' : 'pc';
   }
   return { kind, browser, os };

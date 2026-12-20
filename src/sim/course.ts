@@ -72,7 +72,12 @@ export class Path {
     let p: PathPoint = { x, z, heading, s: 0 };
     for (const move of moves) {
       this.starts.push(p);
-      p = this.along(p, move, move.kind === 'straight' ? move.length : move.radius * Math.abs(move.angle), { x: 0, z: 0, heading: 0, s: 0 });
+      p = this.along(p, move, move.kind === 'straight' ? move.length : move.radius * Math.abs(move.angle), {
+        x: 0,
+        z: 0,
+        heading: 0,
+        s: 0,
+      });
     }
     this.length = p.s;
   }
@@ -296,8 +301,15 @@ export const SLALOM_GATES: readonly SlalomGate[] = SLALOM.xs.map((x, k) => {
   // Driven west, the driver's left is south (+z).
   const z = COURSE.north + side * SLALOM.offset;
   return {
-    x, z, heading: QUARTER, half: SLALOM.half, s: northSideAt(x),
-    posts: [[x, z + SLALOM.half], [x, z - SLALOM.half]] as const,
+    x,
+    z,
+    heading: QUARTER,
+    half: SLALOM.half,
+    s: northSideAt(x),
+    posts: [
+      [x, z + SLALOM.half],
+      [x, z - SLALOM.half],
+    ] as const,
   };
 });
 /** All the slalom's posts in order, two a gate. */
@@ -414,7 +426,8 @@ const TRACK_SIDES = [-1, 1] as const;
 
 /** Whether a tank at (x, z) facing `heading` has fallen off the bridge: a track's point over the ditch and not on a tread. */
 export function fellOffBridge(x: number, z: number, heading: number): boolean {
-  const near = Math.abs(wrapTile(z - DITCH.z)) < DITCH.half + 6 && Math.abs(wrapTile(x - BRIDGE.x)) < DITCH.to - DITCH.from + 2 * DITCH.fade;
+  const near =
+    Math.abs(wrapTile(z - DITCH.z)) < DITCH.half + 6 && Math.abs(wrapTile(x - BRIDGE.x)) < DITCH.to - DITCH.from + 2 * DITCH.fade;
   if (!near) return false;
   for (const side of TRACK_SIDES) {
     for (const back of TRACK_POINTS) {
@@ -454,7 +467,9 @@ export function postUnder(px: number, pz: number, x: number, z: number, heading:
   const fz = -Math.cos(heading);
   const across = dx * -fz + dz * fx;
   const back = -(dx * fx + dz * fz);
-  return Math.abs(across) <= HULL_HALF + SLALOM.post && back >= OUTLINE_EXTENT.front - SLALOM.post && back <= OUTLINE_EXTENT.rear + SLALOM.post;
+  return (
+    Math.abs(across) <= HULL_HALF + SLALOM.post && back >= OUTLINE_EXTENT.front - SLALOM.post && back <= OUTLINE_EXTENT.rear + SLALOM.post
+  );
 }
 
 /** A gate: two posts across the track at `s` m along a path; driving through between them, forwards, passes it. */
@@ -484,7 +499,15 @@ const BRIDGE_GATE_HALF = 2.4;
  * mud and the bypass), with one on the hill's crest and gate BRIDGE_GATE
  * just past the bridge, so a lap must go over both.
  */
-export const GATE_AT: readonly number[] = [0, 80, northSideAt(HILL.crest), 320, westSideAt(BRIDGE.z + BRIDGE.length / 2 + BRIDGE_GATE_PAST), 470, southSideAt(BYPASS.to + 5)];
+export const GATE_AT: readonly number[] = [
+  0,
+  80,
+  northSideAt(HILL.crest),
+  320,
+  westSideAt(BRIDGE.z + BRIDGE.length / 2 + BRIDGE_GATE_PAST),
+  470,
+  southSideAt(BYPASS.to + 5),
+];
 export const BRIDGE_GATE = 4;
 /**
  * The course's gates in GATE_AT's order. A lap counts only when it has
@@ -723,7 +746,11 @@ function within(samples: readonly PathPoint[], x: number, z: number, reach: numb
  */
 export function onGravel(x: number, z: number): boolean {
   if (outsideCourse(x, z) || onMud(x, z)) return false;
-  return within(COURSE_SAMPLES, x, z, COURSE.halfWidth) || within(PENALTY_SAMPLES, x, z, PENALTY.halfWidth) || within(BYPASS_SAMPLES, x, z, BYPASS.halfWidth);
+  return (
+    within(COURSE_SAMPLES, x, z, COURSE.halfWidth) ||
+    within(PENALTY_SAMPLES, x, z, PENALTY.halfWidth) ||
+    within(BYPASS_SAMPLES, x, z, BYPASS.halfWidth)
+  );
 }
 
 // ---------------------------------------------------------------- Laps and gates
@@ -764,8 +791,23 @@ export interface CourseSnapshot {
 
 export function createCourseSnapshot(): CourseSnapshot {
   return {
-    laps: 0, missed: 0, penalties: 0, passed: 0, started: false, lapClock: 0, lastLap: -1, bestLap: -1, box: -1, halted: false, note: '', noteId: 0, paused: false,
-    faults: 0, knocked: 0, slalom: 0, falls: 0,
+    laps: 0,
+    missed: 0,
+    penalties: 0,
+    passed: 0,
+    started: false,
+    lapClock: 0,
+    lastLap: -1,
+    bestLap: -1,
+    box: -1,
+    halted: false,
+    note: '',
+    noteId: 0,
+    paused: false,
+    faults: 0,
+    knocked: 0,
+    slalom: 0,
+    falls: 0,
   };
 }
 

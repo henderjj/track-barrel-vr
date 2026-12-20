@@ -22,7 +22,17 @@ import { ENEMY_GUNS, parseShot, resolveShot, type TankTarget } from '../src/sim/
 import { DAMAGED_PULL, STALL_CAUSES, startEngine } from '../src/sim/engine.js';
 import { decodeTankState, encodeTankState, TANK_STATE_BYTES } from '../src/net/tank-codec.js';
 import { rng } from '../src/sim/random.js';
-import { COOLANT_IDLE, coolantTarget, createControls, createTankDrive, type DriverControls, LEAK_HEAT, stepDrive, stepEngineGauges, type TankDrive } from '../src/sim/tank-drive.js';
+import {
+  COOLANT_IDLE,
+  coolantTarget,
+  createControls,
+  createTankDrive,
+  type DriverControls,
+  LEAK_HEAT,
+  stepDrive,
+  stepEngineGauges,
+  type TankDrive,
+} from '../src/sim/tank-drive.js';
 import { groundHeight } from '../src/sim/terrain.js';
 
 const DT = 1 / 30;
@@ -77,7 +87,8 @@ describe('the tank damage model (F3.4)', () => {
   });
 
   it('finds where a shell strikes: hull or turret, front, side, rear, or the running gear', () => {
-    const at = (bearing: number, h: number, turret = 0, along = 0) => hitZone(shell(bearing, h).from, shell(bearing, h, 300, along).to, pose(turret));
+    const at = (bearing: number, h: number, turret = 0, along = 0) =>
+      hitZone(shell(bearing, h).from, shell(bearing, h, 300, along).to, pose(turret));
     expect(at(0, 1.2).zone).toBe('hull-front');
     expect(at(0, 2.3).zone).toBe('turret-front');
     expect(at(Math.PI, 1.2).zone).toBe('hull-rear');
@@ -109,7 +120,8 @@ describe('the tank damage model (F3.4)', () => {
   it('hits what is where it got in: the engine from behind, the driver in front, the gunner and the traverse in the turret, a track low on the side', () => {
     const effects = (s: ReturnType<typeof shell>, n = 300) => {
       const seen = new Map<string, number>();
-      for (let k = 0; k < n; k++) for (const e of resolveDamage(s.from, s.to, 200, pose(), rng(500 + k)).effects) seen.set(e, (seen.get(e) ?? 0) + 1);
+      for (let k = 0; k < n; k++)
+        for (const e of resolveDamage(s.from, s.to, 200, pose(), rng(500 + k)).effects) seen.set(e, (seen.get(e) ?? 0) + 1);
       return seen;
     };
     expect(effects(shell(Math.PI, 1.2)).get('engine')).toBe(300);
@@ -152,10 +164,18 @@ describe('the tank damage model (F3.4)', () => {
   });
 
   it('says what a hit did', () => {
-    expect(hitLine({ zone: 'hull-front', through: false, armour: 91, pen: 80, effects: [], right: false })).toBe('Bounced off the front plate');
-    expect(hitLine({ zone: 'hull-side', through: true, armour: 38, pen: 110, effects: ['engine'], right: true })).toBe('Through the right side: engine hit');
-    expect(hitLine({ zone: 'turret-front', through: true, armour: 88, pen: 110, effects: [], right: false })).toBe('Through the turret front: no one hurt');
-    expect(hitLine({ zone: 'running-gear', through: true, armour: 0, pen: 0, effects: ['left-track'], right: false })).toBe('Struck the left running gear: the track is broken');
+    expect(hitLine({ zone: 'hull-front', through: false, armour: 91, pen: 80, effects: [], right: false })).toBe(
+      'Bounced off the front plate',
+    );
+    expect(hitLine({ zone: 'hull-side', through: true, armour: 38, pen: 110, effects: ['engine'], right: true })).toBe(
+      'Through the right side: engine hit',
+    );
+    expect(hitLine({ zone: 'turret-front', through: true, armour: 88, pen: 110, effects: [], right: false })).toBe(
+      'Through the turret front: no one hurt',
+    );
+    expect(hitLine({ zone: 'running-gear', through: true, armour: 0, pen: 0, effects: ['left-track'], right: false })).toBe(
+      'Struck the left running gear: the track is broken',
+    );
   });
 
   it('holds a broken-down tank: an immobilised one stays put, a damaged engine pulls less and runs hot, a knocked-out one stops and will not start', () => {
@@ -236,7 +256,13 @@ describe('the tank damage model (F3.4)', () => {
     const tank: TankTarget = { x: 0, ground: groundHeight(0, ENEMY_GUNS[0].meetZ), z: ENEMY_GUNS[0].meetZ, heading: 0, speed: 0 };
     const shot = resolveShot(0, tank, 2, rng(1));
     shot.hit = true;
-    shot.damage = resolveDamage(shot.from, shot.to, shot.range, { x: tank.x, z: tank.z, ground: tank.ground, heading: 0, turretYaw: 0 }, rng(2));
+    shot.damage = resolveDamage(
+      shot.from,
+      shot.to,
+      shot.range,
+      { x: tank.x, z: tank.z, ground: tank.ground, heading: 0, turretYaw: 0 },
+      rng(2),
+    );
     expect(parseShot(JSON.parse(JSON.stringify({ t: 'enemy-shot', ...shot })))).toEqual(shot);
     // Gun A is on the left at 10 o'clock: its hits strike the left side or the front.
     expect(['hull-side', 'hull-front', 'turret-side', 'turret-front', 'running-gear']).toContain(shot.damage.zone);

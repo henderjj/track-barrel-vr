@@ -424,7 +424,11 @@ export class Troop {
   /** What enemy `e` sees of ally `k`, how far it has got to spotting it, and whether it is laying on it (tests and the hook). */
   foeSees(e: number, k: number): { view: TankView; spot: number; tracking: boolean } {
     const i = e * MAX_ALLIES + k;
-    return { view: VIEWS[this.foeView[i] ?? 0], spot: this.foeSpot[i] ?? 0, tracking: this.foeTarget[e] === k && this.foeTracking[e] === 1 };
+    return {
+      view: VIEWS[this.foeView[i] ?? 0],
+      spot: this.foeSpot[i] ?? 0,
+      tracking: this.foeTarget[e] === k && this.foeTracking[e] === 1,
+    };
   }
 
   /** The ally enemy `e` is laying on (-1 none). */
@@ -756,7 +760,11 @@ export class Troop {
         if (facing > Math.cos(ALLY.frontArc) && range > ALLY.bounceRange && this.random() < ALLY.bounceChance) result = 'bounce';
       }
     }
-    const from: Vec3 = [u.x + Math.sin(u.heading + u.turret) * -ALLY.muzzleAhead, driveHeight(u.x, u.z) + ALLY.muzzleHeight, u.z + Math.cos(u.heading + u.turret) * -ALLY.muzzleAhead];
+    const from: Vec3 = [
+      u.x + Math.sin(u.heading + u.turret) * -ALLY.muzzleAhead,
+      driveHeight(u.x, u.z) + ALLY.muzzleHeight,
+      u.z + Math.cos(u.heading + u.turret) * -ALLY.muzzleAhead,
+    ];
     const to: Vec3 = [0, 0, 0];
     if (hit) {
       const near = Math.min(halfWidth, 1.4);
@@ -879,7 +887,17 @@ export class Troop {
     }
     this.foeShots[e]++;
     this.foeFiredAgo[e] = 0;
-    const out: UnitShot = { side: 'enemy', by: e, at: k, from: shot.from, to: shot.to, hit: shot.hit, result, flight: shot.flight, range: shot.range };
+    const out: UnitShot = {
+      side: 'enemy',
+      by: e,
+      at: k,
+      from: shot.from,
+      to: shot.to,
+      hit: shot.hit,
+      result,
+      flight: shot.flight,
+      range: shot.range,
+    };
     this.send(out);
     return out;
   }
@@ -1089,7 +1107,9 @@ export function parseTroop(raw: unknown): TroopShared | null {
   return {
     on: e.on,
     skill: ALLY_SKILLS.includes(e.skill as AllySkill) ? (e.skill as AllySkill) : 'regular',
-    names: Array.from({ length: n }, (_, k) => (typeof (e.names as unknown[])[k] === 'string' ? ((e.names as unknown[])[k] as string) : ALLY_NAMES[k])),
+    names: Array.from({ length: n }, (_, k) =>
+      typeof (e.names as unknown[])[k] === 'string' ? ((e.names as unknown[])[k] as string) : ALLY_NAMES[k],
+    ),
     alive: Array.from({ length: n }, (_, k) => alive[k] !== false),
     immobile: Array.from({ length: n }, (_, k) => immobile[k] === true),
     kills: Array.from({ length: n }, (_, k) => (typeof kills[k] === 'number' ? (kills[k] as number) : 0)),
@@ -1105,8 +1125,10 @@ export function parseUnitShot(raw: unknown): UnitShot | null {
   const index = (v: unknown, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < max;
   if (e?.side !== 'ally' && e?.side !== 'enemy') return null;
   const ally = e.side === 'ally';
-  if (!index(e.by, ally ? MAX_ALLIES : ENEMY_COUNT) || !index(e.at, ally ? ENEMY_COUNT : MAX_ALLIES) || !vec(e.from) || !vec(e.to)) return null;
-  if (typeof e.hit !== 'boolean' || typeof e.flight !== 'number' || !['miss', 'bounce', 'out', 'tracked'].includes(e.result as string)) return null;
+  if (!index(e.by, ally ? MAX_ALLIES : ENEMY_COUNT) || !index(e.at, ally ? ENEMY_COUNT : MAX_ALLIES) || !vec(e.from) || !vec(e.to))
+    return null;
+  if (typeof e.hit !== 'boolean' || typeof e.flight !== 'number' || !['miss', 'bounce', 'out', 'tracked'].includes(e.result as string))
+    return null;
   return {
     side: e.side,
     by: e.by as number,

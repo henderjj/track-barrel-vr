@@ -32,7 +32,13 @@ import { createGunnerInput, createTurretState, keepOutOf, MAX_ELEVATION, MUZZLE_
 import { MAX_RPM } from '../src/sim/tank-drive.js';
 
 const DEG = Math.PI / 180;
-const hand = (x: number, y: number, z: number): HandInput => ({ fist: [x, y, z], across: [1, 0, 0], tip: null, trigger: 0, tracked: false });
+const hand = (x: number, y: number, z: number): HandInput => ({
+  fist: [x, y, z],
+  across: [1, 0, 0],
+  tip: null,
+  trigger: 0,
+  tracked: false,
+});
 
 describe('the convoy position (docs/convoy-seat.md)', () => {
   it('puts the eyes 2 cm over the roof, in the middle of the hatch', () => {
@@ -186,7 +192,10 @@ describe('the convoy grips', () => {
     const onGrip = hand(convoyAt[0], convoyAt[1], convoyAt[2]);
     expect(convoy.reach(1, onGrip)).toBeLessThan(0.01);
     expect(convoy.reach(1, hand(plainAt[0], plainAt[1], plainAt[2]))).toBeGreaterThan(0.2);
-    for (const [lever, at] of [[plain, plainAt], [convoy, convoyAt]] as const) {
+    for (const [lever, at] of [
+      [plain, plainAt],
+      [convoy, convoyAt],
+    ] as const) {
       expect(lever.grab(1, hand(at[0], at[1], at[2]))).toBe(true);
       for (let i = 1; i <= 30; i++) lever.update(1 / 60, [null, hand(at[0], at[1], at[2] + 0.1 * (i / 30))]);
     }
@@ -237,7 +246,9 @@ describe('the gun stop while the driver is head out', () => {
     for (const yaw of [GUN_STOP.from - 0.2 * DEG, GUN_STOP.to + 0.2 * DEG, 0, -30 * DEG]) {
       for (const head of heads()) {
         for (const elevation of [0, MAX_ELEVATION / 2, MAX_ELEVATION]) {
-          expect(barrelGap(head, yaw, elevation) - HEAD.radius - GUN.barrelRadius, `${(yaw / DEG).toFixed(1)}°`).toBeGreaterThan(GUN_STOP_MARGIN - 0.005);
+          expect(barrelGap(head, yaw, elevation) - HEAD.radius - GUN.barrelRadius, `${(yaw / DEG).toFixed(1)}°`).toBeGreaterThan(
+            GUN_STOP_MARGIN - 0.005,
+          );
         }
       }
     }

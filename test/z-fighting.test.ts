@@ -1,20 +1,22 @@
-import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from '@iwsdk/core';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  type Object3D,
+  Quaternion,
+  type SkinnedMesh,
+  Vector3,
+} from '@iwsdk/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as cabin from '../src/scene-assets/cabin.scene-asset.js';
 import * as ride from '../src/scene-assets/ride.scene-asset.js';
 import * as loading from '../src/scene-assets/loading.scene-asset.js';
 import * as smoke from '../src/scene-assets/smoke.scene-asset.js';
 import { AMMO_KINDS, MIXED_RACK } from '../src/sim/ammo.js';
-import {
-  BREECH_MOUTH,
-  casingRest,
-  CASINGS_KEPT,
-  LEVER_CLOSED,
-  LEVER_PIVOT,
-  RACK_SLOTS,
-  RECOIL,
-  SHELL_LENGTH,
-} from '../src/sim/loading.js';
+import { BREECH_MOUTH, casingRest, CASINGS_KEPT, LEVER_CLOSED, LEVER_PIVOT, RACK_SLOTS, RECOIL, SHELL_LENGTH } from '../src/sim/loading.js';
 import { mergeParts } from '../src/scene-assets/lowpoly.js';
 import { markerParts, targetParts } from '../src/scene-assets/range.scene-asset.js';
 import { MARKER_RANGES, RANGE_TARGETS } from '../src/sim/range.js';
@@ -91,7 +93,12 @@ function posedCopy(root: Object3D): Mesh {
 }
 
 function expectNone(objects: Object3D[], gap: number, ignore?: (at: Vector3, n: Vector3) => boolean): void {
-  const found = coplanarOverlaps(objects.flatMap((o) => trianglesOf(o)), gap, 2e-5, ignore);
+  const found = coplanarOverlaps(
+    objects.flatMap((o) => trianglesOf(o)),
+    gap,
+    2e-5,
+    ignore,
+  );
   expect(found.length, `faces sharing a plane:\n${describeOverlaps(found)}`).toBe(0);
 }
 
@@ -186,14 +193,19 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
-  it('on the callout cards (F2.6): the driver\'s on the hull\'s left wall, the gunner\'s on the turret\'s front wall as it turns, the gun at both ends of its elevation', async () => {
+  it("on the callout cards (F2.6): the driver's on the hull's left wall, the gunner's on the turret's front wall as it turns, the gun at both ends of its elevation", async () => {
     const card = await import('../src/scene-assets/callout-card.scene-asset.js');
     const { CARDS } = await import('../src/sim/callout-card.js');
     const hull = cabin.createHull();
     hull.add(card.createCalloutCard(CARDS.driver));
     hull.updateMatrixWorld(true);
     expectNone([card.createCalloutCard(CARDS.driver)], CABIN_GAP);
-    for (const [yaw, elevation] of [[0, MIN_ELEVATION], [Math.PI / 2, MAX_ELEVATION], [Math.PI, 0], [-Math.PI / 3, 0]]) {
+    for (const [yaw, elevation] of [
+      [0, MIN_ELEVATION],
+      [Math.PI / 2, MAX_ELEVATION],
+      [Math.PI, 0],
+      [-Math.PI / 3, 0],
+    ]) {
       const turret = turretWith(yaw, elevation, 0);
       turret.add(card.createCalloutCard(CARDS.gunner));
       turret.updateMatrixWorld(true);
@@ -208,7 +220,12 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     hull.add(board.createCrewBoard(BOARDS.driver));
     hull.updateMatrixWorld(true);
     expectNone([board.createCrewBoard(BOARDS.driver)], CABIN_GAP);
-    for (const [yaw, elevation] of [[0, MIN_ELEVATION], [Math.PI / 2, MAX_ELEVATION], [Math.PI, 0], [-Math.PI / 3, 0]]) {
+    for (const [yaw, elevation] of [
+      [0, MIN_ELEVATION],
+      [Math.PI / 2, MAX_ELEVATION],
+      [Math.PI, 0],
+      [-Math.PI / 3, 0],
+    ]) {
       const turret = turretWith(yaw, elevation, 0);
       turret.add(board.createCrewBoard(BOARDS.gunner));
       turret.updateMatrixWorld(true);
@@ -277,7 +294,12 @@ describe('no faces that flicker through each other (z-fighting)', () => {
 
   it("in the turret: the gun at each end of its elevation, and the gunner's controls turned (F1.8)", () => {
     const hull = cabin.createHull();
-    for (const [elevation, turn] of [[MIN_ELEVATION, 0], [MAX_ELEVATION, 1.3], [0.05, -2.2], [-0.1, Math.PI]]) {
+    for (const [elevation, turn] of [
+      [MIN_ELEVATION, 0],
+      [MAX_ELEVATION, 1.3],
+      [0.05, -2.2],
+      [-0.1, Math.PI],
+    ]) {
       expectNone([hull, turretWith(0.3, elevation, turn)], CABIN_GAP);
     }
   });
@@ -285,7 +307,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it("on the driver's station (F1.5): its levers at both ends and in their notches, its needles, and the switch strip's caps in and out (F1.17) and its toggles both ways", async () => {
     const { Group } = await import('@iwsdk/core');
     const station = await import('../src/sim/driver-station.js');
-    const { createDialFaceGeometry, createGearReadout, createLamp, createNeedle, createTripCounter, tripCounterCentre } = await import('../src/scene-assets/driver-station.scene-asset.js');
+    const { createDialFaceGeometry, createGearReadout, createLamp, createNeedle, createTripCounter, tripCounterCentre } =
+      await import('../src/scene-assets/driver-station.scene-asset.js');
     const fittings = await import('../src/sim/interior-fittings.js');
     const { createClutchPushRod, createPedal } = await import('../src/scene-assets/interior-fittings.js');
     const hull = cabin.createHull();
@@ -607,7 +630,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([mesh(mergeParts(parts), 'Course')], WORLD_GAP);
   });
 
-  it('on the biathlon\'s driving challenge (F5.3d): the bridge, the water, a slalom post standing and knocked over, and all of them on the course', async () => {
+  it("on the biathlon's driving challenge (F5.3d): the bridge, the water, a slalom post standing and knocked over, and all of them on the course", async () => {
     // On the biathlon ground, the course's own map (F5.13).
     useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
@@ -628,11 +651,14 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       post.updateMatrixWorld(true);
       return post;
     });
-    const tracks = mesh(mergeParts([...course.trackParts().map((p) => p.part), ...course.courseFixtureParts().flatMap((p) => p.parts)]), 'Course');
+    const tracks = mesh(
+      mergeParts([...course.trackParts().map((p) => p.part), ...course.courseFixtureParts().flatMap((p) => p.parts)]),
+      'Course',
+    );
     expectNone([tracks, ...posts], WORLD_GAP);
   });
 
-  it('on the biathlon course\'s road signs: each on its own, and all of them on the course', async () => {
+  it("on the biathlon course's road signs: each on its own, and all of them on the course", async () => {
     const course = await import('../src/scene-assets/course.scene-asset.js');
     const { COURSE_SIGNS } = await import('../src/sim/course-signs.js');
     for (const kind of ['ford', 'mud', 'penalty', 'chevron', 'slalom'] as const) {
@@ -643,7 +669,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([mesh(mergeParts(COURSE_SIGNS.flatMap((sign) => course.signParts(sign))), 'Signs'), labels], WORLD_GAP);
   });
 
-  it('on the range run\'s hit flags (F1.11), on their own and raised beside each target on the ground', async () => {
+  it("on the range run's hit flags (F1.11), on their own and raised beside each target on the ground", async () => {
     const run = await import('../src/scene-assets/range-run.scene-asset.js');
     const { hitFlagFoot, hitFlagYaw } = await import('../src/sim/range-run.js');
     const { groundHeight } = await import('../src/sim/terrain.js');
@@ -723,7 +749,8 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   });
 
   it("on capture the flag's masts with their flags and rings, the ring filled as it is taken, and each team's pennant and dropped flag with its ring of stakes (F5.22, docs/ctf-zone.md)", async () => {
-    const { createDropRing, createDroppedFlag, createMast, createMastFlag, createPennant, createRingFill } = await import('../src/scene-assets/ctf-flag.scene-asset.js');
+    const { createDropRing, createDroppedFlag, createMast, createMastFlag, createPennant, createRingFill } =
+      await import('../src/scene-assets/ctf-flag.scene-asset.js');
     for (const team of [0, 1]) {
       expectNone([createMast(team), createMastFlag(team), createRingFill(team)], WORLD_GAP);
       expectNone([createPennant(team)], WORLD_GAP);
@@ -808,7 +835,15 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     const poses = [
       { lever: NOTCHED_LEVER.min, crank: 0, wheel: 0, twist: -TWIST.max, yoke: 0, button: 0, switch: 0 },
       { lever: 0, crank: 50 * DEG, wheel: 100 * DEG, twist: 0, yoke: 35 * DEG, button: BUTTON.travel, switch: SWITCH.travel / 2 },
-      { lever: NOTCHED_LEVER.max, crank: 200 * DEG, wheel: -170 * DEG, twist: TWIST.max, yoke: 90 * DEG, button: BUTTON.travel / 2, switch: SWITCH.travel },
+      {
+        lever: NOTCHED_LEVER.max,
+        crank: 200 * DEG,
+        wheel: -170 * DEG,
+        twist: TWIST.max,
+        yoke: 90 * DEG,
+        button: BUTTON.travel / 2,
+        switch: SWITCH.travel,
+      },
       { lever: 12 * DEG, crank: -95 * DEG, wheel: 7 * DEG, twist: 17 * DEG, yoke: -150 * DEG, button: 0, switch: 0 },
     ];
     for (const pose of poses) {
@@ -857,7 +892,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
-  it('in the riding spike\'s hull and turret, open and closed, with the turret turned', () => {
+  it("in the riding spike's hull and turret, open and closed, with the turret turned", () => {
     const turned = (mesh: Object3D, angle: number) => {
       mesh.rotation.y = angle;
       mesh.position.set(0, 0, 0.1);
@@ -866,11 +901,19 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     };
     for (const angle of [0, 0.7, Math.PI / 2]) {
       expectNone([ride.createRideHull(), turned(ride.createRideTurret(), angle), turned(ride.createRideTurretOpen(), angle)], CABIN_GAP);
-      expectNone([ride.createRideHull(), ride.createRideHullRoof(), turned(ride.createRideTurret(), angle), turned(ride.createRideTurretClosed(), angle)], CABIN_GAP);
+      expectNone(
+        [
+          ride.createRideHull(),
+          ride.createRideHullRoof(),
+          turned(ride.createRideTurret(), angle),
+          turned(ride.createRideTurretClosed(), angle),
+        ],
+        CABIN_GAP,
+      );
     }
   });
 
-  it('on the riding spike\'s ground and trees', () => {
+  it("on the riding spike's ground and trees", () => {
     expectNone([ride.createRideGround()], WORLD_GAP);
     // One tree, as each instance draws it.
     expectNone([ride.createRideTrees()], WORLD_GAP);
@@ -879,15 +922,21 @@ describe('no faces that flicker through each other (z-fighting)', () => {
   it('catches two boxes painted different colours sharing a face', async () => {
     const { BoxGeometry } = await import('@iwsdk/core');
     const { mergeParts } = await import('../src/scene-assets/lowpoly.js');
-    const flush = mesh(mergeParts([
-      { geometry: new BoxGeometry(1, 0.1, 1), color: 0x804020, position: [0, -0.05, 0] },
-      { geometry: new BoxGeometry(0.2, 0.1, 0.2), color: 0x202020, position: [0, -0.05, 0] },
-    ]), 'flush');
+    const flush = mesh(
+      mergeParts([
+        { geometry: new BoxGeometry(1, 0.1, 1), color: 0x804020, position: [0, -0.05, 0] },
+        { geometry: new BoxGeometry(0.2, 0.1, 0.2), color: 0x202020, position: [0, -0.05, 0] },
+      ]),
+      'flush',
+    );
     expect(coplanarOverlaps(trianglesOf(flush), CABIN_GAP).length).toBeGreaterThan(0);
-    const proud = mesh(mergeParts([
-      { geometry: new BoxGeometry(1, 0.1, 1), color: 0x804020, position: [0, -0.05, 0] },
-      { geometry: new BoxGeometry(0.2, 0.108, 0.2), color: 0x202020, position: [0, -0.05, 0] },
-    ]), 'proud');
+    const proud = mesh(
+      mergeParts([
+        { geometry: new BoxGeometry(1, 0.1, 1), color: 0x804020, position: [0, -0.05, 0] },
+        { geometry: new BoxGeometry(0.2, 0.108, 0.2), color: 0x202020, position: [0, -0.05, 0] },
+      ]),
+      'proud',
+    );
     expect(coplanarOverlaps(trianglesOf(proud), CABIN_GAP).length).toBe(0);
   });
 });

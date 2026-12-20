@@ -25,7 +25,7 @@ import {
   SWAP_WAIT_SECONDS,
   TURRET,
 } from '../src/sim/cabin.js';
-import {  MAX_EYE_RAISE } from '../src/sim/body-height.js';
+import { MAX_EYE_RAISE } from '../src/sim/body-height.js';
 import { parseSettings } from '../src/settings.js';
 
 const v3 = (): [number, number, number] => [0, 0, 0];
@@ -44,7 +44,7 @@ function boxCorners(id: 'driver' | 'gunner', turretYaw: number): [number, number
 }
 
 describe('the cabin', () => {
-  it('lets the eyes come up to the walls, the fade starting EYE_CLEARANCE from them (John\'s headset check, 2026-10-31)', () => {
+  it("lets the eyes come up to the walls, the fade starting EYE_CLEARANCE from them (John's headset check, 2026-10-31)", () => {
     const e = 1e-9;
     for (const p of boxCorners('driver', 0)) {
       expect(Math.abs(p[0])).toBeLessThanOrEqual(HULL.halfWidth - EYE_CLEARANCE + e);
@@ -73,7 +73,7 @@ describe('the cabin', () => {
     expect(Math.abs(SIGHT_EYEPIECE[0] - g.eye[0])).toBeLessThan(g.headBox[0]);
   });
 
-  it('puts the gunner\'s seat in the turret basket, turning with it', () => {
+  it("puts the gunner's seat in the turret basket, turning with it", () => {
     const gunner = SEATS.gunner;
     expect(Math.hypot(gunner.eye[0], gunner.eye[2])).toBeLessThan(TURRET.basketRadius);
     expect(gunner.floorY).toBe(TURRET.basketFloor);
@@ -138,7 +138,7 @@ describe('keeping the head in the seat', () => {
     expect(out[1]).toBeCloseTo(0.05, 9);
   });
 
-  it('measures the gunner\'s head back the right way with the turret turned', () => {
+  it("measures the gunner's head back the right way with the turret turned", () => {
     const seat = SEATS.gunner;
     const yaw = Math.PI / 2;
     // 0.1 m past the box's front edge, in turret space.
@@ -160,11 +160,15 @@ describe('keeping the head in the seat', () => {
 });
 
 describe('placing a player in a seat', () => {
-  it('puts the eyes on the eye point, facing the seat\'s way, wherever they stand in their room', () => {
+  it("puts the eyes on the eye point, facing the seat's way, wherever they stand in their room", () => {
     const place: RigPlace = { x: 0, z: 0, yaw: 0 };
     for (const id of SEAT_IDS) {
       for (const turretYaw of [0, 0.9]) {
-        for (const [hx, hz, headYaw] of [[0, 0, 0], [0.6, -0.8, 1.2], [-1.1, 0.4, -2.5]]) {
+        for (const [hx, hz, headYaw] of [
+          [0, 0, 0],
+          [0.6, -0.8, 1.2],
+          [-1.1, 0.4, -2.5],
+        ]) {
           placeInSeat(SEATS[id], turretYaw, hx, hz, headYaw, place);
           const rig = new Object3D();
           rig.position.set(place.x, 0, place.z);
@@ -201,7 +205,7 @@ describe('standing outside the tank at HQ', () => {
     return { fx, fz, right };
   };
 
-  it('stands each seat\'s player off the tank\'s front corner, clear of the hull and of each other', () => {
+  it("stands each seat's player off the tank's front corner, clear of the hull and of each other", () => {
     const driver = outsideSpot('driver', { ...place });
     const gunner = outsideSpot('gunner', { ...place });
     expect(driver.x).toBeLessThan(0);
@@ -225,7 +229,11 @@ describe('standing outside the tank at HQ', () => {
 
   it('puts the tracked head on the spot, facing its way, wherever they stand in their room', () => {
     const spot = outsideSpot('driver', { ...place });
-    for (const [hx, hz, headYaw] of [[0, 0, 0], [0.6, -0.8, 1.2], [-1.1, 0.4, -2.5]]) {
+    for (const [hx, hz, headYaw] of [
+      [0, 0, 0],
+      [0.6, -0.8, 1.2],
+      [-1.1, 0.4, -2.5],
+    ]) {
       placeHead(spot.x, spot.z, spot.yaw, hx, hz, headYaw, place);
       const rig = new Object3D();
       rig.position.set(place.x, 0, place.z);
@@ -265,7 +273,7 @@ describe('sharing the seats', () => {
 describe('the head under the roof (F1.2)', () => {
   const roofOf = (id: 'driver' | 'gunner') => (id === 'driver' ? HULL.roof : TURRET.roof);
 
-  it('lets the eyes rise to EYE_CLEARANCE under each seat\'s roof before the view fades', () => {
+  it("lets the eyes rise to EYE_CLEARANCE under each seat's roof before the view fades", () => {
     for (const id of SEAT_IDS) {
       const seat = SEATS[id];
       expect(seat.eye[1] + seat.headUp).toBeCloseTo(roofOf(id) - EYE_CLEARANCE, 6);

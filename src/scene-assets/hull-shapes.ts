@@ -155,7 +155,14 @@ export function shell(plan: readonly (readonly [number, number])[], rings: reado
  * rounded with `frontCorner` and its rear ones with `rearCorner`, each in
  * `steps` straight pieces.
  */
-export function roundedPlan(half: number, front: number, rear: number, frontCorner: number, rearCorner: number, steps = 4): [number, number][] {
+export function roundedPlan(
+  half: number,
+  front: number,
+  rear: number,
+  frontCorner: number,
+  rearCorner: number,
+  steps = 4,
+): [number, number][] {
   const points: [number, number][] = [];
   const corners: [number, number, number, number][] = [
     // Corner middle (x, z), radius, starting angle.

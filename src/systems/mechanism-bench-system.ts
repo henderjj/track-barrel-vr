@@ -22,18 +22,7 @@ import {
   SCREEN_GAP,
 } from '../scene-assets/mechanism.scene-asset.js';
 import { Button, Lever, type Mechanism, MechEvent, TwistGrip, Wheel, Yoke } from '../sim/mechanism.js';
-import {
-  BENCH,
-  BUTTON,
-  type BenchControl,
-  CRANK,
-  HANDWHEEL,
-  MOUNTS,
-  NOTCHED_LEVER,
-  SWITCH,
-  TWIST,
-  YOKE,
-} from '../sim/mechanism-bench.js';
+import { BENCH, BUTTON, type BenchControl, CRANK, HANDWHEEL, MOUNTS, NOTCHED_LEVER, SWITCH, TWIST, YOKE } from '../sim/mechanism-bench.js';
 import { HoldKind } from './hand-lock.js';
 import { addControl, type Control, letGo } from './mechanism-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
@@ -106,8 +95,13 @@ export class MechanismBenchSystem extends createSystem({}) {
   init(): void {
     this.root.add(createBench());
     const mechs: Record<BenchControl, Mechanism> = {
-      lever: this.lever, crank: this.crank, wheel: this.wheel, twist: this.twist,
-      yoke: this.yoke, button: this.button, switch: this.switch,
+      lever: this.lever,
+      crank: this.crank,
+      wheel: this.wheel,
+      twist: this.twist,
+      yoke: this.yoke,
+      button: this.button,
+      switch: this.switch,
     };
     const meshes: Record<BenchControl, Object3D> = {
       lever: createLever(NOTCHED_LEVER),
@@ -148,11 +142,15 @@ export class MechanismBenchSystem extends createSystem({}) {
 
     const self = this;
     const debug: BenchDebug = {
-      get shown() { return requested === 'show' || (requested === null && self.root.visible); },
+      get shown() {
+        return requested === 'show' || (requested === null && self.root.visible);
+      },
       show: showMechanismBench,
       hide: hideMechanismBench,
       lines: () => [...this.lines],
-      get pulls() { return self.pulls; },
+      get pulls() {
+        return self.pulls;
+      },
       names,
     };
     (window as unknown as { __bench: BenchDebug }).__bench = debug;
@@ -179,14 +177,22 @@ export class MechanismBenchSystem extends createSystem({}) {
   private moved(key: BenchControl, events: number): void {
     const part = this.parts[key];
     switch (key) {
-      case 'lever': part.rotation.x = -this.lever.angle; break;
-      case 'crank': part.rotation.z = this.crank.angle; break;
-      case 'wheel': part.rotation.z = this.wheel.angle; break;
+      case 'lever':
+        part.rotation.x = -this.lever.angle;
+        break;
+      case 'crank':
+        part.rotation.z = this.crank.angle;
+        break;
+      case 'wheel':
+        part.rotation.z = this.wheel.angle;
+        break;
       case 'twist':
         part.rotation.y = this.twist.angle;
         if (events & MechEvent.Press) this.pulls++;
         break;
-      case 'yoke': part.rotation.y = this.yoke.angle; break;
+      case 'yoke':
+        part.rotation.y = this.yoke.angle;
+        break;
       case 'button':
       case 'switch': {
         const b = key === 'button' ? this.button : this.switch;
@@ -245,10 +251,7 @@ export class MechanismBenchSystem extends createSystem({}) {
     this.texture = new CanvasTexture(canvas);
     this.texture.colorSpace = SRGBColorSpace;
     const { board } = BENCH;
-    const screen = new Mesh(
-      new PlaneGeometry(board.width, board.height),
-      new MeshBasicMaterial({ map: this.texture, toneMapped: false }),
-    );
+    const screen = new Mesh(new PlaneGeometry(board.width, board.height), new MeshBasicMaterial({ map: this.texture, toneMapped: false }));
     screen.name = 'Mechanism Board';
     screen.position.set(0, board.y + Math.sin(board.tilt) * SCREEN_GAP, board.z + Math.cos(board.tilt) * SCREEN_GAP);
     screen.rotation.x = -board.tilt;

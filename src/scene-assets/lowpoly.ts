@@ -1,13 +1,4 @@
-import {
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  CylinderGeometry,
-  Euler,
-  Matrix4,
-  Quaternion,
-  Vector3,
-} from '@iwsdk/core';
+import { BufferAttribute, BufferGeometry, Color, CylinderGeometry, Euler, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 
 /**
  * Helpers for building flat-shaded, vertex-coloured low-poly geometry and

@@ -20,7 +20,20 @@ import {
 import { AI_TARGETS, COURSE_TARGET_FIRST, targetFaces } from '../src/sim/ballistics.js';
 import { BotDriver, createDriveWish, RACE_LOOP_FIRST, RACE_ROUTE } from '../src/sim/crew-bot.js';
 import { COURSE, COURSE_START, COURSE_TARGETS, CourseProgress, distanceToTrack, LINE_RANGE_SPAN, LINE_RANGES } from '../src/sim/course.js';
-import { clockLines, type CourseFeed, createRunSnapshot, formatRunTime, LINE_RESET, MISS_LANDS, RangeRun, readRunEvent, RUN_COUNTDOWN, runEvent, runLine, runSign } from '../src/sim/range-run.js';
+import {
+  clockLines,
+  type CourseFeed,
+  createRunSnapshot,
+  formatRunTime,
+  LINE_RESET,
+  MISS_LANDS,
+  RangeRun,
+  readRunEvent,
+  RUN_COUNTDOWN,
+  runEvent,
+  runLine,
+  runSign,
+} from '../src/sim/range-run.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';

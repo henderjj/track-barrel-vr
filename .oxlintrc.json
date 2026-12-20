@@ -19,7 +19,12 @@
     "no-restricted-imports": [
       "error",
       {
-        "paths": [{ "name": "three", "message": "Import Three.js from '@iwsdk/core', which re-exports it: a second copy of three breaks instanceof checks (AGENTS.md)." }],
+        "paths": [
+          {
+            "name": "three",
+            "message": "Import Three.js from '@iwsdk/core', which re-exports it: a second copy of three breaks instanceof checks (AGENTS.md)."
+          }
+        ],
         "patterns": [
           {
             "group": ["three/**"],

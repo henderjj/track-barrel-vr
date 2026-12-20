@@ -104,7 +104,9 @@ export class ObjectBuffer {
    */
   private flightFit(newest: number, gravity: readonly number[]): boolean {
     const tn = this.times[newest];
-    let n = 0, st = 0, stt = 0;
+    let n = 0,
+      st = 0,
+      stt = 0;
     const sp = this.sums;
     sp.fill(0);
     for (let i = 0; i < this.count; i++) {
@@ -115,10 +117,18 @@ export class ObjectBuffer {
       }
       const g = 0.5 * dt * dt;
       const p = this.poses[k];
-      const x = p.px - gravity[0] * g, y = p.py - gravity[1] * g, z = p.pz - gravity[2] * g;
-      n++; st += dt; stt += dt * dt;
-      sp[0] += x; sp[1] += y; sp[2] += z;
-      sp[3] += dt * x; sp[4] += dt * y; sp[5] += dt * z;
+      const x = p.px - gravity[0] * g,
+        y = p.py - gravity[1] * g,
+        z = p.pz - gravity[2] * g;
+      n++;
+      st += dt;
+      stt += dt * dt;
+      sp[0] += x;
+      sp[1] += y;
+      sp[2] += z;
+      sp[3] += dt * x;
+      sp[4] += dt * y;
+      sp[5] += dt * z;
     }
     const denom = n * stt - st * st;
     if (n < 3 || denom <= 1e-12) {

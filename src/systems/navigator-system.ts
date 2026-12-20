@@ -4,7 +4,21 @@ import { FIELD_MAP, gridRef } from '../sim/field-map.js';
 import { NAV_PLACES, navDone } from '../sim/nav-course.js';
 import { onMap } from '../sim/map-marks.js';
 import { planPath } from '../sim/nav-path.js';
-import { goOrder, type GotoEvent, HEADING_EVERY, headingOrder, legBetween, legEnd, legLabel, legOrder, navTouch, type NavTouches, parseGoto, type SpotFrom, spotFrom } from '../sim/navigator.js';
+import {
+  goOrder,
+  type GotoEvent,
+  HEADING_EVERY,
+  headingOrder,
+  legBetween,
+  legEnd,
+  legLabel,
+  legOrder,
+  navTouch,
+  type NavTouches,
+  parseGoto,
+  type SpotFrom,
+  spotFrom,
+} from '../sim/navigator.js';
 import { settings } from '../settings.js';
 import { onSettingChange } from '../live-settings.js';
 import { botCommanding, botDriving, botGoTo } from './crew-bot-system.js';
@@ -29,7 +43,17 @@ export const navTouchesNow = { touches: 0, touchX: 0, touchZ: 0, orders: 0, orde
 
 interface NavigatorDebug {
   /** The goal as this page has it, the last order given or heard, the headings the crewmate gave, and the sign. */
-  state(): { goal: number[] | null; from: number[] | null; fix: number[] | null; mode: string; lastOrder: string; headings: number; lastHeading: string; sign: string; lastSign: string };
+  state(): {
+    goal: number[] | null;
+    from: number[] | null;
+    fix: number[] | null;
+    mode: string;
+    lastOrder: string;
+    headings: number;
+    lastHeading: string;
+    sign: string;
+    lastSign: string;
+  };
 }
 
 /**

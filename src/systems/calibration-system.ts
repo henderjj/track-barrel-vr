@@ -50,10 +50,18 @@ export class CalibrationSystem extends createSystem({}) {
     };
     const self = this;
     (window as unknown as { __calibration: CalibrationDebug }).__calibration = {
-      get step() { return self.cal.step; },
-      get eye() { return self.cal.eye; },
-      get progress() { return self.cal.progress; },
-      get sign() { return self.sign.visible ? self.signText : ''; },
+      get step() {
+        return self.cal.step;
+      },
+      get eye() {
+        return self.cal.eye;
+      },
+      get progress() {
+        return self.cal.progress;
+      },
+      get sign() {
+        return self.sign.visible ? self.signText : '';
+      },
       start: () => body.calibrate(),
       skip: () => this.skip(),
     };
@@ -135,14 +143,10 @@ export class CalibrationSystem extends createSystem({}) {
     this.drawn = key;
     const lines: [string, string, string] =
       step === 'eyes'
-        ? [
-            body.choice.seated ? 'Sit back as you will play' : 'Stand as you will play',
-            'Look straight ahead and hold still',
-            'A: skip',
-          ]
+        ? [body.choice.seated ? 'Sit back as you will play' : 'Stand as you will play', 'Look straight ahead and hold still', 'A: skip']
         : [
             Number.isFinite(this.cal.eye) ? 'Calibrated' : 'Not calibrated',
-            Number.isFinite(this.cal.eye) ? 'Your eyes are on the seat\'s eye point' : 'Eyes measured as you play',
+            Number.isFinite(this.cal.eye) ? "Your eyes are on the seat's eye point" : 'Eyes measured as you play',
             'Game menu (Y): Calibrate again',
           ];
     const { ctx, width, height } = this.sign;

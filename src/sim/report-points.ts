@@ -44,7 +44,6 @@ export interface ReportRoute {
 export const RP_REACH = 20;
 export const POSITION_REACH = 15;
 
-
 /** A point `d` m up the convoy road, rounded to the metre. */
 function convoyAt(d: number): { x: number; z: number } {
   const p = convoyPoint(d);
@@ -243,7 +242,10 @@ export function catchUpReportRun(s: ReportRun, z: number): void {
 export function marchBriefing(mission: RouteMission): [string, string] {
   const route = ROUTES[mission];
   const last = route.points[route.points.length - 1];
-  const on = route.points.slice(0, -1).map((p) => p.label).join(', ');
+  const on = route.points
+    .slice(0, -1)
+    .map((p) => p.label)
+    .join(', ');
   return [`Approach march: ${route.name}`, `Cross the SL, report ${on}, take up position at ${last.label} (${gridRef(last.x, last.z, 6)})`];
 }
 
@@ -279,7 +281,15 @@ export function reportEvent(s: Readonly<ReportRun>): ReportEvent {
 /** Take the host's run (a guest). False if it isn't one or is older. */
 export function applyReport(s: ReportRun, e: unknown): boolean {
   const o = e as Partial<ReportEvent> | null;
-  if (!o || typeof o.v !== 'number' || typeof o.march !== 'boolean' || typeof o.slAt !== 'number' || typeof o.next !== 'number' || typeof o.time !== 'number') return false;
+  if (
+    !o ||
+    typeof o.v !== 'number' ||
+    typeof o.march !== 'boolean' ||
+    typeof o.slAt !== 'number' ||
+    typeof o.next !== 'number' ||
+    typeof o.time !== 'number'
+  )
+    return false;
   if (o.m !== '' && !(ROUTE_MISSIONS as readonly unknown[]).includes(o.m)) return false;
   if (!Array.isArray(o.times) || !o.times.every((t) => typeof t === 'number' && Number.isFinite(t))) return false;
   if (o.v <= s.v) return false;

@@ -26,7 +26,20 @@ import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
 import { RoadPath, rightOf, type RoadPoint } from '../road-path.js';
 import { SUMMER_DAY } from './looks.js';
-import { block, edgeLine, type MapBridge, type MapDef, type MapEdge, type MapLine, type MapRoad, type MapWater, type MapWood, type Obstacle, type Relief, rock } from './map-def.js';
+import {
+  block,
+  edgeLine,
+  type MapBridge,
+  type MapDef,
+  type MapEdge,
+  type MapLine,
+  type MapRoad,
+  type MapWater,
+  type MapWood,
+  type Obstacle,
+  type Relief,
+  rock,
+} from './map-def.js';
 
 /** The map's side, m. */
 export const ESCORT_MAP_SIZE = 1920;
@@ -159,7 +172,10 @@ export const ESCORT_BRIDGE: MapBridge = { x: BRIDGE_X, z: RIVER.z, alongZ: true,
 const ROADS: readonly MapRoad[] = (() => {
   const out: MapRoad[] = [];
   const atBridge = CONVOY_ROAD.nearest(ESCORT_BRIDGE.x, ESCORT_BRIDGE.z);
-  for (const [from, to] of [[0, atBridge - ESCORT_BRIDGE.length / 2], [atBridge + ESCORT_BRIDGE.length / 2, CONVOY_ROAD.length]]) {
+  for (const [from, to] of [
+    [0, atBridge - ESCORT_BRIDGE.length / 2],
+    [atBridge + ESCORT_BRIDGE.length / 2, CONVOY_ROAD.length],
+  ]) {
     const pts = CONVOY_ROAD.between(from, to);
     for (let k = 1; k < pts.length; k++) out.push({ from: pts[k - 1], to: pts[k], half: ROAD_HALF });
   }
@@ -179,7 +195,13 @@ const WATERS: readonly MapWater[] = (() => {
     const [bx, bz] = RIVER_LINE[k];
     if (bx < -HALF || ax > HALF) continue;
     const pad = WATER_HALF + 2;
-    out.push({ west: Math.max(-HALF, ax), east: Math.min(HALF, bx), north: Math.min(az, bz) - pad, south: Math.max(az, bz) + pad, y: RIVER.water });
+    out.push({
+      west: Math.max(-HALF, ax),
+      east: Math.min(HALF, bx),
+      north: Math.min(az, bz) - pad,
+      south: Math.max(az, bz) + pad,
+      y: RIVER.water,
+    });
   }
   return out;
 })();
@@ -291,8 +313,12 @@ const LONG_WOOD_ROAD = { x: -560, clear: 15 } as const;
  * half, and one in the south-east.
  */
 export const ESCORT_WOODS: readonly MapWood[] = [
-  naturalWood('Long Wood', LONG_WOOD_ROAD.x - 30, 690, 80, 215, 0.05, wobble(11), [{ x: LONG_WOOD_ROAD.x - LONG_WOOD_ROAD.clear, z: 690, out: [1, 0] }]),
-  naturalWood('Long Wood', LONG_WOOD_ROAD.x + 30, 690, 75, 215, -0.04, wobble(12), [{ x: LONG_WOOD_ROAD.x + LONG_WOOD_ROAD.clear, z: 690, out: [-1, 0] }]),
+  naturalWood('Long Wood', LONG_WOOD_ROAD.x - 30, 690, 80, 215, 0.05, wobble(11), [
+    { x: LONG_WOOD_ROAD.x - LONG_WOOD_ROAD.clear, z: 690, out: [1, 0] },
+  ]),
+  naturalWood('Long Wood', LONG_WOOD_ROAD.x + 30, 690, 75, 215, -0.04, wobble(12), [
+    { x: LONG_WOOD_ROAD.x + LONG_WOOD_ROAD.clear, z: 690, out: [-1, 0] },
+  ]),
   naturalWood('copse', -470, 190, 55, 42, 0.4, wobble(13)),
   naturalWood('the bridge wood', 372, -505, 72, 58, 0.35, wobble(14)),
   naturalWood('wood', -385, -565, 135, 80, -0.15, wobble(15)),
@@ -303,7 +329,9 @@ export const ESCORT_WOODS: readonly MapWood[] = [
 const WOOD_STRIPS: readonly Obstacle[] = ESCORT_WOODS.flatMap(woodStrips);
 
 /** How far north Long Wood reaches beside the road: the most northerly of its trees within 20 m of it. */
-const LONG_WOOD_NORTH = Math.min(...ESCORT_WOODS.slice(0, 2).flatMap((w) => w.outline.filter(([x]) => Math.abs(x - LONG_WOOD_ROAD.x) < 20).map(([, z]) => z)));
+const LONG_WOOD_NORTH = Math.min(
+  ...ESCORT_WOODS.slice(0, 2).flatMap((w) => w.outline.filter(([x]) => Math.abs(x - LONG_WOOD_ROAD.x) < 20).map(([, z]) => z)),
+);
 
 /** The yaw that turns a model's +Z from (x, z) towards (tx, tz). */
 function facing(x: number, z: number, tx: number, tz: number): number {
@@ -330,8 +358,24 @@ const ESCORT_GUNS: readonly EnemyGunSpot[] = [
  * used.
  */
 const ESCORT_TANKS: readonly EnemyTankRoute[] = [
-  { name: 'Tank A', points: [[500, -40], [330, -220]], meetZ: 0, meetD: 0 },
-  { name: 'Tank B', points: [[-200, -420], [-90, -640]], meetZ: 0, meetD: 0 },
+  {
+    name: 'Tank A',
+    points: [
+      [500, -40],
+      [330, -220],
+    ],
+    meetZ: 0,
+    meetD: 0,
+  },
+  {
+    name: 'Tank B',
+    points: [
+      [-200, -420],
+      [-90, -640],
+    ],
+    meetZ: 0,
+    meetD: 0,
+  },
 ];
 
 /**
@@ -421,7 +465,12 @@ function keeps(o: Obstacle): boolean {
 const FIRST: readonly Obstacle[] = (() => {
   const random = rng(31);
   const out: Obstacle[] = [];
-  for (const [x, z] of [[-610, 400], [-480, 360], [-640, 300]] as const) out.push(rock(x, z, 1 + random()));
+  for (const [x, z] of [
+    [-610, 400],
+    [-480, 360],
+    [-640, 300],
+  ] as const)
+    out.push(rock(x, z, 1 + random()));
   return out;
 })();
 

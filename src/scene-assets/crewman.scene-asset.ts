@@ -295,7 +295,13 @@ function ring(c: V3, rx: number, rz: number, sides: number): V3[] {
 }
 
 /** Join two rings of the same count into a band of facets. */
-function band(m: Mesher, lower: readonly V3[], upper: readonly V3[], color: number | ((k: number) => number), skin: Skin | ((p: V3) => Skin)): void {
+function band(
+  m: Mesher,
+  lower: readonly V3[],
+  upper: readonly V3[],
+  color: number | ((k: number) => number),
+  skin: Skin | ((p: V3) => Skin),
+): void {
   const N = lower.length;
   for (let k = 0; k < N; k++) {
     const k1 = (k + 1) % N;
@@ -355,7 +361,8 @@ function plate(
 /** A box from its centre, half sizes along three axes, as facets. */
 function box(m: Mesher, centre: V3, axes: readonly [V3, V3, V3], half: V3, color: number | ((face: number) => number), skin: Skin): void {
   const [ax, ay, az] = axes.map(norm) as unknown as [V3, V3, V3];
-  const corner = (sx: number, sy: number, sz: number): V3 => add(centre, add(add(mul(ax, sx * half[0]), mul(ay, sy * half[1])), mul(az, sz * half[2])));
+  const corner = (sx: number, sy: number, sz: number): V3 =>
+    add(centre, add(add(mul(ax, sx * half[0]), mul(ay, sy * half[1])), mul(az, sz * half[2])));
   const faces: ReadonlyArray<readonly [V3, V3, V3, V3]> = [
     [corner(1, -1, -1), corner(1, 1, -1), corner(1, 1, 1), corner(1, -1, 1)],
     [corner(-1, -1, 1), corner(-1, 1, 1), corner(-1, 1, -1), corner(-1, -1, -1)],
@@ -607,7 +614,17 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
     band(m, high, highIn, C.webbingDark, (p) => torsoSkin(p[1]));
     const front = hit(torsoTris, [0, (BELT[0] + BELT[1]) / 2, 0], [0, 0, 1]);
     plate(m, front.at, front.normal, [0, 1, 0], rect(0.03, 0.026), 0.014, 0.0, C.brass, torsoSkin(0.12));
-    plate(m, add(front.at, mul(front.normal, 0.014)), front.normal, [0, 1, 0], rect(0.018, 0.014), 0.004, 0.002, C.webbing, torsoSkin(0.12));
+    plate(
+      m,
+      add(front.at, mul(front.normal, 0.014)),
+      front.normal,
+      [0, 1, 0],
+      rect(0.018, 0.014),
+      0.004,
+      0.002,
+      C.webbing,
+      torsoSkin(0.12),
+    );
   }
 
   // The jerkin's four buttons down the front.
@@ -621,15 +638,66 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
     // Clear of the hip and the right thigh by 7 mm.
     const x = -0.212;
     const holster = torsoSkin(0.02);
-    box(m, [x, 0.035, -0.015], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.022, 0.085, 0.052], C.webbing, holster);
-    box(m, [x - 0.005, 0.1, -0.015], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.022, 0.032, 0.056], C.webbingDark, holster);
+    box(
+      m,
+      [x, 0.035, -0.015],
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      [0.022, 0.085, 0.052],
+      C.webbing,
+      holster,
+    );
+    box(
+      m,
+      [x - 0.005, 0.1, -0.015],
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      [0.022, 0.032, 0.056],
+      C.webbingDark,
+      holster,
+    );
     // Its belt loop, from the belt out to it.
-    box(m, [x + 0.036, 0.117, -0.015], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.024, 0.027, 0.016], C.webbingDark, holster);
-    box(m, [x - 0.031, 0.083, -0.015], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.005, 0.006, 0.006], C.brass, holster);
+    box(
+      m,
+      [x + 0.036, 0.117, -0.015],
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      [0.024, 0.027, 0.016],
+      C.webbingDark,
+      holster,
+    );
+    box(
+      m,
+      [x - 0.031, 0.083, -0.015],
+      [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      [0.005, 0.006, 0.006],
+      C.brass,
+      holster,
+    );
     const front = hit(torsoTris, [0.09, 0.1, 0], [0, 0, 1]);
     const pouch = add(front.at, mul(front.normal, 0.022));
     box(m, pouch, [cross([0, 1, 0], front.normal), [0, 1, 0], front.normal], [0.032, 0.03, 0.02], C.webbing, torsoSkin(0.1));
-    box(m, add(add(pouch, [0, 0.022, 0]), mul(front.normal, 0.006)), [cross([0, 1, 0], front.normal), [0, 1, 0], front.normal], [0.036, 0.012, 0.022], C.webbingDark, torsoSkin(0.1));
+    box(
+      m,
+      add(add(pouch, [0, 0.022, 0]), mul(front.normal, 0.006)),
+      [cross([0, 1, 0], front.normal), [0, 1, 0], front.normal],
+      [0.036, 0.012, 0.022],
+      C.webbingDark,
+      torsoSkin(0.1),
+    );
   }
 
   // The arms: khaki serge sleeves, a ball at each shoulder, closed at the wrist inside the gauntlet.
@@ -668,7 +736,18 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
     band(m, high, highIn, C.webbingDark, ankleSkin);
     // Its two strap buckles on the outside.
     for (const y of [-0.355, -0.405]) {
-      box(m, [0.159 * side, y, 0.425], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [0.006, 0.007, 0.01], C.brass, ankleSkin);
+      box(
+        m,
+        [0.159 * side, y, 0.425],
+        [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        [0.006, 0.007, 0.01],
+        C.brass,
+        ankleSkin,
+      );
     }
     // The boot: its leg up inside the anklet, its foot heel to toe, the sole darker.
     loft(
@@ -721,7 +800,18 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
     // The neckerchief's knot at the throat and its ends over the blouse.
     const throat = hit(neckTris, [0, 0.548, -0.05], [0, 0, 1]);
     const knot = add(throat.at, [0, -0.004, 0.005]);
-    box(m, knot, [[1, 0, 0], [0, 1, 0.3], [0, -0.3, 1]], [0.019, 0.015, 0.008], crew, [B.spine_03, B.spine_03, 0]);
+    box(
+      m,
+      knot,
+      [
+        [1, 0, 0],
+        [0, 1, 0.3],
+        [0, -0.3, 1],
+      ],
+      [0.019, 0.015, 0.008],
+      crew,
+      [B.spine_03, B.spine_03, 0],
+    );
     const chest = hit(torsoTris, [0, 0.5, -0.04], [0, 0, 1]);
     const tip: V3 = add(chest.at, [0, -0.045, 0.012]);
     const s: Skin = [B.spine_03, B.spine_03, 0];
@@ -769,7 +859,10 @@ function build(crew: number): { body: Mesher; headgear: Mesher } {
   for (const side of [1, -1] as const) {
     const x = 0.033 * side;
     const eye = hit(headTris, [x, eyeY, -0.05], [0, 0, 1]);
-    plate(m, eye.at, facing(eye.normal), [0, 1, 0], almond(0.0135, 0.0064, side), 0.0034, 0.006, C.sclera, headSkin, { radius: 0.0063, color: C.iris });
+    plate(m, eye.at, facing(eye.normal), [0, 1, 0], almond(0.0135, 0.0064, side), 0.0034, 0.006, C.sclera, headSkin, {
+      radius: 0.0063,
+      color: C.iris,
+    });
     // The upper lid: a skin shelf over the eye.
     const lid = hit(headTris, [x, eyeY + 0.0098, -0.05], [0, 0, 1]);
     plate(m, lid.at, facing(lid.normal), [0, 1, 0], lidShape(0.0155, 0.0042, side), 0.0078, 0.006, C.skin, headSkin);
@@ -936,10 +1029,11 @@ function cylinderX(m: Mesher, centre: V3, radius: number, inner: number, outer: 
   const side = Math.sign(centre[0]) || 1;
   const xIn = centre[0] - side * inner;
   const xOut = centre[0] + side * outer;
-  const ring = (x: number): V3[] => Array.from({ length: sides }, (_, k) => {
-    const a = (2 * Math.PI * (k + 0.5)) / sides;
-    return [x, centre[1] + Math.cos(a) * radius, centre[2] + Math.sin(a) * radius] as V3;
-  });
+  const ring = (x: number): V3[] =>
+    Array.from({ length: sides }, (_, k) => {
+      const a = (2 * Math.PI * (k + 0.5)) / sides;
+      return [x, centre[1] + Math.cos(a) * radius, centre[2] + Math.sin(a) * radius] as V3;
+    });
   const a = ring(xIn);
   const b = ring(xOut);
   const cIn: V3 = [xIn, centre[1], centre[2]];

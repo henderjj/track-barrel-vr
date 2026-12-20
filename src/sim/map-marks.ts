@@ -240,4 +240,3 @@ export function sightHeight(i: number): number {
   if (groupOf(i) === 'guns') return 0.8;
   return isTank(i) ? 1.9 : 1.6;
 }
-

@@ -76,7 +76,9 @@ function handJoints(indexBend: number, bend: number, thumb: readonly [number, nu
   };
   for (let finger = 0; finger < 4; finger++) {
     const base = 5 + finger * 5;
-    let y = 0, z = 0, angle = 0;
+    let y = 0,
+      z = 0,
+      angle = 0;
     const x = -0.03 + finger * 0.02;
     set(base, x, y, z);
     for (let bone = 0; bone < 4; bone++) {
@@ -197,12 +199,17 @@ describe('the posed hand model', () => {
     expect(index).toBeGreaterThan(middle + 0.04);
   });
 
-  it('presses with the fingertip where it is drawn, curled or not (John\'s headset test, 1 November 2026)', () => {
+  it("presses with the fingertip where it is drawn, curled or not (John's headset test, 1 November 2026)", () => {
     const at = new Vector3();
     const end = new Vector3();
     for (const side of ['left', 'right'] as const) {
       const hand = new PosedHand(0x2f6db3, side);
-      for (const [index, grip] of [[0, 0], [0.12, 1], [0.4, 1], [0.6, 0.3]]) {
+      for (const [index, grip] of [
+        [0, 0],
+        [0.12, 1],
+        [0.4, 1],
+        [0.6, 0.3],
+      ]) {
         hand.pose(createFingerCurls(index, grip, 1));
         // The last joint is where the hand's skeleton puts it, and the tip is a segment on from it.
         hand.boneOrigin(INDEX_DISTAL, knuckle);

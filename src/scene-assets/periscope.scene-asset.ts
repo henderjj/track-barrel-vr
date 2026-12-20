@@ -1,23 +1,9 @@
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  Mesh,
-  MeshStandardMaterial,
-  PlaneGeometry,
-} from "@iwsdk/core";
-import { mergeParts, type Part } from "./lowpoly.js";
-import {
-  EYEPIECE_BOX,
-  EYEPIECE_TILT,
-  type PeriscopeSpec,
-  RELAY,
-  SHAFT_RADIUS,
-  WINDOW,
-  WINDOW_PROUD,
-} from "../sim/periscope.js";
-import { litInside } from "./cabin-light.js";
-import { periscopeHeadParts } from "./periscope-head.js";
-import { interiorFinish } from "./finish.js";
+import { BoxGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
+import { mergeParts, type Part } from './lowpoly.js';
+import { EYEPIECE_BOX, EYEPIECE_TILT, type PeriscopeSpec, RELAY, SHAFT_RADIUS, WINDOW, WINDOW_PROUD } from '../sim/periscope.js';
+import { litInside } from './cabin-light.js';
+import { periscopeHeadParts } from './periscope-head.js';
+import { interiorFinish } from './finish.js';
 
 /**
  * A crew periscope (F1.6, F1.19, docs/periscope.md), in periscope space:
@@ -56,11 +42,7 @@ const GEARBOX = { height: 0.036, depth: 0.035, behind: 0.016 } as const;
 
 /** The crank's hub in periscope space. */
 export function crankInPeriscope(s: PeriscopeSpec): [number, number, number] {
-  return [
-    s.crank[0] - s.axis[0],
-    s.crank[1] - s.lens[1],
-    s.crank[2] - s.axis[1],
-  ];
+  return [s.crank[0] - s.axis[0], s.crank[1] - s.lens[1], s.crank[2] - s.axis[1]];
 }
 
 /** The window's middle in periscope space. */
@@ -120,20 +102,12 @@ export function createPeriscopeBody(s: PeriscopeSpec): Mesh {
           position: [0, 0, bz],
         },
         {
-          geometry: new BoxGeometry(
-            WINDOW.width + 2 * bar,
-            bar,
-            SURROUND.depth,
-          ),
+          geometry: new BoxGeometry(WINDOW.width + 2 * bar, bar, SURROUND.depth),
           color: RUBBER,
           position: [0, h, sz],
         },
         {
-          geometry: new BoxGeometry(
-            WINDOW.width + 2 * bar,
-            bar,
-            SURROUND.depth,
-          ),
+          geometry: new BoxGeometry(WINDOW.width + 2 * bar, bar, SURROUND.depth),
           color: RUBBER,
           position: [0, -h, sz],
         },
@@ -151,17 +125,9 @@ export function createPeriscopeBody(s: PeriscopeSpec): Mesh {
     ).map((part) => tipped(s, part)),
     // The crank's gearbox: from inside the eyepiece out behind the crank, the crank's hub sunk in its front.
     {
-      geometry: new BoxGeometry(
-        gearRight - gearLeft,
-        GEARBOX.height,
-        GEARBOX.depth,
-      ),
+      geometry: new BoxGeometry(gearRight - gearLeft, GEARBOX.height, GEARBOX.depth),
       color: STEEL_DARK,
-      position: [
-        (gearLeft + gearRight) / 2,
-        crank[1],
-        gearFront - GEARBOX.depth / 2,
-      ],
+      position: [(gearLeft + gearRight) / 2, crank[1], gearFront - GEARBOX.depth / 2],
     },
     // The neck, from inside the eyepiece up into the housing.
     {
@@ -171,27 +137,13 @@ export function createPeriscopeBody(s: PeriscopeSpec): Mesh {
     },
     // The housing under the roof, its top inside the roof plate.
     {
-      geometry: new BoxGeometry(
-        RELAY.width,
-        RELAY.depth + 0.012,
-        relayBack - relayFront,
-      ),
+      geometry: new BoxGeometry(RELAY.width, RELAY.depth + 0.012, relayBack - relayFront),
       color: STEEL_DARK,
-      position: [
-        0,
-        relayBottom + (RELAY.depth + 0.012) / 2,
-        (relayFront + relayBack) / 2,
-      ],
+      position: [0, relayBottom + (RELAY.depth + 0.012) / 2, (relayFront + relayBack) / 2],
     },
     // The collar the upright turns in, under the housing, its top inside the roof plate.
     {
-      geometry: new CylinderGeometry(
-        COLLAR.radius,
-        COLLAR.radius,
-        COLLAR.below + 0.005,
-        12,
-        1,
-      ),
+      geometry: new CylinderGeometry(COLLAR.radius, COLLAR.radius, COLLAR.below + 0.005, 12, 1),
       color: STEEL,
       position: [0, roof - COLLAR.below / 2 + 0.0025, 0],
     },
@@ -212,13 +164,7 @@ export function createPeriscopeTurning(s: PeriscopeSpec): Mesh {
   const shaftTop = headBottom + 0.02;
   const parts: Part[] = [
     {
-      geometry: new CylinderGeometry(
-        SHAFT_RADIUS,
-        SHAFT_RADIUS,
-        shaftTop - shaftBottom,
-        10,
-        1,
-      ),
+      geometry: new CylinderGeometry(SHAFT_RADIUS, SHAFT_RADIUS, shaftTop - shaftBottom, 10, 1),
       color: STEEL,
       position: [0, (shaftTop + shaftBottom) / 2, 0],
     },

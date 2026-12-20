@@ -9,11 +9,41 @@ import {
   VisibilityState,
 } from '@iwsdk/core';
 import { crewPresence } from '../net/crew-presence.js';
-import { boardCoverSpot, createBoardCover, createBoardFlag, createCourseBoard, createHitFlag, FLAG_COLORS, RUN_CLOCKS, type RunClockPlace, setBoardFlagColor } from '../scene-assets/range-run.scene-asset.js';
+import {
+  boardCoverSpot,
+  createBoardCover,
+  createBoardFlag,
+  createCourseBoard,
+  createHitFlag,
+  FLAG_COLORS,
+  RUN_CLOCKS,
+  type RunClockPlace,
+  setBoardFlagColor,
+} from '../scene-assets/range-run.scene-asset.js';
 import { AMMO, type AmmoKind, ammoIndex, parseAmmo } from '../sim/ammo.js';
 import { aimAt, syncCourseFaces, targetFaces } from '../sim/ballistics.js';
-import { aimBoard, BOARD_FIRST, type BoardFlag, boardDown, boardFlag, boardsDown, BOARDS_PER_LINE, lineClosed, lineFor } from '../sim/biathlon.js';
-import { BOX_Z, boxSpot, COURSE_START, COURSE_TARGETS, laneMiddle, LINE_RANGES, lineRanges, pickLineRanges, setLineRanges } from '../sim/course.js';
+import {
+  aimBoard,
+  BOARD_FIRST,
+  type BoardFlag,
+  boardDown,
+  boardFlag,
+  boardsDown,
+  BOARDS_PER_LINE,
+  lineClosed,
+  lineFor,
+} from '../sim/biathlon.js';
+import {
+  BOX_Z,
+  boxSpot,
+  COURSE_START,
+  COURSE_TARGETS,
+  laneMiddle,
+  LINE_RANGES,
+  lineRanges,
+  pickLineRanges,
+  setLineRanges,
+} from '../sim/course.js';
 import {
   clockLines,
   copyRunSnapshot,
@@ -412,10 +442,18 @@ export class RangeRunSystem extends createSystem({}) {
         return Number.isFinite(n) ? n : null;
       },
       lineNow: () => raceLineNow(),
-      get pending() { return self.pendingTarget; },
-      get sign() { return self.sign.visible ? self.signKey : ''; },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
+      get pending() {
+        return self.pendingTarget;
+      },
+      get sign() {
+        return self.sign.visible ? self.signKey : '';
+      },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
     };
   }
 
@@ -470,7 +508,8 @@ export class RangeRunSystem extends createSystem({}) {
     goToFiringLine(k);
     // In a race it is a shortcut (assisted); with none on, line practice there, its flags over the boards.
     if (raceOn()) this.ask('assist');
-    else if (!(this.run.s.mode === 'line' && this.run.s.phase === 'running' && lineFor(this.run.s.laps) === k)) this.ask('start', 'line', k);
+    else if (!(this.run.s.mode === 'line' && this.run.s.phase === 'running' && lineFor(this.run.s.laps) === k))
+      this.ask('start', 'line', k);
     const s = this.run.s;
     let board = k * BOARDS_PER_LINE;
     for (let j = board; j < board + BOARDS_PER_LINE; j++) {
@@ -751,7 +790,8 @@ export class RangeRunSystem extends createSystem({}) {
     const race = s.mode === 'biathlon';
     const targets = s.mode !== 'range' ? boardsDown(s) + 10 * s.laps + 100 * s.owed + 1000 * s.rounds + 10000 * s.loops : targetsHit(s);
     const flags = (s.paused ? 1 : 0) + (s.assisted ? 2 : 0) + (race ? 4 : 0) + 8 * s.closed;
-    if (k[0] === phase && k[1] === tenths && k[2] === targets && k[3] === s.shots && k[4] === flags && k[5] === s.best && k[6] === s.time) return;
+    if (k[0] === phase && k[1] === tenths && k[2] === targets && k[3] === s.shots && k[4] === flags && k[5] === s.best && k[6] === s.time)
+      return;
     k[0] = phase;
     k[1] = tenths;
     k[2] = targets;
@@ -792,7 +832,16 @@ export class RangeRunSystem extends createSystem({}) {
         console.info(`[RangeRun] ${s.note}`);
       }
     }
-    let state = s.phase === 'running' ? (s.clock < 0 ? countdownNumber(s) : s.clock < GO_SECONDS ? 4 : 0) : !race && s.phase === 'done' && doneFor < FINISH_SECONDS ? 5 : 0;
+    let state =
+      s.phase === 'running'
+        ? s.clock < 0
+          ? countdownNumber(s)
+          : s.clock < GO_SECONDS
+            ? 4
+            : 0
+        : !race && s.phase === 'done' && doneFor < FINISH_SECONDS
+          ? 5
+          : 0;
     // A race's note, once the countdown and Go! are off the sign: its own state for each note.
     if (race && state === 0 && this.time < this.noteUntil) state = 6 + this.shownNote;
     if (state !== this.signState) {

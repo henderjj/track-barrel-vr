@@ -34,11 +34,7 @@ export const HOOD = { depth: 0.05, inset: 0.015, width: 0.11, height: 0.1 } as c
 export const MANTLET_FACE = TURRET.front - MANTLET_DEPTH + 0.01 - TRUNNION.z;
 
 /** The objective (where the sight camera sits), gun space: beside the bore at its height, 1 cm proud of the hood on the mantlet's face. */
-export const OBJECTIVE: Vec3 = [
-  SIGHT_EYEPIECE[0],
-  0,
-  MANTLET_FACE - (HOOD.depth - HOOD.inset) - 0.01,
-];
+export const OBJECTIVE: Vec3 = [SIGHT_EYEPIECE[0], 0, MANTLET_FACE - (HOOD.depth - HOOD.inset) - 0.01];
 
 /** The objective in hull space for turret `yaw` and gun `elevation`, into `out`. */
 export function objectivePoint(yaw: number, elevation: number, out: Vec3): Vec3 {

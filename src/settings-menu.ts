@@ -27,7 +27,15 @@ export const MENU_ITEMS: readonly MenuItem[] = [
     ],
     current: (s) => s.voice,
   },
-  { key: 'shadows', label: 'Shadows', options: [['0', 'Off'], ['1', 'On']], current: (s) => onOff(s.shadows) },
+  {
+    key: 'shadows',
+    label: 'Shadows',
+    options: [
+      ['0', 'Off'],
+      ['1', 'On'],
+    ],
+    current: (s) => onOff(s.shadows),
+  },
 ];
 
 /**
@@ -73,7 +81,9 @@ export function createSettingsMenu(): HTMLElement {
     select.id = `setting-${item.key}`;
     select.style.cssText = 'font:inherit;padding:2px 4px;border-radius:4px;border:1px solid #475569;background:#0f172a;color:inherit';
     const current = item.current(settings);
-    const options = item.options.some(([value]) => value === current) ? item.options : [...item.options, [current, `${current} (from the link)`] as const];
+    const options = item.options.some(([value]) => value === current)
+      ? item.options
+      : [...item.options, [current, `${current} (from the link)`] as const];
     for (const [value, text] of options) {
       const option = document.createElement('option');
       option.value = value;

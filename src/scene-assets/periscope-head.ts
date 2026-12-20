@@ -29,7 +29,12 @@ export const HEAD_WINDOW = { width: 0.07, height: 0.035 } as const;
  * `top`, head space. `windowY` is the window's middle (the periscope
  * camera's height). Each part is offset by `at`.
  */
-export function periscopeHeadParts(bottom: number, top: number, windowY: number, at: readonly [number, number, number] = [0, 0, 0]): Part[] {
+export function periscopeHeadParts(
+  bottom: number,
+  top: number,
+  windowY: number,
+  at: readonly [number, number, number] = [0, 0, 0],
+): Part[] {
   const { width, depth } = HEAD_SIZE;
   const roofTop = bottom + 0.01;
   const front = -depth / 2;
@@ -37,7 +42,11 @@ export function periscopeHeadParts(bottom: number, top: number, windowY: number,
   const parts: Part[] = [
     // The rotor: a low round collar on the roof.
     // Its foot 9 mm under the body's (faces 8 mm apart never flicker), both inside the roof plate.
-    { geometry: new CylinderGeometry(HEAD_ROTOR.radius, HEAD_ROTOR.radius + 0.006, roofTop + HEAD_ROTOR.height - bottom + 0.009, 16, 1), color: PAINT_DARK, position: [0, (bottom - 0.009 + roofTop + HEAD_ROTOR.height) / 2, 0] },
+    {
+      geometry: new CylinderGeometry(HEAD_ROTOR.radius, HEAD_ROTOR.radius + 0.006, roofTop + HEAD_ROTOR.height - bottom + 0.009, 16, 1),
+      color: PAINT_DARK,
+      position: [0, (bottom - 0.009 + roofTop + HEAD_ROTOR.height) / 2, 0],
+    },
     // The body, its top inside the brow.
     { geometry: new BoxGeometry(width, bodyTop + 0.004 - bottom, depth), color: PAINT, position: [0, (bottom + bodyTop + 0.004) / 2, 0] },
     // The brow: a plate over the body, reaching out over the window.
@@ -59,5 +68,8 @@ export function periscopeHeadParts(bottom: number, top: number, windowY: number,
       position: [side * (width / 2 + HEAD_HOOD.cheek / 2), (cheekTop + cheekBottom) / 2, front - HEAD_HOOD.ahead / 2 + 0.003],
     });
   }
-  return parts.map((p) => ({ ...p, position: [(p.position?.[0] ?? 0) + at[0], (p.position?.[1] ?? 0) + at[1], (p.position?.[2] ?? 0) + at[2]] }));
+  return parts.map((p) => ({
+    ...p,
+    position: [(p.position?.[0] ?? 0) + at[0], (p.position?.[1] ?? 0) + at[1], (p.position?.[2] ?? 0) + at[2]],
+  }));
 }

@@ -188,7 +188,17 @@ export const DRIVER_PERISCOPE = spec('driver', "driver's", 'periscope', 'hull', 
  * never both open). It turns with the turret, so its angle is
  * from the gun's line.
  */
-export const GUNNER_PERISCOPE = spec('gunner', "gunner's", 'gunner-periscope', 'turret', [0.32, -0.49], TURRET.roof, 0.125, 0.196, GUNNER_HEAD_HEIGHT);
+export const GUNNER_PERISCOPE = spec(
+  'gunner',
+  "gunner's",
+  'gunner-periscope',
+  'turret',
+  [0.32, -0.49],
+  TURRET.roof,
+  0.125,
+  0.196,
+  GUNNER_HEAD_HEIGHT,
+);
 
 export const PERISCOPES: Readonly<Record<PeriscopeId, PeriscopeSpec>> = { driver: DRIVER_PERISCOPE, gunner: GUNNER_PERISCOPE };
 

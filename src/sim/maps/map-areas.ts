@@ -65,7 +65,12 @@ export function laneDirection(l: { bearing: number }, out: [number, number]): [n
 }
 
 /** How far (x, z) is outside the rectangle, m (0 inside), from its nearest copy. */
-export function outsideRect(r: { west: number; east: number; north: number; south: number }, x: number, z: number, tile: number | null): number {
+export function outsideRect(
+  r: { west: number; east: number; north: number; south: number },
+  x: number,
+  z: number,
+  tile: number | null,
+): number {
   const midX = (r.west + r.east) / 2;
   const midZ = (r.north + r.south) / 2;
   const dx = Math.max(0, Math.abs(wrapBy(x - midX, tile)) - (r.east - r.west) / 2);
@@ -83,7 +88,10 @@ function boxOf(lines: readonly MapLine[]): { west: number; east: number; north: 
   box = { west: Infinity, east: -Infinity, north: Infinity, south: -Infinity };
   for (const l of lines) {
     const [fx, fz] = laneDirection(l, dir);
-    for (const [x, z] of [[l.x, l.z], [l.x + fx * l.length, l.z + fz * l.length]]) {
+    for (const [x, z] of [
+      [l.x, l.z],
+      [l.x + fx * l.length, l.z + fz * l.length],
+    ]) {
       box.west = Math.min(box.west, x);
       box.east = Math.max(box.east, x);
       box.north = Math.min(box.north, z);
@@ -274,7 +282,9 @@ export function pastEdgeLine(half: number, inside: number, w: EdgeWiggle | undef
   const line = half - inside - margin;
   if (Math.max(Math.abs(x), Math.abs(z)) <= line - edgeInsetMost(w)) return false;
   if (w === undefined) return true;
-  return pastSide(w, line, 0, -z, x) > 0 || pastSide(w, line, 1, x, z) > 0 || pastSide(w, line, 2, z, -x) > 0 || pastSide(w, line, 3, -x, -z) > 0;
+  return (
+    pastSide(w, line, 0, -z, x) > 0 || pastSide(w, line, 1, x, z) > 0 || pastSide(w, line, 2, z, -x) > 0 || pastSide(w, line, 3, -x, -z) > 0
+  );
 }
 
 /**

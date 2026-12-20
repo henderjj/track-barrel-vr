@@ -109,9 +109,8 @@ export function softwareRendererNote(kind: PlatformKind, gpu: string): string {
   if (kind !== 'pc' || !/Basic Render Driver|SwiftShader|llvmpipe|Software Adapter/i.test(gpu)) {
     return '';
   }
-  return "The browser is drawing without your graphics card (software renderer). Turn on \"Use graphics acceleration when available\" in the browser's settings, set the browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.";
+  return 'The browser is drawing without your graphics card (software renderer). Turn on "Use graphics acceleration when available" in the browser\'s settings, set the browser to High performance in Windows Settings > System > Display > Graphics, then restart the browser.';
 }
-
 
 /**
  * The session request's options for this platform. A PC browser is not asked

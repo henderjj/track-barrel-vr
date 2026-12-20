@@ -4,7 +4,9 @@ import { litInside } from './cabin-light.js';
 import { INTERIOR_COLORS, interiorFinish } from './finish.js';
 import { mergeParts, type Part } from './lowpoly.js';
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 /** The kit levers' colours (src/scene-assets/mechanism.scene-asset.ts), so the latch matches the cabin's other levers. */
 const STEEL = 0x55595e;
@@ -33,8 +35,16 @@ export function createHatchLatchBase(): Mesh {
   const bossTop = -b.plateThick + 0.002;
   const bossBottom = -(LATCH.armDrop - LATCH.armThick / 2) + 0.002;
   const parts: Part[] = [
-    { geometry: new CylinderGeometry(b.plateRadius, b.plateRadius + 0.002, b.plateThick, 12, 1), color: INTERIOR_COLORS.casting, position: [0, 0.002 - b.plateThick / 2, 0] },
-    { geometry: new CylinderGeometry(b.bossRadius, b.bossRadius + 0.002, bossTop - bossBottom, 12, 1), color: STEEL_DARK, position: [0, (bossTop + bossBottom) / 2, 0] },
+    {
+      geometry: new CylinderGeometry(b.plateRadius, b.plateRadius + 0.002, b.plateThick, 12, 1),
+      color: INTERIOR_COLORS.casting,
+      position: [0, 0.002 - b.plateThick / 2, 0],
+    },
+    {
+      geometry: new CylinderGeometry(b.bossRadius, b.bossRadius + 0.002, bossTop - bossBottom, 12, 1),
+      color: STEEL_DARK,
+      position: [0, (bossTop + bossBottom) / 2, 0],
+    },
   ];
   const mesh = new Mesh(mergeParts(parts, interiorFinish), material);
   mesh.name = 'Hatch Latch Base';
@@ -57,9 +67,19 @@ export function createHatchLatchHandle(): Mesh {
   const knob = new SphereGeometry(LATCH.knob, 14, 8);
   knob.scale(1, LATCH.knobFlat, 1);
   const parts: Part[] = [
-    { geometry: new CylinderGeometry(0.019, 0.019, LATCH.armThick + 0.004, 12, 1), color: STEEL, position: [armX, 0, 0], rotation: ALONG_X },
+    {
+      geometry: new CylinderGeometry(0.019, 0.019, LATCH.armThick + 0.004, 12, 1),
+      color: STEEL,
+      position: [armX, 0, 0],
+      rotation: ALONG_X,
+    },
     { geometry: new BoxGeometry(LATCH.armThick, L, LATCH.armWidth), color: STEEL, position: [armX, L / 2, 0] },
-    { geometry: new CylinderGeometry(0.008, 0.009, stemTop - stemBottom, 8, 1), color: STEEL_DARK, position: [(stemTop + stemBottom) / 2, L, 0], rotation: ALONG_X },
+    {
+      geometry: new CylinderGeometry(0.008, 0.009, stemTop - stemBottom, 8, 1),
+      color: STEEL_DARK,
+      position: [(stemTop + stemBottom) / 2, L, 0],
+      rotation: ALONG_X,
+    },
     { geometry: new CylinderGeometry(0.012, 0.014, 0.005, 12, 1), color: STEEL, position: [stemBottom + 0.0025, L, 0], rotation: ALONG_X },
     // The knob: its own Y (flattened) turned onto lever space's X, upright.
     { geometry: knob, color: RUBBER, position: [0, L, 0], rotation: ALONG_X },

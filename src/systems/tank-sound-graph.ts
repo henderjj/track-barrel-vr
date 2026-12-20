@@ -311,7 +311,13 @@ export class TankSoundGraph {
     const floor2 = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 155, Q: 2, gain: 5 });
     const floor3 = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 245, Q: 2.5, gain: 4 });
     this.rumbleAmp = new GainNode(ctx, { gain: 0 });
-    this.loop(this.brown).connect(this.rumbleFilter).connect(rumbleFloor).connect(floor1).connect(floor2).connect(floor3).connect(this.rumbleAmp);
+    this.loop(this.brown)
+      .connect(this.rumbleFilter)
+      .connect(rumbleFloor)
+      .connect(floor1)
+      .connect(floor2)
+      .connect(floor3)
+      .connect(this.rumbleAmp);
     this.rumbleAmp.connect(this.into('effects', this.places.all.steady));
 
     // Each track's links: a gate opens for each strike of a link (played faster as the track runs faster) and lets
@@ -349,12 +355,21 @@ export class TankSoundGraph {
       this.linkTop[side].connect(this.linkAmp[side]);
       // Each link also lands as a thud through the floor: slow, a thud a link; fast, the drone of the tracks.
       const thud = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 110, Q: 0.6 });
-      this.linkGate[side].connect(thud).connect(new GainNode(ctx, { gain: LINK_THUD })).connect(this.linkThud[side]).connect(this.linkAmp[side]);
+      this.linkGate[side]
+        .connect(thud)
+        .connect(new GainNode(ctx, { gain: LINK_THUD }))
+        .connect(this.linkThud[side])
+        .connect(this.linkAmp[side]);
       this.linkAmp[side].connect(out);
       // The ground under the links: a grain of noise for each stone crushed or tuft torn, as fast as the links come,
       // in a band that is the ground's own (a low rustle on turf, a bright crunch on stones).
       this.gritGate[side].connect(this.gritGrain[side].gain);
-      this.noise().connect(this.gritGrain[side]).connect(this.gritBand[side]).connect(new GainNode(ctx, { gain: GRIT_MAKEUP })).connect(this.gritAmp[side]).connect(out);
+      this.noise()
+        .connect(this.gritGrain[side])
+        .connect(this.gritBand[side])
+        .connect(new GainNode(ctx, { gain: GRIT_MAKEUP }))
+        .connect(this.gritAmp[side])
+        .connect(out);
     }
 
     // The tracks straining in a hard turn, each its own share (the outer one most): stick and slip let noise into the
@@ -372,9 +387,15 @@ export class TankSoundGraph {
       this.noise().connect(slip);
       for (const [f, q, share] of STRAIN_RING) {
         const ring = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f * (side === 'left' ? 1 : 1.05), Q: q });
-        slip.connect(ring).connect(new GainNode(ctx, { gain: STRAIN_LEVEL * share * Math.sqrt(q) })).connect(this.strainAmp[side]);
+        slip
+          .connect(ring)
+          .connect(new GainNode(ctx, { gain: STRAIN_LEVEL * share * Math.sqrt(q) }))
+          .connect(this.strainAmp[side]);
       }
-      slip.connect(this.strainScrub[side]).connect(new GainNode(ctx, { gain: STRAIN_SCRUB_LEVEL })).connect(this.strainAmp[side]);
+      slip
+        .connect(this.strainScrub[side])
+        .connect(new GainNode(ctx, { gain: STRAIN_SCRUB_LEVEL }))
+        .connect(this.strainAmp[side]);
       this.strainAmp[side].connect(this.into('effects', this.places[side === 'left' ? 'leftTrack' : 'rightTrack'].steady));
     }
     // The pins' squeaks: each played by itself when it comes (`squeak`).
@@ -396,7 +417,11 @@ export class TankSoundGraph {
     const ringLow = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 220, Q: 0.7 });
     const ringFloor = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 55, Q: 0.8 });
     this.traverseRumbleAmp = new GainNode(ctx, { gain: 0 });
-    this.loop(this.brown, 0.71).connect(ringLow).connect(ringFloor).connect(this.traverseRumbleAmp).connect(this.into('effects', this.places.traverse.steady));
+    this.loop(this.brown, 0.71)
+      .connect(ringLow)
+      .connect(ringFloor)
+      .connect(this.traverseRumbleAmp)
+      .connect(this.into('effects', this.places.traverse.steady));
 
     // The handwheels' gears: a tick a tooth.
     this.tickGate = this.gate(renderGate(TICK_GATE, rate), 0);
@@ -404,8 +429,14 @@ export class TankSoundGraph {
     this.tickGate.connect(tick.gain);
     this.noise().connect(tick);
     this.handAmp = new GainNode(ctx, { gain: 0 });
-    for (const [f, q, share] of [[1300, 4, 0.6], [2800, 3, 1]] as const) {
-      tick.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f, Q: q })).connect(new GainNode(ctx, { gain: share * Math.sqrt(q) })).connect(this.handAmp);
+    for (const [f, q, share] of [
+      [1300, 4, 0.6],
+      [2800, 3, 1],
+    ] as const) {
+      tick
+        .connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f, Q: q }))
+        .connect(new GainNode(ctx, { gain: share * Math.sqrt(q) }))
+        .connect(this.handAmp);
     }
     this.handAmp.connect(this.into('effects', this.places.traverse.steady));
 
@@ -506,7 +537,9 @@ export class TankSoundGraph {
    */
   squeak(side: 0 | 1, variant: number, level: number, at: number): void {
     const source = new AudioBufferSourceNode(this.ctx, { buffer: this.squeaks[variant % this.squeaks.length] });
-    source.connect(new GainNode(this.ctx, { gain: MIX.squeak * level })).connect(this.into('effects', this.places[side === 0 ? 'leftTrack' : 'rightTrack'].knock));
+    source
+      .connect(new GainNode(this.ctx, { gain: MIX.squeak * level }))
+      .connect(this.into('effects', this.places[side === 0 ? 'leftTrack' : 'rightTrack'].knock));
     source.start(at);
   }
 
@@ -610,7 +643,10 @@ export class TankSoundGraph {
       positionY: y,
       positionZ: z,
     });
-    sum.connect(panner).connect(new GainNode(ctx, { gain: PLACED_SHARE })).connect(this.duck);
+    sum
+      .connect(panner)
+      .connect(new GainNode(ctx, { gain: PLACED_SHARE }))
+      .connect(this.duck);
     return { steady, knock, panner };
   }
 

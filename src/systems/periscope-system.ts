@@ -53,13 +53,7 @@ import { HoldKind } from './hand-lock.js';
 import { addControl } from './mechanism-system.js';
 import { netLink } from './net-system.js';
 import { ride } from './ride-system.js';
-import {
-  createLensMaterial,
-  createScopeTarget,
-  LensPlacer,
-  renderScope,
-  watchLensView,
-} from './scope-lens.js';
+import { createLensMaterial, createScopeTarget, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
 import { type PracticeButton, sightStats } from './sight-system.js';
 import { convoyUp } from './convoy-seat-system.js';
 import { seating } from './seating.js';
@@ -225,7 +219,9 @@ class Scope {
       reticle: null,
       mark: this.marked ? { texture: acquireMarkTexture(), place: markPlace(field) } : null,
     });
-    this.unmark = this.marked ? markLens('periscope', { material: this.material, fromGun: () => this.angle, open: () => this.stats.open }) : null;
+    this.unmark = this.marked
+      ? markLens('periscope', { material: this.material, fromGun: () => this.angle, open: () => this.stats.open })
+      : null;
     this.lens = new Mesh(createPeriscopeWindowGeometry(), this.material);
     this.lens.name = `Periscope Window ${spec.id}`;
     this.lens.position.set(...lensInPeriscope(spec));
@@ -349,7 +345,9 @@ export class PeriscopeSystem extends createSystem({}) {
           const p = knobMiddle(scope.spec, crankDegrees === undefined ? scope.crank.angle : crankDegrees * DEG, this.tmp);
           // The knob in the frame, through the mount (periscope space) into the scene.
           scope.mount.updateWorldMatrix(true, false);
-          return new Vector3(p[0] - scope.spec.axis[0], p[1] - scope.spec.lens[1], p[2] - scope.spec.axis[1]).applyMatrix4(scope.mount.matrixWorld).toArray();
+          return new Vector3(p[0] - scope.spec.axis[0], p[1] - scope.spec.lens[1], p[2] - scope.spec.axis[1])
+            .applyMatrix4(scope.mount.matrixWorld)
+            .toArray();
         },
         lens: () => {
           const at = scope.placer.restAt(new Vector3());
@@ -364,7 +362,9 @@ export class PeriscopeSystem extends createSystem({}) {
         },
         head: () => {
           scope.turning.updateWorldMatrix(true, false);
-          const at = new Vector3(0, (scope.spec.head.bottom + scope.spec.head.top) / 2 - scope.spec.lens[1], 0).applyMatrix4(scope.turning.matrixWorld);
+          const at = new Vector3(0, (scope.spec.head.bottom + scope.spec.head.top) / 2 - scope.spec.lens[1], 0).applyMatrix4(
+            scope.turning.matrixWorld,
+          );
           const facing = new Vector3(0, 0, -1).transformDirection(scope.turning.matrixWorld);
           return { at: at.toArray(), facing: facing.toArray() };
         },

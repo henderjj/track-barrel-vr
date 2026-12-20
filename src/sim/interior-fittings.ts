@@ -44,7 +44,13 @@ export const TRANSMISSION = {
 export const DIFFERENTIAL = { x: MIDDLE_X, y: 0.45, radius: 0.25, front: HULL.front - 0.01, back: -2.26, ribs: 7 } as const;
 
 /** The steering brakes' drums either side of the differential, along X, and the breather pipe across over it. */
-export const BRAKE_DRUMS = { y: 0.3, z: -2.3, radius: 0.13, left: [GEARBOX.x0 - 0.12, GEARBOX.x0], right: [GEARBOX.x1, GEARBOX.x1 + 0.32] } as const;
+export const BRAKE_DRUMS = {
+  y: 0.3,
+  z: -2.3,
+  radius: 0.13,
+  left: [GEARBOX.x0 - 0.12, GEARBOX.x0],
+  right: [GEARBOX.x1, GEARBOX.x1 + 0.32],
+} as const;
 export const BREATHER = { y: 0.77, z: -2.33, radius: 0.02, x0: GEARBOX.x0 - 0.07, x1: GEARBOX.x1 + 0.2 } as const;
 
 /** The propeller shaft's tunnel along the floor from the transmission's back to the engine's bulkhead. */
@@ -82,7 +88,14 @@ export const PEDALS = {
     clevis: 0.06,
   },
   /** The accelerator: its pad rising `rise` rad from the floor from its heel's hinge, toe forwards. */
-  accelerator: { x: DRIVER_CONTROLS.tillerRight.pivot[0] - 0.1, width: 0.065, length: 0.16, pivot: [0.035, -2.11], rise: 0.78, travel: 0.58 },
+  accelerator: {
+    x: DRIVER_CONTROLS.tillerRight.pivot[0] - 0.1,
+    width: 0.065,
+    length: 0.16,
+    pivot: [0.035, -2.11],
+    rise: 0.78,
+    travel: 0.58,
+  },
   padThickness: 0.014,
 } as const;
 export type PedalId = 'clutch' | 'accelerator';
@@ -158,7 +171,15 @@ export const BASKET_SWEEP = 0.885;
  * `back`; their pistons' rods on the recoiling breech run into them from
  * `rodFront` (inside the front wall), so they stay in them at full recoil.
  */
-export const RECOIL_CYLINDERS = { x: 0.075, y: GUN.breechHalfHeight + 0.055, radius: 0.04, front: 0.05, back: 0.34, rod: 0.018, rodFront: 0 } as const;
+export const RECOIL_CYLINDERS = {
+  x: 0.075,
+  y: GUN.breechHalfHeight + 0.055,
+  radius: 0.04,
+  front: 0.05,
+  back: 0.34,
+  rod: 0.018,
+  rodFront: 0,
+} as const;
 
 /**
  * The recoil guard on the cradle, gun space: a cage of bars behind the

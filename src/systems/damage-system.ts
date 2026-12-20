@@ -158,7 +158,8 @@ export class DamageSystem extends createSystem({}) {
       if (!netLink.isHost) return;
       const ask = e as { repair?: unknown; test?: unknown; seat?: unknown };
       if (ask.repair === true) this.repairAll();
-      else if ((TEST_HITS as readonly unknown[]).includes(ask.test)) this.take(practiceHit(ask.test as TestHit, ask.seat === 'driver' ? 'driver' : 'gunner'), true);
+      else if ((TEST_HITS as readonly unknown[]).includes(ask.test))
+        this.take(practiceHit(ask.test as TestHit, ask.seat === 'driver' ? 'driver' : 'gunner'), true);
     });
     this.cleanupFuncs.push(
       () => netLink.events.delete('damage'),
@@ -170,7 +171,12 @@ export class DamageSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __damage: DamageDebug }).__damage = {
-      state: () => ({ ...self.state, last: self.last ? { ...self.last, effects: [...self.last.effects] } : null, stun: Math.max(0, self.stunUntil - self.time), dark: self.dark }),
+      state: () => ({
+        ...self.state,
+        last: self.last ? { ...self.last, effects: [...self.last.effects] } : null,
+        stun: Math.max(0, self.stunUntil - self.time),
+        dark: self.dark,
+      }),
       take: (hit) => {
         if (netLink.isHost) self.take(hit, false);
       },
@@ -215,7 +221,8 @@ export class DamageSystem extends createSystem({}) {
       // Knocked out, a shell still in flight changes nothing worth saying.
       this.note(hitLine(last), hitCue(last));
     }
-    if (s.out && !was.out && damageNoteSaid('knocked-out', was, ctfOn)) this.note('Knocked out! Combat → Damage → Repair to fight on', ['lost']);
+    if (s.out && !was.out && damageNoteSaid('knocked-out', was, ctfOn))
+      this.note('Knocked out! Combat → Damage → Repair to fight on', ['lost']);
     const mine = seating.mine === 'driver' ? s.driver : seating.mine === 'gunner' ? s.gunner : 0;
     if (mine > this.myWounds) {
       this.stunFor = DAMAGE.stunSeconds * mine;
@@ -257,9 +264,7 @@ export class DamageSystem extends createSystem({}) {
     let dark = 0;
     if (left > 0 && this.stunFor > 0) {
       const since = this.stunFor - left;
-      dark = since < WOUND.flashSeconds
-        ? WOUND.flash
-        : WOUND.dim * Math.min(1, left / (this.stunFor * 0.5));
+      dark = since < WOUND.flashSeconds ? WOUND.flash : WOUND.dim * Math.min(1, left / (this.stunFor * 0.5));
     }
     if (dark === this.dark) return;
     this.dark = dark;
@@ -284,7 +289,11 @@ export class DamageSystem extends createSystem({}) {
       ctx.fillText(text, width / 2, height / 2 + 12, width - 30);
       this.sign.refresh();
       this.sign.setVisible(true, 'game');
-      crewLog.post(text, text.startsWith('Repaired') ? 'good' : /^(Through|Knocked out|Struck .*broken)/.test(text) ? 'bad' : 'info', note.say);
+      crewLog.post(
+        text,
+        text.startsWith('Repaired') ? 'good' : /^(Through|Knocked out|Struck .*broken)/.test(text) ? 'bad' : 'info',
+        note.say,
+      );
       console.info(`[Damage] sign: ${text}`);
     }
     if (this.sign.visible && this.time > this.signUntil) this.sign.setVisible(false);

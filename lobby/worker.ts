@@ -39,14 +39,11 @@ const ROOM_PATH = /^\/parties\/lobby\/[A-Z]{4}$/;
 
 async function generateTurnServers(env: Env): Promise<RTCIceServerLike[] | null> {
   try {
-    const response = await fetch(
-      `https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`,
-      {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ttl: TURN_TTL_S }),
-      },
-    );
+    const response = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ttl: TURN_TTL_S }),
+    });
     if (!response.ok) {
       return null;
     }
@@ -142,7 +139,10 @@ export default {
     // Turn away anything that isn't the game joining a room before it can
     // wake a Durable Object. A script can fake the Origin header, so this only
     // stops other web pages and casual misuse; the limits above do the rest.
-    const allowed = (env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const allowed = (env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     const origin = request.headers.get('Origin');
     if (allowed.length > 0 && (!origin || !allowed.includes(origin))) {
       return new Response('Forbidden', { status: 403 });

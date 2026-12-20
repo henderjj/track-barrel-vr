@@ -6,12 +6,12 @@
   "durable_objects": {
     "bindings": [
       { "name": "Lobby", "class_name": "Lobby" },
-      { "name": "TurnBudget", "class_name": "TurnBudget" }
-    ]
+      { "name": "TurnBudget", "class_name": "TurnBudget" },
+    ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Lobby"] },
-    { "tag": "v2", "new_sqlite_classes": ["TurnBudget"] }
+    { "tag": "v2", "new_sqlite_classes": ["TurnBudget"] },
   ],
   "vars": {
     // The web origins allowed to join, comma separated; empty allows any.
@@ -23,6 +23,6 @@
     // Past that, players get free STUN only. Set the first to "0" to switch
     // TURN off without touching the Cloudflare dashboard.
     "TURN_CREDENTIALS_PER_DAY": "30",
-    "TURN_CREDENTIALS_PER_IP_PER_DAY": "8"
-  }
+    "TURN_CREDENTIALS_PER_IP_PER_DAY": "8",
+  },
 }

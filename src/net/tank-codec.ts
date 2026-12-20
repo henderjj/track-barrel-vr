@@ -145,8 +145,14 @@ export function encodeTankState(buffer: ArrayBuffer, seq: number, timeMs: number
   view.setUint8(o + 1, Math.round(Math.max(0, Math.min(1, s.fuel)) * 255));
   writeControls(view, o + 2, controls);
   o += 11;
-  view.setUint8(o, (s.running ? ENGINE_FLAGS.running : 0) | (s.cranking ? ENGINE_FLAGS.cranking : 0) |
-    (s.power ? ENGINE_FLAGS.power : 0) | (s.rough ? ENGINE_FLAGS.rough : 0) | (s.starterRest > 0 ? ENGINE_FLAGS.starterHot : 0));
+  view.setUint8(
+    o,
+    (s.running ? ENGINE_FLAGS.running : 0) |
+      (s.cranking ? ENGINE_FLAGS.cranking : 0) |
+      (s.power ? ENGINE_FLAGS.power : 0) |
+      (s.rough ? ENGINE_FLAGS.rough : 0) |
+      (s.starterRest > 0 ? ENGINE_FLAGS.starterHot : 0),
+  );
   view.setUint8(o + 1, s.stalls & 0xff);
   view.setUint8(o + 2, s.coughs & 0xff);
   view.setUint8(o + 3, Math.max(0, STALL_CAUSES.indexOf(s.stallCause)));
@@ -264,9 +270,15 @@ function writeControls(view: DataView, o: number, c: DriverControls): void {
   view.setUint8(o + 4, unit(c.accel));
   view.setUint8(o + 5, unit(c.clutch));
   view.setUint8(o + 6, Math.max(0, GEARBOX_MODES.indexOf(c.mode)));
-  view.setUint8(o + 7, (c.battery ? SWITCH_BITS.battery : 0) | (c.ignition ? SWITCH_BITS.ignition : 0) |
-    (c.starter ? SWITCH_BITS.starter : 0) | (chokeLevel(c.choke) === 1 ? SWITCH_BITS.choke : chokeLevel(c.choke) === 0.5 ? SWITCH_BITS.halfChoke : 0) | (c.siren ? SWITCH_BITS.siren : 0) |
-    (c.parkingBrake ? SWITCH_BITS.parkingBrake : 0));
+  view.setUint8(
+    o + 7,
+    (c.battery ? SWITCH_BITS.battery : 0) |
+      (c.ignition ? SWITCH_BITS.ignition : 0) |
+      (c.starter ? SWITCH_BITS.starter : 0) |
+      (chokeLevel(c.choke) === 1 ? SWITCH_BITS.choke : chokeLevel(c.choke) === 0.5 ? SWITCH_BITS.halfChoke : 0) |
+      (c.siren ? SWITCH_BITS.siren : 0) |
+      (c.parkingBrake ? SWITCH_BITS.parkingBrake : 0),
+  );
   view.setUint8(o + 8, Math.max(0, ENGINE_STARTS.indexOf(c.start)));
 }
 

@@ -33,7 +33,7 @@ function caseRim(depth: number): Vec3[] {
 }
 
 describe("the driver's turret position dial (F2.3)", () => {
-  it('reads the gun\'s direction as the crew\'s clock: 12 ahead, 3 right, 6 behind, 9 left', () => {
+  it("reads the gun's direction as the crew's clock: 12 ahead, 3 right, 6 behind, 9 left", () => {
     expect(clockHour(0)).toBe(12);
     expect(clockHour(-90 * DEG)).toBe(3);
     expect(clockHour(Math.PI)).toBe(6);
@@ -71,10 +71,7 @@ describe("the driver's turret position dial (F2.3)", () => {
   it('fits the hull, the pointer and the numbers on the face without crowding', () => {
     const r = d.radius;
     const corner = (x: number, z: number) => Math.hypot(...hullOnDial(x, z, [0, 0]));
-    const hullReach = Math.max(
-      corner(DIAL_HULL.trackHalfWidth, DIAL_HULL.front),
-      corner(DIAL_HULL.trackHalfWidth, DIAL_HULL.rear),
-    );
+    const hullReach = Math.max(corner(DIAL_HULL.trackHalfWidth, DIAL_HULL.front), corner(DIAL_HULL.trackHalfWidth, DIAL_HULL.rear));
     // The hull's corners (between the hours) inside the hour ticks, from 0.8 of the radius out; its nose, tail and
     // sides inside the 12, 6, 3 and 9 (written at 0.71 of the radius, about 0.12 of it tall); the muzzle points at the
     // number it reads without covering it.
@@ -89,7 +86,7 @@ describe("the driver's turret position dial (F2.3)", () => {
     expect(DIAL_POINTER.turretRadius).toBeLessThan(0.3 * r);
   });
 
-  it('lies on the hood\'s face right of the slit, the run clock on the left, readable from the seat', () => {
+  it("lies on the hood's face right of the slit, the run clock on the left, readable from the seat", () => {
     const eye = SEATS.driver.eye;
     // Right of the slit's frame, clear of it, and under the brow pad.
     const frameRight = VISION_SLIT.x + VISION_SLIT.width / 2 + SLIT_FRAME.inset + SLIT_FRAME.bar;
@@ -131,7 +128,7 @@ describe("the driver's turret position dial (F2.3)", () => {
     expect(d.pointerGap).toBeGreaterThanOrEqual(0.003);
   });
 
-  it('turns the turret to 3 o\'clock for Practice no faster than the power traverse, and stops on it', () => {
+  it("turns the turret to 3 o'clock for Practice no faster than the power traverse, and stops on it", () => {
     const s = createTurretState();
     const target = yawForHour(3);
     let t = 0;

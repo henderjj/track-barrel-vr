@@ -3,7 +3,7 @@ import { AMBUSH_GROUND } from '../src/sim/maps/ambush.js';
 import { AMBUSH } from '../src/sim/ambush.js';
 import { FIELD_MAP } from '../src/sim/field-map.js';
 import { HILL } from '../src/sim/hill.js';
-import {  useMap } from '../src/sim/maps/active-map.js';
+import { useMap } from '../src/sim/maps/active-map.js';
 import { CONVOY, convoyPoint, ESCORT_MAP } from '../src/sim/maps/escort.js';
 import { HILL_MAP } from '../src/sim/maps/hill.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
@@ -91,14 +91,15 @@ describe('mission report points (F2.12b)', () => {
         fx = p.x;
         fz = p.z;
       }
-      for (const x of [route.start.a[0], (route.start.a[0] + route.start.b[0]) / 2, route.start.b[0]]) expect(pathBlocked(x, route.start.a[1])).toBe(false);
+      for (const x of [route.start.a[0], (route.start.a[0] + route.start.b[0]) / 2, route.start.b[0]])
+        expect(pathBlocked(x, route.start.a[1])).toBe(false);
       // The start line lies across the way north from SP, 30 m ahead.
       expect(route.start.a[1] - spOf(m)[1]).toBe(-30);
     }
     useMap(DEFAULT_MAP);
   });
 
-  it('ends the marches on the missions\' own start points', () => {
+  it("ends the marches on the missions' own start points", () => {
     const hill = ROUTES.hill.points[ROUTES.hill.points.length - 1];
     expect([hill.x, hill.z]).toEqual([HILL.startX, HILL.reverseZ]);
     expect(hill.r).toBe(POSITION_REACH);
@@ -150,7 +151,7 @@ describe('mission report points (F2.12b)', () => {
     expect(s.next).toBe(0);
   });
 
-  it('runs the convoy\'s route along its road without a position (F5.16: out of Long Wood, the village, the bridge)', () => {
+  it("runs the convoy's route along its road without a position (F5.16: out of Long Wood, the village, the bridge)", () => {
     const s = createReportRun();
     startReportRun(s, 'escort', true);
     expect(s.march).toBe(false);

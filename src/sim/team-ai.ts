@@ -32,7 +32,21 @@ import { wedgePlace } from './units.js';
  * `chase` the enemy carrying ours, `recover` a dropped flag (ours to return
  * it, theirs to pick it up), `escort` our carrier.
  */
-export type JobKind = 'none' | 'hold' | 'advance' | 'attack' | 'support' | 'follow' | 'take' | 'defend' | 'carry' | 'chase' | 'recover' | 'escort' | 'hunt' | 'regroup';
+export type JobKind =
+  | 'none'
+  | 'hold'
+  | 'advance'
+  | 'attack'
+  | 'support'
+  | 'follow'
+  | 'take'
+  | 'defend'
+  | 'carry'
+  | 'chase'
+  | 'recover'
+  | 'escort'
+  | 'hunt'
+  | 'regroup';
 
 /**
  * A tank's personality in capture the flag (experiment, thread "Try AI tank
@@ -49,18 +63,29 @@ export type Persona = 'steady' | 'hunter' | 'defender' | 'runner' | 'attacker';
 /** A team's mix by its letters, one a tank in slot order: S steady, H hunter, D defender, R runner, A attacker (steady that never defends; the outnumbered-defence test), others steady. */
 export function parseMix(mix: string): Persona[] {
   const out: Persona[] = [];
-  for (const ch of mix.toUpperCase()) out.push(ch === 'H' ? 'hunter' : ch === 'D' ? 'defender' : ch === 'R' ? 'runner' : ch === 'A' ? 'attacker' : 'steady');
+  for (const ch of mix.toUpperCase())
+    out.push(ch === 'H' ? 'hunter' : ch === 'D' ? 'defender' : ch === 'R' ? 'runner' : ch === 'A' ? 'attacker' : 'steady');
   return out;
 }
 
 /** The personalities' numbers. */
 export const PERSONA = {
   /** How much nearer (−) or further (+) a flag job's place looks to each, m (the brain gives the nearest free tank each job). */
-  lean: { steady: {}, hunter: { chase: -250 }, defender: { defend: -2000 }, runner: { recover: -250, chase: 250, escort: 250 }, attacker: {} } as Readonly<
-    Record<Persona, Readonly<Partial<Record<JobKind, number>>>>
-  >,
+  lean: {
+    steady: {},
+    hunter: { chase: -250 },
+    defender: { defend: -2000 },
+    runner: { recover: -250, chase: 250, escort: 250 },
+    attacker: {},
+  } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, number>>>>>,
   /** Jobs each never takes. */
-  never: { steady: {}, hunter: { defend: true, escort: true }, defender: {}, runner: { defend: true }, attacker: { defend: true } } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, boolean>>>>>,
+  never: {
+    steady: {},
+    hunter: { defend: true, escort: true },
+    defender: {},
+    runner: { defend: true },
+    attacker: { defend: true },
+  } as Readonly<Record<Persona, Readonly<Partial<Record<JobKind, boolean>>>>>,
   /** At most this many defend a team (one more at 5 a side): a defender past it plays as steady. 0: no cap. */
   maxDefenders: 1,
   /** A defender takes no job further than this from home, m. */
@@ -277,7 +302,12 @@ export class TeamBrain {
       ahead = Math.max(ahead, along(t.x, t.z, home, away));
     }
     const crewTank = crew >= 0 ? tanks[crew] : null;
-    const crewForward = crewTank && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > ahead + TEAM_AI.crewAhead && stance === 'meet';
+    const crewForward =
+      crewTank &&
+      crewTank.present &&
+      crewTank.alive &&
+      along(crewTank.x, crewTank.z, home, away) > ahead + TEAM_AI.crewAhead &&
+      stance === 'meet';
     // The tanks in order, nearest home first (one holding already counted nearer), so a holder is the one at home.
     let n = 0;
     for (let i = 0; i < tanks.length && n < this.order.length; i++) {
@@ -325,9 +355,11 @@ export class TeamBrain {
         else this.consider('attack', TEAM_AI.attack - (0.3 * Math.hypot(away[0] - t.x, away[1] - t.z)) / 1000);
         if (!t.tracking) {
           const friend = this.fighting(tanks, t);
-          if (friend >= 0) this.consider('support', TEAM_AI.support - (TEAM_AI.perKm * Math.hypot(tanks[friend].x - t.x, tanks[friend].z - t.z)) / 1000);
+          if (friend >= 0)
+            this.consider('support', TEAM_AI.support - (TEAM_AI.perKm * Math.hypot(tanks[friend].x - t.x, tanks[friend].z - t.z)) / 1000);
         }
-        if (crewForward && followers === 0 && crewTank) this.consider('follow', TEAM_AI.follow - (TEAM_AI.perKm * Math.hypot(crewTank.x - t.x, crewTank.z - t.z)) / 1000);
+        if (crewForward && followers === 0 && crewTank)
+          this.consider('follow', TEAM_AI.follow - (TEAM_AI.perKm * Math.hypot(crewTank.x - t.x, crewTank.z - t.z)) / 1000);
       }
       switch (this.best as JobKind) {
         case 'hold':
@@ -357,7 +389,8 @@ export class TeamBrain {
             break;
           }
           const theirs = this.nearestPosition(t, away, true, 1 - this.team);
-          if (theirs >= 0 && Math.hypot(this.positions[theirs].x - t.x, this.positions[theirs].z - t.z) > 30) this.takePosition(t, 'attack', theirs, away, away);
+          if (theirs >= 0 && Math.hypot(this.positions[theirs].x - t.x, this.positions[theirs].z - t.z) > 30)
+            this.takePosition(t, 'attack', theirs, away, away);
           else this.give(t, 'attack', away[0], away[1], headingTo(t.x, t.z, away[0], away[1]), -1);
           break;
         }
@@ -429,7 +462,8 @@ export class TeamBrain {
         if (i < 0) break;
         given[i] = 1;
         const t = tanks[i];
-        if (t.job.kind !== 'chase' || Math.hypot(t.job.x - c.x, t.job.z - c.z) > TEAM_AI.follows) this.give(t, 'chase', c.x, c.z, headingTo(t.x, t.z, c.x, c.z), -1);
+        if (t.job.kind !== 'chase' || Math.hypot(t.job.x - c.x, t.job.z - c.z) > TEAM_AI.follows)
+          this.give(t, 'chase', c.x, c.z, headingTo(t.x, t.z, c.x, c.z), -1);
       }
     }
     // A flag dropped: ours to be returned, theirs to be picked up.
@@ -464,7 +498,11 @@ export class TeamBrain {
     }
     // Defenders: the nearest home, more while the crew is out past the middle.
     const crewTank = crew >= 0 ? tanks[crew] : null;
-    const crewOut = crewTank !== null && crewTank.present && crewTank.alive && along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
+    const crewOut =
+      crewTank !== null &&
+      crewTank.present &&
+      crewTank.alive &&
+      along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
     const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
     let defending = 0;
     for (let n = 0; n < defenders; n++) {
@@ -493,7 +531,8 @@ export class TeamBrain {
         given[i] = 1;
         const f = tanks[e];
         if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
-        if (t.job.kind !== 'hunt' || Math.hypot(t.job.x - f.x, t.job.z - f.z) > TEAM_AI.huntMoved) this.give(t, 'hunt', f.x, f.z, headingTo(t.x, t.z, f.x, f.z), -1);
+        if (t.job.kind !== 'hunt' || Math.hypot(t.job.x - f.x, t.job.z - f.z) > TEAM_AI.huntMoved)
+          this.give(t, 'hunt', f.x, f.z, headingTo(t.x, t.z, f.x, f.z), -1);
       }
     }
     // The rest: their flag, if it is at home, each by its lane: out to the lane's post, and once the
@@ -510,7 +549,10 @@ export class TeamBrain {
       takers++;
       if (this.atPost(t, home, away)) posted++;
       // Going in: on its way to the flag, or halted for the others to come up level.
-      if ((this.pushing && t.job.kind === 'regroup') || (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other])) {
+      if (
+        (this.pushing && t.job.kind === 'regroup') ||
+        (t.job.kind === 'take' && t.job.x === flags.x[other] && t.job.z === flags.z[other])
+      ) {
         going++;
         if (t.persona !== 'runner') furthest = Math.max(furthest, Math.hypot(t.x - away[0], t.z - away[1]));
       }

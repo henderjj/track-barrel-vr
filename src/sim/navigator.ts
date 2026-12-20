@@ -41,7 +41,7 @@ export function bearingWords(bearing: number): string {
 
 /** A distance as a commander says it: to 10 m, or 50 m past a kilometre. */
 export function distanceWords(distance: number): string {
-  if (distance >= 1000) return `${(Math.round(distance / 50) * 50 / 1000).toFixed(2).replace(/0$/, '')} km`;
+  if (distance >= 1000) return `${((Math.round(distance / 50) * 50) / 1000).toFixed(2).replace(/0$/, '')} km`;
   return `${Math.max(10, Math.round(distance / 10) * 10)} m`;
 }
 
@@ -95,7 +95,12 @@ export interface NavTouches {
  * - `fix`: the first of Realistic's two touches, the fix pencilled;
  * - `unfix`: a touch on the fix again, rubbing it out.
  */
-export function navTouch(mode: MapNav, touches: NavTouches, x: number, z: number): { kind: 'order' | 'fix' | 'unfix'; from: { x: number; z: number } | null } {
+export function navTouch(
+  mode: MapNav,
+  touches: NavTouches,
+  x: number,
+  z: number,
+): { kind: 'order' | 'fix' | 'unfix'; from: { x: number; z: number } | null } {
   if (mode === 'easy') {
     touches.fix = null;
     return { kind: 'order', from: null };
@@ -133,7 +138,16 @@ export function legLabel(leg: SpotFrom): string {
  * goal, kept on the map. With a true fix it is the goal; with a wrong one
  * it is off by as much as the fix was.
  */
-export function legEnd(tx: number, tz: number, fx: number, fz: number, x: number, z: number, bounds: Bounds, out: [number, number]): [number, number] {
+export function legEnd(
+  tx: number,
+  tz: number,
+  fx: number,
+  fz: number,
+  x: number,
+  z: number,
+  bounds: Bounds,
+  out: [number, number],
+): [number, number] {
   out[0] = Math.min(bounds.east, Math.max(bounds.west, tx + x - fx));
   out[1] = Math.min(bounds.south, Math.max(bounds.north, tz + z - fz));
   return out;
@@ -157,7 +171,16 @@ export interface GotoEvent {
 }
 
 function onMapBounds(x: unknown, z: unknown, b: Bounds): x is number {
-  return typeof x === 'number' && typeof z === 'number' && Number.isFinite(x) && Number.isFinite(z) && x >= b.west && x <= b.east && z >= b.north && z <= b.south;
+  return (
+    typeof x === 'number' &&
+    typeof z === 'number' &&
+    Number.isFinite(x) &&
+    Number.isFinite(z) &&
+    x >= b.west &&
+    x <= b.east &&
+    z >= b.north &&
+    z <= b.south
+  );
 }
 
 /** A goto from the network, or null if it isn't one (a spot on the map's ground, finite, and its fix too if it has one). */

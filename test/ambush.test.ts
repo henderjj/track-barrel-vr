@@ -66,7 +66,7 @@ function step(list: ColumnState[], seconds: number, sprung = false, dt = 0.05): 
 }
 
 describe('the enemy column (F5.10)', () => {
-  it('is a tank, two lorries and a tank, the only enemies on its own map, and the shells\' targets', () => {
+  it("is a tank, two lorries and a tank, the only enemies on its own map, and the shells' targets", () => {
     expect(COLUMN_VEHICLES.map((v) => v.kind)).toEqual(['tank', 'truck', 'truck', 'tank']);
     // The ambush ground has no guns, patrolling tanks or hill: the column is the battery.
     expect(FIRST_COLUMN).toBe(0);
@@ -97,7 +97,9 @@ describe('the enemy column (F5.10)', () => {
       expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, p.x, p.z, 10), `${d} m along`).toBe(false);
     }
     // The vehicles waiting behind its start are inside the woods too.
-    expect(pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, COLUMN_ROUTE.points[0][0] + 3 * COLUMN.gap, ROAD_Z, 10)).toBe(false);
+    expect(
+      pastEdgeLine(AMBUSH_GROUND.size / 2, edge?.barrier ?? 0, edge?.wiggle, COLUMN_ROUTE.points[0][0] + 3 * COLUMN.gap, ROAD_Z, 10),
+    ).toBe(false);
     // Its escape up the farm road is 240 m long (John, 2026-11-29: longer than first drawn).
     const [, turn, end] = COLUMN_ROUTE.points;
     expect(turn[1] - end[1]).toBe(240);
@@ -120,7 +122,8 @@ describe('the enemy column (F5.10)', () => {
     for (let d = 0; d <= COLUMN_LENGTH; d += 3) {
       for (const off of [0, COLUMN.passOffset]) {
         columnPose(d, off, p);
-        for (const o of OBSTACLES) expect(obstacleDistance(o, p.x, p.z, n), `${d} m along, ${off} off, near a ${o.kind} at ${o.x}, ${o.z}`).toBeGreaterThan(2);
+        for (const o of OBSTACLES)
+          expect(obstacleDistance(o, p.x, p.z, n), `${d} m along, ${off} off, near a ${o.kind} at ${o.x}, ${o.z}`).toBeGreaterThan(2);
       }
     }
   });
@@ -168,7 +171,7 @@ describe('the enemy column (F5.10)', () => {
     expect(list[1].off).toBe(0);
   });
 
-  it('halts a tank that has the crew\'s tank; once sprung, the lorries run for it and get away at the road\'s end', () => {
+  it("halts a tank that has the crew's tank; once sprung, the lorries run for it and get away at the road's end", () => {
     const list = column();
     step(list, 30);
     list[0].tracking = true;
@@ -187,7 +190,7 @@ describe('the enemy column (F5.10)', () => {
 });
 
 describe('the column in the battery (F5.10)', () => {
-  it('starts strung out behind the road\'s start, off the road and unseeing until it reaches it', () => {
+  it("starts strung out behind the road's start, off the road and unseeing until it reaches it", () => {
     const b = new EnemyBattery(AMBUSH.seed);
     b.start(AMBUSH.seed, 'column');
     expect(b.groupOn('column')).toBe(true);
@@ -197,7 +200,7 @@ describe('the column in the battery (F5.10)', () => {
     expect(b.sprung).toBe(false);
   });
 
-  it('is sprung by the crew\'s first shot, and only while it is out', () => {
+  it("is sprung by the crew's first shot, and only while it is out", () => {
     const b = new EnemyBattery();
     b.crewFired();
     expect(b.sprung).toBe(false);
@@ -246,7 +249,7 @@ describe('the column in the battery (F5.10)', () => {
     expect(AMBUSH.z - AMBUSH_WALL.z).toBe(9);
   });
 
-  it('gives the crew time: a still tank behind the wall isn\'t spotted before the lead tank is level with it', () => {
+  it("gives the crew time: a still tank behind the wall isn't spotted before the lead tank is level with it", () => {
     const b = new EnemyBattery(AMBUSH.seed);
     b.start(AMBUSH.seed, 'column');
     const tank = inAmbush();
@@ -321,7 +324,10 @@ describe('ambush a column (F5.10)', () => {
     expect(r.step(1, input({ sprung: true, out: [true, true, true, false] }))).toBe(false);
     expect(r.step(1, input({ sprung: true, out: [true, true, true, false], away: [false, false, false, true] }))).toBe(true);
     expect(r.snap.phase).toBe('won');
-    expect(ambushDebrief(r.snap)).toEqual(['Ambush won: 3 of 4 knocked out', '1 tank and 2 lorries out, 1 got away, sprung at 0:31, 0 hits taken of 0 shots, 0 through']);
+    expect(ambushDebrief(r.snap)).toEqual([
+      'Ambush won: 3 of 4 knocked out',
+      '1 tank and 2 lorries out, 1 got away, sprung at 0:31, 0 hits taken of 0 shots, 0 through',
+    ]);
   });
 
   it('loses when the column gets away with two, or when the tank is knocked out', () => {
@@ -346,7 +352,9 @@ describe('ambush a column (F5.10)', () => {
     const r = new AmbushRun();
     r.start();
     r.step(12, input());
-    expect(ambushLine(r.snap)).toBe('Waiting in ambush, 0:12. 0 tanks and 0 lorries out, 0 got away, not sprung, 0 hits taken of 0 shots, 0 through');
+    expect(ambushLine(r.snap)).toBe(
+      'Waiting in ambush, 0:12. 0 tanks and 0 lorries out, 0 got away, not sprung, 0 hits taken of 0 shots, 0 through',
+    );
     const back = parseAmbush(JSON.parse(JSON.stringify({ t: 'ambush', ...r.snap })));
     expect(back).toEqual(r.snap);
     expect(parseAmbush({ phase: 'maybe', time: 1, v: 1 })).toBeNull();

@@ -229,7 +229,9 @@ describe('the convoy (F5.8)', () => {
     expect(copy).toEqual(r.snap);
     expect(copy.d).not.toBe(r.snap.d);
     expect(escortLine(noEscort())).toBe('Escort a convoy: off');
-    expect(escortLine(r.snap)).toBe('Escorting, 0:03, 3 of 4 trucks. 1 of 3 enemies out, 4 shots at the trucks, 1 truck lost; hit 1 times, 0 through');
+    expect(escortLine(r.snap)).toBe(
+      'Escorting, 0:03, 3 of 4 trucks. 1 of 3 enemies out, 4 shots at the trucks, 1 truck lost; hit 1 times, 0 through',
+    );
     const toGo = Math.round((ESCORT.end - 150) / 10) * 10;
     expect(convoyToGo(r.snap)).toBe(toGo);
     const board = escortBoard(r.snap);
@@ -309,7 +311,12 @@ describe('the enemy and the convoy (F5.8)', () => {
     // The crew's tank 150 m from tank A at its route's start, and the trucks just past it, in the enemy tank's sight with it.
     const [ax, az] = ENEMY_TANKS[j].points[0];
     const tank: TankTarget = { x: ax - 120, z: az - 90, ground: groundHeight(ax - 120, az - 90), heading: 0, speed: 0 };
-    const trucks = closedUp(ESCORT.ambushD).map((t, k) => ({ ...t, x: tank.x - 8, z: tank.z - 10 - 8 * k, ground: groundHeight(tank.x - 8, tank.z - 10 - 8 * k) }));
+    const trucks = closedUp(ESCORT.ambushD).map((t, k) => ({
+      ...t,
+      x: tank.x - 8,
+      z: tank.z - 10 - 8 * k,
+      ground: groundHeight(tank.x - 8, tank.z - 10 - 8 * k),
+    }));
     expect(b.truckInView(i, trucks, seeAll)).toBeGreaterThanOrEqual(0);
     const shots = run(b, tank, 30, trucks);
     expect(shots.length).toBeGreaterThan(0);
@@ -415,7 +422,17 @@ describe('a convoy run headless (F5.8)', () => {
         for (const shot of out) {
           if (!shot.hit) continue;
           if (shot.truck !== undefined) r.knockOut(shot.truck, shot.gun);
-          else applyHit(dmg, resolveDamage(shot.from, shot.to, shot.range, { x: tank.x, z: tank.z, ground: tank.ground, heading: tank.heading, turretYaw: 0 }, random));
+          else
+            applyHit(
+              dmg,
+              resolveDamage(
+                shot.from,
+                shot.to,
+                shot.range,
+                { x: tank.x, z: tank.z, ground: tank.ground, heading: tank.heading, turretYaw: 0 },
+                random,
+              ),
+            );
         }
         const was = r.snap.tanksIn;
         r.step(0.1, input({ tankD, out: dmg.out }));

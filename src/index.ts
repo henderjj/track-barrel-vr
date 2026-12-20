@@ -69,10 +69,7 @@ preferHighPerformanceGpu();
 // another, MapSystem builds its ground behind the black before the first view (F5.13, docs/map-switching.md).
 useMap(mapById(settings.map) ?? DEFAULT_MAP);
 
-void World.create(
-  document.getElementById('scene-container') as HTMLDivElement,
-  projectOptions,
-).then((world) => {
+void World.create(document.getElementById('scene-container') as HTMLDivElement, projectOptions).then((world) => {
   // The perf HUD runs first so it can time everything after it.
   world.registerSystem(PerfHudSystem, { priority: -100 });
   world.registerSystem(FrameRateSystem);

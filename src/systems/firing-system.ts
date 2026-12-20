@@ -1,4 +1,4 @@
-import { createSystem,  type Mesh, Vector3 } from '@iwsdk/core';
+import { createSystem, type Mesh, Vector3 } from '@iwsdk/core';
 import { createBurst, createTracer } from '../scene-assets/loading.scene-asset.js';
 import { AMMO, type AmmoKind, ammoIndex, parseAmmo } from '../sim/ammo.js';
 import {
@@ -286,8 +286,12 @@ export class FiringSystem extends createSystem({}) {
         if (on !== undefined) settings.scatter = on;
         return settings.scatter;
       },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
     };
   }
 

@@ -179,7 +179,10 @@ export function ambushDebrief(s: Readonly<AmbushSnapshot>): [string, string] {
   const tanks = COLUMN_VEHICLES.filter((v, k) => v.kind === 'tank' && s.out[k]).length;
   const lorries = out - tanks;
   const sprung = s.sprungAt < 0 ? 'not sprung' : s.seen ? `seen at ${clock(s.sprungAt)}` : `sprung at ${clock(s.sprungAt)}`;
-  return [head, `${plural(tanks, 'tank')} and ${plural(lorries, 'lorry', 'lorries')} out, ${gotAwayCount(s)} got away, ${sprung}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through`];
+  return [
+    head,
+    `${plural(tanks, 'tank')} and ${plural(lorries, 'lorry', 'lorries')} out, ${gotAwayCount(s)} got away, ${sprung}, ${s.hits} hits taken of ${s.shots} shots, ${s.through} through`,
+  ];
 }
 
 /** "1 tank", "2 tanks". */

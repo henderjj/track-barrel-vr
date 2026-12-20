@@ -164,7 +164,11 @@ if (cabinOn > 0.5 && cabinInside(vCabinWorld)) {
 export function litInside<M extends Material>(material: M, options: { finish?: boolean } = {}): M {
   if (!(material instanceof MeshStandardMaterial)) return material;
   const finish = options.finish === true;
-  if (finish) (material as { defines?: Record<string, unknown> }).defines = { ...(material as { defines?: Record<string, unknown> }).defines, CABIN_FINISH: '' };
+  if (finish)
+    (material as { defines?: Record<string, unknown> }).defines = {
+      ...(material as { defines?: Record<string, unknown> }).defines,
+      CABIN_FINISH: '',
+    };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, interiorUniforms);
     shader.vertexShader = shader.vertexShader

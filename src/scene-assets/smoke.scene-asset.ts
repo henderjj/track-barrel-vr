@@ -106,7 +106,14 @@ float smokeGrain = 0.65 * smokeNoise(vSmokeLocal * 7.0) + 0.35 * smokeNoise(vSmo
 diffuseColor.a = smoothstep(${SMOKE_EDGE.clear.toFixed(2)}, ${SMOKE_EDGE.solid.toFixed(2)}, smokeFacing + (smokeGrain - 0.5) * ${SMOKE_EDGE.grain.toFixed(2)});
 `;
 
-const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0, side: DoubleSide, alphaToCoverage: true });
+const material = new MeshStandardMaterial({
+  vertexColors: true,
+  flatShading: true,
+  roughness: 1,
+  metalness: 0,
+  side: DoubleSide,
+  alphaToCoverage: true,
+});
 material.onBeforeCompile = (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${VERTEX_PARS}`)

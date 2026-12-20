@@ -60,10 +60,22 @@ const FIELD: MapDef = {
   enemies: {
     guns: [{ name: 'Gun X', x: -120, z: -150, yaw: 0, meetZ: -50 }],
     tanks: [],
-    column: { name: 'Column', points: [[150, -170], [-150, -170]], meetZ: -170, meetD: 0 },
+    column: {
+      name: 'Column',
+      points: [
+        [150, -170],
+        [-150, -170],
+      ],
+      meetZ: -170,
+      meetD: 0,
+    },
     hill: [],
   },
-  commander: { fieldMap: { west: -192, east: 192, north: -192, south: 192 }, gridOrigin: { x: -200, z: 200 }, navPlaces: [{ name: 'the house', x: -90, z: -90 }] },
+  commander: {
+    fieldMap: { west: -192, east: 192, north: -192, south: 192 },
+    gridOrigin: { x: -200, z: 200 },
+    navPlaces: [{ name: 'the house', x: -90, z: -90 }],
+  },
   crewRoute: [{ x: 0, z: -100, kmh: 10, halt: 5 }],
 };
 
@@ -128,7 +140,11 @@ describe('the obstacle grid', () => {
         const z = (random() - 0.5) * 2 * TILE;
         const radius = 1 + random() * 30;
         const found = new Set(obstaclesNear(OBSTACLES, x, z, radius));
-        for (const o of bruteNear(OBSTACLES, x, z, radius)) expect(found.has(o), `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)}) from (${x.toFixed(0)}, ${z.toFixed(0)})`).toBe(true);
+        for (const o of bruteNear(OBSTACLES, x, z, radius))
+          expect(
+            found.has(o),
+            `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)}) from (${x.toFixed(0)}, ${z.toFixed(0)})`,
+          ).toBe(true);
       }
     }
     useMap(DEFAULT_MAP);
@@ -151,7 +167,8 @@ describe('the obstacle grid', () => {
         for (let s = 0; s <= steps; s++) {
           const x = ax + ((bx - ax) * s) / steps;
           const z = az + ((bz - az) * s) / steps;
-          for (const o of bruteNear(OBSTACLES, x, z, 1)) expect(found.has(o), `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)})`).toBe(true);
+          for (const o of bruteNear(OBSTACLES, x, z, 1))
+            expect(found.has(o), `${map.id}: the ${o.kind} at (${o.x.toFixed(0)}, ${o.z.toFixed(0)})`).toBe(true);
         }
       }
     }
@@ -200,7 +217,21 @@ describe('switching the active map', () => {
     expect(ENEMY_TARGET_FIRST).toBe(1);
     expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT + AI_TARGETS);
     // Then the AI fight's enemy tanks (F5.20) and guns (F5.22), on every map.
-    expect(TARGET_NAMES).toEqual(['the 150 m tank', 'gun X', 'lead tank', 'lorry 1', 'lorry 2', 'rear tank', 'tank A', 'tank B', 'tank C', 'tank D', 'tank E', 'their gun 1', 'their gun 2']);
+    expect(TARGET_NAMES).toEqual([
+      'the 150 m tank',
+      'gun X',
+      'lead tank',
+      'lorry 1',
+      'lorry 2',
+      'rear tank',
+      'tank A',
+      'tank B',
+      'tank C',
+      'tank D',
+      'tank E',
+      'their gun 1',
+      'their gun 2',
+    ]);
   });
 
   it('gives the commander its map and places, and the crewmate its route', () => {

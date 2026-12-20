@@ -68,9 +68,18 @@ import { RANGE_TARGETS, sightLimit, targetFoot } from '../src/sim/range.js';
 import { SIGHT_STAND, TRUE_HALF_FIELD } from '../src/sim/sight.js';
 import { MAX_YAW_RATE } from '../src/sim/comfort.js';
 import { createTankDrive, FOOTPRINT } from '../src/sim/tank-drive.js';
-import { CELL, groundHeight, obstacleDistance, OBSTACLES, roughness,  wrapTile } from '../src/sim/terrain.js';
+import { CELL, groundHeight, obstacleDistance, OBSTACLES, roughness, wrapTile } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';
-import { BIATHLON, COURSE_FIELD, courseRelief, FIRING_LANES, laneDirection, HILL, outsideCourseField, outsideFiringLanes } from '../src/sim/maps/biathlon.js';
+import {
+  BIATHLON,
+  COURSE_FIELD,
+  courseRelief,
+  FIRING_LANES,
+  laneDirection,
+  HILL,
+  outsideCourseField,
+  outsideFiringLanes,
+} from '../src/sim/maps/biathlon.js';
 import { CROSS_HALF, LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
@@ -112,17 +121,22 @@ describe('biathlon course (F5.3a)', () => {
     expect(JOIN.back).toBeLessThan(Math.min(...BOX_Z) - FIRING_BOX.length / 2);
     expect(FINISH_Z).toBeLessThan(JOIN.leave);
     // A tank can take its curves at the crewmate's speeds inside the comfort cap on turning.
-    expect((20 / 3.6) / COURSE.radius).toBeLessThan(MAX_YAW_RATE);
-    expect((16 / 3.6) / COURSE.tight).toBeLessThan(MAX_YAW_RATE);
-    expect((12 / 3.6) / PENALTY.radius).toBeLessThan(MAX_YAW_RATE);
+    expect(20 / 3.6 / COURSE.radius).toBeLessThan(MAX_YAW_RATE);
+    expect(16 / 3.6 / COURSE.tight).toBeLessThan(MAX_YAW_RATE);
+    expect(12 / 3.6 / PENALTY.radius).toBeLessThan(MAX_YAW_RATE);
   });
 
-  it('lies on flat, clear ground of its own east of the range, off the roads and out of the range\'s line of fire', () => {
+  it("lies on flat, clear ground of its own east of the range, off the roads and out of the range's line of fire", () => {
     for (const p of [...along(0, COURSE_PATH.length), ...samplePath(PENALTY_PATH, 0, PENALTY_OWN, 2)]) {
       // Flat but for the driving challenge's hill, ditch and stream (F5.3d), where they are shaped into the ground's corners.
       const cx = Math.floor(p.x / CELL) * CELL;
       const cz = Math.floor(p.z / CELL) * CELL;
-      const shaped = [[0, 0], [CELL, 0], [0, CELL], [CELL, CELL]].some(([dx, dz]) => courseRelief(cx + dx, cz + dz) !== 0);
+      const shaped = [
+        [0, 0],
+        [CELL, 0],
+        [0, CELL],
+        [CELL, CELL],
+      ].some(([dx, dz]) => courseRelief(cx + dx, cz + dz) !== 0);
       if (!shaped) expect(groundHeight(p.x, p.z)).toBe(0);
       expect(outsideCourseField(p.x, p.z)).toBe(0);
       // Off the range's lane and its cross road, and clear of every obstacle.
@@ -180,7 +194,7 @@ describe('biathlon course (F5.3a)', () => {
     expect(throughGate(g, g.x + 800, g.z - 799, g.x + 800, g.z - 801)).toBe(0);
   });
 
-  it('marks out two firing boxes on the east side, the tank\'s middle inside one counting as in it', () => {
+  it("marks out two firing boxes on the east side, the tank's middle inside one counting as in it", () => {
     expect(BOX_Z.length).toBe(2);
     BOX_Z.forEach((z, k) => {
       const [x, bz, heading] = boxSpot(k);
@@ -202,7 +216,7 @@ describe('biathlon course (F5.3a)', () => {
     for (let b = LINE_RANGE_SPAN[1][0]; b <= LINE_RANGE_SPAN[1][1]; b += 50) RANGE_PAIRS.push([a, b]);
   }
 
-  it('stands three boards per firing line down its lane to the box\'s right front, square to it, all three in the sight at once, at every range a race picks', () => {
+  it("stands three boards per firing line down its lane to the box's right front, square to it, all three in the sight at once, at every range a race picks", () => {
     expect(COURSE_TARGETS.length).toBe(6);
     expect(lineRanges()).toEqual(LINE_RANGES);
     for (const ranges of [...RANGE_PAIRS, LINE_RANGES]) {
@@ -247,12 +261,12 @@ describe('biathlon course (F5.3a)', () => {
     expect(COURSE_BOARD.disc).toBeLessThan(COURSE_BOARD.width / 2);
   });
 
-  it('picks each race\'s ranges within its line\'s span in whole tens, and moves the boards only when they change', () => {
+  it("picks each race's ranges within its line's span in whole tens, and moves the boards only when they change", () => {
     setLineRanges(LINE_RANGES);
     expect(pickLineRanges(() => 0)).toEqual([LINE_RANGE_SPAN[0][0], LINE_RANGE_SPAN[1][0]]);
     expect(pickLineRanges(() => 0.999999)).toEqual([LINE_RANGE_SPAN[0][1], LINE_RANGE_SPAN[1][1]]);
     let seed = 7;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const seen = new Set<number>();
     for (let i = 0; i < 200; i++) {
       const r = pickLineRanges(random);
@@ -281,7 +295,7 @@ describe('biathlon course (F5.3a)', () => {
     expect(faces[COURSE_TARGET_FIRST].z).toBeCloseTo(COURSE_TARGETS[0].z, 9);
   });
 
-  it('keeps each line\'s shots clear of the other line\'s boards and of any range targets and enemies on its map, at every range a race picks', () => {
+  it("keeps each line's shots clear of the other line's boards and of any range targets and enemies on its map, at every range a race picks", () => {
     const guns = ENEMY_GUNS.map((g) => [g.x, g.z]);
     const routes = ENEMY_TANKS.flatMap((t) => t.points);
     // No course sign or gate post stands in a line's view of its boards (the penalty loop lies under both lines).
@@ -304,7 +318,8 @@ describe('biathlon course (F5.3a)', () => {
     for (let k = 0; k + 1 < routes.length; k += 2) {
       const [ax, az] = routes[k];
       const [cx, cz] = routes[k + 1];
-      for (let f = 0; f <= 1; f += 5 / Math.hypot(cx - ax, cz - az)) expect(outsideFiringLanes(ax + (cx - ax) * f, az + (cz - az) * f)).toBeGreaterThan(FIRING_LANES[0].blend);
+      for (let f = 0; f <= 1; f += 5 / Math.hypot(cx - ax, cz - az))
+        expect(outsideFiringLanes(ax + (cx - ax) * f, az + (cz - az) * f)).toBeGreaterThan(FIRING_LANES[0].blend);
     }
     for (const ranges of RANGE_PAIRS) {
       setLineRanges(ranges);
@@ -328,14 +343,15 @@ describe('biathlon course (F5.3a)', () => {
         for (let k = 0; k + 1 < routes.length; k += 2) {
           const [ax, az] = routes[k];
           const [cx, cz] = routes[k + 1];
-          for (let f = 0; f <= 1; f += 10 / Math.hypot(cx - ax, cz - az)) expect(offLine(ax + (cx - ax) * f, az + (cz - az) * f)).toBeGreaterThan(20);
+          for (let f = 0; f <= 1; f += 10 / Math.hypot(cx - ax, cz - az))
+            expect(offLine(ax + (cx - ax) * f, az + (cz - az) * f)).toBeGreaterThan(20);
         }
       });
     }
     setLineRanges(LINE_RANGES);
   });
 
-  it('lets the gun, laid from each box, hit each of its line\'s boards on its black disc; a shell through the white misses', () => {
+  it("lets the gun, laid from each box, hit each of its line's boards on its black disc; a shell through the white misses", () => {
     for (const ranges of [LINE_RANGES, [LINE_RANGE_SPAN[0][1], LINE_RANGE_SPAN[1][1]]]) {
       setLineRanges(ranges);
       const faces = targetFaces();
@@ -362,7 +378,12 @@ describe('biathlon course (F5.3a)', () => {
         expect(describeShot(result, origin, d, faces, TARGET_NAMES)).toBe(`Hit: ${t.name}`);
         // Laid on the white, at the disc's corner square (inside the old square hit box, outside the disc): a miss.
         const corner = 0.36;
-        const white = fire({ ...faces[i], x: faces[i].x + Math.cos(faces[i].yaw) * corner, y: faces[i].y + corner, z: faces[i].z - Math.sin(faces[i].yaw) * corner });
+        const white = fire({
+          ...faces[i],
+          x: faces[i].x + Math.cos(faces[i].yaw) * corner,
+          y: faces[i].y + corner,
+          z: faces[i].z - Math.sin(faces[i].yaw) * corner,
+        });
         expect(white.result.kind).not.toBe('target');
         // Laid a little high, it goes over the board and the miss names it: called where it passed the board, not where it landed.
         const high = fire(faces[i], 0.3 * DEG);
@@ -424,7 +445,7 @@ describe('biathlon course (F5.3a)', () => {
     setLineRanges(LINE_RANGES);
   });
 
-  it('scatters the gun\'s shots about the bore, 0.1 mil each way, and none the same', () => {
+  it("scatters the gun's shots about the bore, 0.1 mil each way, and none the same", () => {
     // Little enough that a shell laid on a board's disc hits it even three deviations off, at the longest range a race picks.
     expect(SCATTER).toBeCloseTo(0.0001, 9);
     expect(3 * SCATTER * LINE_RANGE_SPAN[1][1]).toBeLessThan(COURSE_BOARD.hitRadius / 2);
@@ -432,7 +453,7 @@ describe('biathlon course (F5.3a)', () => {
     const l = Math.hypot(...dir);
     for (let k = 0; k < 3; k++) dir[k] /= l;
     let seed = 11;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const n = 4000;
     let across = 0;
     let up = 0;
@@ -533,7 +554,7 @@ describe('biathlon course (F5.3a)', () => {
     expect(COURSE_START.z).toBeLessThan(JOIN.leave);
   });
 
-  it('sends the host\'s progress as a `course` event the guest reads back, and ignores a bad one', () => {
+  it("sends the host's progress as a `course` event the guest reads back, and ignores a bad one", () => {
     const progress = new CourseProgress();
     driveAlong(progress, along(-10, 300));
     const e = JSON.parse(JSON.stringify(courseEvent(progress.s, 1234))) as Record<string, unknown>;

@@ -1,8 +1,18 @@
-import { createSystem, Euler,  Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
+import { createSystem, Euler, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
 import type { AvatarPose, PoseSample } from '../net/pose-codec.js';
 import { settings } from '../settings.js';
 import { AMMO, type AmmoKind } from '../sim/ammo.js';
-import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, aimAt, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, syncCourseFaces, TARGET_NAMES, targetFaces } from '../sim/ballistics.js';
+import {
+  AI_TANK_TARGETS,
+  AI_TARGET_FIRST,
+  AI_TARGETS,
+  aimAt,
+  COURSE_TARGET_FIRST,
+  ENEMY_TARGET_FIRST,
+  syncCourseFaces,
+  TARGET_NAMES,
+  targetFaces,
+} from '../sim/ballistics.js';
 import { aimBoard, BOARD_FIRST, lineClosed, lineFor } from '../sim/biathlon.js';
 import { boxAt, LINE_ACROSS } from '../sim/course.js';
 import { FIRST_COLUMN, FIRST_TANK, isColumn, isTank } from '../sim/enemy-guns.js';
@@ -38,17 +48,19 @@ import {
   twistForDemand,
   wheelGrip,
 } from '../sim/crew-bot.js';
-import { CHOKE_KNOB, DRIVER_TILLER, ENGINE_NAMES, HAND_THROTTLE, PARKING_BRAKE, throttleAngle, tillerAngle, TILLER_NAMES } from '../sim/driver-station.js';
+import {
+  CHOKE_KNOB,
+  DRIVER_TILLER,
+  ENGINE_NAMES,
+  HAND_THROTTLE,
+  PARKING_BRAKE,
+  throttleAngle,
+  tillerAngle,
+  TILLER_NAMES,
+} from '../sim/driver-station.js';
 import type { TwistGrip, Wheel } from '../sim/mechanism.js';
 import { sightLimit } from '../sim/range.js';
-import {
-  ELEVATION_WHEEL,
-  muzzlePoint,
-  POWER_GRIP,
-  powerTraverseRate,
-  wheelForElevation,
-  wrapAngle,
-} from '../sim/turret.js';
+import { ELEVATION_WHEEL, muzzlePoint, POWER_GRIP, powerTraverseRate, wheelForElevation, wrapAngle } from '../sim/turret.js';
 import { aiDriverControls, drive, engineRpm, engineStart, shownDriverState, tankState } from './drive-system.js';
 import { lastShot, liveFace } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
@@ -139,7 +151,14 @@ interface BotHand {
 
 function createHand(): BotHand {
   return {
-    at: [0, 0, 0], goal: [0, 0, 0], mode: 'rest', squeeze: false, trigger: 0, control: null, squeezing: 0, held: null,
+    at: [0, 0, 0],
+    goal: [0, 0, 0],
+    mode: 'rest',
+    squeeze: false,
+    trigger: 0,
+    control: null,
+    squeezing: 0,
+    held: null,
     scripted: { fist: [0, 0, 0], across: [1, 0, 0], squeeze: false, trigger: 0 },
     pose: { px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1 },
   };
@@ -171,7 +190,7 @@ export function crewCallStatus(): string {
   const a = active;
   if (a == null) return '';
   if (a.crewBotLine) return `${seating.ai ? 'AI crewmate' : 'Practice crewmate'}: ${a.crewBotLine}`;
-  return a.lastSent ? `You called: ${CALL_WORDS[a.lastSent]}` : 'Calls show on your crewmate\'s sign';
+  return a.lastSent ? `You called: ${CALL_WORDS[a.lastSent]}` : "Calls show on your crewmate's sign";
 }
 
 let active: CrewBotSystem | null = null;
@@ -230,7 +249,10 @@ export class CrewBotSystem extends createSystem({}) {
   /** What the AI crewmate's hands hold, as `handUse` says for a player's (docs/ai-crewmate.md). */
   private aiUse: Record<Side, string | null> = { left: null, right: null };
   /** Its loading hands, as the loading takes them (scriptLoadingHand), and whether the AI crewmate's are given to it now. */
-  private loadingHands: Record<Side, () => { x: number; y: number; z: number; squeeze: boolean } | null> = { left: () => null, right: () => null };
+  private loadingHands: Record<Side, () => { x: number; y: number; z: number; squeeze: boolean } | null> = {
+    left: () => null,
+    right: () => null,
+  };
   private aiLoading = false;
   /** The AI crewmate's tillers as its hands hold them (each -1 to 1), and the power grip's twist, rad. */
   private tillers: [number, number] = [0, 0];
@@ -348,9 +370,15 @@ export class CrewBotSystem extends createSystem({}) {
     const self = this;
     (window as { __crewCalls?: unknown }).__crewCalls = {
       send: (call: CrewCall) => sendCrewCall(call),
-      get sign() { return self.sign.visible ? self.signText : ''; },
-      get crewmate() { return self.crewBotLine; },
-      get lastHeard() { return self.lastCall; },
+      get sign() {
+        return self.sign.visible ? self.signText : '';
+      },
+      get crewmate() {
+        return self.crewBotLine;
+      },
+      get lastHeard() {
+        return self.lastCall;
+      },
     };
     for (const side of SIDES) {
       const hand = this.hands[side];
@@ -396,23 +424,55 @@ export class CrewBotSystem extends createSystem({}) {
   private defineHook(): void {
     const self = this;
     (window as { __bot?: unknown }).__bot = {
-      get head() { return [...self.head]; },
-      get seat() { return self.botSeat; },
+      get head() {
+        return [...self.head];
+      },
+      get seat() {
+        return self.botSeat;
+      },
       hand: (side: Side) => seatToHull(SEATS[self.botSeat], seating.turretYaw, self.hands[side].at, [0, 0, 0]),
       /** What each hand holds (handUse) and what it is doing. */
       holding: () => ({ left: self.uses.left, right: self.uses.right, modes: [self.hands.left.mode, self.hands.right.mode] }),
-      get status() { return self.status; },
-      get driving() { return { mode: self.driver.mode, motion: self.driver.motion, steady: self.driver.steady, leg: self.driver.leg, arrivals: self.driver.arrivals, there: self.driver.there, goto: self.driver.gotoLabel, wish: { ...self.wish } }; },
+      get status() {
+        return self.status;
+      },
+      get driving() {
+        return {
+          mode: self.driver.mode,
+          motion: self.driver.motion,
+          steady: self.driver.steady,
+          leg: self.driver.leg,
+          arrivals: self.driver.arrivals,
+          there: self.driver.there,
+          goto: self.driver.gotoLabel,
+          wish: { ...self.wish },
+        };
+      },
       get gunning() {
-        return { phase: self.phase, target: self.target, aim: { ...self.aim }, loads: self.loads, shots: self.shots, hits: self.hits, hit: [...self.hit], fireAtWill: self.fireAtWill };
+        return {
+          phase: self.phase,
+          target: self.target,
+          aim: { ...self.aim },
+          loads: self.loads,
+          shots: self.shots,
+          hits: self.hits,
+          hit: [...self.hit],
+          fireAtWill: self.fireAtWill,
+        };
       },
       /** As if the crewmate had called it (tests). */
       call: (call: CrewCall) => self.obey(call),
       /** The AI crewmate sits aboard on this page (docs/ai-crewmate.md), and has started work. */
-      get ai() { return seating.ai; },
+      get ai() {
+        return seating.ai;
+      },
       /** Every control and part of the loading its hands have held since the page loaded. */
-      get everHeld() { return [...self.everHeld]; },
-      get started() { return self.started; },
+      get everHeld() {
+        return [...self.everHeld];
+      },
+      get started() {
+        return self.started;
+      },
     };
   }
 
@@ -431,7 +491,8 @@ export class CrewBotSystem extends createSystem({}) {
     this.boardsSeen = syncCourseFaces(this.faces, this.boardsSeen);
     this.botSeat = settings.bot ? seating.mine : seating.crew;
     const seat = SEATS[this.botSeat];
-    const leaning = this.started && this.seat === 'gunner' && this.botSeat === 'gunner' && this.phase === 'lay' && !ride.active && !seating.away;
+    const leaning =
+      this.started && this.seat === 'gunner' && this.botSeat === 'gunner' && this.phase === 'lay' && !ride.active && !seating.away;
     // Sat up as a player's eyes rest (the gunner's seat is a little over its eye point), or leant in to the sight from the eye point.
     for (let i = 0; i < 3; i++) this.p[i] = seat.eye[i] + (leaning ? SIGHT_LEAN[i] : i === 1 ? seat.sitUp : 0);
     seatToHull(seat, seating.turretYaw, this.p, this.headGoal);
@@ -481,7 +542,7 @@ export class CrewBotSystem extends createSystem({}) {
     if (ai) this.aiControls(dt);
     this.say();
 
-    idleLook((this.time - this.startedAt), this.look);
+    idleLook(this.time - this.startedAt, this.look);
     if (leaning) {
       // Eye to the sight: looking straight ahead.
       this.look[0] = 0;
@@ -599,18 +660,26 @@ export class CrewBotSystem extends createSystem({}) {
     if (t.kind === 'cool') return 'waiting for the engine to cool before starting it';
     if (t.kind === 'out') return 'waiting: the engine is knocked out';
     if (t.kind === 'throttle') return 'setting the hand throttle';
-    if (t.kind === 'choke') return t.to === 1 ? 'pulling the choke out' : t.to === 0.5 ? 'easing the choke half in' : 'pushing the choke in';
+    if (t.kind === 'choke')
+      return t.to === 1 ? 'pulling the choke out' : t.to === 0.5 ? 'easing the choke half in' : 'pushing the choke in';
     return t.id === 'starter' ? 'starting the engine' : `switching the ${t.id} on`;
   }
 
   private gunnerLine(): string {
-    const name = this.target >= ENEMY_TARGET_FIRST ? TARGET_NAMES[this.target]
-      : this.target >= 0 ? `the ${Math.round(this.facesRange(this.target))} m target` : 'no target in sight';
+    const name =
+      this.target >= ENEMY_TARGET_FIRST
+        ? TARGET_NAMES[this.target]
+        : this.target >= 0
+          ? `the ${Math.round(this.facesRange(this.target))} m target`
+          : 'no target in sight';
     const fire = this.fireAtWill ? '' : ', holding fire';
     switch (this.phase) {
-      case 'load': return `loading${this.round === 'ap' ? '' : ` ${AMMO[this.round].short}`}${fire}`;
-      case 'lay': return `laying on ${name}${fire}`;
-      default: return `fired at ${name}`;
+      case 'load':
+        return `loading${this.round === 'ap' ? '' : ` ${AMMO[this.round].short}`}${fire}`;
+      case 'lay':
+        return `laying on ${name}${fire}`;
+      default:
+        return `fired at ${name}`;
     }
   }
 
@@ -812,8 +881,10 @@ export class CrewBotSystem extends createSystem({}) {
     const demand = traverseDemand(yawError, turret.rate, powerTraverseRate(engineRpm()), MAX_TRAVERSE_ACCEL);
     this.twist(twistForDemand(POWER_GRIP, demand));
     this.holdElevation(this.aim.elevation);
-    const laid = Math.abs(yawError) < LAY.yawDone && Math.abs(turret.rate) < LAY.still
-      && Math.abs(turret.elevation - this.aim.elevation) < LAY.elevationDone;
+    const laid =
+      Math.abs(yawError) < LAY.yawDone &&
+      Math.abs(turret.rate) < LAY.still &&
+      Math.abs(turret.elevation - this.aim.elevation) < LAY.elevationDone;
     const halted = Math.abs(tank.speed) < FIRE_SPEED && Math.abs(tank.yawRate) < 0.01;
     this.laidFor = laid && halted ? this.laidFor + dt : 0;
     this.movingFor = laid && !halted ? this.movingFor + dt : 0;
@@ -853,9 +924,14 @@ export class CrewBotSystem extends createSystem({}) {
       }
       const j = i - ENEMY_TARGET_FIRST;
       const tank = j >= FIRST_TANK;
-      this.foeSkip[i] = !enemy.on || j < 0 || j >= enemy.alive.length || !enemy.present[j] || !enemy.alive[j]
-        || (!tank && !enemyRevealed(j))
-        || (isColumn(j) && !onRoad(enemyAlong(j)));
+      this.foeSkip[i] =
+        !enemy.on ||
+        j < 0 ||
+        j >= enemy.alive.length ||
+        !enemy.present[j] ||
+        !enemy.alive[j] ||
+        (!tank && !enemyRevealed(j)) ||
+        (isColumn(j) && !onRoad(enemyAlong(j)));
       if (tank && !this.foeSkip[i]) {
         const live = liveFace(i);
         if (live) Object.assign(this.faces[i], live);
@@ -1031,7 +1107,8 @@ export class CrewBotSystem extends createSystem({}) {
     if (!settings.bot) {
       // The AI crewmate lets go of a control as soon as its hand stops squeezing it, as the kit lets go of a hand's.
       const use = this.aiUse[side];
-      if (use !== null && use !== SHELL_USE && use !== LEVER_USE && !(hand.mode === 'control' && hand.squeeze && hand.control === use)) this.aiUse[side] = null;
+      if (use !== null && use !== SHELL_USE && use !== LEVER_USE && !(hand.mode === 'control' && hand.squeeze && hand.control === use))
+        this.aiUse[side] = null;
     }
     if (hand.squeeze && this.uses[side] === null) hand.squeezing += dt;
     if (hand.mode !== 'control') hand.trigger = 0;
@@ -1140,7 +1217,10 @@ export class CrewBotSystem extends createSystem({}) {
     if (t?.kind === 'throttle' && u.left === HAND_THROTTLE_NAME) c.throttle += Math.max(-step, Math.min(step, t.to - c.throttle));
     // The release held (its trigger) and the lever pushed down, the hand there: off.
     const left = this.hands.left;
-    const pushed = u.left === PARKING_BRAKE_NAME && left.trigger > 0 && Math.hypot(left.at[0] - left.goal[0], left.at[1] - left.goal[1], left.at[2] - left.goal[2]) < AI_THERE;
+    const pushed =
+      u.left === PARKING_BRAKE_NAME &&
+      left.trigger > 0 &&
+      Math.hypot(left.at[0] - left.goal[0], left.at[1] - left.goal[1], left.at[2] - left.goal[2]) < AI_THERE;
     this.brakePushed = pushed ? this.brakePushed + dt : 0;
     if (this.brakePushed > AI_BRAKE_HOLD) c.parkingBrake = false;
   }

@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { EYE_CLEARANCE, GLACIS, HULL, SEATS, SIGHT_EYEPIECE, TURRET, VISION_SLIT } from '../src/sim/cabin.js';
 import { createDriveWish, BotDriver } from '../src/sim/crew-bot.js';
-import { FiringLamp, FIRING_LAMP, FLASH, FLASH_SECONDS, gunReady, LAMP_REPEATER, type LampLook, lensFront } from '../src/sim/firing-lamp.js';
+import {
+  FiringLamp,
+  FIRING_LAMP,
+  FLASH,
+  FLASH_SECONDS,
+  gunReady,
+  LAMP_REPEATER,
+  type LampLook,
+  lensFront,
+} from '../src/sim/firing-lamp.js';
 import { KNUCKLE } from '../src/sim/gunsight.js';
 import { createTankDrive } from '../src/sim/tank-drive.js';
 import { TURRET_DIAL } from '../src/sim/turret-dial.js';
@@ -118,7 +127,13 @@ describe('the firing lamp (F2.5)', () => {
       crank.rotation.z = (k / 12) * 2 * Math.PI;
       hull.updateMatrixWorld(true);
       // From the eye point and a few centimetres round it, as a seated head moves.
-      for (const [dx, dy] of [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]]) {
+      for (const [dx, dy] of [
+        [0, 0],
+        [0.03, 0],
+        [-0.03, 0],
+        [0, 0.03],
+        [0, -0.03],
+      ]) {
         const from = new Vector3(eye[0] + dx, eye[1] + dy, eye[2]);
         for (const t of targets) {
           const to = new Vector3(t[0], t[1], t[2]);
@@ -139,7 +154,11 @@ describe('the firing lamp (F2.5)', () => {
     for (let k = 0; k <= 8; k++) {
       const x = seat.eye[0] - left + ((left + right) * k) / 8;
       const z = seat.eye[2] - forward + ((forward + back) * k) / 8;
-      for (const eye of [[x, seat.eye[1], seat.eye[2] - forward], [seat.eye[0] - left, seat.eye[1], z], [seat.eye[0], seat.eye[1] + seat.headUp, seat.eye[2]]]) {
+      for (const eye of [
+        [x, seat.eye[1], seat.eye[2] - forward],
+        [seat.eye[0] - left, seat.eye[1], z],
+        [seat.eye[0], seat.eye[1] + seat.headUp, seat.eye[2]],
+      ]) {
         // As test/interior.test.ts allows for the hood and the brow pad round it.
         for (const q of points) expect(dist(eye, q)).toBeGreaterThan(EYE_CLEARANCE - 0.01);
       }

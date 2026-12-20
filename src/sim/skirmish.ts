@@ -75,7 +75,11 @@ export function parseSkirmish(raw: unknown): SkirmishShared | null {
 
 /** Where each team's home is on `map`: its teams' flags, or (no teams) its start and a point 1,100 m ahead of it. */
 export function homesOf(map: Readonly<MapDef>): [[number, number], [number, number]] {
-  if (map.teams) return [[map.teams[0].flag.x, map.teams[0].flag.z], [map.teams[1].flag.x, map.teams[1].flag.z]];
+  if (map.teams)
+    return [
+      [map.teams[0].flag.x, map.teams[0].flag.z],
+      [map.teams[1].flag.x, map.teams[1].flag.z],
+    ];
   const s = map.start;
   return [
     [s.x, s.z],
@@ -144,7 +148,14 @@ export function lineAbreast(x: number, z: number, h: number, n: number, gap: num
 }
 
 /** The fight's setup for a skirmish of `size` a side on `map`. */
-export function skirmishSetup(map: Readonly<MapDef>, size: number, crew: boolean, seed: number, contact = false, tuning?: Readonly<FightTuning>): FightSetup {
+export function skirmishSetup(
+  map: Readonly<MapDef>,
+  size: number,
+  crew: boolean,
+  seed: number,
+  contact = false,
+  tuning?: Readonly<FightTuning>,
+): FightSetup {
   const n = Math.max(1, Math.min(MAX_SIDE, Math.floor(size)));
   return {
     sizes: [n, n],
@@ -174,7 +185,11 @@ export class Skirmish {
   }
 
   /** Start a skirmish of `size` a side on `map`; `contact` puts both teams at their forward lines, meeting at once. */
-  start(map: Readonly<MapDef>, size: number, opts: { crew?: boolean; seed?: number; contact?: boolean; tuning?: Readonly<FightTuning> } = {}): void {
+  start(
+    map: Readonly<MapDef>,
+    size: number,
+    opts: { crew?: boolean; seed?: number; contact?: boolean; tuning?: Readonly<FightTuning> } = {},
+  ): void {
     this.crew = opts.crew ?? true;
     this.size = Math.max(1, Math.min(MAX_SIDE, Math.floor(size)));
     this.fight.start(skirmishSetup(map, this.size, this.crew, opts.seed ?? SKIRMISH.seed, opts.contact, opts.tuning));
@@ -268,6 +283,11 @@ export function skirmishLine(s: Readonly<SkirmishShared>): string {
 /** The briefing on the board as it starts. */
 export function skirmishBrief(size: number): string {
   const allies = ['Baker', 'Charlie', 'Dog', 'Easy'].slice(0, Math.max(0, size - 1));
-  const who = allies.length === 0 ? 'You are alone' : allies.length === 1 ? `${allies[0]} is with you` : `${allies.slice(0, -1).join(', ')} and ${allies[allies.length - 1]} are with you`;
+  const who =
+    allies.length === 0
+      ? 'You are alone'
+      : allies.length === 1
+        ? `${allies[0]} is with you`
+        : `${allies.slice(0, -1).join(', ')} and ${allies[allies.length - 1]} are with you`;
   return `Skirmish, ${size} a side. ${who}. Hold at the farm, then meet them in the middle`;
 }

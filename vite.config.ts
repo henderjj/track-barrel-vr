@@ -30,22 +30,11 @@ export default defineConfig({
   // against super-three@0.181 once did). Duplicate Component classes break
   // instanceof checks → "Only pmndrs/uikit components can be added as children".
   resolve: {
-    dedupe: [
-      'three',
-      '@pmndrs/uikit',
-      '@pmndrs/uikit-horizon',
-      '@pmndrs/uikit-lucide',
-    ],
+    dedupe: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide'],
   },
   optimizeDeps: {
     exclude: ['@babylonjs/havok'],
-    include: [
-      'three',
-      '@pmndrs/uikit',
-      '@pmndrs/uikit-horizon',
-      '@pmndrs/uikit-lucide',
-      '@drawcall/uikitml',
-    ],
+    include: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide', '@drawcall/uikitml'],
     esbuildOptions: { target: 'esnext' },
   },
   publicDir: 'public',

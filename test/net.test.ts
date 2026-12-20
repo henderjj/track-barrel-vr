@@ -2,18 +2,16 @@ import { Quaternion, Vector3 } from '@iwsdk/core';
 import { describe, expect, it } from 'vitest';
 import { ClockSync } from '../src/net/clock-sync.js';
 import { PoseBuffer } from '../src/net/pose-buffer.js';
-import {
-  createAvatarPose,
-  decodePose,
-  encodePose,
-  POSE_PACKET_BYTES,
-  type PoseSample,
-  seqNewer,
-} from '../src/net/pose-codec.js';
+import { createAvatarPose, decodePose, encodePose, POSE_PACKET_BYTES, type PoseSample, seqNewer } from '../src/net/pose-codec.js';
 
 function setPose(p: PoseSample, pos: Vector3, q: Quaternion) {
-  p.px = pos.x; p.py = pos.y; p.pz = pos.z;
-  p.qx = q.x; p.qy = q.y; p.qz = q.z; p.qw = q.w;
+  p.px = pos.x;
+  p.py = pos.y;
+  p.pz = pos.z;
+  p.qx = q.x;
+  p.qy = q.y;
+  p.qz = q.z;
+  p.qw = q.w;
 }
 
 describe('pose codec', () => {

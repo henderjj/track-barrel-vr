@@ -173,7 +173,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
       },
       {
         do: 'Hull in sights: the small dial, lower left',
-        why: 'Its arrow is the hull\'s nose: so you can steer the driver',
+        why: "Its arrow is the hull's nose: so you can steer the driver",
         hint: 'At the sight, glance at its lower left corner without moving',
         target: G.sight,
         enter: { settings: { hullmark: '1' } },
@@ -233,7 +233,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         done: (p, m, t) => held(laid(p, TANK_100, FIRE_MILS), m, t, LAID_HOLD),
       },
       {
-        do: 'Squeeze the power grip\'s trigger: fire!',
+        do: "Squeeze the power grip's trigger: fire!",
         why: 'The breech opens by itself and throws the case in the bin',
         hint: 'Hold the grip on your right and pull its trigger',
         target: G.grip,
@@ -264,7 +264,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
       },
       {
         do: 'Load HE: olive with a yellow band, top row',
-        why: 'HE bursts: near enough still knocks out a gun\'s crew',
+        why: "HE bursts: near enough still knocks out a gun's crew",
         hint: 'The top row of the rack, the shell nearer your hand',
         target: G.he,
         done: (p) => p.loaded && p.round === 'he',
@@ -278,7 +278,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
       },
       {
         do: 'Load smoke: the grey shell, far end of the top',
-        why: 'Smoke blinds: their guns can\'t see you, nor yours them',
+        why: "Smoke blinds: their guns can't see you, nor yours them",
         hint: 'Grey with a yellow band, at the far end of the top row',
         target: G.smoke,
         done: (p) => p.loaded && p.round === 'smoke',

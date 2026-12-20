@@ -71,8 +71,14 @@ export class NetSession {
   peer: CrewMember | null = null;
   readonly clock = new ClockSync();
   readonly report: ConnectionReport = {
-    candidates: '', protocol: '', lost: 0, received: 0,
-    audioJitterBufferMs: Number.NaN, audioLost: 0, audioConcealed: 0, audioBytesReceived: 0,
+    candidates: '',
+    protocol: '',
+    lost: 0,
+    received: 0,
+    audioJitterBufferMs: Number.NaN,
+    audioLost: 0,
+    audioConcealed: 0,
+    audioBytesReceived: 0,
   };
   /** Milliseconds from starting to join until the data channels opened. */
   connectMs = Number.NaN;

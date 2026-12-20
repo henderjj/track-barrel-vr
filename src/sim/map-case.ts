@@ -79,7 +79,11 @@ export const CASE_HALF = MAP_CASE.sheet / 2 + MAP_CASE.border;
 export const RIGHT_WALL = TURRET.halfWidth - HULL.wall;
 
 /** The turret roof's inner rounding where it meets the right wall: its centre (turret x, y) and radius, m (exterior.ts's TURRET_INSIDE_ROUNDING). */
-export const ROOF_ROUNDING = { x: RIGHT_WALL - TURRET_INSIDE_ROUNDING, y: TURRET.roof - TURRET_INSIDE_ROUNDING, radius: TURRET_INSIDE_ROUNDING } as const;
+export const ROOF_ROUNDING = {
+  x: RIGHT_WALL - TURRET_INSIDE_ROUNDING,
+  y: TURRET.roof - TURRET_INSIDE_ROUNDING,
+  radius: TURRET_INSIDE_ROUNDING,
+} as const;
 
 /**
  * Where it hangs (moved 2026-12-01 from behind the gunner's right shoulder,
@@ -124,11 +128,21 @@ const CLIPPED_AXES = (() => {
 })();
 
 /** The clipped case's corners at its bottom and top edges, back and front (turret x, y), in the plane across the wall. */
-export function clippedEdges(front: number): { bottomBack: [number, number]; bottomFront: [number, number]; topBack: [number, number]; topFront: [number, number] } {
+export function clippedEdges(front: number): {
+  bottomBack: [number, number];
+  bottomFront: [number, number];
+  topBack: [number, number];
+  topFront: [number, number];
+} {
   const { up, out } = CLIPPED_AXES;
   const back = -MAP_CASE.thick / 2;
   const at = (v: number, z: number): [number, number] => [CASE_CLIPPED.x + up[0] * v + out[0] * z, CASE_CLIPPED.y + up[1] * v + out[1] * z];
-  return { bottomBack: at(-CASE_HALF, back), bottomFront: at(-CASE_HALF, front), topBack: at(CASE_HALF, back), topFront: at(CASE_HALF, front) };
+  return {
+    bottomBack: at(-CASE_HALF, back),
+    bottomFront: at(-CASE_HALF, front),
+    topBack: at(CASE_HALF, back),
+    topFront: at(CASE_HALF, front),
+  };
 }
 
 /** The wall's inner face at height `y` (turret x), the roof's rounding included. */
@@ -260,7 +274,15 @@ export function gripHold(fistCentre: readonly number[], out: HeldPose = createHe
  * `gx`, `gy`, `gz`, all in one frame. A left hand's is the right's
  * mirrored across the grip space's X, so it holds the case's left edge.
  */
-export function heldPose(hold: HeldPose, side: 'left' | 'right', pos: readonly number[], gx: readonly number[], gy: readonly number[], gz: readonly number[], out: HeldPose): HeldPose {
+export function heldPose(
+  hold: HeldPose,
+  side: 'left' | 'right',
+  pos: readonly number[],
+  gx: readonly number[],
+  gy: readonly number[],
+  gz: readonly number[],
+  out: HeldPose,
+): HeldPose {
   const m = side === 'left' ? -1 : 1;
   const { centre, up, out: face, right } = hold;
   for (let i = 0; i < 3; i++) {

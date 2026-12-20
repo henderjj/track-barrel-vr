@@ -58,7 +58,9 @@ function key(o: Obstacle, turned = false): string {
   const s = turned ? -1 : 1;
   const yaw = ((o.yaw % Math.PI) + Math.PI) % Math.PI;
   const y = Math.abs(yaw - Math.PI) < 1e-6 ? 0 : yaw;
-  return [o.kind, (s * o.x).toFixed(3), (s * o.z).toFixed(3), o.hx.toFixed(3), o.hz.toFixed(3), y.toFixed(5), o.height.toFixed(3)].join(' ');
+  return [o.kind, (s * o.x).toFixed(3), (s * o.z).toFixed(3), o.hx.toFixed(3), o.hz.toFixed(3), y.toFixed(5), o.height.toFixed(3)].join(
+    ' ',
+  );
 }
 
 /** Every point along a path `step` m apart. */
@@ -100,7 +102,9 @@ describe('Two Farms (F5.21): fair to both teams', () => {
       const z = (random() - 0.5) * TWO_FARMS.size;
       expect(Math.abs(groundHeight(x, z) - groundHeight(-x, -z)), `(${x.toFixed(0)}, ${z.toFixed(0)})`).toBeLessThan(1e-6);
     }
-    for (let ix = -60; ix <= 60; ix += 3) for (let iz = -60; iz <= 60; iz += 3) expect(Math.abs(fieldHeight(ix * 16, iz * 16) - fieldHeight(-ix * 16, -iz * 16))).toBeLessThan(1e-6);
+    for (let ix = -60; ix <= 60; ix += 3)
+      for (let iz = -60; iz <= 60; iz += 3)
+        expect(Math.abs(fieldHeight(ix * 16, iz * 16) - fieldHeight(-ix * 16, -iz * 16))).toBeLessThan(1e-6);
   });
 
   it('has every obstacle matched by its partner turned half round', () => {
@@ -110,11 +114,26 @@ describe('Two Farms (F5.21): fair to both teams', () => {
   });
 
   it('has its woods, water, roads, positions, road graph and teams the same turned half round', () => {
-    const near = (a: readonly [number, number], list: readonly (readonly [number, number])[]) => list.some((b) => Math.hypot(a[0] + b[0], a[1] + b[1]) < 1e-6);
-    for (const w of TWO_FARMS_WOODS) expect(TWO_FARMS_WOODS.some((v) => v.name === w.name && v.outline.every((p, i) => Math.hypot(p[0] + w.outline[i][0], p[1] + w.outline[i][1]) < 1e-6)), w.name).toBe(true);
-    for (const w of MAP_WATERS) expect(MAP_WATERS.some((v) => Math.abs(v.west + w.east) < 1e-6 && Math.abs(v.north + w.south) < 1e-6 && Math.abs(v.south + w.north) < 1e-6)).toBe(true);
+    const near = (a: readonly [number, number], list: readonly (readonly [number, number])[]) =>
+      list.some((b) => Math.hypot(a[0] + b[0], a[1] + b[1]) < 1e-6);
+    for (const w of TWO_FARMS_WOODS)
+      expect(
+        TWO_FARMS_WOODS.some(
+          (v) => v.name === w.name && v.outline.every((p, i) => Math.hypot(p[0] + w.outline[i][0], p[1] + w.outline[i][1]) < 1e-6),
+        ),
+        w.name,
+      ).toBe(true);
+    for (const w of MAP_WATERS)
+      expect(
+        MAP_WATERS.some(
+          (v) => Math.abs(v.west + w.east) < 1e-6 && Math.abs(v.north + w.south) < 1e-6 && Math.abs(v.south + w.north) < 1e-6,
+        ),
+      ).toBe(true);
     const roads = TWO_FARMS.roads ?? [];
-    for (const r of roads) expect(roads.some((s) => (near(r.from, [s.from]) && near(r.to, [s.to])) || (near(r.from, [s.to]) && near(r.to, [s.from])))).toBe(true);
+    for (const r of roads)
+      expect(roads.some((s) => (near(r.from, [s.from]) && near(r.to, [s.to])) || (near(r.from, [s.to]) && near(r.to, [s.from])))).toBe(
+        true,
+      );
     for (const p of TWO_FARMS_POSITIONS) {
       const q = TWO_FARMS_POSITIONS.find((o) => o.name === p.name && o.team !== p.team);
       expect(q, p.name).toBeDefined();
@@ -242,7 +261,7 @@ describe('Two Farms (F5.21): fighting positions', () => {
     }
   });
 
-  it('are each on dry, open ground in their own team\'s half, clear of everything by a tank\'s length', () => {
+  it("are each on dry, open ground in their own team's half, clear of everything by a tank's length", () => {
     for (const p of TWO_FARMS_POSITIONS) {
       expect(waterDepth(p.x, p.z), p.name).toBe(0);
       expect(clearance(p.x, p.z), p.name).toBeGreaterThan(6);
@@ -293,7 +312,7 @@ describe('Two Farms (F5.21): the road graph', () => {
     }
   });
 
-  it('the drawn roads and tracks run where the graph does, and the crewmate\'s path finder can use their dry parts', () => {
+  it("the drawn roads and tracks run where the graph does, and the crewmate's path finder can use their dry parts", () => {
     for (const t of [CENTRE_ROAD, ...FLANK_TRACKS]) {
       for (let s = 0; s <= t.length; s += 10) {
         const p = t.at(s);
@@ -337,7 +356,8 @@ describe('Two Farms: the way to the bridge (2026-12-16)', () => {
         const x = -X + (c + 0.5) * CELL;
         const z = -Z + (r + 0.5) * CELL;
         if (onBridgeWay(x, z, 0)) continue;
-        if (waterDepth(x, z) > 0 || obstaclesNear(OBSTACLES, x, z, 1.6).some((o) => obstacleDistance(o, x, z, normal) < 1.6)) g[r * COLS + c] = 1;
+        if (waterDepth(x, z) > 0 || obstaclesNear(OBSTACLES, x, z, 1.6).some((o) => obstacleDistance(o, x, z, normal) < 1.6))
+          g[r * COLS + c] = 1;
       }
     }
     blocked = g;
@@ -367,7 +387,16 @@ describe('Two Farms: the way to the bridge (2026-12-16)', () => {
         if (i === to) break;
         const c = i % COLS;
         const r = Math.floor(i / COLS);
-        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        for (const [dc, dr] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+          [1, 1],
+          [1, -1],
+          [-1, 1],
+          [-1, -1],
+        ]) {
           const nc = c + dc;
           const nr = r + dr;
           if (nc < 0 || nr < 0 || nc >= COLS || nr >= ROWS) continue;
@@ -385,7 +414,7 @@ describe('Two Farms: the way to the bridge (2026-12-16)', () => {
     const raw: [number, number][] = [];
     for (let i = to; i >= 0; i = prev[i]) raw.unshift(middle(i));
     const way: [number, number][] = [raw[0]];
-    for (let i = 0; i < raw.length - 1; ) {
+    for (let i = 0; i < raw.length - 1;) {
       let j = Math.min(raw.length - 1, i + 400);
       while (j > i + 1 && !lineClear(raw[i], raw[j])) j--;
       way.push(raw[j]);

@@ -39,7 +39,8 @@ function bridgeParts(b: MapBridge): { part: Part; x: number; z: number }[] {
   box(along, width, DECK_THICK, 0, b.y - DECK_THICK / 2, DECK);
   // The parapets, from the deck's underside to PARAPET.height over it.
   const parapetHeight = DECK_THICK + PARAPET.height;
-  for (const side of [-1, 1]) box(along + 0.4, PARAPET.thick, parapetHeight, side * (b.half + PARAPET.thick / 2), b.y - DECK_THICK + parapetHeight / 2, STONE);
+  for (const side of [-1, 1])
+    box(along + 0.4, PARAPET.thick, parapetHeight, side * (b.half + PARAPET.thick / 2), b.y - DECK_THICK + parapetHeight / 2, STONE);
   // The pier at its middle, from below the river's bed to the deck's underside, a little narrower than the deck.
   const bed = groundHeight(b.x, b.z) - 0.4;
   const top = b.y - DECK_THICK;

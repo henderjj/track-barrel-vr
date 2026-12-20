@@ -4,7 +4,22 @@ import { FIELD_MAP } from '../src/sim/field-map.js';
 import { MAP_CASE, sheetToWorld } from '../src/sim/map-case.js';
 import { NAV_PLACES, NAV } from '../src/sim/nav-course.js';
 import { lineClear, pathBlocked, pathLength, planPath } from '../src/sim/nav-path.js';
-import { bearingWords, distanceWords, FIX_RUB_OUT, goOrder, headingOrder, legBetween, legEnd, legLabel, legOrder, navTouch, type NavTouches, parseGoto, spotFrom, turnWords } from '../src/sim/navigator.js';
+import {
+  bearingWords,
+  distanceWords,
+  FIX_RUB_OUT,
+  goOrder,
+  headingOrder,
+  legBetween,
+  legEnd,
+  legLabel,
+  legOrder,
+  navTouch,
+  type NavTouches,
+  parseGoto,
+  spotFrom,
+  turnWords,
+} from '../src/sim/navigator.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { BIATHLON, DITCH } from '../src/sim/maps/biathlon.js';

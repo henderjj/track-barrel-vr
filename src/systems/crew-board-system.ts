@@ -1,4 +1,13 @@
-import { CanvasTexture, createSystem, type Entity, type Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3 } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  createSystem,
+  type Entity,
+  type Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  SRGBColorSpace,
+  Vector3,
+} from '@iwsdk/core';
 import { createCrewBoard } from '../scene-assets/crew-board.scene-asset.js';
 import { AMMO_KINDS, type AmmoKind } from '../sim/ammo.js';
 import { SEAT_IDS, type SeatId } from '../sim/cabin.js';
@@ -216,7 +225,16 @@ export class CrewBoardSystem extends createSystem({}) {
   }
 
   private timed(): boolean {
-    return ctfShown().phase !== 'off' || shownScenario().phase !== 'off' || shownEscort().phase !== 'off' || shownHill().phase !== 'off' || shownRun().phase !== 'idle' || shownAmbush().phase !== 'off' || shownNav().cps.length > 0 || shownReport().march;
+    return (
+      ctfShown().phase !== 'off' ||
+      shownScenario().phase !== 'off' ||
+      shownEscort().phase !== 'off' ||
+      shownHill().phase !== 'off' ||
+      shownRun().phase !== 'idle' ||
+      shownAmbush().phase !== 'off' ||
+      shownNav().cps.length > 0 ||
+      shownReport().march
+    );
   }
 
   /** The numbers the board depends on, into `now`; whether any differs from last time. */
@@ -229,7 +247,9 @@ export class CrewBoardSystem extends createSystem({}) {
     const loaded = loadedRound();
     const shells = loadingShown();
     let rack = 0;
-    if (shells) for (let i = 0; i < shells.shells.length; i++) if (shells.shells[i].place === 'rack') rack += 1 + 8 * AMMO_KINDS.indexOf(shells.kinds[i]);
+    if (shells)
+      for (let i = 0; i < shells.shells.length; i++)
+        if (shells.shells[i].place === 'rack') rack += 1 + 8 * AMMO_KINDS.indexOf(shells.kinds[i]);
     n[0] = crewLog.v;
     n[1] = damageState().v;
     n[2] = s.v * 4 + PHASES.indexOf(s.phase);

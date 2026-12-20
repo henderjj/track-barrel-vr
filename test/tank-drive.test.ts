@@ -48,7 +48,13 @@ function real(gear: Gear, accel: number, left = 0, right = 0, mode: GearboxMode 
 }
 
 /** Drive for `seconds`, calling `each` after every step with the speed and turn rate before it. */
-function run(s: TankDrive, c: DriverControls, seconds: number, obstacles: readonly Obstacle[] = NONE, each?: (s: TankDrive, speed: number, yawRate: number) => void): TankDrive {
+function run(
+  s: TankDrive,
+  c: DriverControls,
+  seconds: number,
+  obstacles: readonly Obstacle[] = NONE,
+  each?: (s: TankDrive, speed: number, yawRate: number) => void,
+): TankDrive {
   for (let t = 0; t < seconds; t += DT) {
     const speed = s.speed;
     const yawRate = s.yawRate;
@@ -144,7 +150,7 @@ describe('tank drive (F1.4)', () => {
     expect(s.gear).toBe(2);
   });
 
-  it('the RPM follows the demand with lag out of gear, from the hand throttle\'s idle, and the tracks in gear', () => {
+  it("the RPM follows the demand with lag out of gear, from the hand throttle's idle, and the tracks in gear", () => {
     expect(targetRpm(controls(0, 0))).toBe(IDLE_RPM);
     expect(targetRpm(controls(0, 0, 1))).toBeGreaterThan(IDLE_RPM + 500);
     expect(targetRpm(controls(0.5, -1))).toBe(MAX_RPM);
@@ -173,7 +179,7 @@ describe('tank drive (F1.4)', () => {
     expect(s.rpm).toBeCloseTo((s.speed / GEARS[s.gear].top) * MAX_RPM, -1);
   });
 
-  describe('a Sherman\'s controls (Stick shift, Clutch)', () => {
+  describe("a Sherman's controls (Stick shift, Clutch)", () => {
     it('the accelerator drives through the gear; released, the engine idles and the tank slows to a crawl', () => {
       const s = run(createTankDrive(), real(2, 1), 10);
       expect(s.gear).toBe(2);
@@ -185,7 +191,7 @@ describe('tank drive (F1.4)', () => {
       expect(s.speed).toBeLessThan(0.05);
     });
 
-    it('a tiller pulled back brakes its track: the tank turns that way on a radius, and can\'t turn standing', () => {
+    it("a tiller pulled back brakes its track: the tank turns that way on a radius, and can't turn standing", () => {
       const s = run(createTankDrive(), real(2, 1), 10);
       run(s, real(2, 1, -1, 0), 4, NONE, (t) => expect(Math.abs(t.yawRate)).toBeLessThanOrEqual(MAX_YAW_RATE + 1e-9));
       expect(s.yawRate).toBeGreaterThan(0);
@@ -205,7 +211,7 @@ describe('tank drive (F1.4)', () => {
       expect(s.z).toBeLessThan(-10);
     });
 
-    it('reverses only in reverse gear, which won\'t go in until the tank stops', () => {
+    it("reverses only in reverse gear, which won't go in until the tank stops", () => {
       const s = run(createTankDrive(), real(2, 1), 6);
       run(s, real(REVERSE, 1), 0.5);
       // Rolling still: reverse grinds and the box stays in 2nd.
@@ -237,7 +243,7 @@ describe('tank drive (F1.4)', () => {
       expect(s.gear).toBe(3);
     });
 
-    it('the automatic box never grinds; the clutch\'s gears do without the clutch', () => {
+    it("the automatic box never grinds; the clutch's gears do without the clutch", () => {
       let ground = false;
       run(createTankDrive(), controls(1, 1), 40, NONE, (t) => (ground ||= t.grinding));
       expect(ground).toBe(false);
@@ -341,7 +347,7 @@ describe('tank drive (F1.4)', () => {
       expect(past.z).toBeCloseTo(free.z, 3);
     });
 
-    it('none of the ground\'s obstacles stand on the start, the lane or each other', () => {
+    it("none of the ground's obstacles stand on the start, the lane or each other", () => {
       const s = createTankDrive();
       for (const o of OBSTACLES) expect(gapTo(s, o)).toBeGreaterThan(5);
       // Straight up the lane for a whole tile: nothing in the way.

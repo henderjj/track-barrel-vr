@@ -78,7 +78,9 @@ export function allyHullParts(wrecked = false): Part[] {
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
   // The tracks round their sprockets, three bogies' road wheels, return rollers and idlers (src/sim/running-gear.ts).
-  parts.push(...runningGearParts(ALLY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
+  parts.push(
+    ...runningGearParts(ALLY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }),
+  );
   for (const side of [-1, 1]) {
     // The white star on the sponson's side.
     if (!wrecked) {
@@ -97,7 +99,8 @@ export function allyHullParts(wrecked = false): Part[] {
   nose.rotateZ(Math.PI / 2);
   parts.push({ geometry: nose, color: shade(paint, 0.85), position: [0, 0.66, 2.56] });
   // The driver's hoods, and the engine deck's grilles.
-  for (const x of [-0.55, 0.55]) parts.push({ geometry: new BoxGeometry(0.5, 0.16, 0.5), color: shade(paint, 0.8), position: [x, 1.84, 1.3] });
+  for (const x of [-0.55, 0.55])
+    parts.push({ geometry: new BoxGeometry(0.5, 0.16, 0.5), color: shade(paint, 0.8), position: [x, 1.84, 1.3] });
   parts.push({ geometry: new BoxGeometry(2.0, 0.05, 1.05), color: shade(paint, 0.6), position: [0, 1.805, -1.83] });
   return parts;
 }
@@ -117,7 +120,11 @@ export function allyTurretParts(wrecked = false, droop = 0): Part[] {
   ];
   parts.push({ geometry: shell(plan, rings), color: paint });
   // The commander's cupola, a little left at the back.
-  parts.push({ geometry: new CylinderGeometry(0.3, 0.34, 0.15, 10, 1), color: shade(paint, 0.85), position: [-0.35, TURRET.height + 0.06, -0.45] });
+  parts.push({
+    geometry: new CylinderGeometry(0.3, 0.34, 0.15, 10, 1),
+    color: shade(paint, 0.85),
+    position: [-0.35, TURRET.height + 0.06, -0.45],
+  });
   // The mantlet and the 75 mm.
   const y = ALLY_MUZZLE[1];
   // The rounded mantlet across the turret's front.
@@ -126,7 +133,9 @@ export function allyTurretParts(wrecked = false, droop = 0): Part[] {
   parts.push({ geometry: mantlet, color: shade(paint, 0.85), position: [0, y, TURRET.front + TURRET.ahead + 0.02] });
   const end = ALLY_MUZZLE[2];
   const from = 1.08;
-  parts.push(beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.055, shade(paint, 0.8), 8));
+  parts.push(
+    beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.055, shade(paint, 0.8), 8),
+  );
   if (!wrecked) {
     // White stars on the turret's upright sides.
     for (const side of [-1, 1]) {

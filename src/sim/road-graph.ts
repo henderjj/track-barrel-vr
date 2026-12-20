@@ -283,7 +283,9 @@ export class RoadPlanner {
       for (let k = this.first[i]; k < this.first[i + 1]; k++) {
         const j = this.next[k];
         if (this.closed[j]) continue;
-        const c = this.cost[i] + (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]);
+        const c =
+          this.cost[i] +
+          (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]);
         if (c < this.cost[j]) {
           this.cost[j] = c;
           this.came[j] = i;

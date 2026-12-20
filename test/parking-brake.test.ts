@@ -130,7 +130,7 @@ describe('the parking brake (F1.18)', () => {
     expect(most).toBeLessThanOrEqual(MAX_ACCEL + 1e-9);
   });
 
-  it('with the automatic box or Stick shift, the tank won\'t move against it, and the engine runs on', () => {
+  it("with the automatic box or Stick shift, the tank won't move against it, and the engine runs on", () => {
     const auto = run(createTankDrive(), c({ parkingBrake: true, left: 1, right: 1 }), 3);
     expect(auto.speed).toBe(0);
     expect(auto.yawRate).toBe(0);
@@ -155,10 +155,13 @@ describe('the parking brake (F1.18)', () => {
   });
 
   it('stalled against tracks held by damage or a thrown track, the lever off, it says the tracks are held, not the parking brake', () => {
-    for (const hold of [(t: TankDrive) => (t.immobile = true), (t: TankDrive) => {
-      t.thrown = 1;
-      t.refit = 60;
-    }]) {
+    for (const hold of [
+      (t: TankDrive) => (t.immobile = true),
+      (t: TankDrive) => {
+        t.thrown = 1;
+        t.refit = 60;
+      },
+    ]) {
       const s = run(createTankDrive(), c({ mode: 'clutch', gear: 2, clutch: 1 }), 0.5);
       hold(s);
       run(s, c({ mode: 'clutch', gear: 2, accel: 0.5 }), 4);

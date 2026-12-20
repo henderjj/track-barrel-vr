@@ -69,7 +69,12 @@ export function tankRemainsParts(team: 0 | 1): Part[] {
   parts.push({ geometry: scorch(), color: SCORCH_GROUND, position: [0, SCORCH_LIFT, 0] });
   // The hull's floor, burnt out and broken in two, sunk a little into the ground and skewed.
   parts.push({ geometry: new BoxGeometry(1.8, 0.26, 1.5), color: BURNT, position: [-0.15, 0.09, 0.95], rotation: [0.05, -0.1, 0.03] });
-  parts.push({ geometry: new BoxGeometry(1.9, 0.26, 1.7), color: shade(BURNT, 0.85), position: [0.05, 0.08, -0.95], rotation: [-0.03, 0.2, -0.05] });
+  parts.push({
+    geometry: new BoxGeometry(1.9, 0.26, 1.7),
+    color: shade(BURNT, 0.85),
+    position: [0.05, 0.08, -0.95],
+    rotation: [-0.03, 0.2, -0.05],
+  });
   // The engine's burnt block on the rear piece.
   parts.push({ geometry: new BoxGeometry(0.8, 0.36, 0.85), color: RUST, position: [0.15, 0.36, -1.15], rotation: [0.06, 0.32, 0.04] });
   // A stump of the sponson wall still on the front piece's right edge.

@@ -33,13 +33,15 @@ function hand(x: number, y: number, z: number, more: Partial<HandInput> = {}): H
   return { fist: [x, y, z], across: [1, 0, 0], tip: null, trigger: 0, tracked: false, ...more };
 }
 /** A hand at lever angle `deg`, `r` from the pivot. */
-const leverHand = (deg: number, r = 0.39, x = 0, tracked = false) => hand(x, r * Math.cos(deg * DEG), -r * Math.sin(deg * DEG), { tracked });
+const leverHand = (deg: number, r = 0.39, x = 0, tracked = false) =>
+  hand(x, r * Math.cos(deg * DEG), -r * Math.sin(deg * DEG), { tracked });
 /** Just the right hand. */
 const right = (h: HandInput | null) => [null, h];
 /** A hand at wheel angle `deg` (0 at the top, anticlockwise), `r` from the axle and `z` out from its face. */
 const wheelHand = (deg: number, r: number, z = 0) => hand(-r * Math.sin(deg * DEG), r * Math.cos(deg * DEG), z);
 /** A hand rolled `deg` about a twist grip's upright handle, at its middle. */
-const rolled = (deg: number, trigger = 0) => hand(0, TWIST.base + TWIST.length / 2, 0, { across: [Math.cos(deg * DEG), 0, -Math.sin(deg * DEG)], trigger });
+const rolled = (deg: number, trigger = 0) =>
+  hand(0, TWIST.base + TWIST.length / 2, 0, { across: [Math.cos(deg * DEG), 0, -Math.sin(deg * DEG)], trigger });
 /** A hand on a yoke's handle `dir` (-1 left, 1 right), the yoke turned `deg`. */
 const yokeHand = (dir: number, deg: number, r = 0.12) => hand(dir * r * Math.cos(deg * DEG), 0, -dir * r * Math.sin(deg * DEG));
 
@@ -221,7 +223,12 @@ describe('the wheel and the crank', () => {
 
   it('turns smoothly with the hand going round a circle off the axle, never stopping or jumping', () => {
     // A hand circling 4 cm off the crank's axle passes 4 cm from it, too near to read its angle there; or circling inside the knob's circle, 0.7 of it.
-    for (const [ox, oy, k] of [[0.04, 0, 1], [0, 0.04, 1], [-0.03, -0.03, 1], [0, 0, 0.7]]) {
+    for (const [ox, oy, k] of [
+      [0.04, 0, 1],
+      [0, 0.04, 1],
+      [-0.03, -0.03, 1],
+      [0, 0, 0.7],
+    ]) {
       const crank = new Wheel(CRANK);
       const r = CRANK.radius * k;
       const at = (deg: number) => hand(ox - r * Math.sin(deg * DEG), oy + r * Math.cos(deg * DEG), 0.04);
@@ -272,7 +279,8 @@ describe('the wheel and the crank', () => {
           // A millimetre of tremor, the same every run.
           let seed = 7;
           const shake = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.002;
-          const at = (deg: number) => hand(ox - rad * Math.sin(way * deg * DEG) + shake(), oy + rad * Math.cos(way * deg * DEG) + shake(), 0.04);
+          const at = (deg: number) =>
+            hand(ox - rad * Math.sin(way * deg * DEG) + shake(), oy + rad * Math.cos(way * deg * DEG) + shake(), 0.04);
           expect(crank.grab(1, at(0))).toBe(true);
           // Three circles, a circle every `seconds`.
           const frames = Math.round(seconds / DT);
@@ -358,7 +366,11 @@ describe('the wheel and the crank', () => {
 
   it("turns a direct crank by the hand's angle round its own circle once the hand has gone round it, wherever that circle is", () => {
     // A quarter turn round a circle off the axle finds its middle; the nudges after it go by the hand's angle round that, not the axle's.
-    for (const [ox, oy, rad] of [[0.02, 0, 0.07], [0, -0.02, 0.06], [0.015, 0.015, 0.05]]) {
+    for (const [ox, oy, rad] of [
+      [0.02, 0, 0.07],
+      [0, -0.02, 0.06],
+      [0.015, 0.015, 0.05],
+    ]) {
       const moves = layByHand(ox, oy, rad);
       for (const move of moves.slice(1)) expect(Math.abs(move.crank - move.own)).toBeLessThan(1.5);
     }
@@ -369,7 +381,12 @@ describe('the wheel and the crank', () => {
     // with a millimetre of tremor; then 5 s more there. It spun the crank 2 to 4 times as fast as on the knob.
     const R = PERISCOPE_CRANK.radius;
     const DT72 = 1 / 72;
-    for (const [cx, cy, rEnd] of [[0, 0, 0.01], [0, 0, 0.02], [0.01, 0, 0.01], [0.015, 0.01, 0.015]]) {
+    for (const [cx, cy, rEnd] of [
+      [0, 0, 0.01],
+      [0, 0, 0.02],
+      [0.01, 0, 0.01],
+      [0.015, 0.01, 0.015],
+    ]) {
       const w = new Wheel(PERISCOPE_CRANK);
       let seed = 3;
       const shake = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.002;
@@ -460,7 +477,11 @@ describe('the wheel and the crank', () => {
 
   it('turns a direct crank smoothly with the hand circling off the axle, never stopping or jumping', () => {
     // A hand circling 4 cm off the crank's axle passes 4 cm from it, too near to read its angle there; the crank turns less there, not backwards.
-    for (const [ox, oy] of [[0.04, 0], [0, 0.04], [-0.03, -0.03]]) {
+    for (const [ox, oy] of [
+      [0.04, 0],
+      [0, 0.04],
+      [-0.03, -0.03],
+    ]) {
       const crank = new Wheel(TRAVERSE_CRANK);
       const r = TRAVERSE_CRANK.radius;
       const at = (deg: number) => hand(ox - r * Math.sin(deg * DEG), oy + r * Math.cos(deg * DEG), 0.04);
@@ -754,7 +775,7 @@ describe('the pull knob (the choke, 31 October 2026)', () => {
     expect(k.share).toBeCloseTo(0.5, 2);
   });
 
-  it('a fingertip on its face pushes it in, but can\'t pull it out', () => {
+  it("a fingertip on its face pushes it in, but can't pull it out", () => {
     const k = new PullKnob(SPEC);
     k.share = 1;
     const tip = (z: number) => hand(0, -0.05, z + 0.08, { tip: [0.004, 0, z] });
@@ -769,7 +790,7 @@ describe('the pull knob (the choke, 31 October 2026)', () => {
   });
 });
 
-describe('the T-handle (the choke, John\'s headset test, 1 November 2026)', () => {
+describe("the T-handle (the choke, John's headset test, 1 November 2026)", () => {
   const SPEC: PullSpec = { radius: 0.008, depth: 0.016, travel: 0.05, detents: [0.5], bar: 0.07 };
 
   it('is taken anywhere along its bar, pulled out and pushed in by the fist, and stays where it is let go', () => {
@@ -797,8 +818,8 @@ describe('the T-handle (the choke, John\'s headset test, 1 November 2026)', () =
   });
 });
 
-describe('a lever with a forward stop (a Sherman\'s tillers, John\'s headset test, 1 November 2026)', () => {
-  it('can\'t be pushed past the stop, and pulls back as before', () => {
+describe("a lever with a forward stop (a Sherman's tillers, John's headset test, 1 November 2026)", () => {
+  it("can't be pushed past the stop, and pulls back as before", () => {
     const lever = new Lever(TILLER);
     lever.forwardStop = 0;
     lever.grab(1, leverHand(0));
@@ -870,7 +891,8 @@ describe('the test bench', () => {
 
   it('keeps each control’s grip further from its neighbours’ than the reach, so a squeeze takes the one meant', () => {
     const grips: [string, Vec3][] = [];
-    const add = (name: string, mount: (typeof MOUNTS)[keyof typeof MOUNTS], p: Vec3) => grips.push([name, mountToBench(mount, p, [0, 0, 0])]);
+    const add = (name: string, mount: (typeof MOUNTS)[keyof typeof MOUNTS], p: Vec3) =>
+      grips.push([name, mountToBench(mount, p, [0, 0, 0])]);
     add('lever', MOUNTS.lever, new Lever(NOTCHED_LEVER).handle(1, [0, 0, 0]));
     add('crank', MOUNTS.crank, new Wheel(CRANK).handle(1, [0, 0, 0]));
     add('wheel left', MOUNTS.wheel, new Wheel(HANDWHEEL).handle(0, [0, 0, 0]));
@@ -892,5 +914,5 @@ describe('the test bench', () => {
 });
 
 function wrap360(deg: number): number {
-  return ((deg % 360) + 540) % 360 - 180;
+  return (((deg % 360) + 540) % 360) - 180;
 }

@@ -27,7 +27,14 @@ const work = mkdtempSync(join(tmpdir(), 'world-map-'));
 
 try {
   const bundle = join(work, 'world-map.mjs');
-  await build({ entryPoints: [join(root, 'scripts/world-map.ts')], bundle: true, platform: 'node', format: 'esm', outfile: bundle, logLevel: 'warning' });
+  await build({
+    entryPoints: [join(root, 'scripts/world-map.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    outfile: bundle,
+    logLevel: 'warning',
+  });
   const { worldMapPage, mapSize, MAPS } = await import(pathToFileURL(bundle).href);
 
   // CHROMIUM_PATH: a Chromium of another version than Playwright's own download, if that is what the machine has.

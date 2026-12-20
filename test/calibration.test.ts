@@ -11,7 +11,7 @@ function hold(cal: Calibration, y: (t: number) => number, seconds: number): bool
 }
 
 describe('calibration: eye height', () => {
-  it('takes the head\'s height once it has held still, and is done (no reach step since 5 December 2026)', () => {
+  it("takes the head's height once it has held still, and is done (no reach step since 5 December 2026)", () => {
     const cal = new Calibration();
     cal.start();
     expect(hold(cal, () => 1.18, STILL_SECONDS - 0.2)).toBe(false);
@@ -41,7 +41,7 @@ describe('calibration: eye height', () => {
     expect(cal.eye).toBeNaN();
   });
 
-  it('takes a standing player\'s eyes the same way', () => {
+  it("takes a standing player's eyes the same way", () => {
     const cal = new Calibration();
     cal.start();
     hold(cal, () => 1.68, STILL_SECONDS + 0.1);

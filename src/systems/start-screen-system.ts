@@ -98,7 +98,20 @@ const GROUP_BUTTONS: readonly (readonly [id: string, group: HqGroup])[] = [
   ['hq-range', 'range'],
 ];
 /** The calls page's buttons (`hq-call-<call>`), as the Dev menu's Crew tab has them. */
-export const HQ_CALLS: readonly CrewCall[] = ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'ap', 'he', 'smoke'];
+export const HQ_CALLS: readonly CrewCall[] = [
+  'advance',
+  'halt',
+  'reverse',
+  'left',
+  'right',
+  'route',
+  'course',
+  'fire',
+  'hold',
+  'ap',
+  'he',
+  'smoke',
+];
 const NO_CALL_YET = "Calls show on your crewmate's sign.";
 
 /** A picked choice: dark olive with buff words; the rest buff paper. */
@@ -391,14 +404,30 @@ export class StartScreenSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __startScreen: StartScreenDebug }).__startScreen = {
-      get page() { return self.page; },
-      get mode() { return self.mode; },
-      get visible() { return ui.visible; },
-      get typed() { return self.typed; },
-      get game() { return self.game?.id ?? ''; },
-      get shared() { return self.sharedPage; },
-      get tab() { return self.tab; },
-      get parks() { return tankParks(); },
+      get page() {
+        return self.page;
+      },
+      get mode() {
+        return self.mode;
+      },
+      get visible() {
+        return ui.visible;
+      },
+      get typed() {
+        return self.typed;
+      },
+      get game() {
+        return self.game?.id ?? '';
+      },
+      get shared() {
+        return self.sharedPage;
+      },
+      get tab() {
+        return self.tab;
+      },
+      get parks() {
+        return tankParks();
+      },
       click: (id) => ui.click(id),
       text: (id) => ui.text(id),
       shown: (id) => ui.isShown(id),
@@ -420,7 +449,8 @@ export class StartScreenSystem extends createSystem({}) {
       if (netLink.connected && netLink.isHost) this.broadcast();
     }
     // HQ is picked standing outside the tank (John, 2026-12-13); the field menu, and Settings opened from it, stay in the cabin.
-    seating.outside = this.page !== null && this.page !== 'field' && this.page !== 'calls' && !(this.page === 'settings' && this.settingsFrom === 'field');
+    seating.outside =
+      this.page !== null && this.page !== 'field' && this.page !== 'calls' && !(this.page === 'settings' && this.settingsFrom === 'field');
     if (this.page === null) {
       return;
     }
@@ -609,18 +639,42 @@ export class StartScreenSystem extends createSystem({}) {
     stopRide();
     console.info(`[Start] ${game.id}${pick ? ` (${pick})` : ''}`);
     switch (game.id) {
-      case 'ctf': startCtf(); break;
-      case 'escort': startEscort(); break;
-      case 'ambush': startMissionRun('ambush'); break;
-      case 'hill': startHill(); break;
-      case 'contact': startScenario(); break;
-      case 'troop': startScenario(TROOP_SIZE); break;
-      case 'skirmish': startSkirmish(); break;
-      case 'run': startRun(); break;
-      case 'race': startRace(); break;
-      case 'course': goToCourse(); break;
-      case 'drills': goToObstacle((pick ?? 'slalom') as ObstacleName); break;
-      case 'free': goToMap(pick || mapShown()); break;
+      case 'ctf':
+        startCtf();
+        break;
+      case 'escort':
+        startEscort();
+        break;
+      case 'ambush':
+        startMissionRun('ambush');
+        break;
+      case 'hill':
+        startHill();
+        break;
+      case 'contact':
+        startScenario();
+        break;
+      case 'troop':
+        startScenario(TROOP_SIZE);
+        break;
+      case 'skirmish':
+        startSkirmish();
+        break;
+      case 'run':
+        startRun();
+        break;
+      case 'race':
+        startRace();
+        break;
+      case 'course':
+        goToCourse();
+        break;
+      case 'drills':
+        goToObstacle((pick ?? 'slalom') as ObstacleName);
+        break;
+      case 'free':
+        goToMap(pick || mapShown());
+        break;
     }
     // Parked at HQ with the engine off: a driver whose Engine start is Running gets in to it running.
     engineAsSetUp();
@@ -774,13 +828,19 @@ export class StartScreenSystem extends createSystem({}) {
     const custom: Record<string, SettingsRow> = {
       seated: {
         label: 'Playing',
-        options: [['1', 'Seated'], ['0', 'Standing']],
+        options: [
+          ['1', 'Seated'],
+          ['0', 'Standing'],
+        ],
         current: () => yesNo(body.choice.seated),
         choose: (v) => chooseBody({ raise: body.choice.raise, seated: v === '1' }),
       },
       mic: {
         label: 'My microphone',
-        options: [['0', 'On'], ['1', 'Muted']],
+        options: [
+          ['0', 'On'],
+          ['1', 'Muted'],
+        ],
         current: () => yesNo(crewControls.micMuted),
         choose: (v) => {
           if ((v === '1') !== crewControls.micMuted) crewControls.toggleMute();
@@ -788,7 +848,10 @@ export class StartScreenSystem extends createSystem({}) {
       },
       crewvoice: {
         label: "Crewmate's voice",
-        options: [['0', 'On'], ['1', 'Muted']],
+        options: [
+          ['0', 'On'],
+          ['1', 'Muted'],
+        ],
         current: () => yesNo(crewControls.crewMuted),
         choose: (v) => crewControls.setCrewMuted(v === '1'),
       },
@@ -833,7 +896,10 @@ export class StartScreenSystem extends createSystem({}) {
       });
     });
     const eye = (direction: 1 | -1) => {
-      chooseBody({ raise: stepRaise(body.choice.raise, direction, EYE_RAISE_STEP, MAX_EYE_RAISE, MAX_EYE_DROP), seated: body.choice.seated });
+      chooseBody({
+        raise: stepRaise(body.choice.raise, direction, EYE_RAISE_STEP, MAX_EYE_RAISE, MAX_EYE_DROP),
+        seated: body.choice.seated,
+      });
       this.showSettings();
     };
     ui.on('set-eye-down', () => eye(-1));
@@ -944,7 +1010,10 @@ export class StartScreenSystem extends createSystem({}) {
     const last = this.readLast();
     ui.show('field-again', this.isGuest() || last !== null);
     ui.setText('field-again', !this.isGuest() && last !== null ? `Start again: ${last.game.title}` : 'Start again');
-    ui.setText('field-swap', seating.swap === 'offered' ? 'Swap seats (they asked)' : seating.swap === 'asked' ? 'Swap seats (asked)' : 'Swap seats');
+    ui.setText(
+      'field-swap',
+      seating.swap === 'offered' ? 'Swap seats (they asked)' : seating.swap === 'asked' ? 'Swap seats (asked)' : 'Swap seats',
+    );
     // Calls go somewhere with a crewmate aboard or the AI crewmate.
     ui.show('field-calls', (netLink.connected && !settings.bot) || seating.ai);
     ui.show('field-mic', c.micOn && !c.micError);
@@ -1008,7 +1077,7 @@ export class StartScreenSystem extends createSystem({}) {
     ui.show('hq-last', last !== null);
     ui.show('hq-last-none', last === null);
     if (last !== null) {
-      const label = last.pick === undefined ? '' : last.game.rows[0]?.options.find(([v]) => v === last.pick)?.[1] ?? '';
+      const label = last.pick === undefined ? '' : (last.game.rows[0]?.options.find(([v]) => v === last.pick)?.[1] ?? '');
       ui.setText('hq-last-title', label ? `${last.game.title}: ${label}` : last.game.title);
     }
   }

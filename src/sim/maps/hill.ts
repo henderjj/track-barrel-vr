@@ -70,8 +70,28 @@ export const RIDGE = {
   behind: 128,
   blend: 48,
   round: true,
-  bends: [[-352, 72], [-256, 30], [-176, 12], [-96, 16], [0, -10], [80, -4], [160, 10], [240, 34], [352, 76]],
-  swell: [[-352, 0.7], [-256, 0.95], [-176, 0.93], [-64, 0.99], [16, 1], [112, 0.96], [192, 0.97], [272, 0.88], [352, 0.7]],
+  bends: [
+    [-352, 72],
+    [-256, 30],
+    [-176, 12],
+    [-96, 16],
+    [0, -10],
+    [80, -4],
+    [160, 10],
+    [240, 34],
+    [352, 76],
+  ],
+  swell: [
+    [-352, 0.7],
+    [-256, 0.95],
+    [-176, 0.93],
+    [-64, 0.99],
+    [16, 1],
+    [112, 0.96],
+    [192, 0.97],
+    [272, 0.88],
+    [352, 0.7],
+  ],
 } as const;
 const RIDGE_RELIEF = { kind: 'ridge', ...RIDGE } as const;
 
@@ -99,8 +119,24 @@ export const FAR_RIDGE = {
   // The waves roll on over it: no smoothing, so its slopes are as uneven as the country round it.
   blend: 0,
   round: true,
-  bends: [[-592, 40], [-448, -14], [-288, 18], [-128, -4], [32, -26], [208, 8], [400, -34], [592, 10]],
-  swell: [[-592, 0.8], [-320, 1.1], [-96, 0.92], [96, 1], [320, 1.15], [592, 0.8]],
+  bends: [
+    [-592, 40],
+    [-448, -14],
+    [-288, 18],
+    [-128, -4],
+    [32, -26],
+    [208, 8],
+    [400, -34],
+    [592, 10],
+  ],
+  swell: [
+    [-592, 0.8],
+    [-320, 1.1],
+    [-96, 0.92],
+    [96, 1],
+    [320, 1.15],
+    [592, 0.8],
+  ],
 } as const;
 const FAR_RELIEF = { kind: 'ridge', ...FAR_RIDGE } as const;
 
@@ -128,8 +164,23 @@ export const FOLD = {
   fade: 64,
   round: true,
   // It winds across the valley, its east end curling towards the crest, and rises and falls along it.
-  bends: [[-464, -64], [-352, -20], [-224, 18], [-112, -10], [0, 8], [64, 34], [128, 64]],
-  swell: [[-480, 0.85], [-400, 1.2], [-288, 1.1], [-192, 1.06], [-64, 1], [64, 0.75]],
+  bends: [
+    [-464, -64],
+    [-352, -20],
+    [-224, 18],
+    [-112, -10],
+    [0, 8],
+    [64, 34],
+    [128, 64],
+  ],
+  swell: [
+    [-480, 0.85],
+    [-400, 1.2],
+    [-288, 1.1],
+    [-192, 1.06],
+    [-64, 1],
+    [64, 0.75],
+  ],
 } as const;
 
 /** A dry stream bed along the fold's north foot, `depth` m deep at z = `at`, `half` m wide each side, from x = `from` to `to` and gone `fade` beyond; it winds with the fold, a little more. */
@@ -141,8 +192,21 @@ export const GULLY = {
   to: 48,
   fade: 48,
   round: true,
-  bends: [[-480, -76], [-368, -30], [-240, 12], [-128, -18], [-16, 2], [48, 28], [112, 54]],
-  swell: [[-480, 0.6], [-320, 1.1], [-160, 0.9], [0, 1]],
+  bends: [
+    [-480, -76],
+    [-368, -30],
+    [-240, 12],
+    [-128, -18],
+    [-16, 2],
+    [48, 28],
+    [112, 54],
+  ],
+  swell: [
+    [-480, 0.6],
+    [-320, 1.1],
+    [-160, 0.9],
+    [0, 1],
+  ],
 } as const;
 
 /** The fold's line's z at x. */
@@ -174,7 +238,18 @@ export const VALLEY = {
   eastHalf: 60,
   blend: 40,
   // Its middle's z: along the fold and the stream bed in the west, between the two ridges' feet in the east.
-  bends: [[-640, -150], [-480, -160], [-352, -138], [-224, -96], [-96, -120], [32, -96], [160, -84], [320, -124], [480, -140], [640, -110]],
+  bends: [
+    [-640, -150],
+    [-480, -160],
+    [-352, -138],
+    [-224, -96],
+    [-96, -120],
+    [32, -96],
+    [160, -84],
+    [320, -124],
+    [480, -140],
+    [640, -110],
+  ],
 } as const;
 
 /** The valley's middle's z at x. */
@@ -195,8 +270,32 @@ function valleyLines(from: number, to: number): MapLine[] {
 }
 
 const VALLEY_RELIEFS = [
-  { kind: 'bump', across: 'z', at: FOLD.at, half: FOLD.half, height: FOLD.height, from: FOLD.from, to: FOLD.to, fade: FOLD.fade, bends: FOLD.bends, swell: FOLD.swell, round: true },
-  { kind: 'groove', across: 'z', at: GULLY.at, half: GULLY.half, depth: GULLY.depth, from: GULLY.from, to: GULLY.to, fade: GULLY.fade, bends: GULLY.bends, swell: GULLY.swell, round: true },
+  {
+    kind: 'bump',
+    across: 'z',
+    at: FOLD.at,
+    half: FOLD.half,
+    height: FOLD.height,
+    from: FOLD.from,
+    to: FOLD.to,
+    fade: FOLD.fade,
+    bends: FOLD.bends,
+    swell: FOLD.swell,
+    round: true,
+  },
+  {
+    kind: 'groove',
+    across: 'z',
+    at: GULLY.at,
+    half: GULLY.half,
+    depth: GULLY.depth,
+    from: GULLY.from,
+    to: GULLY.to,
+    fade: GULLY.fade,
+    bends: GULLY.bends,
+    swell: GULLY.swell,
+    round: true,
+  },
 ] as const;
 
 /** How far (x, z) is outside the crew's ridge's footprint (its slopes and fading ends), m (0 on it). */
@@ -252,10 +351,62 @@ const EDGE_LINE: readonly Obstacle[] = (() => {
 const FOOT = RIDGE.ahead + 14;
 
 export const HILL_ATTACKERS: readonly EnemyTankRoute[] = [
-  { name: 'Tank C', points: [[-60, -680], [-90, -440], [-110, -230], [-200, -150], [-140, -140], [-60, -84], [-40, crestAt(-40) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank D', points: [[110, -680], [130, -440], [130, -220], [110, -110], [60, crestAt(60) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank E', points: [[640, -640], [610, -400], [540, -190], [380, -110], [240, -60], [170, crestAt(170) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
-  { name: 'Tank F', points: [[-640, -640], [-610, -400], [-500, -200], [-360, -164], [-250, -112], [-160, crestAt(-160) - FOOT]], meetZ: 0, meetD: 0, oneWay: true },
+  {
+    name: 'Tank C',
+    points: [
+      [-60, -680],
+      [-90, -440],
+      [-110, -230],
+      [-200, -150],
+      [-140, -140],
+      [-60, -84],
+      [-40, crestAt(-40) - FOOT],
+    ],
+    meetZ: 0,
+    meetD: 0,
+    oneWay: true,
+  },
+  {
+    name: 'Tank D',
+    points: [
+      [110, -680],
+      [130, -440],
+      [130, -220],
+      [110, -110],
+      [60, crestAt(60) - FOOT],
+    ],
+    meetZ: 0,
+    meetD: 0,
+    oneWay: true,
+  },
+  {
+    name: 'Tank E',
+    points: [
+      [640, -640],
+      [610, -400],
+      [540, -190],
+      [380, -110],
+      [240, -60],
+      [170, crestAt(170) - FOOT],
+    ],
+    meetZ: 0,
+    meetD: 0,
+    oneWay: true,
+  },
+  {
+    name: 'Tank F',
+    points: [
+      [-640, -640],
+      [-610, -400],
+      [-500, -200],
+      [-360, -164],
+      [-250, -112],
+      [-160, crestAt(-160) - FOOT],
+    ],
+    meetZ: 0,
+    meetD: 0,
+    oneWay: true,
+  },
 ];
 
 /** Obstacles keep this far clear of the crew's ridge's footprint, m, beyond their own size: nothing on it blocks the gun or the crew's drive along behind the crest. */

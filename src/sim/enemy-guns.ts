@@ -13,7 +13,16 @@ import type { HitFace, Vec3 } from './ballistics.js';
 import { type CombatTuning, DEFAULT_TUNING, SPOTTING, spotRate, type TankView } from './combat.js';
 import { DAMAGE, type DamageHit, parseHit } from './damage.js';
 import { COLUMN_SIZE, COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepColumn } from './column.js';
-import { ENEMY_TANK, ENEMY_TANKS, type EnemyTankRoute, HILL_TANKS, type RoutePose, routeLength, routePose, wrapRoute } from './enemy-tanks.js';
+import {
+  ENEMY_TANK,
+  ENEMY_TANKS,
+  type EnemyTankRoute,
+  HILL_TANKS,
+  type RoutePose,
+  routeLength,
+  routePose,
+  wrapRoute,
+} from './enemy-tanks.js';
 import { TRUCK } from './escort.js';
 import { rng } from './random.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
@@ -292,7 +301,9 @@ export function enemyTankFaces(): HitFace[] {
 
 /** The column's vehicles as faces for the shells (F5.10), at the road's start (EnemySystem moves them each frame). */
 export function enemyColumnFaces(): HitFace[] {
-  return COLUMN_VEHICLES.slice(0, COLUMN_SIZE).map((_, k) => tankFace(FIRST_COLUMN + k, 0, 0, 0, 0, { x: 0, y: 0, z: 0, halfWidth: 0, halfHeight: 0, yaw: 0 }));
+  return COLUMN_VEHICLES.slice(0, COLUMN_SIZE).map((_, k) =>
+    tankFace(FIRST_COLUMN + k, 0, 0, 0, 0, { x: 0, y: 0, z: 0, halfWidth: 0, halfHeight: 0, yaw: 0 }),
+  );
 }
 
 /** The hill's attackers as faces for the shells (F5.9), at their routes' starts (EnemySystem turns them each frame). */
@@ -404,7 +415,15 @@ export const ON_THE_GUN_DEGREES = 10;
  * for seconds while the tank drives and turns). `d` is a tank's distance
  * along its route.
  */
-export function enemyBearing(i: number, x: number, z: number, heading: number, turretYaw: number, d: number, out: EnemyBearing): EnemyBearing {
+export function enemyBearing(
+  i: number,
+  x: number,
+  z: number,
+  heading: number,
+  turretYaw: number,
+  d: number,
+  out: EnemyBearing,
+): EnemyBearing {
   gunNear(i, x, z, bearingAt, d);
   const dx = bearingAt[0] - x;
   const dz = bearingAt[1] - z;
@@ -870,7 +889,14 @@ export class EnemyBattery {
    * had nothing laid or goes for the convoy first; out of sight loseAfter,
    * it loses it.
    */
-  private watchConvoy(i: number, g: EnemyGunState, spec: EnemySpec, dt: number, trucks: readonly Readonly<TruckTarget>[], alert: boolean): void {
+  private watchConvoy(
+    i: number,
+    g: EnemyGunState,
+    spec: EnemySpec,
+    dt: number,
+    trucks: readonly Readonly<TruckTarget>[],
+    alert: boolean,
+  ): void {
     const k = g.truck;
     if (k >= 0 && !trucks[k]?.alive) g.truck = -1;
     if (g.truck >= 0 && g.convoySpot < 1) {
@@ -968,7 +994,14 @@ export interface ShotOptions {
  * cover (hull down, F3.10), the gun aims at the turret, and a shell low of
  * it strikes the cover short.
  */
-export function resolveShot(i: number, tank: Readonly<TankTarget>, shots: number, random: () => number, along = 0, opts: ShotOptions = {}): EnemyShot {
+export function resolveShot(
+  i: number,
+  tank: Readonly<TankTarget>,
+  shots: number,
+  random: () => number,
+  along = 0,
+  opts: ShotOptions = {},
+): EnemyShot {
   return fallOfShot(i, muzzleNear(i, tank.x, tank.z, [0, 0, 0], along, opts.off ?? 0), specOf(i), tank, shots, random, opts);
 }
 
@@ -977,7 +1010,15 @@ export function resolveShot(i: number, tank: Readonly<TankTarget>, shots: number
  * the tank as it is now (resolveShot's sums, for any gun: F5.20's AI tanks
  * fire through it too). `gun` is only carried into the record.
  */
-export function fallOfShot(gun: number, from: Vec3, spec: Readonly<EnemySpec>, tank: Readonly<TankTarget>, shots: number, random: () => number, opts: ShotOptions = {}): EnemyShot {
+export function fallOfShot(
+  gun: number,
+  from: Vec3,
+  spec: Readonly<EnemySpec>,
+  tank: Readonly<TankTarget>,
+  shots: number,
+  random: () => number,
+  opts: ShotOptions = {},
+): EnemyShot {
   const i = gun;
   const truck = opts.truck === true;
   const box = truck ? 1 : (opts.box ?? 1);
@@ -1136,7 +1177,17 @@ export function parseShared(raw: unknown): EnemyShared | null {
 export function parseShot(raw: unknown): EnemyShot | null {
   const e = raw as Record<string, unknown>;
   const vec = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
-  if (typeof e?.gun !== 'number' || !Number.isInteger(e.gun) || e.gun < 0 || e.gun >= ENEMY_COUNT || !vec(e.from) || !vec(e.to) || typeof e.hit !== 'boolean' || typeof e.flight !== 'number') return null;
+  if (
+    typeof e?.gun !== 'number' ||
+    !Number.isInteger(e.gun) ||
+    e.gun < 0 ||
+    e.gun >= ENEMY_COUNT ||
+    !vec(e.from) ||
+    !vec(e.to) ||
+    typeof e.hit !== 'boolean' ||
+    typeof e.flight !== 'number'
+  )
+    return null;
   return {
     gun: e.gun,
     from: e.from,

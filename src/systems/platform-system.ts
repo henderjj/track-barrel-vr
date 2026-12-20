@@ -56,8 +56,12 @@ export class PlatformSystem extends createSystem({}) {
       },
     );
     (window as unknown as { __platform: unknown }).__platform = {
-      get mine() { return platformInfo.mine; },
-      get crew() { return platformInfo.crew; },
+      get mine() {
+        return platformInfo.mine;
+      },
+      get crew() {
+        return platformInfo.crew;
+      },
       collect: () => this.report(),
     };
     this.schedule(1000);

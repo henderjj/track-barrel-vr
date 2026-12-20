@@ -108,7 +108,11 @@ class Rig {
     this.squeeze(this.left, true);
     for (let k = 1; k <= 10; k++) {
       const t = a + ((angle - a) * k) / 10;
-      this.move(this.left, [LEVER_PIVOT[0], LEVER_PIVOT[1] + LEVER_LENGTH * Math.cos(t), LEVER_PIVOT[2] + LEVER_LENGTH * Math.sin(t)], 0.03);
+      this.move(
+        this.left,
+        [LEVER_PIVOT[0], LEVER_PIVOT[1] + LEVER_LENGTH * Math.cos(t), LEVER_PIVOT[2] + LEVER_LENGTH * Math.sin(t)],
+        0.03,
+      );
     }
     this.squeeze(this.left, false);
     this.move(this.left, LEFT_REST, 0.2);
@@ -134,7 +138,6 @@ describe('loading the gun (F1.10, after spike S4)', () => {
     // Closed, the handle is behind the closed breech block.
     expect(PIVOT_GUN[2] + LEVER_LENGTH - HANDLE_RADIUS).toBeGreaterThan(MOUTH_GUN[2] + 0.06);
   });
-
 
   it('loads a shell: grab from the rack, swing to the breech, ram, close; then the trigger fires it and the breech opens', () => {
     const rig = new Rig();
@@ -490,7 +493,7 @@ function yaw(degrees: number): [number, number, number, number] {
   return [0, Math.sin(h), 0, Math.cos(h)];
 }
 
-describe('a biathlon line\'s limited rounds (F5.3b)', () => {
+describe("a biathlon line's limited rounds (F5.3b)", () => {
   it('holds only the rounds left in the rack, spends each one fired, and fills again with no limit', () => {
     const rig = new Rig();
     const drill = rig.drill;

@@ -32,14 +32,24 @@ export function enemyGunParts(wrecked = false): Part[] {
   const lean = wrecked ? 0.2 : 0;
   parts.push({ geometry: new BoxGeometry(2.1, 1.25, 0.05), color: paint, position: [0, 0.85, 0.3], rotation: [-tilt, 0, lean] });
   for (const side of [-1, 1]) {
-    parts.push({ geometry: new BoxGeometry(0.55, 1.0, 0.05), color: paint, position: [side * 1.25, 0.8, 0.12], rotation: [-tilt, side * 0.5, lean] });
+    parts.push({
+      geometry: new BoxGeometry(0.55, 1.0, 0.05),
+      color: paint,
+      position: [side * 1.25, 0.8, 0.12],
+      rotation: [-tilt, side * 0.5, lean],
+    });
   }
   // The cradle, and the barrel through the shield with its muzzle brake.
   const droop = wrecked ? -0.18 : 0;
   parts.push({ geometry: new BoxGeometry(0.3, 0.3, 1.3), color: paint, position: [0, 0.88, -0.15], rotation: [droop / 2, 0, 0] });
   const barrel = new CylinderGeometry(0.065, 0.075, 3.4, 8, 1);
   barrel.rotateX(Math.PI / 2);
-  parts.push({ geometry: barrel, color: shade(paint, 0.85), position: [0, MUZZLE[1] + Math.sin(droop) * 1.2, 1.2], rotation: [-droop, 0, 0] });
+  parts.push({
+    geometry: barrel,
+    color: shade(paint, 0.85),
+    position: [0, MUZZLE[1] + Math.sin(droop) * 1.2, 1.2],
+    rotation: [-droop, 0, 0],
+  });
   parts.push({
     geometry: new BoxGeometry(0.22, 0.18, 0.32),
     color: shade(paint, 0.7),
@@ -56,7 +66,12 @@ export function enemyGunParts(wrecked = false): Part[] {
   // The trails, spread behind and dug in at their spades.
   for (const side of [-1, 1]) {
     parts.push(beam([side * 0.25, 0.5, -0.4], [side * 1.15, 0.06, -3.0], 0.08, paint, 5));
-    parts.push({ geometry: new BoxGeometry(0.4, 0.3, 0.06), color: paint, position: [side * 1.17, 0.12, -3.05], rotation: [0.3, side * 0.35, 0] });
+    parts.push({
+      geometry: new BoxGeometry(0.4, 0.3, 0.06),
+      color: paint,
+      position: [side * 1.17, 0.12, -3.05],
+      rotation: [0.3, side * 0.35, 0],
+    });
   }
   // Camouflage: cut bushes at the shield's ends, clear of the barrel.
   const bushes: readonly [number, number, number, number][] = [

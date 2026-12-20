@@ -157,7 +157,10 @@ export class MenuPointerSystem extends createSystem({}) {
           radius: h.radius,
           hover: h.hoverId,
           pressed: h.pressed,
-          drawnOver: !h.beam.material.depthTest && h.beam.renderOrder > PANEL_RENDER_ORDER && h.reticle.children.every((c) => c.renderOrder > PANEL_RENDER_ORDER),
+          drawnOver:
+            !h.beam.material.depthTest &&
+            h.beam.renderOrder > PANEL_RENDER_ORDER &&
+            h.reticle.children.every((c) => c.renderOrder > PANEL_RENDER_ORDER),
           iwsdkHidden: (multi[side].ray?.visual?.ray?.layers.mask ?? 0) === 0 && (multi[side].cursorVisual?.cursor?.layers.mask ?? 0) === 0,
         };
       },
@@ -196,7 +199,14 @@ export class MenuPointerSystem extends createSystem({}) {
     );
     const dot = new Mesh(
       new CircleGeometry(0.62, 32),
-      new MeshBasicMaterial({ color: DOT_IDLE.clone(), transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: DoubleSide }),
+      new MeshBasicMaterial({
+        color: DOT_IDLE.clone(),
+        transparent: true,
+        opacity: 0.95,
+        depthTest: false,
+        depthWrite: false,
+        side: DoubleSide,
+      }),
     );
     ring.renderOrder = RETICLE_ORDER;
     dot.renderOrder = RETICLE_ORDER;

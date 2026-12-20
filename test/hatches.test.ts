@@ -35,7 +35,13 @@ import {
 import { type HandInput, Lever, REACH, type Vec3 } from '../src/sim/mechanism.js';
 
 const DEG = Math.PI / 180;
-const hand = (x: number, y: number, z: number): HandInput => ({ fist: [x, y, z], across: [1, 0, 0], tip: null, trigger: 0, tracked: false });
+const hand = (x: number, y: number, z: number): HandInput => ({
+  fist: [x, y, z],
+  across: [1, 0, 0],
+  tip: null,
+  trigger: 0,
+  tracked: false,
+});
 const distance = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const ANGLES = [HATCH_SHUT, HATCH_MIDDLE, HATCH_OPEN];
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { describeVrError, HUNG_START_MS, sessionInitFor, SLOW_START_MS, softwareRendererNote, vrStartMessage, vrSupportNote } from '../src/vr-messages.js';
+import {
+  describeVrError,
+  HUNG_START_MS,
+  sessionInitFor,
+  SLOW_START_MS,
+  softwareRendererNote,
+  vrStartMessage,
+  vrSupportNote,
+} from '../src/vr-messages.js';
 
 describe('vrStartMessage', () => {
   const starting = (grantedMs: number | null = null) => ({ phase: 'starting' as const, sinceMs: 1000, grantedMs });
@@ -53,7 +61,9 @@ describe('vrStartMessage', () => {
   it('gives the reason for a failure, with the Link checks on a PC', () => {
     const failed = { phase: 'failed' as const, error: 'the browser found no VR headset' };
     expect(vrStartMessage(failed, 0, 'quest')).toBe("VR didn't start: the browser found no VR headset.");
-    expect(vrStartMessage(failed, 0, 'pc')).toMatch(/^VR didn't start: the browser found no VR headset\. Check that the headset is connected through Link/);
+    expect(vrStartMessage(failed, 0, 'pc')).toMatch(
+      /^VR didn't start: the browser found no VR headset\. Check that the headset is connected through Link/,
+    );
   });
 });
 
@@ -100,12 +110,14 @@ describe('softwareRendererNote', () => {
   });
 });
 
-
 describe('sessionInitFor', () => {
   const init = { requiredFeatures: [], optionalFeatures: ['local-floor', 'bounded-floor', 'layers', 'hand-tracking'] };
 
   it('leaves WebXR Layers out of a PC request and keeps the rest', () => {
-    expect(sessionInitFor('pc', init)).toEqual({ requiredFeatures: [], optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
+    expect(sessionInitFor('pc', init)).toEqual({
+      requiredFeatures: [],
+      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
+    });
     expect(init.optionalFeatures).toContain('layers');
   });
 

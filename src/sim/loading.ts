@@ -290,11 +290,7 @@ export function boreDepth(p: Readonly<Vec3>): number {
 /** Distance from the bore's line, for a gun-space point. */
 export function boreOffset(p: Readonly<Vec3>): number {
   const d = boreDepth(p);
-  return Math.hypot(
-    p[0] - BREECH_MOUTH[0] - BORE[0] * d,
-    p[1] - BREECH_MOUTH[1] - BORE[1] * d,
-    p[2] - BREECH_MOUTH[2] - BORE[2] * d,
-  );
+  return Math.hypot(p[0] - BREECH_MOUTH[0] - BORE[0] * d, p[1] - BREECH_MOUTH[1] - BORE[1] * d, p[2] - BREECH_MOUTH[2] - BORE[2] * d);
 }
 
 /** Where the middle of the lever's handle is at `angle`, gun space. */

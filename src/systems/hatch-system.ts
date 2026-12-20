@@ -135,7 +135,10 @@ export class HatchSystem extends createSystem({}) {
       const spec = HATCH_LATCHES[hatch];
       const root = roots[spec.frame];
       const names = HATCH_LID_NAMES[hatch];
-      this.lids[hatch] = { open: root?.object3D?.getObjectByName(names.open) ?? null, closed: root?.object3D?.getObjectByName(names.closed) ?? null };
+      this.lids[hatch] = {
+        open: root?.object3D?.getObjectByName(names.open) ?? null,
+        closed: root?.object3D?.getObjectByName(names.closed) ?? null,
+      };
       if (!root) console.warn(`[Hatches] no ${spec.frame} in the scene: the ${hatch}'s hatch latch isn't drawn`);
       const mech = new Lever(HATCH_LATCH);
       mech.reachRadius = LATCH.reach;

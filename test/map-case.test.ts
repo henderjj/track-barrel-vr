@@ -30,7 +30,7 @@ const len = (a: V) => Math.hypot(a[0], a[1], a[2]);
 const eye = SEATS.gunner.eye;
 
 describe('map case on the wall (F2.10)', () => {
-  it('hangs on the turret\'s right wall, face in and tilted down to the eyes, its back 5 mm off the wall, under the roof\'s rounding', () => {
+  it("hangs on the turret's right wall, face in and tilted down to the eyes, its back 5 mm off the wall, under the roof's rounding", () => {
     const e = clippedEdges(MAP_CASE.thick / 2 + MAP_CASE.sheetGap + MAP_CASE.frameGap);
     expect(RIGHT_WALL - e.bottomBack[0]).toBeCloseTo(0.005, 6);
     expect(e.bottomBack[1]).toBeCloseTo(CASE_CLIPPED.bottom, 6);
@@ -51,7 +51,7 @@ describe('map case on the wall (F2.10)', () => {
     expect(CASE_CLIPPED.z + CASE_HALF).toBeLessThan(TURRET.rear - 0.2);
   });
 
-  it('is straight out to the gunner\'s right, face to the eyes, so a turn of the head shows it', () => {
+  it("is straight out to the gunner's right, face to the eyes, so a turn of the head shows it", () => {
     const pose = clippedPose(createHeldPose());
     const view = [eye[0] - pose.centre[0], eye[1] + SEATS.gunner.sitUp - pose.centre[1], eye[2] - pose.centre[2]];
     // Square on to within 5°.
@@ -61,7 +61,7 @@ describe('map case on the wall (F2.10)', () => {
     expect(pose.centre[1] - eye[1]).toBeLessThan(0.15);
   });
 
-  it('is above the ready rack\'s shells and uprights, so they neither hide it nor block the hand', () => {
+  it("is above the ready rack's shells and uprights, so they neither hide it nor block the hand", () => {
     const e = clippedEdges(MAP_CASE.thick / 2 + MAP_CASE.sheetGap + MAP_CASE.frameGap);
     const lowest = Math.min(e.bottomBack[1], e.bottomFront[1]);
     // The rack's uprights stand 2 cm over the top row's shells (loading.scene-asset.ts); the case's shelves 1.3 cm under it.
@@ -82,7 +82,7 @@ describe('map case on the wall (F2.10)', () => {
     expect(CASE_CLIPPED.z + CASE_HALF).toBeLessThan(shellsBack);
   });
 
-  it('is clear of the loading and range-run boards in the turret\'s front right corner', () => {
+  it("is clear of the loading and range-run boards in the turret's front right corner", () => {
     // The range-run board hangs over the loading board, turned the same way (range-run.scene-asset.ts). Their ends nearer
     // the wall, backing included (1 cm wider), are along the board's own x, (cos yaw, 0, −sin yaw), from its middle.
     const boardWallEnd = BOARD.z - Math.sin(BOARD.yaw) * (BOARD.width / 2 + 0.01);
@@ -102,7 +102,8 @@ describe('map case on the wall (F2.10)', () => {
   it('comes to a hand that closes on its face or near its edge, not one further off', () => {
     const p = clippedPose(createHeldPose());
     // A point `across` along its face, `up` it and `out` of it from its middle, turret space.
-    const at = (across: number, up: number, out: number) => [0, 1, 2].map((i) => p.centre[i] + p.right[i] * across + p.up[i] * up + p.out[i] * out);
+    const at = (across: number, up: number, out: number) =>
+      [0, 1, 2].map((i) => p.centre[i] + p.right[i] * across + p.up[i] * up + p.out[i] * out);
     // On its face, 3 cm out.
     expect(canGrab(at(0, 0, 0.03))).toBe(true);
     // Just past its near edge, at its corner, and 5 cm out from its top.
@@ -139,7 +140,8 @@ describe('map case in the hand (F2.10; fixed to the hand, John 2026-12-04)', () 
     a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
   ];
   // A grip at `pos` turned by `q`, held in `side`'s hand.
-  const held = (side: 'left' | 'right', pos: V, q: Q) => heldPose(hold, side, pos, turn(q, [1, 0, 0]), turn(q, [0, 1, 0]), turn(q, [0, 0, 1]), createHeldPose());
+  const held = (side: 'left' | 'right', pos: V, q: Q) =>
+    heldPose(hold, side, pos, turn(q, [1, 0, 0]), turn(q, [0, 1, 0]), turn(q, [0, 0, 1]), createHeldPose());
   const relaxed = about([1, 0, 0], (RELAXED_HOLD.pitch * 180) / Math.PI);
   const origin = relaxedGripOrigin(FIST_CENTRE);
   const frameOk = (p: HeldPose) => {
@@ -147,7 +149,11 @@ describe('map case in the hand (F2.10; fixed to the hand, John 2026-12-04)', () 
     expect(dot(p.right, p.up)).toBeCloseTo(0, 6);
     expect(dot(p.up, p.out)).toBeCloseTo(0, 6);
     // A right-handed frame: right × up = out.
-    const cross = [p.right[1] * p.up[2] - p.right[2] * p.up[1], p.right[2] * p.up[0] - p.right[0] * p.up[2], p.right[0] * p.up[1] - p.right[1] * p.up[0]];
+    const cross = [
+      p.right[1] * p.up[2] - p.right[2] * p.up[1],
+      p.right[2] * p.up[0] - p.right[0] * p.up[2],
+      p.right[0] * p.up[1] - p.right[1] * p.up[0],
+    ];
     expect(dot(cross, p.out)).toBeCloseTo(1, 6);
   };
 
@@ -191,7 +197,10 @@ describe('map case in the hand (F2.10; fixed to the hand, John 2026-12-04)', () 
       // Between steps, the face never turns by more than the step.
       expect(Math.acos(Math.min(1, dot(last.out, b.out))) * (180 / Math.PI)).toBeLessThan(5.01);
       // And the case keeps its place relative to the hand: the same distance from the grip's origin.
-      expect(len([b.centre[0] - origin[0], b.centre[1] - origin[1], b.centre[2] - origin[2]])).toBeCloseTo(len([a.centre[0] - origin[0], a.centre[1] - origin[1], a.centre[2] - origin[2]]), 9);
+      expect(len([b.centre[0] - origin[0], b.centre[1] - origin[1], b.centre[2] - origin[2]])).toBeCloseTo(
+        len([a.centre[0] - origin[0], a.centre[1] - origin[1], a.centre[2] - origin[2]]),
+        9,
+      );
       last = b;
     }
     // The hand rolled 90° about the line from the map to the eyes, the map turns 90° on its face (to set it to the ground).

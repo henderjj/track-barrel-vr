@@ -93,7 +93,18 @@ export interface RunTally {
 }
 
 export function createTally(): RunTally {
-  return { fumbles: FUMBLE_GROUPS.map(() => 0), grinds: 0, stalls: 0, driver: 0, gunner: 0, talk: 0, crewTalk: 0, queasy: 0, talkHold: 0, crewHold: 0 };
+  return {
+    fumbles: FUMBLE_GROUPS.map(() => 0),
+    grinds: 0,
+    stalls: 0,
+    driver: 0,
+    gunner: 0,
+    talk: 0,
+    crewTalk: 0,
+    queasy: 0,
+    talkHold: 0,
+    crewHold: 0,
+  };
 }
 
 export function resetTally(t: RunTally): RunTally {
@@ -277,9 +288,18 @@ export function readCrewStats(e: Record<string, unknown>): { run: number; crew: 
     const n = fumbles[i];
     return finite(n) && n >= 0 ? Math.floor(n) : 0;
   });
-  return { run, crew: { driver: Math.max(0, driver), gunner: Math.max(0, gunner), grinds: Math.max(0, Math.floor(grinds)),
-    // A page from before F1.17 sends no stalls.
-    stalls: finite(stalls) ? Math.max(0, Math.floor(stalls)) : 0, fumbles: counts, bot: bot === true } };
+  return {
+    run,
+    crew: {
+      driver: Math.max(0, driver),
+      gunner: Math.max(0, gunner),
+      grinds: Math.max(0, Math.floor(grinds)),
+      // A page from before F1.17 sends no stalls.
+      stalls: finite(stalls) ? Math.max(0, Math.floor(stalls)) : 0,
+      fumbles: counts,
+      bot: bot === true,
+    },
+  };
 }
 
 /** A run, a "feeling queasy" mark, or (added to the CSV when it is saved) the whole visit so far. */
@@ -331,31 +351,99 @@ export interface StatsRow {
 export function runRow(end: RunEnd, context: RowContext): StatsRow {
   const t = end.tally;
   return {
-    kind: 'run', run: end.run, at: context.at, seat: context.seat, crewmate: context.crewmate, result: end.result,
-    time: end.time, shots: end.shots, targets: end.targets, assisted: end.assisted, grinds: t.grinds, stalls: t.stalls, fumbles: [...t.fumbles],
-    driver: t.driver, gunner: t.gunner, talk: t.talk, crewTalk: t.crewTalk, crew: null, queasy: t.queasy,
-    vignette: context.vignette, bumps: context.bumps, speed: Number.NaN, turn: Number.NaN, label: context.label,
-    mode: end.race ? 'biathlon' : 'range', race: end.race ? { ...end.race } : null, map: context.map,
+    kind: 'run',
+    run: end.run,
+    at: context.at,
+    seat: context.seat,
+    crewmate: context.crewmate,
+    result: end.result,
+    time: end.time,
+    shots: end.shots,
+    targets: end.targets,
+    assisted: end.assisted,
+    grinds: t.grinds,
+    stalls: t.stalls,
+    fumbles: [...t.fumbles],
+    driver: t.driver,
+    gunner: t.gunner,
+    talk: t.talk,
+    crewTalk: t.crewTalk,
+    crew: null,
+    queasy: t.queasy,
+    vignette: context.vignette,
+    bumps: context.bumps,
+    speed: Number.NaN,
+    turn: Number.NaN,
+    label: context.label,
+    mode: end.race ? 'biathlon' : 'range',
+    race: end.race ? { ...end.race } : null,
+    map: context.map,
   };
 }
 
 /** A "feeling queasy" mark: `run` and `clock` the run on now (0 and -1 for none), the tank's speed (m/s) and the view's turn rate (rad/s). */
 export function queasyRow(run: number, clock: number, speed: number, turnRate: number, context: RowContext): StatsRow {
   return {
-    kind: 'queasy', run, at: context.at, seat: context.seat, crewmate: context.crewmate, result: '', time: clock,
-    shots: 0, targets: 0, assisted: false, grinds: 0, stalls: 0, fumbles: FUMBLE_GROUPS.map(() => 0), driver: 0, gunner: 0, talk: 0,
-    crewTalk: 0, crew: null, queasy: 1, vignette: context.vignette, bumps: context.bumps, speed: speed * 3.6,
-    turn: (turnRate * 180) / Math.PI, label: context.label, mode: '', race: null, map: context.map,
+    kind: 'queasy',
+    run,
+    at: context.at,
+    seat: context.seat,
+    crewmate: context.crewmate,
+    result: '',
+    time: clock,
+    shots: 0,
+    targets: 0,
+    assisted: false,
+    grinds: 0,
+    stalls: 0,
+    fumbles: FUMBLE_GROUPS.map(() => 0),
+    driver: 0,
+    gunner: 0,
+    talk: 0,
+    crewTalk: 0,
+    crew: null,
+    queasy: 1,
+    vignette: context.vignette,
+    bumps: context.bumps,
+    speed: speed * 3.6,
+    turn: (turnRate * 180) / Math.PI,
+    label: context.label,
+    mode: '',
+    race: null,
+    map: context.map,
   };
 }
 
 /** The whole visit so far: `t` counted since the page loaded, over `seconds`. */
 export function visitRow(t: RunTally, seconds: number, context: RowContext): StatsRow {
   return {
-    kind: 'visit', run: 0, at: context.at, seat: context.seat, crewmate: context.crewmate, result: '', time: seconds,
-    shots: 0, targets: 0, assisted: false, grinds: t.grinds, stalls: t.stalls, fumbles: [...t.fumbles], driver: t.driver, gunner: t.gunner,
-    talk: t.talk, crewTalk: t.crewTalk, crew: null, queasy: t.queasy, vignette: context.vignette, bumps: context.bumps,
-    speed: Number.NaN, turn: Number.NaN, label: context.label, mode: '', race: null, map: context.map,
+    kind: 'visit',
+    run: 0,
+    at: context.at,
+    seat: context.seat,
+    crewmate: context.crewmate,
+    result: '',
+    time: seconds,
+    shots: 0,
+    targets: 0,
+    assisted: false,
+    grinds: t.grinds,
+    stalls: t.stalls,
+    fumbles: [...t.fumbles],
+    driver: t.driver,
+    gunner: t.gunner,
+    talk: t.talk,
+    crewTalk: t.crewTalk,
+    crew: null,
+    queasy: t.queasy,
+    vignette: context.vignette,
+    bumps: context.bumps,
+    speed: Number.NaN,
+    turn: Number.NaN,
+    label: context.label,
+    mode: '',
+    race: null,
+    map: context.map,
   };
 }
 
@@ -378,12 +466,42 @@ export function wallClock(d: Date): string {
 }
 
 export const STATS_CSV_HEADER = [
-  'kind', 'run', 'at', 'seat', 'crewmate', 'result', 'time_s', 'shots', 'targets', 'assisted', 'grinds', 'stalls', 'fumbles',
+  'kind',
+  'run',
+  'at',
+  'seat',
+  'crewmate',
+  'result',
+  'time_s',
+  'shots',
+  'targets',
+  'assisted',
+  'grinds',
+  'stalls',
+  'fumbles',
   ...FUMBLE_GROUPS.map((g) => `fumbles_${g}`),
-  'most_fumbled', 'driver_s', 'gunner_s', 'talk_s', 'crew_talk_s', 'crew_driver_s', 'crew_gunner_s', 'crew_fumbles',
-  'crew_most_fumbled', 'queasy', 'vignette', 'bumps', 'speed_kmh', 'turn_dps', 'label',
+  'most_fumbled',
+  'driver_s',
+  'gunner_s',
+  'talk_s',
+  'crew_talk_s',
+  'crew_driver_s',
+  'crew_gunner_s',
+  'crew_fumbles',
+  'crew_most_fumbled',
+  'queasy',
+  'vignette',
+  'bumps',
+  'speed_kmh',
+  'turn_dps',
+  'label',
   // The biathlon race's (F5.3b), after the columns earlier CSVs had.
-  'mode', 'laps', 'misses', 'penalty_loops', 'loops_skipped', 'medal',
+  'mode',
+  'laps',
+  'misses',
+  'penalty_loops',
+  'loops_skipped',
+  'medal',
   // The map (F5.13), last for the same reason.
   'map',
 ].join(',');
@@ -399,15 +517,41 @@ export function csvLine(r: StatsRow): string {
   const crew = r.crew;
   const race = run ? r.race : null;
   return [
-    r.kind, r.run, r.at, r.seat, r.crewmate, r.result, secs(r.time),
-    run ? r.shots : '', run ? r.targets : '', run ? (r.assisted ? 1 : 0) : '', tally ? r.grinds : '', tally ? r.stalls : '', tally ? sum(r.fumbles) : '',
+    r.kind,
+    r.run,
+    r.at,
+    r.seat,
+    r.crewmate,
+    r.result,
+    secs(r.time),
+    run ? r.shots : '',
+    run ? r.targets : '',
+    run ? (r.assisted ? 1 : 0) : '',
+    tally ? r.grinds : '',
+    tally ? r.stalls : '',
+    tally ? sum(r.fumbles) : '',
     ...r.fumbles.map((n) => (tally ? n : '')),
-    tally ? mostFumbled(r.fumbles) : '', tally ? secs(r.driver) : '', tally ? secs(r.gunner) : '', tally ? secs(r.talk) : '',
+    tally ? mostFumbled(r.fumbles) : '',
+    tally ? secs(r.driver) : '',
+    tally ? secs(r.gunner) : '',
+    tally ? secs(r.talk) : '',
     tally && r.crewmate !== 'none' ? secs(r.crewTalk) : '',
-    crew ? secs(crew.driver) : '', crew ? secs(crew.gunner) : '', crew ? sum(crew.fumbles) : '', crew ? mostFumbled(crew.fumbles) : '',
-    r.queasy, r.vignette, r.bumps,
-    Number.isFinite(r.speed) ? r.speed.toFixed(1) : '', Number.isFinite(r.turn) ? r.turn.toFixed(1) : '', plain(r.label),
-    run ? r.mode : '', race ? race.laps : '', race ? race.misses : '', race ? race.loops : '', race ? race.skipped : '', race ? race.medal : '',
+    crew ? secs(crew.driver) : '',
+    crew ? secs(crew.gunner) : '',
+    crew ? sum(crew.fumbles) : '',
+    crew ? mostFumbled(crew.fumbles) : '',
+    r.queasy,
+    r.vignette,
+    r.bumps,
+    Number.isFinite(r.speed) ? r.speed.toFixed(1) : '',
+    Number.isFinite(r.turn) ? r.turn.toFixed(1) : '',
+    plain(r.label),
+    run ? r.mode : '',
+    race ? race.laps : '',
+    race ? race.misses : '',
+    race ? race.loops : '',
+    race ? race.skipped : '',
+    race ? race.medal : '',
     plain(r.map ?? ''),
   ].join(',');
 }
@@ -504,19 +648,42 @@ export function readRow(item: unknown): StatsRow | null {
   const num = (v: unknown, fallback = 0) => (finite(v) ? v : fallback);
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   const fumbles = FUMBLE_GROUPS.map((_, i) => (Array.isArray(r.fumbles) ? num(r.fumbles[i]) : 0));
-  const crewEvent = typeof r.crew === 'object' && r.crew !== null ? readCrewStats({ ...(r.crew as Record<string, unknown>), run: 0 }) : null;
+  const crewEvent =
+    typeof r.crew === 'object' && r.crew !== null ? readCrewStats({ ...(r.crew as Record<string, unknown>), run: 0 }) : null;
   const crewmate = r.crewmate === 'player' || r.crewmate === 'bot' ? r.crewmate : 'none';
   const raw = typeof r.race === 'object' && r.race !== null ? (r.race as Record<string, unknown>) : null;
   const medal = raw && (raw.medal === 'gold' || raw.medal === 'silver' || raw.medal === 'bronze') ? raw.medal : '';
-  const race: RaceResult | null = raw ? { laps: num(raw.laps), misses: num(raw.misses), loops: num(raw.loops), skipped: num(raw.skipped), medal } : null;
+  const race: RaceResult | null = raw
+    ? { laps: num(raw.laps), misses: num(raw.misses), loops: num(raw.loops), skipped: num(raw.skipped), medal }
+    : null;
   return {
-    kind: r.kind, run: num(r.run), at: str(r.at), seat: str(r.seat), crewmate, result: str(r.result), time: num(r.time, -1),
-    shots: num(r.shots), targets: num(r.targets), assisted: r.assisted === true, grinds: num(r.grinds), stalls: num(r.stalls), fumbles,
-    driver: num(r.driver), gunner: num(r.gunner), talk: num(r.talk), crewTalk: num(r.crewTalk), crew: crewEvent?.crew ?? null,
-    queasy: num(r.queasy), vignette: num(r.vignette), bumps: str(r.bumps), speed: num(r.speed, Number.NaN),
-    turn: num(r.turn, Number.NaN), label: str(r.label),
+    kind: r.kind,
+    run: num(r.run),
+    at: str(r.at),
+    seat: str(r.seat),
+    crewmate,
+    result: str(r.result),
+    time: num(r.time, -1),
+    shots: num(r.shots),
+    targets: num(r.targets),
+    assisted: r.assisted === true,
+    grinds: num(r.grinds),
+    stalls: num(r.stalls),
+    fumbles,
+    driver: num(r.driver),
+    gunner: num(r.gunner),
+    talk: num(r.talk),
+    crewTalk: num(r.crewTalk),
+    crew: crewEvent?.crew ?? null,
+    queasy: num(r.queasy),
+    vignette: num(r.vignette),
+    bumps: str(r.bumps),
+    speed: num(r.speed, Number.NaN),
+    turn: num(r.turn, Number.NaN),
+    label: str(r.label),
     // Rows kept from before the race (F5.3b) are range runs.
-    mode: r.kind === 'run' ? (race ? 'biathlon' : 'range') : '', race,
+    mode: r.kind === 'run' ? (race ? 'biathlon' : 'range') : '',
+    race,
     // Rows kept from before maps (F5.13) say none.
     map: str(r.map),
   };
@@ -533,7 +700,9 @@ export function lastRunLine(log: StatsLog): string {
   const most = mostFumbled(row.fumbles);
   const how = row.result === 'done' ? formatRunTime(row.time) : `${row.result} at ${formatRunTime(row.time)}`;
   const race = row.race;
-  const what = race ? `race ${row.run} ${how}${race.medal ? ` (${race.medal})` : ''}, ${race.loops} penalty loop${race.loops === 1 ? '' : 's'}` : `run ${row.run} ${how}`;
+  const what = race
+    ? `race ${row.run} ${how}${race.medal ? ` (${race.medal})` : ''}, ${race.loops} penalty loop${race.loops === 1 ? '' : 's'}`
+    : `run ${row.run} ${how}`;
   return (
     `Last: ${what}, ${row.shots} shot${row.shots === 1 ? '' : 's'}, ${row.grinds} grind${row.grinds === 1 ? '' : 's'}, ` +
     (row.stalls > 0 ? `${row.stalls} stall${row.stalls === 1 ? '' : 's'}, ` : '') +

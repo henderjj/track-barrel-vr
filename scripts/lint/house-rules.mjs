@@ -96,16 +96,13 @@ const noEntityDestroy = simpleRule(
 );
 
 const noSceneAdd = simpleRule(
-  "Make entities with world.createTransformEntity(), never scene.add().",
-  "Adding to the scene directly bypasses the ECS: use world.createTransformEntity(object) (AGENTS.md).",
+  'Make entities with world.createTransformEntity(), never scene.add().',
+  'Adding to the scene directly bypasses the ECS: use world.createTransformEntity(object) (AGENTS.md).',
   {
     CallExpression: (node) => {
       const callee = node.callee;
       return (
-        callee.type === 'MemberExpression' &&
-        !callee.computed &&
-        callee.property.name === 'add' &&
-        lastName(callee.object) === 'scene'
+        callee.type === 'MemberExpression' && !callee.computed && callee.property.name === 'add' && lastName(callee.object) === 'scene'
       );
     },
   },

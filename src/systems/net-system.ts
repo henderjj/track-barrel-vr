@@ -1,9 +1,18 @@
-import { createSystem, Euler,  Object3D, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
+import { createSystem, Euler, Object3D, Quaternion, Vector3, VisibilityState } from '@iwsdk/core';
 import { crewControls } from '../net/crew-controls.js';
 import { LobbyUi } from '../net/lobby-ui.js';
 import { normaliseRoomCode } from '../net/lobby-protocol.js';
 import { NetSession, type SessionState } from '../net/net-session.js';
-import { createAvatarPose, decodePose, encodePose, type AvatarPose, type PoseHeader, type PoseSample, POSE_PACKET_BYTES, seqNewer } from '../net/pose-codec.js';
+import {
+  createAvatarPose,
+  decodePose,
+  encodePose,
+  type AvatarPose,
+  type PoseHeader,
+  type PoseSample,
+  POSE_PACKET_BYTES,
+  seqNewer,
+} from '../net/pose-codec.js';
 import { copyAvatar, copyPose, PoseBuffer } from '../net/pose-buffer.js';
 import { Voice } from '../net/voice.js';
 import { createAvatarHand, crewCoat, CREW_COLORS } from '../scene-assets/avatar.scene-asset.js';
@@ -100,12 +109,17 @@ export const FLAG_RIGHT_TRACKED = 2;
  */
 export function holdKindOf(use: string | null): number {
   switch (use) {
-    case 'block': return HoldKind.Block;
-    case 'shell': return HoldKind.Shell;
-    case 'breech-lever': return HoldKind.BreechLever;
-    case 'map-case': return HoldKind.MapCase;
+    case 'block':
+      return HoldKind.Block;
+    case 'shell':
+      return HoldKind.Shell;
+    case 'breech-lever':
+      return HoldKind.BreechLever;
+    case 'map-case':
+      return HoldKind.MapCase;
     // The mechanism kit's controls say their own (MechanismSystem).
-    default: return (use && controlHoldKinds.get(use)) || HoldKind.None;
+    default:
+      return (use && controlHoldKinds.get(use)) || HoldKind.None;
   }
 }
 
@@ -291,54 +305,59 @@ export class NetSystem extends createSystem({}) {
       netLink.micLabel = track?.label ?? '';
       this.session.setMicTrack(track);
     });
-    this.session = new NetSession({
-      onState: (state, detail) => {
-        this.ui?.update(state, this.room, detail);
-        crewControls.state = state;
-        crewControls.detail = detail ?? '';
-        crewControls.crewmate = state === 'connected' ? this.session.peer?.name ?? '' : '';
-        crewControls.changed();
-        console.info(`[Net] ${state}${detail ? `: ${detail}` : ''}`);
-        clearInterval(this.statsTimer);
-        if (state === 'connected') {
-          this.session.sendEvent({ t: 'look', color: this.color });
-          // Which route the connection took, and how long it took to set up.
-          setTimeout(() => {
-            void this.session.updateReport().then(() =>
-              console.info(
-                `[Net] connected via ${this.session.report.candidates} (${this.session.report.protocol}) in ${this.session.connectMs.toFixed(0)} ms`,
-              ),
-            );
-          }, 1000);
-          this.statsTimer = window.setInterval(() => void this.logStats(), STATS_LOG_MS);
-        }
-        this.crewAway = false;
-        this.sentAway = null;
-        this.connectedAt = performance.now();
-        if (state !== 'connected') {
-          this.voice.stopRemote();
-          this.haveRemote = false;
-          this.buffer.clear();
-          this.lastSeq = -1;
-          this.lastArrival = this.lastTransit = this.transit = Number.NaN;
-        }
-        // At once, not at the next frame: a drop that mends between two frames still goes on the record.
-        this.updatePresence(state, performance.now());
-      },
-      onPacket: (view) => this.onPacket(view),
-      onEvent: (event) => {
-        const e = event as Record<string, unknown>;
-        if (typeof e?.t === 'string') {
-          // An event about an older map than this page's is dropped (F5.13, src/sim/map-switch.ts).
-          if (staleEvent(e, mapGeneration.value)) {
-            console.info(`[Net] dropped ${e.t} from an older map`);
-            return;
+    this.session = new NetSession(
+      {
+        onState: (state, detail) => {
+          this.ui?.update(state, this.room, detail);
+          crewControls.state = state;
+          crewControls.detail = detail ?? '';
+          crewControls.crewmate = state === 'connected' ? (this.session.peer?.name ?? '') : '';
+          crewControls.changed();
+          console.info(`[Net] ${state}${detail ? `: ${detail}` : ''}`);
+          clearInterval(this.statsTimer);
+          if (state === 'connected') {
+            this.session.sendEvent({ t: 'look', color: this.color });
+            // Which route the connection took, and how long it took to set up.
+            setTimeout(() => {
+              void this.session
+                .updateReport()
+                .then(() =>
+                  console.info(
+                    `[Net] connected via ${this.session.report.candidates} (${this.session.report.protocol}) in ${this.session.connectMs.toFixed(0)} ms`,
+                  ),
+                );
+            }, 1000);
+            this.statsTimer = window.setInterval(() => void this.logStats(), STATS_LOG_MS);
           }
-          netLink.events.get(e.t)?.(e);
-        }
+          this.crewAway = false;
+          this.sentAway = null;
+          this.connectedAt = performance.now();
+          if (state !== 'connected') {
+            this.voice.stopRemote();
+            this.haveRemote = false;
+            this.buffer.clear();
+            this.lastSeq = -1;
+            this.lastArrival = this.lastTransit = this.transit = Number.NaN;
+          }
+          // At once, not at the next frame: a drop that mends between two frames still goes on the record.
+          this.updatePresence(state, performance.now());
+        },
+        onPacket: (view) => this.onPacket(view),
+        onEvent: (event) => {
+          const e = event as Record<string, unknown>;
+          if (typeof e?.t === 'string') {
+            // An event about an older map than this page's is dropped (F5.13, src/sim/map-switch.ts).
+            if (staleEvent(e, mapGeneration.value)) {
+              console.info(`[Net] dropped ${e.t} from an older map`);
+              return;
+            }
+            netLink.events.get(e.t)?.(e);
+          }
+        },
+        onRemoteAudio: (stream) => this.voice.playRemote(stream),
       },
-      onRemoteAudio: (stream) => this.voice.playRemote(stream),
-    }, { lagMs: settings.netLag, jitterMs: settings.netJitter, loss: settings.netLoss });
+      { lagMs: settings.netLag, jitterMs: settings.netJitter, loss: settings.netLoss },
+    );
 
     this.createRemoteAvatar();
     netLink.remote = this.remote;
@@ -352,26 +371,55 @@ export class NetSystem extends createSystem({}) {
     const self = this;
     this.debug = {
       session: this.session,
-      get room() { return self.room; },
-      get sent() { return self.sent; },
-      get received() { return self.received; },
-      get renderDelayMs() { return self.delayMs; },
-      get remoteAtMs() { return netLink.remoteAtMs; },
-      get packetIntervalMs() { return self.packetInterval; },
-      get arrivalJitterMs() { return self.arrivalJitter; },
-      get lateFrames() { return self.buffer.late; },
-      setTestPose: (pose) => { this.testPose = pose; },
+      get room() {
+        return self.room;
+      },
+      get sent() {
+        return self.sent;
+      },
+      get received() {
+        return self.received;
+      },
+      get renderDelayMs() {
+        return self.delayMs;
+      },
+      get remoteAtMs() {
+        return netLink.remoteAtMs;
+      },
+      get packetIntervalMs() {
+        return self.packetInterval;
+      },
+      get arrivalJitterMs() {
+        return self.arrivalJitter;
+      },
+      get lateFrames() {
+        return self.buffer.late;
+      },
+      setTestPose: (pose) => {
+        this.testPose = pose;
+      },
       remotePose: () => (this.haveRemote ? this.remote : null),
-      crewHands: () => ({ left: this.leftHand.fistCentre(new Vector3()).toArray(), right: this.rightHand.fistCentre(new Vector3()).toArray() }),
+      crewHands: () => ({
+        left: this.leftHand.fistCentre(new Vector3()).toArray(),
+        right: this.rightHand.fistCentre(new Vector3()).toArray(),
+      }),
       crewBody: () => ({
         hip: [...this.hip],
         pivot: [...this.body.pivot],
         stretch: this.body.stretch,
         twist: this.body.twist,
-        neck: Math.hypot(this.body.neckTo[0] - this.body.neckFrom[0], this.body.neckTo[1] - this.body.neckFrom[1], this.body.neckTo[2] - this.body.neckFrom[2]),
+        neck: Math.hypot(
+          this.body.neckTo[0] - this.body.neckFrom[0],
+          this.body.neckTo[1] - this.body.neckFrom[1],
+          this.body.neckTo[2] - this.body.neckFrom[2],
+        ),
       }),
-      get color() { return self.color; },
-      get remoteColor() { return self.remoteColor; },
+      get color() {
+        return self.color;
+      },
+      get remoteColor() {
+        return self.remoteColor;
+      },
       join: (room) => this.join(room),
       leave: () => this.leave(),
       voice: this.voice,
@@ -906,8 +954,13 @@ function withFingers(pose: AvatarPose): AvatarPose {
 function readWorldPose(object: Object3D, out: PoseSample, pos: Vector3, quat: Quaternion, scale: Vector3): void {
   object.updateWorldMatrix(true, false);
   object.matrixWorld.decompose(pos, quat, scale);
-  out.px = pos.x; out.py = pos.y; out.pz = pos.z;
-  out.qx = quat.x; out.qy = quat.y; out.qz = quat.z; out.qw = quat.w;
+  out.px = pos.x;
+  out.py = pos.y;
+  out.pz = pos.z;
+  out.qx = quat.x;
+  out.qy = quat.y;
+  out.qz = quat.z;
+  out.qw = quat.w;
 }
 
 /** The crewman's hips over the floor: the driver's seat's, in either seat, as the legs were drawn before (F1.1b). */

@@ -1,12 +1,5 @@
 import { CanvasTexture, createSystem, type ShaderMaterial, SRGBColorSpace } from '@iwsdk/core';
-import {
-  gunTurn,
-  hullOnMark,
-  hullTurn,
-  MARK_DRAWING,
-  MARK_LAYERS,
-  noseHour,
-} from '../sim/hull-direction.js';
+import { gunTurn, hullOnMark, hullTurn, MARK_DRAWING, MARK_LAYERS, noseHour } from '../sim/hull-direction.js';
 import { DIAL_HULL, yawForHour } from '../sim/turret-dial.js';
 import { TURRET } from '../sim/cabin.js';
 import { settings } from '../settings.js';

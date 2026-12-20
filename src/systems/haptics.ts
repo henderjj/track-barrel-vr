@@ -21,17 +21,28 @@ interface PulseActuator {
 
 interface RumbleActuator {
   effects?: readonly string[];
-  playEffect?: (type: string, params: { duration: number; strongMagnitude: number; weakMagnitude: number; startDelay?: number }) => Promise<string>;
+  playEffect?: (
+    type: string,
+    params: { duration: number; strongMagnitude: number; weakMagnitude: number; startDelay?: number },
+  ) => Promise<string>;
 }
 
 // Made once, so a buzz allocates nothing of ours.
 const refused: Record<Side, () => void> = {
-  left: () => { hapticsInfo.left = 'refused'; },
-  right: () => { hapticsInfo.right = 'refused'; },
+  left: () => {
+    hapticsInfo.left = 'refused';
+  },
+  right: () => {
+    hapticsInfo.right = 'refused';
+  },
 };
 const pulsed: Record<Side, (ok: unknown) => void> = {
-  left: (ok) => { if (ok === false) hapticsInfo.left = 'refused'; },
-  right: (ok) => { if (ok === false) hapticsInfo.right = 'refused'; },
+  left: (ok) => {
+    if (ok === false) hapticsInfo.left = 'refused';
+  },
+  right: (ok) => {
+    if (ok === false) hapticsInfo.right = 'refused';
+  },
 };
 
 /** Buzz `side`'s controller at `intensity` (0 to 1) for `ms`, by whichever way its gamepad offers. */
@@ -49,7 +60,10 @@ export function buzz(gamepad: Gamepad | undefined, side: Side, intensity: number
   const rumble = (gamepad as Gamepad & { vibrationActuator?: RumbleActuator | null }).vibrationActuator;
   if (rumble && typeof rumble.playEffect === 'function') {
     if (hapticsInfo[side] !== 'refused') hapticsInfo[side] = 'rumble';
-    const type = rumble.effects && !rumble.effects.includes('dual-rumble') && rumble.effects.includes('trigger-rumble') ? 'trigger-rumble' : 'dual-rumble';
+    const type =
+      rumble.effects && !rumble.effects.includes('dual-rumble') && rumble.effects.includes('trigger-rumble')
+        ? 'trigger-rumble'
+        : 'dual-rumble';
     void rumble.playEffect(type, { duration: ms, strongMagnitude: strength, weakMagnitude: strength })?.catch?.(refused[side]);
     return;
   }

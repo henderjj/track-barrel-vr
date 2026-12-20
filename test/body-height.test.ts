@@ -50,7 +50,7 @@ describe('upright eye height', () => {
 });
 
 describe('rig offset', () => {
-  it('puts the eyes on the seat\'s eye point, seated or standing, whoever is wearing the headset', () => {
+  it("puts the eyes on the seat's eye point, seated or standing, whoever is wearing the headset", () => {
     for (const seated of [true, false]) {
       const target = targetEyeHeight({ raise: 0, seated });
       expect(target).toBe(SEATED_EYE);
@@ -75,7 +75,7 @@ describe('rig offset', () => {
     expect(Object.is(clampEyeRaise(-0.01), -0)).toBe(false);
   });
 
-  it('puts the eyes on either seat\'s eye point, from any chair or standing', () => {
+  it("puts the eyes on either seat's eye point, from any chair or standing", () => {
     // The seat system puts the play space's floor on the seat's floor (src/systems/seat-system.ts).
     // Check each control the tank adds for reach from these eyes the same way (knee to chest height).
     for (const id of SEAT_IDS) {
@@ -125,10 +125,18 @@ describe('rig offset', () => {
     for (const id of ['tillerLeft', 'tillerRight', 'gear'] as const) {
       const { spec, pivot } = DRIVER_CONTROLS[id];
       for (const a of [spec.min, spec.rest, spec.max]) {
-        const mid = [pivot[0] + CONVOY_GRIP_OFFSET[0], pivot[1] + spec.length * Math.cos(a) + CONVOY_GRIP_OFFSET[1] - CONVOY_GRIP.gripLength / 2, pivot[2] - spec.length * Math.sin(a) + CONVOY_GRIP_OFFSET[2]];
+        const mid = [
+          pivot[0] + CONVOY_GRIP_OFFSET[0],
+          pivot[1] + spec.length * Math.cos(a) + CONVOY_GRIP_OFFSET[1] - CONVOY_GRIP.gripLength / 2,
+          pivot[2] - spec.length * Math.sin(a) + CONVOY_GRIP_OFFSET[2],
+        ];
         check(CONVOY_SEAT, mid, `${id}'s convoy grip`);
         // No further from the raised eyes than the handle is from the eyes with the seat down, give or take the grip's drop.
-        const handle = [pivot[0], pivot[1] + (spec.length - spec.gripLength / 2) * Math.cos(a), pivot[2] - (spec.length - spec.gripLength / 2) * Math.sin(a)];
+        const handle = [
+          pivot[0],
+          pivot[1] + (spec.length - spec.gripLength / 2) * Math.cos(a),
+          pivot[2] - (spec.length - spec.gripLength / 2) * Math.sin(a),
+        ];
         expect(eyeTo(CONVOY_SEAT.eye, mid), id).toBeLessThan(eyeTo(SEATS.driver.eye, handle) + 0.05);
       }
     }
@@ -142,7 +150,7 @@ describe('rig offset', () => {
     }
   });
 
-  it('keeps both hatch latches in reach from a chair, shut and open, the driver\'s seat down and raised (docs/hatches.md)', async () => {
+  it("keeps both hatch latches in reach from a chair, shut and open, the driver's seat down and raised (docs/hatches.md)", async () => {
     const { HATCH_IDS, HATCH_OPEN, HATCH_SHUT, latchKnob } = await import('../src/sim/hatches.js');
     const { CONVOY_SEAT } = await import('../src/sim/convoy-seat.js');
     for (const hatch of HATCH_IDS) {

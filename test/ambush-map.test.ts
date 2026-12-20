@@ -5,7 +5,17 @@ import { ENEMY_COUNT, FIRST_COLUMN } from '../src/sim/enemy-guns.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { MAP_ROADS, onMapRoad, roadOffset } from '../src/sim/map-roads.js';
 import { useMap } from '../src/sim/maps/active-map.js';
-import { AMBUSH_GROUND, AMBUSH_MARCH, AMBUSH_ROADS, AMBUSH_SP, AMBUSH_WALL, AMBUSH_WIGGLE, FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
+import {
+  AMBUSH_GROUND,
+  AMBUSH_MARCH,
+  AMBUSH_ROADS,
+  AMBUSH_SP,
+  AMBUSH_WALL,
+  AMBUSH_WIGGLE,
+  FARM_X,
+  ROAD_Z,
+  SPUR,
+} from '../src/sim/maps/ambush.js';
 import { edgeInset, onSide, pastEdgeLine, rimRise } from '../src/sim/maps/map-areas.js';
 import { BIATHLON } from '../src/sim/maps/biathlon.js';
 import type { Relief } from '../src/sim/maps/map-def.js';
@@ -136,7 +146,7 @@ describe('the ambush ground (F5.15)', () => {
     }
   });
 
-  it('winds the woods\' edge in bays and points, the ground rising behind it and the tank stopped at it all the way round', () => {
+  it("winds the woods' edge in bays and points, the ground rising behind it and the tank stopped at it all the way round", () => {
     const line = HALF - BARRIER;
     const { amplitude, corner } = AMBUSH_WIGGLE;
     const straight = line - corner;
@@ -189,7 +199,9 @@ describe('the ambush ground (F5.15)', () => {
       expect(rimRise(RIM, sx * (d + 30), sz * (d + 30)), `ray ${i}°`).toBeGreaterThan(0);
     }
     // Random obstacles stay 30 m inside it.
-    for (const o of OBSTACLES) if (o.kind !== 'edge' && !AMBUSH_GROUND.obstacles.fixed.includes(o)) expect(inside(o.x, o.z, 30 + o.r - 0.01), `${o.x}, ${o.z}`).toBe(true);
+    for (const o of OBSTACLES)
+      if (o.kind !== 'edge' && !AMBUSH_GROUND.obstacles.fixed.includes(o))
+        expect(inside(o.x, o.z, 30 + o.r - 0.01), `${o.x}, ${o.z}`).toBe(true);
     // The biathlon ground's edge stays straight.
     expect(BIATHLON.edge?.wiggle).toBeUndefined();
   });

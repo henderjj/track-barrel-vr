@@ -24,7 +24,17 @@ import { shownScenario, stopScenario } from './combat-system.js';
 import { damageState, repairTank } from './damage-system.js';
 import { placeTank, resetTank, tankState } from './drive-system.js';
 import { shownEscort, stopEscort } from './escort-system.js';
-import { beginAttack, bringEnemy, enemyArrived, enemyShared, enemyShotsFired, enemySpotted, enemyView, holdEnemyFire, startBattle } from './enemy-system.js';
+import {
+  beginAttack,
+  bringEnemy,
+  enemyArrived,
+  enemyShared,
+  enemyShotsFired,
+  enemySpotted,
+  enemyView,
+  holdEnemyFire,
+  startBattle,
+} from './enemy-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
 import { setAmmoRack } from './loading-system.js';
 import { netLink } from './net-system.js';
@@ -266,7 +276,10 @@ export class HillSystem extends createSystem({}) {
     }
     if (s.phase !== 'on') return;
     // The first wave's coming is the enemy's own call (EnemySystem); the second's is ours.
-    if (s.wave > wave && s.wave > 1) this.note('Two more tanks coming', 'From the east and the west, turning in at the ends of the hill', BRIEF_SECONDS, false, ['tanks-about']);
+    if (s.wave > wave && s.wave > 1)
+      this.note('Two more tanks coming', 'From the east and the west, turning in at the ends of the hill', BRIEF_SECONDS, false, [
+        'tanks-about',
+      ]);
     if (s.view !== view && s.view !== 'off') {
       const call = HOLD_CALLS[s.view];
       crewLog.post(call, s.view === 'hull-down' ? 'good' : s.view === 'exposed' ? 'bad' : 'info');
@@ -290,7 +303,11 @@ export class HillSystem extends createSystem({}) {
     if (snap.phase === 'on' && !paused) {
       const shared = enemyShared();
       // Another fight started over this one (the advance to contact, the convoy escort, a Combat start): it ends quietly.
-      if (shownScenario().phase === 'on' || shownEscort().phase === 'on' || (snap.wave > 0 && !HILL.waves.flat().some((k) => shared.present[hillEnemy(k)]))) {
+      if (
+        shownScenario().phase === 'on' ||
+        shownEscort().phase === 'on' ||
+        (snap.wave > 0 && !HILL.waves.flat().some((k) => shared.present[hillEnemy(k)]))
+      ) {
         this.run.stop();
         this.publish();
         console.info('[Hill] stopped: another fight began');

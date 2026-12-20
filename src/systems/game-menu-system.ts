@@ -1,5 +1,16 @@
 import { createSystem, InputComponent, type UIKitMLAsset, Vector3, VisibilityState } from '@iwsdk/core';
-import { calibrationShown, FIRST_MENU_TAB, MENU_TABS, type MenuTab, menuCrewLine, menuTab, parseMenuTab, practiceStatusShown, raiseShown, stepRaise } from '../game-flow.js';
+import {
+  calibrationShown,
+  FIRST_MENU_TAB,
+  MENU_TABS,
+  type MenuTab,
+  menuCrewLine,
+  menuTab,
+  parseMenuTab,
+  practiceStatusShown,
+  raiseShown,
+  stepRaise,
+} from '../game-flow.js';
 import { changeSetting, type LiveItem, LIVE_ITEMS, MAX_OPTIONS, onSettingChange, VOLUME_ITEMS } from '../live-settings.js';
 import { crewControls, onCrewChange } from '../net/crew-controls.js';
 import { CREW_COLORS } from '../scene-assets/avatar.scene-asset.js';
@@ -7,14 +18,39 @@ import { settings } from '../settings.js';
 import { EYE_RAISE_STEP, MAX_EYE_DROP, MAX_EYE_RAISE } from '../sim/body-height.js';
 import { otherSeat, parseSeat } from '../sim/cabin.js';
 import { body, chooseBody } from './body-height-system.js';
-import {  OPEN_MENU_EVENT } from './net-system.js';
+import { OPEN_MENU_EVENT } from './net-system.js';
 import { PanelUi, pressables } from './panel-ui.js';
 import { driveStatus, heatStatus, resetTank, setEngineHeat, startDriving } from './drive-system.js';
 import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js';
 import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
-import { resetCombatTuning, scenarioStatus, setAllySkill, setCombatTune, shownScenario, startScenario, stopScenario, TROOP_SIZE, tuningStatus } from './combat-system.js';
-import { ctfSettings, ctfShown, ctfStatus, setCtfSetting, setSkirmishSize, skirmishShown, skirmishStatus, startCtf, startSkirmish, stopCtf, stopSkirmish, troopShown, troopStatus, unitsSkirmishSize } from './units-system.js';
+import {
+  resetCombatTuning,
+  scenarioStatus,
+  setAllySkill,
+  setCombatTune,
+  shownScenario,
+  startScenario,
+  stopScenario,
+  TROOP_SIZE,
+  tuningStatus,
+} from './combat-system.js';
+import {
+  ctfSettings,
+  ctfShown,
+  ctfStatus,
+  setCtfSetting,
+  setSkirmishSize,
+  skirmishShown,
+  skirmishStatus,
+  startCtf,
+  startSkirmish,
+  stopCtf,
+  stopSkirmish,
+  troopShown,
+  troopStatus,
+  unitsSkirmishSize,
+} from './units-system.js';
 import { CTF, CTF_STYLES, type CtfLength, type CtfPractice } from '../sim/ctf.js';
 import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
@@ -23,7 +59,17 @@ import { TUNE_ROWS } from '../sim/combat.js';
 import { ambushStatus, shownAmbush, startMissionRun, stopMissionRun } from './missions-system.js';
 import { clearStats, markQueasy, saveStatsCsv, statsStatus } from './play-stats-system.js';
 import { goUpTheRange, rangeStatus } from './range-system.js';
-import { practiseLine, raceStatus, readyAtLine, readyToFire, runStatus, shownRun, startRace, startRun, stopRun } from './range-run-system.js';
+import {
+  practiseLine,
+  raceStatus,
+  readyAtLine,
+  readyToFire,
+  runStatus,
+  shownRun,
+  startRace,
+  startRun,
+  stopRun,
+} from './range-run-system.js';
 import { courseStatus, goToCourse, goToObstacle } from './course-system.js';
 import { OBSTACLES } from '../sim/course.js';
 import { turretToHour } from './turret-dial-system.js';
@@ -53,13 +99,38 @@ import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
 import { stepVolume, volumeAt, volumeText } from '../sim/volume.js';
-import { chooseTrainingSetting, LESSON_BUTTON_IDS, shownLesson, skipStep, startLesson, startNextLesson, stopLesson, trainingChoice, trainingStatus, trainingWantsCalls, yourTankLine } from './training-system.js';
+import {
+  chooseTrainingSetting,
+  LESSON_BUTTON_IDS,
+  shownLesson,
+  skipStep,
+  startLesson,
+  startNextLesson,
+  stopLesson,
+  trainingChoice,
+  trainingStatus,
+  trainingWantsCalls,
+  yourTankLine,
+} from './training-system.js';
 
 /** The range's anti-tank gun's board (src/sim/range.ts RANGE_TARGETS, the 250 m one): the Combat tab's Ready on the gun lays on it, a soft target for HE's blast. */
 const GUN_TARGET = 1;
 
 /** The Calls section's buttons: `call-<call>`. */
-const CALL_BUTTONS: readonly CrewCall[] = ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'ap', 'he', 'smoke'];
+const CALL_BUTTONS: readonly CrewCall[] = [
+  'advance',
+  'halt',
+  'reverse',
+  'left',
+  'right',
+  'route',
+  'course',
+  'fire',
+  'hold',
+  'ap',
+  'he',
+  'smoke',
+];
 
 /** Where the menu stands in VR when opened: ahead of the head and a little below the eyes, m. */
 const DISTANCE = 1.3;
@@ -167,15 +238,13 @@ const CHOICE_ROWS: readonly ChoiceRow[] = [
     current: () => ride.turret,
     choose: (value) => setRideOption('turret', value as typeof ride.turret),
   },
-  ...LIVE_ITEMS.map(
-    (item): ChoiceRow => ({
-      id: item.key,
-      label: item.label,
-      options: item.options,
-      current: () => item.current(settings),
-      choose: (value) => changeSetting(item, value),
-    }),
-  ),
+  ...LIVE_ITEMS.map((item): ChoiceRow => ({
+    id: item.key,
+    label: item.label,
+    options: item.options,
+    current: () => item.current(settings),
+    choose: (value) => changeSetting(item, value),
+  })),
   {
     // Practice → Maps (F5.13): drive any map freely, the tank at its start; a mode's own buttons go to its map themselves.
     id: 'map',
@@ -357,7 +426,10 @@ export class GameMenuSystem extends createSystem({}) {
       });
     });
     const step = (direction: 1 | -1) => {
-      chooseBody({ raise: stepRaise(body.choice.raise, direction, EYE_RAISE_STEP, MAX_EYE_RAISE, MAX_EYE_DROP), seated: body.choice.seated });
+      chooseBody({
+        raise: stepRaise(body.choice.raise, direction, EYE_RAISE_STEP, MAX_EYE_RAISE, MAX_EYE_DROP),
+        seated: body.choice.seated,
+      });
       this.render();
     };
     ui.on('height-down', () => step(-1));
@@ -916,8 +988,12 @@ export class GameMenuSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __gameMenu: GameMenuDebug }).__gameMenu = {
-      get open() { return self.open; },
-      get tab() { return self.tab; },
+      get open() {
+        return self.open;
+      },
+      get tab() {
+        return self.tab;
+      },
       toggle: (open) => this.setOpen(open ?? !this.open),
       showTab: (id) => this.showTab(parseMenuTab(id, this.wantedTab)),
       click: (id) => ui.click(id),
@@ -1122,7 +1198,10 @@ export class GameMenuSystem extends createSystem({}) {
     for (const button of PERISCOPE_BUTTONS) {
       ui.setText(button.id, button.label());
     }
-    ui.setText('menu-periscope-status', `${periscopeStatus()}. Sit up and lean in to its window to look; turn it with the crank on its right`);
+    ui.setText(
+      'menu-periscope-status',
+      `${periscopeStatus()}. Sit up and lean in to its window to look; turn it with the crank on its right`,
+    );
     ui.setText('height-value', raiseShown(body.choice.raise));
     this.select('height-own', body.choice.raise === 0);
     ui.setText('menu-swap', SWAP_LABELS[seating.swap]);

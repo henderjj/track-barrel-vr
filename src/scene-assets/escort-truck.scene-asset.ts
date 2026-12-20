@@ -55,12 +55,24 @@ export function truckParts(wrecked = false): Part[] {
   // The cargo bed: its floor and its sides.
   const bedLength = BED.front - BED.back;
   const bedMid = (BED.front + BED.back) / 2;
-  parts.push({ geometry: new BoxGeometry(2 * BED.half, BED.sides - BED.floor, bedLength), color: shade(paint, 0.92), position: [0, (BED.floor + BED.sides) / 2, bedMid] });
+  parts.push({
+    geometry: new BoxGeometry(2 * BED.half, BED.sides - BED.floor, bedLength),
+    color: shade(paint, 0.92),
+    position: [0, (BED.floor + BED.sides) / 2, bedMid],
+  });
   if (!wrecked) {
     // The canvas tilt over the bed, up to the truck's height, its roof a little darker.
     const tiltTop = TRUCK.height - 0.06;
-    parts.push({ geometry: new BoxGeometry(2 * BED.half + 0.04, tiltTop - BED.sides, bedLength - 0.1), color: CANVAS, position: [0, (BED.sides + tiltTop) / 2, bedMid] });
-    parts.push({ geometry: new BoxGeometry(2 * BED.half - 0.3, 0.06, bedLength - 0.2), color: shade(CANVAS, 0.85), position: [0, TRUCK.height - 0.03, bedMid] });
+    parts.push({
+      geometry: new BoxGeometry(2 * BED.half + 0.04, tiltTop - BED.sides, bedLength - 0.1),
+      color: CANVAS,
+      position: [0, (BED.sides + tiltTop) / 2, bedMid],
+    });
+    parts.push({
+      geometry: new BoxGeometry(2 * BED.half - 0.3, 0.06, bedLength - 0.2),
+      color: shade(CANVAS, 0.85),
+      position: [0, TRUCK.height - 0.03, bedMid],
+    });
   } else {
     // The tilt burnt off: its bows bare over the bed.
     const bows = shade(PAINT, 0.25);

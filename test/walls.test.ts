@@ -31,7 +31,12 @@ function along(pts: readonly (readonly [number, number])[], step: number): [numb
 }
 
 describe('a dry-stone wall laid along a line', () => {
-  const line: [number, number][] = [[0, 0], [40, 0], [40, 30], [10, 60]];
+  const line: [number, number][] = [
+    [0, 0],
+    [40, 0],
+    [40, 30],
+    [10, 60],
+  ];
   const wall = stoneWall(line, { height: 1.4, piece: 15, kink: 0.4, seed: 3 });
 
   it('is pieces of about the length asked, its half thickness, 1.4 to 1.5 m high', () => {
@@ -57,7 +62,16 @@ describe('a dry-stone wall laid along a line', () => {
   });
 
   it('closes a ring with its last piece neither level with its first nor its last but one', () => {
-    const ring = stoneWall([[0, 0], [30, 0], [30, 30], [0, 30], [0, 0]], { height: 1.4, piece: 30, kink: 0, seed: 1 });
+    const ring = stoneWall(
+      [
+        [0, 0],
+        [30, 0],
+        [30, 30],
+        [0, 30],
+        [0, 0],
+      ],
+      { height: 1.4, piece: 30, kink: 0, seed: 1 },
+    );
     expect(ring).toHaveLength(4);
     const [first, , third, last] = ring;
     expect(last.height).not.toBe(first.height);
@@ -71,13 +85,36 @@ describe('a dry-stone wall laid along a line', () => {
 
 describe('gateways and gates', () => {
   it('cut a gap of the width asked, centred where asked', () => {
-    const runs = gapped([[0, 0], [100, 0]], [30, 70], 10);
+    const runs = gapped(
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      [30, 70],
+      10,
+    );
     expect(runs).toEqual([
-      [[0, 0], [25, 0]],
-      [[35, 0], [65, 0]],
-      [[75, 0], [100, 0]],
+      [
+        [0, 0],
+        [25, 0],
+      ],
+      [
+        [35, 0],
+        [65, 0],
+      ],
+      [
+        [75, 0],
+        [100, 0],
+      ],
     ]);
-    const fence = railFence([[0, 0], [100, 0]], 1, [50]);
+    const fence = railFence(
+      [
+        [0, 0],
+        [100, 0],
+      ],
+      1,
+      [50],
+    );
     // A tank (3 m wide) drives through the 8 m gate.
     expect(nearest(fence, 50, 0)).toBeGreaterThan(3.5);
     expect(nearest(fence, 40, 0)).toBeLessThan(0.5);
@@ -89,13 +126,28 @@ describe('a post-and-rail fence', () => {
   afterAll(() => useMap(DEFAULT_MAP));
 
   it('is thin, 1.3 m high, and stops a tank like a wall', () => {
-    const fence = railFence([[0, 0], [40, 0], [60, 20]], 2);
+    const fence = railFence(
+      [
+        [0, 0],
+        [40, 0],
+        [60, 20],
+      ],
+      2,
+    );
     for (const o of fence) {
       expect(o.kind).toBe('fence');
       expect(o.hz).toBe(FENCE_HALF);
       expect(o.height).toBe(1.3);
     }
-    for (const [x, z] of along([[0, 0], [40, 0], [60, 20]], 0.5)) expect(nearest(fence, x, z)).toBeLessThan(0.3);
+    for (const [x, z] of along(
+      [
+        [0, 0],
+        [40, 0],
+        [60, 20],
+      ],
+      0.5,
+    ))
+      expect(nearest(fence, x, z)).toBeLessThan(0.3);
   });
 
   it("hides nothing: a sight line across one of Two Farms' fences is clear, across a wall is not", () => {
@@ -116,7 +168,13 @@ describe('a post-and-rail fence', () => {
 });
 
 describe('a cottage beside a road', () => {
-  const road = new RoadPath([[0, 0], [0, 100]], 40);
+  const road = new RoadPath(
+    [
+      [0, 0],
+      [0, 100],
+    ],
+    40,
+  );
 
   it('stands off the road to the side asked, its walled garden behind it, square to the road', () => {
     // Travelling +z, left is +x.

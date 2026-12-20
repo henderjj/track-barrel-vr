@@ -83,7 +83,7 @@ describe('enemy anti-tank guns (F3.2)', () => {
     expect(ENEMY_GUN.spotRange).toBeLessThan(FOG.far);
   });
 
-  it('can\'t see through the ground or the smoke', () => {
+  it("can't see through the ground or the smoke", () => {
     // A line high over the ground is clear; one under it is not.
     expect(groundBlocks([0, 100, 0], [0, 100, -100])).toBe(false);
     expect(groundBlocks([0, -100, 0], [0, -100, -100])).toBe(true);
@@ -148,7 +148,7 @@ describe('enemy anti-tank guns (F3.2)', () => {
     expect(shotSpread(2, 500, 5)).toBeGreaterThan(shotSpread(2, 500, 0));
   });
 
-  it('puts a hit on the tank\'s near side, a low miss in the ground short of it and a high one well past', () => {
+  it("puts a hit on the tank's near side, a low miss in the ground short of it and a high one well past", () => {
     const tank = onLane(ENEMY_GUNS[0].meetZ);
     const random = rng(5);
     const seen = { hit: false, short: false, past: false };
@@ -227,7 +227,7 @@ describe('enemy anti-tank guns (F3.2)', () => {
     expect(b.kill(0)).toBe(false);
   });
 
-  it('puts the guns\' shields among the shells\' targets, off until the battery is on, and soft for HE', () => {
+  it("puts the guns' shields among the shells' targets, off until the battery is on, and soft for HE", () => {
     const faces = targetFaces();
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST]).toBe('gun A');
     for (let j = 0; j < ENEMY_GUNS.length; j++) {
@@ -257,7 +257,7 @@ describe('enemy anti-tank guns (F3.2)', () => {
     expect(decideShot('he', burst, faces, softTargets()).target).toBe(i);
   });
 
-  it('shares the battery\'s state and its shots, reading what an older or broken message leaves out', () => {
+  it("shares the battery's state and its shots, reading what an older or broken message leaves out", () => {
     const b = new EnemyBattery();
     b.start(4);
     b.kill(1);

@@ -157,10 +157,14 @@ export function runningGearParts(gear: RunningGear, colors: GearColors): Part[] 
     // The bogies' housings, from the hull's side out over their wheels' middles.
     for (const z of gear.bogies) {
       const h = gear.housing;
-      parts.push({ geometry: block(side * gear.hullSide, side * (t.x + 0.04), h.bottom, h.top, z - h.halfLength, z + h.halfLength), color: colors.steel });
+      parts.push({
+        geometry: block(side * gear.hullSide, side * (t.x + 0.04), h.bottom, h.top, z - h.halfLength, z + h.halfLength),
+        color: colors.steel,
+      });
     }
     // The return rollers, narrower than the track's guides.
-    for (const w of gear.rollers) parts.push({ geometry: disc(w, w.radius, side * gear.hullSide, side * (t.x + 0.08), 8, side), color: colors.steel });
+    for (const w of gear.rollers)
+      parts.push({ geometry: disc(w, w.radius, side * gear.hullSide, side * (t.x + 0.08), 8, side), color: colors.steel });
     // The idler: a plain steel wheel and its hub.
     const id = gear.idler;
     parts.push({ geometry: disc(id, id.radius, x0, x1, 10, side), color: colors.wheel });

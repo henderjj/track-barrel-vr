@@ -39,7 +39,16 @@ const OUTLINE_STEP = 12;
  * wobbled by `wobble`, and cut short of each of `cuts`. The cut is along
  * each ray from the middle, so every ray still crosses the outline once.
  */
-export function naturalWood(name: string, x: number, z: number, rx: number, rz: number, yaw: number, wobble: WoodWobble, cuts: readonly WoodCut[] = []): MapWood {
+export function naturalWood(
+  name: string,
+  x: number,
+  z: number,
+  rx: number,
+  rz: number,
+  yaw: number,
+  wobble: WoodWobble,
+  cuts: readonly WoodCut[] = [],
+): MapWood {
   const perimeter = Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
   const n = Math.max(16, Math.round(perimeter / OUTLINE_STEP));
   const c = Math.cos(yaw);

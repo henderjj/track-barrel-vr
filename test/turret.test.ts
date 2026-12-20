@@ -228,7 +228,12 @@ describe('turret traverse and gun laying (F1.8)', () => {
   });
 
   it('points the barrel where Three.js draws it, turret turned and gun elevated', () => {
-    for (const [yaw, elevation] of [[0, 0], [0.7, 0.2], [-2.5, -0.15], [Math.PI, 0.05]]) {
+    for (const [yaw, elevation] of [
+      [0, 0],
+      [0.7, 0.2],
+      [-2.5, -0.15],
+      [Math.PI, 0.05],
+    ]) {
       const turret = new Object3D();
       turret.position.set(0, 0, TURRET.z);
       turret.rotation.y = yaw;
@@ -309,10 +314,13 @@ describe("the gunner's station (F1.8)", () => {
     }
   });
 
-  it('turns the crank and the elevation wheel, and a fist on them, inside the turret ring (John\'s headset check)', () => {
+  it("turns the crank and the elevation wheel, and a fist on them, inside the turret ring (John's headset check)", () => {
     const FIST = 0.05;
     const inner = TURRET_RING.radius - TURRET_RING.tube;
-    for (const [key, spec] of [['crank', TRAVERSE_CRANK], ['elevation', ELEVATION_WHEEL]] as const) {
+    for (const [key, spec] of [
+      ['crank', TRAVERSE_CRANK],
+      ['elevation', ELEVATION_WHEEL],
+    ] as const) {
       const wheel = new Wheel(spec);
       for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
         wheel.angle = Math.min(spec.max, Math.max(spec.min, a));
@@ -341,7 +349,10 @@ describe("the gunner's station (F1.8)", () => {
     const after = mountToTurret('elevation', wheel.handle(1, [0, 0, 0]));
     expect(after[2]).toBeLessThan(top[2]);
     expect(elevationForWheel(raised)).toBeGreaterThan(elevationForWheel(0));
-    for (const p of [[0.01, 0.02, 0.03], [-0.05, 0.08, 0.06]]) {
+    for (const p of [
+      [0.01, 0.02, 0.03],
+      [-0.05, 0.08, 0.06],
+    ]) {
       const back = turretToMount('elevation', mountToTurret('elevation', p));
       p.forEach((v, i) => expect(back[i]).toBeCloseTo(v, 9));
     }
@@ -374,15 +385,28 @@ describe("the gunner's station (F1.8)", () => {
   function gearPoints(e: number): Vec3[] {
     const { x, radius, half, from, to, pinion, pinionRadius, bevel, housing, gearbox, spokes } = ELEVATING_GEAR;
     const points: Vec3[] = [];
-    const around = (angle: number, rho: number, dx: number): Vec3 => [x + dx, TRUNNION.y + rho * Math.cos(angle + e), TRUNNION.z + rho * Math.sin(angle + e)];
+    const around = (angle: number, rho: number, dx: number): Vec3 => [
+      x + dx,
+      TRUNNION.y + rho * Math.cos(angle + e),
+      TRUNNION.z + rho * Math.sin(angle + e),
+    ];
     for (let a = from; a <= to + 1e-9; a += 0.5 * DEG) {
       for (const rho of [radius - half, radius, radius + half + 0.008]) for (const dx of [-half, half]) points.push(around(a, rho, dx));
     }
-    for (const spoke of spokes) for (let rho = 0.12; rho <= radius; rho += 0.01) for (const dx of [-0.012, 0.012]) points.push(around(spoke, rho, dx));
+    for (const spoke of spokes)
+      for (let rho = 0.12; rho <= radius; rho += 0.01) for (const dx of [-0.012, 0.012]) points.push(around(spoke, rho, dx));
     const line = (a: readonly number[], b: readonly number[], r: number) => {
       for (let t = 0; t <= 1 + 1e-9; t += 0.05) {
         const c = [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t);
-        for (const [dx, dy, dz] of [[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]]) points.push([c[0] + dx, c[1] + dy, c[2] + dz]);
+        for (const [dx, dy, dz] of [
+          [r, 0, 0],
+          [-r, 0, 0],
+          [0, r, 0],
+          [0, -r, 0],
+          [0, 0, r],
+          [0, 0, -r],
+        ])
+          points.push([c[0] + dx, c[1] + dy, c[2] + dz]);
       }
     };
     line(pinion, pinion, pinionRadius);
@@ -399,7 +423,8 @@ describe("the gunner's station (F1.8)", () => {
     const top = TURRET_RING.y + TURRET_RING.halfHeight + 0.01;
     for (let e = MIN_ELEVATION; e <= MAX_ELEVATION + 1e-9; e += DEG) {
       for (const p of gearPoints(e)) {
-        if (p[1] > bottom && p[1] < top) expect(Math.hypot(p[0], p[2]), `at ${(e / DEG).toFixed(0)}°: ${p.map((v) => v.toFixed(3))}`).toBeLessThan(inner - 0.01);
+        if (p[1] > bottom && p[1] < top)
+          expect(Math.hypot(p[0], p[2]), `at ${(e / DEG).toFixed(0)}°: ${p.map((v) => v.toFixed(3))}`).toBeLessThan(inner - 0.01);
       }
     }
   });
@@ -417,7 +442,10 @@ describe("the gunner's station (F1.8)", () => {
           for (const q of gearPoints(e)) {
             // Behind the wheel's face (its gearbox and the drive rising from it) the wheel is between them and the hand.
             if (turretToMount('elevation', q)[2] < 0) continue;
-            expect(Math.hypot(q[0] - fist[0], q[1] - fist[1], q[2] - fist[2]), `handle at ${((a * 180) / Math.PI).toFixed(0)}°`).toBeGreaterThan(FIST + 0.02);
+            expect(
+              Math.hypot(q[0] - fist[0], q[1] - fist[1], q[2] - fist[2]),
+              `handle at ${((a * 180) / Math.PI).toFixed(0)}°`,
+            ).toBeGreaterThan(FIST + 0.02);
           }
         }
       }

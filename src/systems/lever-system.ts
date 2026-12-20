@@ -55,7 +55,17 @@ interface LeverDebug {
   handle(side: Side): number[];
   /** How far a scene-space point is from a tiller's handle (its centre line), m. */
   handleGap(side: Side, point: number[]): number;
-  lane(): { x: number; y: number; heading: number; time: number; offTime: number; started: boolean; finished: boolean; off: boolean; best: number };
+  lane(): {
+    x: number;
+    y: number;
+    heading: number;
+    time: number;
+    offTime: number;
+    started: boolean;
+    finished: boolean;
+    off: boolean;
+    best: number;
+  };
   resetLane(): void;
 }
 
@@ -121,22 +131,38 @@ export class LeverSystem extends createSystem({}) {
 
     const self = this;
     const debug: LeverDebug = {
-      get shown() { return requested === 'show' || (requested === null && self.root.visible); },
+      get shown() {
+        return requested === 'show' || (requested === null && self.root.visible);
+      },
       show: showLeverTest,
       hide: hideLeverTest,
       tillers: () => {
         const out = {} as ReturnType<LeverDebug['tillers']>;
         for (const side of SIDES) {
           const l = this.levers[side];
-          out[side] = { angle: l.angle / DEG, overshoot: l.overshoot / DEG, heldBy: this.holder(side), demand: l.demand(), ...this.counts[side] };
+          out[side] = {
+            angle: l.angle / DEG,
+            overshoot: l.overshoot / DEG,
+            heldBy: this.holder(side),
+            demand: l.demand(),
+            ...this.counts[side],
+          };
         }
         return out;
       },
       handle: (side) => this.handleWorld(side, new Vector3()).toArray(),
-      handleGap: (side, point) => (window as unknown as { __mechanisms: { gap(n: string, p: number[]): number } }).__mechanisms.gap(USE[side], point),
+      handleGap: (side, point) =>
+        (window as unknown as { __mechanisms: { gap(n: string, p: number[]): number } }).__mechanisms.gap(USE[side], point),
       lane: () => ({
-        x: this.run.x, y: this.run.y, heading: this.run.heading, time: this.run.time, offTime: this.run.offTime,
-        started: this.run.started, finished: this.run.finished, off: this.run.off, best: this.run.best,
+        x: this.run.x,
+        y: this.run.y,
+        heading: this.run.heading,
+        time: this.run.time,
+        offTime: this.run.offTime,
+        started: this.run.started,
+        finished: this.run.finished,
+        off: this.run.off,
+        best: this.run.best,
       }),
       resetLane: () => this.run.reset(),
     };
@@ -237,10 +263,7 @@ export class LeverSystem extends createSystem({}) {
     this.texture = new CanvasTexture(canvas);
     this.texture.colorSpace = SRGBColorSpace;
     const { board } = LEVER_RIG;
-    const screen = new Mesh(
-      new PlaneGeometry(board.width, board.width),
-      new MeshBasicMaterial({ map: this.texture, toneMapped: false }),
-    );
+    const screen = new Mesh(new PlaneGeometry(board.width, board.width), new MeshBasicMaterial({ map: this.texture, toneMapped: false }));
     screen.name = 'Lane Board';
     screen.position.set(0, board.y + Math.sin(board.tilt) * SCREEN_GAP, board.z + Math.cos(board.tilt) * SCREEN_GAP);
     screen.rotation.x = -board.tilt;

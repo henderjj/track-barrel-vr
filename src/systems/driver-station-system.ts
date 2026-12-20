@@ -11,9 +11,26 @@ import {
   Vector3,
 } from '@iwsdk/core';
 import { createConvoyGrip } from '../scene-assets/convoy-seat.scene-asset.js';
-import { createDialFaceGeometry, createGearReadout, createLamp, createNeedle, createTripCounter, LAMP_DARK, tripCounterCentre } from '../scene-assets/driver-station.scene-asset.js';
+import {
+  createDialFaceGeometry,
+  createGearReadout,
+  createLamp,
+  createNeedle,
+  createTripCounter,
+  LAMP_DARK,
+  tripCounterCentre,
+} from '../scene-assets/driver-station.scene-asset.js';
 import { CONVOY_GRIP, CONVOY_GRIP_OFFSET } from '../sim/convoy-seat.js';
-import { createButtonCap, createLever, createLeverLatch, createPullKnob, createToggleBat, createToggleNut, LATCH, latchHinge } from '../scene-assets/mechanism.scene-asset.js';
+import {
+  createButtonCap,
+  createLever,
+  createLeverLatch,
+  createPullKnob,
+  createToggleBat,
+  createToggleNut,
+  LATCH,
+  latchHinge,
+} from '../scene-assets/mechanism.scene-asset.js';
 import { createClutchPushRod, createPedal } from '../scene-assets/interior-fittings.js';
 import { PEDAL_IDS, PEDALS, type PedalId, pedalTurn } from '../sim/interior-fittings.js';
 import {
@@ -352,13 +369,23 @@ export class DriverStationSystem extends createSystem({}) {
           heldBy[id] = l.held[0] && l.held[1] ? 'both' : l.held[0] ? 'left' : l.held[1] ? 'right' : null;
         }
         return {
-          angles, heldBy,
-          left: drive.left, right: drive.right, gear: drive.gear, throttle: drive.throttle, tillersHeld: drive.tillersHeld,
-          parkingBrake: drive.parkingBrake, brakeFreed: self.levers.brake.freed,
-          grinds: self.grinds, shifts: self.shifts, usable: self.usable(),
-          readout: self.readoutGear < 0 ? '' : GEARS[self.readoutGear].short, readoutGrinding: self.readoutGrinding,
+          angles,
+          heldBy,
+          left: drive.left,
+          right: drive.right,
+          gear: drive.gear,
+          throttle: drive.throttle,
+          tillersHeld: drive.tillersHeld,
+          parkingBrake: drive.parkingBrake,
+          brakeFreed: self.levers.brake.freed,
+          grinds: self.grinds,
+          shifts: self.shifts,
+          usable: self.usable(),
+          readout: self.readoutGear < 0 ? '' : GEARS[self.readoutGear].short,
+          readoutGrinding: self.readoutGrinding,
           trip: self.tripShown < 0 ? '' : tripFigures(self.tripShown),
-          pedals: { ...self.pedalPress }, latch: self.squeezed,
+          pedals: { ...self.pedalPress },
+          latch: self.squeezed,
         };
       },
       gauges: () => {
@@ -385,7 +412,14 @@ export class DriverStationSystem extends createSystem({}) {
           on[id] = b instanceof PullKnob ? chokeLevel(b.share) > 0 : b.on;
           presses[id] = b instanceof PullKnob ? 0 : b.presses;
         }
-        return { names: { ...ENGINE_NAMES }, on, presses, choke: self.choke.share, lamps: { ...self.lampLit }, lit: self.faces[0]?.color.r === 1 };
+        return {
+          names: { ...ENGINE_NAMES },
+          on,
+          presses,
+          choke: self.choke.share,
+          lamps: { ...self.lampLit },
+          lit: self.faces[0]?.color.r === 1,
+        };
       },
       cap: (id) => {
         const mount = self.capMounts[id];
@@ -404,10 +438,16 @@ export class DriverStationSystem extends createSystem({}) {
         const o = lever.gripOffset;
         if (o) {
           const top = spec.length;
-          return self.tmp.set(o[0], top * Math.cos(a) + o[1] - lever.offsetGripLength / 2, -top * Math.sin(a) + o[2]).applyMatrix4(self.mounts[id].matrixWorld).toArray();
+          return self.tmp
+            .set(o[0], top * Math.cos(a) + o[1] - lever.offsetGripLength / 2, -top * Math.sin(a) + o[2])
+            .applyMatrix4(self.mounts[id].matrixWorld)
+            .toArray();
         }
         const r = spec.length - spec.gripLength / 2;
-        return self.tmp.set(0, r * Math.cos(a), -r * Math.sin(a)).applyMatrix4(self.mounts[id].matrixWorld).toArray();
+        return self.tmp
+          .set(0, r * Math.cos(a), -r * Math.sin(a))
+          .applyMatrix4(self.mounts[id].matrixWorld)
+          .toArray();
       },
     };
     (window as unknown as { __driverStation: StationDebug }).__driverStation = debug;
@@ -657,7 +697,7 @@ export class DriverStationSystem extends createSystem({}) {
     const stopped = s ? !s.running : true;
     this.lampLit.oil = power && stopped;
     this.lampLit.generator = power && stopped;
-    this.lampLit.brake = power && (mine ? drive.parkingBrake : shown?.parkingBrake ?? false);
+    this.lampLit.brake = power && (mine ? drive.parkingBrake : (shown?.parkingBrake ?? false));
     this.lampLit.temp = power && (s?.coolant ?? 0) >= TEMP_LAMP_COOLANT;
     for (const lamp of LAMPS) this.lamps[lamp.id].color.setHex(lamp.color).multiplyScalar(this.lampLit[lamp.id] ? 1 : LAMP_DARK);
     const target = s ? volts(s) : 0;
@@ -1055,11 +1095,17 @@ function leverGear(c: DriverControls, s: TankDrive | null): Gear {
 /** What a dial reads for the tank as drawn. */
 function gaugeValue(dial: Dial, s: TankDrive): number {
   switch (dial.id) {
-    case 'speed': return Math.abs(s.speed) * 3.6;
-    case 'rpm': return s.rpm;
-    case 'coolant': return s.coolant;
-    case 'oil': return oilPressure(s.rpm, s.coolant);
-    case 'fuel': return s.fuel;
-    case 'volts': return volts(s);
+    case 'speed':
+      return Math.abs(s.speed) * 3.6;
+    case 'rpm':
+      return s.rpm;
+    case 'coolant':
+      return s.coolant;
+    case 'oil':
+      return oilPressure(s.rpm, s.coolant);
+    case 'fuel':
+      return s.fuel;
+    case 'volts':
+      return volts(s);
   }
 }

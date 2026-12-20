@@ -27,7 +27,6 @@ import {
 } from '../src/sim/sound-render.js';
 import {
   AUTO_OPEN_WINDOW,
- 
   createCues,
   createSqueak,
   createDriveVoice,
@@ -187,7 +186,7 @@ describe('the engine', () => {
 });
 
 describe('the gears', () => {
-  it("whine with what turns them: the gearbox with the engine, the final drives with the tracks", () => {
+  it('whine with what turns them: the gearbox with the engine, the final drives with the tracks', () => {
     const slow = driveVoice(IDLE_RPM, 2, true, 0.5, createDriveVoice());
     const fast = driveVoice(MAX_RPM, MAX_SPEED, true, 0.5, createDriveVoice());
     expect(slow.gearboxHz).toBeCloseTo((IDLE_RPM / 60) * GEARBOX_TEETH);
@@ -242,7 +241,7 @@ describe('the tracks', () => {
     expect(turning.right.gain).toBeGreaterThan(turning.left.gain);
   });
 
-  it("strain in a hard turn at speed, as the sideways push that throws a track, the outer track most", () => {
+  it('strain in a hard turn at speed, as the sideways push that throws a track, the outer track most', () => {
     // The push of a turn is the speed times the turn rate, which is held to 15°/s.
     expect(turnPush(4, 4)).toBe(0);
     expect(turnPush(5 - 0.15, 5 + 0.15)).toBeCloseTo(5 * 0.1);
@@ -490,7 +489,10 @@ describe('the sound tour', () => {
 
 describe('the intercom duck', () => {
   it('drops the tank 12 dB within a quarter of a second of either player speaking', () => {
-    for (const [mic, crew] of [[0.05, 0], [0, 0.05]]) {
+    for (const [mic, crew] of [
+      [0.05, 0],
+      [0, 0.05],
+    ]) {
       const d = new Ducker();
       for (let t = 0; t < 0.25; t += 1 / 90) d.step(mic, crew, 1 / 90);
       expect(d.speaking).toBe(true);
@@ -521,11 +523,21 @@ describe('the intercom duck', () => {
 
 describe('the cues', () => {
   const state = (over: Partial<CueState> = {}): CueState => ({
-    gear: 1, grinding: false, bumps: 0, lever: 0, rammed: false, running: true, stalls: 0, coughs: 0, ...over,
+    gear: 1,
+    grinding: false,
+    bumps: 0,
+    lever: 0,
+    rammed: false,
+    running: true,
+    stalls: 0,
+    coughs: 0,
+    ...over,
   });
   const heard = (cues: SoundCues, s: CueState, sinceShot = Infinity) => {
     const out = cues.step(s, sinceShot, createCues());
-    return Object.entries(out).filter(([, on]) => on).map(([id]) => id);
+    return Object.entries(out)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
   };
 
   it('say nothing on the first frame, whatever the tank is doing', () => {

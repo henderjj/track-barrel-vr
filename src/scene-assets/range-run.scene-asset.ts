@@ -97,11 +97,14 @@ const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatSh
  */
 export function createHitFlag(): Mesh {
   const f = HIT_FLAG;
-  const mesh = new Mesh(mergeParts([
-    { geometry: new CylinderGeometry(f.radius, f.radius * 1.3, f.pole, 6, 1), color: POLE, position: [0, f.pole / 2, 0] },
-    // The flag's near edge ends inside the pole, its top a little under the pole's.
-    box([f.width, f.height, f.thickness], [f.width / 2, f.pole - 0.1 - f.height / 2, 0], FLAG_RED),
-  ]), material);
+  const mesh = new Mesh(
+    mergeParts([
+      { geometry: new CylinderGeometry(f.radius, f.radius * 1.3, f.pole, 6, 1), color: POLE, position: [0, f.pole / 2, 0] },
+      // The flag's near edge ends inside the pole, its top a little under the pole's.
+      box([f.width, f.height, f.thickness], [f.width / 2, f.pole - 0.1 - f.height / 2, 0], FLAG_RED),
+    ]),
+    material,
+  );
   mesh.name = 'Hit Flag';
   return mesh;
 }

@@ -178,17 +178,26 @@ export function contours(field: GroundField, interval = CONTOUR): ContourSegment
         const x = FIELD_MAP.west + c * step;
         const z = FIELD_MAP.north + r * step;
         // The four edges: top (a→b), right (b→e), bottom (d→e), left (a→d).
-        if ((a < l) !== (b < l)) points.push([x + cross(a, b, l) * step, z]);
-        if ((b < l) !== (e < l)) points.push([x + step, z + cross(b, e, l) * step]);
-        if ((d < l) !== (e < l)) points.push([x + cross(d, e, l) * step, z + step]);
-        if ((a < l) !== (d < l)) points.push([x, z + cross(a, d, l) * step]);
+        if (a < l !== b < l) points.push([x + cross(a, b, l) * step, z]);
+        if (b < l !== e < l) points.push([x + step, z + cross(b, e, l) * step]);
+        if (d < l !== e < l) points.push([x + cross(d, e, l) * step, z + step]);
+        if (a < l !== d < l) points.push([x, z + cross(a, d, l) * step]);
         if (points.length === 2) {
           out.push({ x0: points[0][0], z0: points[0][1], x1: points[1][0], z1: points[1][1], level, index });
         } else if (points.length === 4) {
           // A saddle: pair the crossings by the cell's middle.
           const mid = (a + b + d + e) / 4;
           const [p0, p1, p2, p3] = points;
-          const pairs: [number, number][][] = mid < l === a < l ? [[p0, p3], [p1, p2]] : [[p0, p1], [p2, p3]];
+          const pairs: [number, number][][] =
+            mid < l === a < l
+              ? [
+                  [p0, p3],
+                  [p1, p2],
+                ]
+              : [
+                  [p0, p1],
+                  [p2, p3],
+                ];
           for (const [p, q] of pairs) out.push({ x0: p[0], z0: p[1], x1: q[0], z1: q[1], level, index });
         }
       }
@@ -225,7 +234,13 @@ export function copiesOnMap(x: number, z: number, margin = 30): [number, number]
     for (let j = -2; j <= 2; j++) {
       const cx = x + i * TILE;
       const cz = z + j * TILE;
-      if (cx >= FIELD_MAP.west - margin && cx <= FIELD_MAP.east + margin && cz >= FIELD_MAP.north - margin && cz <= FIELD_MAP.south + margin) out.push([cx, cz]);
+      if (
+        cx >= FIELD_MAP.west - margin &&
+        cx <= FIELD_MAP.east + margin &&
+        cz >= FIELD_MAP.north - margin &&
+        cz <= FIELD_MAP.south + margin
+      )
+        out.push([cx, cz]);
     }
   }
   return out;
@@ -237,7 +252,12 @@ function clipToSheet(ax: number, az: number, bx: number, bz: number): [number, n
   let t1 = 1;
   const dx = bx - ax;
   const dz = bz - az;
-  for (const [p, q] of [[-dx, ax - FIELD_MAP.west], [dx, FIELD_MAP.east - ax], [-dz, az - FIELD_MAP.north], [dz, FIELD_MAP.south - az]] as const) {
+  for (const [p, q] of [
+    [-dx, ax - FIELD_MAP.west],
+    [dx, FIELD_MAP.east - ax],
+    [-dz, az - FIELD_MAP.north],
+    [dz, FIELD_MAP.south - az],
+  ] as const) {
     if (p === 0) {
       if (q < 0) return null;
       continue;
@@ -284,7 +304,8 @@ export function mapFeatures(): MapFeature[] {
 
   // The biathlon course's track and its penalty loop, the mud and the bridge.
   if (course) {
-    const track = (path: typeof COURSE_PATH, step: number) => samplePath(path, 0, path.length, step).map((p) => [p.x, p.z] as [number, number]);
+    const track = (path: typeof COURSE_PATH, step: number) =>
+      samplePath(path, 0, path.length, step).map((p) => [p.x, p.z] as [number, number]);
     out.push({ kind: 'track', points: track(COURSE_PATH, 4), width: 2 * COURSE.halfWidth });
     out.push({ kind: 'track', points: track(PENALTY_PATH, 3), width: 6 });
     out.push({ kind: 'mud', west: MUD.from, east: MUD.to, north: COURSE.south - MUD.half, south: COURSE.south + MUD.half });
@@ -317,7 +338,13 @@ export function mapFeatures(): MapFeature[] {
   if (course) {
     // The course's names and the spot height on its hill.
     out.push({ kind: 'spot', x: HILL.crest, z: HILL.z, height: Math.round(groundHeight(HILL.crest, HILL.z)) });
-    out.push({ kind: 'name', x: (COURSE.west + COURSE.east) / 2, z: (COURSE.north + COURSE.south) / 2, text: 'Biathlon course', size: 'large' });
+    out.push({
+      kind: 'name',
+      x: (COURSE.west + COURSE.east) / 2,
+      z: (COURSE.north + COURSE.south) / 2,
+      text: 'Biathlon course',
+      size: 'large',
+    });
     out.push({ kind: 'name', x: BRIDGE.x + 10, z: BRIDGE.z + 16, text: 'Bridge', size: 'small' });
     out.push({ kind: 'name', x: (MUD.from + MUD.to) / 2, z: COURSE.south + 22, text: 'Mud', size: 'small' });
     out.push({ kind: 'name', x: 290, z: -60, text: 'Ford', size: 'small' });
@@ -353,7 +380,16 @@ export function mapFeatures(): MapFeature[] {
     const hold: [number, number][] = [];
     for (let x = RIDGE.west; x <= RIDGE.east; x += 32) hold.push([x, crestAt(x)]);
     out.push({ kind: 'objective-line', points: hold, text: 'HOLD', arrow: false, dashed: false });
-    out.push({ kind: 'objective-line', points: [[0, farCrestAt(0) + 20], [0, crestAt(0) - 120]], text: 'Enemy tanks expected', arrow: true, dashed: true });
+    out.push({
+      kind: 'objective-line',
+      points: [
+        [0, farCrestAt(0) + 20],
+        [0, crestAt(0) - 120],
+      ],
+      text: 'Enemy tanks expected',
+      arrow: true,
+      dashed: true,
+    });
   }
   if (!range) return out;
 
@@ -365,7 +401,16 @@ export function mapFeatures(): MapFeature[] {
 
   // The objectives, in red pencil.
   out.push({ kind: 'objective-point', x: 0, z: 0, text: 'SP' });
-  out.push({ kind: 'objective-line', points: [[-64, SCENARIO.objectiveZ], [24, SCENARIO.objectiveZ]], text: 'OBJ', arrow: false, dashed: false });
+  out.push({
+    kind: 'objective-line',
+    points: [
+      [-64, SCENARIO.objectiveZ],
+      [24, SCENARIO.objectiveZ],
+    ],
+    text: 'OBJ',
+    arrow: false,
+    dashed: false,
+  });
   // The convoy's rendezvous where the escort was before it had its own map (F5.16); F5.17 tidies it away.
   const [rx, rz] = markerFoot(600);
   out.push({ kind: 'objective-point', x: rx, z: rz, text: 'Convoy RP' });
@@ -381,5 +426,14 @@ function ambushFeatures(out: MapFeature[]): void {
   out.push({ kind: 'objective-point', x: AMBUSH_SP.x, z: AMBUSH_SP.z, text: 'SP' });
   out.push({ kind: 'objective-point', x: AMBUSH.x, z: AMBUSH.z, text: 'Ambush' });
   const [a, b] = COLUMN_ROUTE.points;
-  out.push({ kind: 'objective-line', points: [[Math.min(a[0], east), a[1] - 20], [Math.max(b[0], west + 40), b[1] - 20]], text: 'Enemy column expected', arrow: true, dashed: true });
+  out.push({
+    kind: 'objective-line',
+    points: [
+      [Math.min(a[0], east), a[1] - 20],
+      [Math.max(b[0], west + 40), b[1] - 20],
+    ],
+    text: 'Enemy column expected',
+    arrow: true,
+    dashed: true,
+  });
 }

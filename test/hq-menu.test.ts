@@ -33,7 +33,6 @@ import {
 const markup = readFileSync(new URL('../public/ui/start.uikitml', import.meta.url), 'utf8');
 const ids = new Set([...markup.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
 
-
 describe('the HQ panel', () => {
   it('parses as UIKitML, so the start panel loads (a bad value such as nowrap stops the whole level loading)', () => {
     const result = parse(markup);
@@ -59,7 +58,35 @@ describe('HQ menu', () => {
   });
 
   it('has an element in the panel for every id the system sets', () => {
-    const wanted = ['hq-back', 'hq-title', 'hq-note', 'hq-stamp', 'hq-missions', 'hq-battle', 'hq-range', 'hq-training', 'hq-training-line', 'hq-free', 'hq-last', 'hq-last-title', 'hq-last-none', 'hq-settings', 'hq-dev', 'hq-exit', 'hq-crew', 'hq-go', 'hq-brief-line', 'hq-brief-foot', 'hq-brief-none', 'hq-lesson-next', 'hq-nobody', 'hq-ai', 'hq-seconds', 'hq-crew-box', 'hq-join-box'];
+    const wanted = [
+      'hq-back',
+      'hq-title',
+      'hq-note',
+      'hq-stamp',
+      'hq-missions',
+      'hq-battle',
+      'hq-range',
+      'hq-training',
+      'hq-training-line',
+      'hq-free',
+      'hq-last',
+      'hq-last-title',
+      'hq-last-none',
+      'hq-settings',
+      'hq-dev',
+      'hq-exit',
+      'hq-crew',
+      'hq-go',
+      'hq-brief-line',
+      'hq-brief-foot',
+      'hq-brief-none',
+      'hq-lesson-next',
+      'hq-nobody',
+      'hq-ai',
+      'hq-seconds',
+      'hq-crew-box',
+      'hq-join-box',
+    ];
     for (let i = 0; i < MAX_HQ_ITEMS; i++) wanted.push(`hq-item-${i}`, `hq-item-${i}-title`, `hq-item-${i}-line`, `hq-item-${i}-foot`);
     for (let r = 0; r < MAX_HQ_ROWS; r++) {
       wanted.push(`hq-row-${r}`, `hq-row-${r}-label`);
@@ -70,7 +97,19 @@ describe('HQ menu', () => {
       for (const seat of ['driver', 'gunner']) wanted.push(`${at}-seat-${seat}`, `${at}-seat-${seat}-role`, `${at}-seat-${seat}-who`);
     }
     // The ids the browser tests press keep their old names.
-    wanted.push('start-join', 'start-host', 'start-practice', 'start-join-go', 'start-join-bot', 'start-crew-title', 'start-crew-status', 'start-crew-back', 'start-crew-play', 'key-A', 'key-del');
+    wanted.push(
+      'start-join',
+      'start-host',
+      'start-practice',
+      'start-join-go',
+      'start-join-bot',
+      'start-crew-title',
+      'start-crew-status',
+      'start-crew-back',
+      'start-crew-play',
+      'key-A',
+      'key-del',
+    );
     expect(wanted.filter((id) => !ids.has(id))).toEqual([]);
   });
 
@@ -140,7 +179,10 @@ describe('HQ menu', () => {
         const item = LIVE_ITEMS.find((i) => i.key === key);
         expect(item, key).toBeDefined();
         expect(item!.options.length, key).toBeLessThanOrEqual(MAX_SETTINGS_CHOICES);
-        expect([item!.label, ...item!.options.map(([, l]) => l)].filter((w) => !/^[\x20-\x7e]*$/.test(w)), key).toEqual([]);
+        expect(
+          [item!.label, ...item!.options.map(([, l]) => l)].filter((w) => !/^[\x20-\x7e]*$/.test(w)),
+          key,
+        ).toEqual([]);
       }
     }
     for (let r = 0; r < MAX_SETTINGS_ROWS; r++) {
@@ -156,10 +198,26 @@ describe('HQ menu', () => {
   });
 
   it('has the field menu and calls in the panel', () => {
-    for (const id of ['field-back', 'field-again', 'field-swap', 'field-reseat', 'field-calls', 'field-mic', 'field-settings', 'field-hq', 'field-dev', 'field-exit', 'field-crew', 'calls-status', 'calls-drive', 'calls-gun']) {
+    for (const id of [
+      'field-back',
+      'field-again',
+      'field-swap',
+      'field-reseat',
+      'field-calls',
+      'field-mic',
+      'field-settings',
+      'field-hq',
+      'field-dev',
+      'field-exit',
+      'field-crew',
+      'calls-status',
+      'calls-drive',
+      'calls-gun',
+    ]) {
       expect(ids.has(id), id).toBe(true);
     }
-    for (const call of ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'ap', 'he', 'smoke']) expect(ids.has(`hq-call-${call}`), call).toBe(true);
+    for (const call of ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'ap', 'he', 'smoke'])
+      expect(ids.has(`hq-call-${call}`), call).toBe(true);
   });
 
   it('goes back from the pages of its own', () => {
@@ -173,7 +231,13 @@ describe('HQ menu', () => {
   });
 
   it("reads the host's HQ and a guest's asks, and nothing else", () => {
-    expect(parseHqShared({ page: 'brief', group: 'range', game: 'drills', drill: 'mud', map: '' })).toEqual({ page: 'brief', group: 'range', game: 'drills', drill: 'mud', map: '' });
+    expect(parseHqShared({ page: 'brief', group: 'range', game: 'drills', drill: 'mud', map: '' })).toEqual({
+      page: 'brief',
+      group: 'range',
+      game: 'drills',
+      drill: 'mud',
+      map: '',
+    });
     expect(parseHqShared({ page: null })).toEqual({ page: null, group: null, game: '', drill: '', map: '' });
     expect(parseHqShared({ page: 'settings' })).toBeNull();
     expect(parseHqShared({ page: 'brief', game: 'nonsense' })?.game).toBe('');

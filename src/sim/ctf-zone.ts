@@ -133,7 +133,11 @@ export function crewCue(s: Readonly<CtfShared>, homes: readonly (readonly [numbe
   return { kind: 'none' };
 }
 
-const HALT_WORDS = { take: 'In their ring: halt to take their flag', return: 'By our flag: halt to send it home', pick: 'By their flag: halt to pick it up' } as const;
+const HALT_WORDS = {
+  take: 'In their ring: halt to take their flag',
+  return: 'By our flag: halt to send it home',
+  pick: 'By their flag: halt to pick it up',
+} as const;
 const DOING_WORDS = { take: 'Taking their flag', return: 'Sending our flag home', pick: 'Picking up their flag' } as const;
 const BUSY_WORDS = { take: 'taking their flag', return: 'sending our flag home', pick: 'picking up their flag' } as const;
 
@@ -172,7 +176,11 @@ function flagLine(s: Readonly<CtfShared>, t: number, tank: Readonly<CrewAt>): st
  * "The board"): the score as the objective, then the crew's cue (or what
  * to do next), their flag and ours.
  */
-export function ctfBoard(s: Readonly<CtfShared>, homes: readonly (readonly [number, number])[], tank: Readonly<CrewAt>): { objective: string; tasks: string[] } | null {
+export function ctfBoard(
+  s: Readonly<CtfShared>,
+  homes: readonly (readonly [number, number])[],
+  tank: Readonly<CrewAt>,
+): { objective: string; tasks: string[] } | null {
   if (s.phase === 'off') return null;
   if (s.phase !== 'on') {
     const [head, ...rest] = ctfDebrief(s).split('. ');

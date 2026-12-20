@@ -114,7 +114,10 @@ function withFolds(path: Path, points: PathPoint[]): PathPoint[] {
     const a = points[i - 1];
     const b = points[i];
     const cuts: number[] = [];
-    for (const [u, v] of [[a.x, b.x], [a.z, b.z]] as const) {
+    for (const [u, v] of [
+      [a.x, b.x],
+      [a.z, b.z],
+    ] as const) {
       const lo = Math.min(u, v);
       const hi = Math.max(u, v);
       for (let g = Math.floor(lo / CELL) + 1; g * CELL < hi; g++) {
@@ -130,7 +133,16 @@ function withFolds(path: Path, points: PathPoint[]): PathPoint[] {
 }
 
 /** A track cut into pieces of about PIECE m, each with the (x, z) to file it under. */
-function trackPieces(path: Path, from: number, to: number, half: number, lift: number, color: number, dx: number, dz: number): { part: Part; x: number; z: number }[] {
+function trackPieces(
+  path: Path,
+  from: number,
+  to: number,
+  half: number,
+  lift: number,
+  color: number,
+  dx: number,
+  dz: number,
+): { part: Part; x: number; z: number }[] {
   const out: { part: Part; x: number; z: number }[] = [];
   const pieces = Math.max(1, Math.round((to - from) / PIECE));
   for (let k = 0; k < pieces; k++) {
@@ -252,10 +264,18 @@ export function boxParts(k: number, dx = 0, dz = 0): Part[] {
     for (const along of [-1, 1]) {
       const px = across * (COURSE.halfWidth + 0.8);
       const pz = (along * length) / 2;
-      local.push({ geometry: new BoxGeometry(2 * post.half, post.height, 2 * post.half), color: POLE, position: [px, post.height / 2, pz] });
+      local.push({
+        geometry: new BoxGeometry(2 * post.half, post.height, 2 * post.half),
+        color: POLE,
+        position: [px, post.height / 2, pz],
+      });
       for (let b = 0; b <= k; b++) {
         // Each band a centimetre proud of the post all round.
-        local.push({ geometry: new BoxGeometry(2 * post.half + 0.02, 0.18, 2 * post.half + 0.02), color: BOX_BLUE, position: [px, post.height - 0.2 - b * 0.3, pz] });
+        local.push({
+          geometry: new BoxGeometry(2 * post.half + 0.02, 0.18, 2 * post.half + 0.02),
+          color: BOX_BLUE,
+          position: [px, post.height - 0.2 - b * 0.3, pz],
+        });
       }
     }
   }
@@ -359,9 +379,17 @@ export function bridgeParts(dx = 0, dz = 0): Part[] {
       // An orange marker post outside the tread's end, white bands a centimetre proud of it.
       const mx = side * (gauge + tread / 2 + 0.6);
       const mz = end * (half + 0.6);
-      parts.push({ geometry: new CylinderGeometry(0.07, 0.07, 1.4, 8, 1), color: MARKER, position: at(mx, groundHeight(bx + mx, bz + mz) + 0.6, mz) });
+      parts.push({
+        geometry: new CylinderGeometry(0.07, 0.07, 1.4, 8, 1),
+        color: MARKER,
+        position: at(mx, groundHeight(bx + mx, bz + mz) + 0.6, mz),
+      });
       for (let b = 0; b < 2; b++) {
-        parts.push({ geometry: new CylinderGeometry(0.08, 0.08, 0.18, 8, 1), color: PAINT, position: at(mx, groundHeight(bx + mx, bz + mz) + 0.55 + b * 0.4, mz) });
+        parts.push({
+          geometry: new CylinderGeometry(0.08, 0.08, 0.18, 8, 1),
+          color: PAINT,
+          position: at(mx, groundHeight(bx + mx, bz + mz) + 0.55 + b * 0.4, mz),
+        });
       }
     }
   }
@@ -381,7 +409,11 @@ export function bridgeParts(dx = 0, dz = 0): Part[] {
   for (const end of [-1, 1]) {
     const z = end * (flat - 0.2);
     const ground = groundHeight(bx, bz + z) - 0.15;
-    parts.push({ geometry: new BoxGeometry(across, transomTop - ground, 0.4), color: TIMBER, position: at(0, (transomTop + ground) / 2, z) });
+    parts.push({
+      geometry: new BoxGeometry(across, transomTop - ground, 0.4),
+      color: TIMBER,
+      position: at(0, (transomTop + ground) / 2, z),
+    });
   }
   return parts;
 }
@@ -428,7 +460,11 @@ export function slalomPostParts(gate = 0, out = 1): Part[] {
     // The pole's foot inside the rubber foot.
     { geometry: new CylinderGeometry(post, post, height, 8, 1), color: POLE, position: [0, height / 2 + 0.02, 0] },
     // The flag faces along x (the way the slalom is driven), its inner edge inside the pole.
-    { geometry: new BoxGeometry(f.thickness, f.height, f.width), color, position: [0, height - 0.02 - f.height / 2, out * (f.width / 2 + post * 0.3)] },
+    {
+      geometry: new BoxGeometry(f.thickness, f.height, f.width),
+      color,
+      position: [0, height - 0.02 - f.height / 2, out * (f.width / 2 + post * 0.3)],
+    },
   ];
   for (let b = 0; b < 3; b++) {
     parts.push({ geometry: new CylinderGeometry(post + 0.01, post + 0.01, 0.2, 8, 1), color, position: [0, 0.35 + b * 0.38, 0] });
@@ -568,13 +604,29 @@ export function signLocalParts(kind: CourseSignKind): Part[] {
         disc(0.6, 0, y, 0, SIGN_RED),
         disc(0.47, 0, y, 1, SIGN_WHITE),
         ...framedPlate(1.2, 0.7, 1.33, SIGN_BLACK, SIGN_WHITE, 0.04),
-        ...bars([[-0.42, 1.1], [-0.21, 1.16], [0, 1.1], [0.21, 1.16], [0.42, 1.1]], 0.045, 2, WAVE_BLUE),
+        ...bars(
+          [
+            [-0.42, 1.1],
+            [-0.21, 1.16],
+            [0, 1.1],
+            [0.21, 1.16],
+            [0.42, 1.1],
+          ],
+          0.045,
+          2,
+          WAVE_BLUE,
+        ),
       ];
     }
     case 'mud': {
       // A caution triangle: red border, white field, a black "!"; under it a MUD plate.
       const y = 2.3;
-      return [...signPosts([0], y), triangle(0.75, 0, y, 0, SIGN_RED), triangle(0.52, 0, y - 0.03, 1, SIGN_WHITE), ...framedPlate(1.2, 0.5, 1.3, SIGN_BLACK, SIGN_WHITE, 0.04)];
+      return [
+        ...signPosts([0], y),
+        triangle(0.75, 0, y, 0, SIGN_RED),
+        triangle(0.52, 0, y - 0.03, 1, SIGN_WHITE),
+        ...framedPlate(1.2, 0.5, 1.3, SIGN_BLACK, SIGN_WHITE, 0.04),
+      ];
     }
     case 'penalty': {
       // PENALTY LOOP and an arrow to the right, black on the penalty gate's yellow.
@@ -583,7 +635,16 @@ export function signLocalParts(kind: CourseSignKind): Part[] {
         ...signPosts([-0.9, 0.9], y),
         ...framedPlate(2.6, 1.7, y, SIGN_BLACK, SIGN_YELLOW, 0.05),
         // Up and then to the right, as a turn-off's arrow.
-        ...bentArrow([[-0.6, y - 0.72], [-0.6, y - 0.38], [0.8, y - 0.38]], 0.12, 2, SIGN_BLACK),
+        ...bentArrow(
+          [
+            [-0.6, y - 0.72],
+            [-0.6, y - 0.38],
+            [0.8, y - 0.38],
+          ],
+          0.12,
+          2,
+          SIGN_BLACK,
+        ),
       ];
     }
     case 'chevron': {
@@ -602,7 +663,18 @@ export function signLocalParts(kind: CourseSignKind): Part[] {
       return [
         ...signPosts([-0.8, 0.8], y),
         ...framedPlate(2.3, 1.9, y, SIGN_BLACK, SIGN_WHITE, 0.05),
-        ...bentArrow([[0.15, y - 0.85], [-0.35, y - 0.6], [0.35, y - 0.3], [-0.35, y], [0.25, y + 0.28]], 0.09, 2, SIGN_BLACK),
+        ...bentArrow(
+          [
+            [0.15, y - 0.85],
+            [-0.35, y - 0.6],
+            [0.35, y - 0.3],
+            [-0.35, y],
+            [0.25, y + 0.28],
+          ],
+          0.09,
+          2,
+          SIGN_BLACK,
+        ),
       ];
     }
   }
@@ -711,7 +783,15 @@ export function signLabelGeometry(offsets: readonly (readonly [number, number])[
           uv.push((rx + u * rw) / width, 1 - (ry + (1 - v) * rh) / height);
         };
         // Two triangles facing +Z (anticlockwise seen from the front).
-        for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) corner(u, v);
+        for (const [u, v] of [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 0],
+          [1, 1],
+          [0, 1],
+        ] as const)
+          corner(u, v);
       });
     }
   }

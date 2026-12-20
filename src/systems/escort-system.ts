@@ -20,7 +20,7 @@ import {
   truckPlace,
   trucksLeft,
 } from '../sim/escort.js';
-import {  wrapTile } from '../sim/terrain.js';
+import { wrapTile } from '../sim/terrain.js';
 import { shownScenario, stopScenario } from './combat-system.js';
 import { damageState, repairTank } from './damage-system.js';
 import { placeTank, resetTank, tankState } from './drive-system.js';
@@ -143,7 +143,14 @@ export class EscortSystem extends createSystem({}) {
   private trucks: Mesh[] = [];
   private wrecks: Mesh[] = [];
   /** The trucks as the enemy sees them (host), updated in place each frame. */
-  private readonly targets: TruckTarget[] = Array.from({ length: ESCORT.trucks }, () => ({ x: 0, ground: 0, z: 0, heading: 0, speed: 0, alive: true }));
+  private readonly targets: TruckTarget[] = Array.from({ length: ESCORT.trucks }, () => ({
+    x: 0,
+    ground: 0,
+    z: 0,
+    heading: 0,
+    speed: 0,
+    alive: true,
+  }));
   private readonly place = { x: 0, z: 0, heading: 0 };
   private readonly drawnAt = Array.from({ length: ESCORT.trucks }, () => ({ x: 0, z: 0, visible: false, wreck: false }));
   private sign!: FloatingSign;
@@ -352,7 +359,13 @@ export class EscortSystem extends createSystem({}) {
     const joined = netLink.connected && !this.wasConnected;
     const resync = s.phase === 'on' && this.time - this.sentAt >= RESYNC_SECONDS;
     if (netLink.connected && (joined || resync || this.sentV !== s.v)) {
-      const event = { t: 'escort', ...s, d: s.d.map((v) => Math.round(v * 100) / 100), speed: s.speed.map((v) => Math.round(v * 100) / 100), alive: [...s.alive] };
+      const event = {
+        t: 'escort',
+        ...s,
+        d: s.d.map((v) => Math.round(v * 100) / 100),
+        speed: s.speed.map((v) => Math.round(v * 100) / 100),
+        alive: [...s.alive],
+      };
       netLink.sendEvent(event);
       this.sentV = s.v;
       this.sentAt = this.time;

@@ -134,7 +134,7 @@ describe('overheating (F3.7)', () => {
     }
   });
 
-  it('won\'t fire again too hot: the starter turns, but it catches only once cooled below the restart point', () => {
+  it("won't fire again too hot: the starter turns, but it catches only once cooled below the restart point", () => {
     const s = warm();
     s.coolant = 125;
     run(s, flatOut(1), HEAT_STALL_SECONDS + 1);
@@ -165,7 +165,7 @@ describe('overheating (F3.7)', () => {
     expect(oilPressure(IDLE_RPM, HEAT_STALL_COOLANT)).toBeGreaterThan(LOW_OIL);
   });
 
-  it('lights the TEMP lamp where the coolant gauge turns red, in a column of four lamps that don\'t touch', () => {
+  it("lights the TEMP lamp where the coolant gauge turns red, in a column of four lamps that don't touch", () => {
     expect(TEMP_LAMP_COOLANT).toBe(OVERHEAT_COOLANT);
     const coolant = DIALS.find((d) => d.id === 'coolant')!;
     expect(zoneOf(coolant, TEMP_LAMP_COOLANT)).toBe('danger');
@@ -211,6 +211,10 @@ describe('the crewmate driver and the heat (F3.7)', () => {
   it('waits for an overheated engine to cool before it starts it', () => {
     const switches = { battery: true, ignition: true, choke: 0, throttle: 0.15, start: 'starter' as const };
     expect(startTask({ running: false, starterHot: false, coolant: RESTART_COOLANT + 2 }, switches, 0)).toEqual({ kind: 'cool' });
-    expect(startTask({ running: false, starterHot: false, coolant: RESTART_COOLANT }, switches, 0)).toEqual({ kind: 'press', id: 'starter', hold: true });
+    expect(startTask({ running: false, starterHot: false, coolant: RESTART_COOLANT }, switches, 0)).toEqual({
+      kind: 'press',
+      id: 'starter',
+      hold: true,
+    });
   });
 });

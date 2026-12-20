@@ -87,8 +87,13 @@ export class PoseBuffer {
 }
 
 export function copyPose(a: PoseSample, out: PoseSample): void {
-  out.px = a.px; out.py = a.py; out.pz = a.pz;
-  out.qx = a.qx; out.qy = a.qy; out.qz = a.qz; out.qw = a.qw;
+  out.px = a.px;
+  out.py = a.py;
+  out.pz = a.pz;
+  out.qx = a.qx;
+  out.qy = a.qy;
+  out.qz = a.qz;
+  out.qw = a.qw;
 }
 
 export function copyAvatar(a: AvatarPose, out: AvatarPose): void {
@@ -126,8 +131,14 @@ export function lerpPose(a: PoseSample, b: PoseSample, t: number, out: PoseSampl
   let z = a.qz + (b.qz * s - a.qz) * t;
   let w = a.qw + (b.qw * s - a.qw) * t;
   const len = Math.hypot(x, y, z, w) || 1;
-  x /= len; y /= len; z /= len; w /= len;
-  out.qx = x; out.qy = y; out.qz = z; out.qw = w;
+  x /= len;
+  y /= len;
+  z /= len;
+  w /= len;
+  out.qx = x;
+  out.qy = y;
+  out.qz = z;
+  out.qw = w;
 }
 
 export function lerpAvatar(a: AvatarPose, b: AvatarPose, t: number, out: AvatarPose): void {

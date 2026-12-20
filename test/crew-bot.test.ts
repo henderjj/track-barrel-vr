@@ -76,7 +76,7 @@ describe('practice crewmate', () => {
     }
   });
 
-  it('looks about gently, never far from the seat\'s way', () => {
+  it("looks about gently, never far from the seat's way", () => {
     const look: [number, number] = [0, 0];
     let widest = 0;
     for (let t = 0; t < 60; t += 0.1) {
@@ -221,7 +221,7 @@ describe('practice crewmate: driving (F1.13)', () => {
 });
 
 describe('practice crewmate: gunning (F1.13)', () => {
-  it('picks the nearest target it hasn\'t hit, within reach', () => {
+  it("picks the nearest target it hasn't hit, within reach", () => {
     const faces = rangeFaces();
     expect(chooseTarget(0, 0, faces, [false, false, false], 620)).toBe(0);
     expect(chooseTarget(0, 0, faces, [true, false, false], 620)).toBe(1);
@@ -272,7 +272,7 @@ describe('practice crewmate: gunning (F1.13)', () => {
     expect(rollOf(twistAcross(0.3, across))).toBeCloseTo(0.3);
   });
 
-  it('puts its hand on a lever\'s handle and a wheel\'s rim or knob where the kit takes hold', () => {
+  it("puts its hand on a lever's handle and a wheel's rim or knob where the kit takes hold", () => {
     const p: [number, number, number] = [0, 0, 0];
     const lever = new Lever(DRIVER_TILLER);
     for (const a of [-20 * DEG, 0, 15 * DEG]) {
@@ -395,9 +395,17 @@ describe('practice crewmate: starting the engine (F1.17)', () => {
     expect(s.running).toBe(true);
   });
 
-  it('works through the Full procedure in the manual\'s order, warms up and keeps it running', () => {
+  it("works through the Full procedure in the manual's order, warms up and keeps it running", () => {
     const { s, steps } = start('full', 200);
-    expect(steps.slice(0, 7)).toEqual(['battery', 'ignition', 'choke 1.00', `throttle ${START_THROTTLE.toFixed(2)}`, 'starter', 'drive', 'choke 0.50']);
+    expect(steps.slice(0, 7)).toEqual([
+      'battery',
+      'ignition',
+      'choke 1.00',
+      `throttle ${START_THROTTLE.toFixed(2)}`,
+      'starter',
+      'drive',
+      'choke 0.50',
+    ]);
     // Eased right in once the engine is warm enough.
     expect(steps).toContain('choke 0.00');
     expect(steps).toContain(`throttle ${WARM_UP_THROTTLE.toFixed(2)}`);
@@ -408,10 +416,28 @@ describe('practice crewmate: starting the engine (F1.17)', () => {
   });
 
   it('leaves a hot starter to rest', () => {
-    expect(startTask({ running: false, starterHot: true, coolant: 20 }, { battery: true, ignition: true, choke: 1, throttle: 0.3, start: 'full' }, 0)).toBeNull();
+    expect(
+      startTask(
+        { running: false, starterHot: true, coolant: 20 },
+        { battery: true, ignition: true, choke: 1, throttle: 0.3, start: 'full' },
+        0,
+      ),
+    ).toBeNull();
     // Knocked out by a hit, it won't start: the bot leaves the starter alone, whatever the switches.
-    expect(startTask({ running: false, starterHot: false, coolant: 80, knocked: true }, { battery: false, ignition: false, choke: 0, throttle: 0, start: 'full' }, 0)).toEqual({ kind: 'out' });
-    expect(startTask({ running: false, starterHot: false, coolant: 80, knocked: true }, { battery: true, ignition: true, choke: 0, throttle: 0, start: 'starter' }, 0)).toEqual({ kind: 'out' });
+    expect(
+      startTask(
+        { running: false, starterHot: false, coolant: 80, knocked: true },
+        { battery: false, ignition: false, choke: 0, throttle: 0, start: 'full' },
+        0,
+      ),
+    ).toEqual({ kind: 'out' });
+    expect(
+      startTask(
+        { running: false, starterHot: false, coolant: 80, knocked: true },
+        { battery: true, ignition: true, choke: 0, throttle: 0, start: 'starter' },
+        0,
+      ),
+    ).toEqual({ kind: 'out' });
   });
 });
 

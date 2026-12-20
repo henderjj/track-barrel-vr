@@ -14,15 +14,7 @@
  * pitch lifts the nose, a positive roll lifts the right side.
  */
 
-import {
-  FULL_BUMPS,
-  type GroundFeel,
-  MAX_ACCEL,
-  MAX_SPEED,
-  MAX_TILT,
-  MAX_YAW_ACCEL,
-  MAX_YAW_RATE,
-} from './comfort.js';
+import { FULL_BUMPS, type GroundFeel, MAX_ACCEL, MAX_SPEED, MAX_TILT, MAX_YAW_ACCEL, MAX_YAW_RATE } from './comfort.js';
 import { GROUND_Y } from './cabin.js';
 import {
   type Gear,
@@ -44,14 +36,7 @@ import {
   stepRpm,
   UP_RPM,
 } from './gearbox.js';
-import {
-  AIR_COOLANT,
-  type EngineControls,
-  enginePullShare,
-  type EngineState,
-  stepEngine,
-  stopEngine,
-} from './engine.js';
+import { AIR_COOLANT, type EngineControls, enginePullShare, type EngineState, stepEngine, stopEngine } from './engine.js';
 import { BRIDGE_FALL, BRIDGE_START, driveHeight, FALL_TOTAL, fellOffBridge, goingUnder, waterDepth } from './course.js';
 import {
   BRAKE_HOLD,
@@ -195,8 +180,20 @@ export type DriverControls = GearboxControls & EngineControls;
 
 export function createControls(): DriverControls {
   return {
-    left: 0, right: 0, accel: 0, gear: NEUTRAL, throttle: 0, clutch: 0, mode: 'auto',
-    battery: false, ignition: false, starter: false, choke: 0, siren: false, start: 'starter', parkingBrake: false,
+    left: 0,
+    right: 0,
+    accel: 0,
+    gear: NEUTRAL,
+    throttle: 0,
+    clutch: 0,
+    mode: 'auto',
+    battery: false,
+    ignition: false,
+    starter: false,
+    choke: 0,
+    siren: false,
+    start: 'starter',
+    parkingBrake: false,
   };
 }
 
@@ -276,15 +273,66 @@ export interface TankDrive extends EngineState {
 /** A tank at rest at (x, z), facing `heading`, on the ground, in neutral, its engine running but cold. */
 export function createTankDrive(x = 0, z = 0, heading = 0): TankDrive {
   const s: TankDrive = {
-    x, y: 0, z, heading, pitch: 0, roll: 0,
-    speed: 0, accel: 0, yawRate: 0, pitchRate: 0, rollRate: 0,
-    leftTrack: 0, rightTrack: 0, rpm: IDLE_RPM, gear: NEUTRAL, toGear: NEUTRAL, grinding: false, bogging: false, unbitten: false,
-    touching: false, bumps: 0, odometer: 0, shiftTimer: 0,
-    coolant: COOLANT_START, fuel: 1,
-    running: true, cranking: false, power: true, rough: false, crankTime: 0, starterRest: 0, runTime: 0, coldStart: false,
-    chokeTime: 0, bogTime: 0, coldTime: 0, coughTimer: 0, heatTime: 0, stalls: 0, coughs: 0, stallCause: 'none', switchedOn: true,
-    lastStart: 'starter', damage: 0, immobile: false,
-    sink: 0, slip: 0, rockWay: 0, rockTime: 0, strain: 0, side: 0, thrown: 0, refit: 0, wet: 0, falls: 0, fall: 0, against: 0, load: 0, mud: 0, water: 0,
+    x,
+    y: 0,
+    z,
+    heading,
+    pitch: 0,
+    roll: 0,
+    speed: 0,
+    accel: 0,
+    yawRate: 0,
+    pitchRate: 0,
+    rollRate: 0,
+    leftTrack: 0,
+    rightTrack: 0,
+    rpm: IDLE_RPM,
+    gear: NEUTRAL,
+    toGear: NEUTRAL,
+    grinding: false,
+    bogging: false,
+    unbitten: false,
+    touching: false,
+    bumps: 0,
+    odometer: 0,
+    shiftTimer: 0,
+    coolant: COOLANT_START,
+    fuel: 1,
+    running: true,
+    cranking: false,
+    power: true,
+    rough: false,
+    crankTime: 0,
+    starterRest: 0,
+    runTime: 0,
+    coldStart: false,
+    chokeTime: 0,
+    bogTime: 0,
+    coldTime: 0,
+    coughTimer: 0,
+    heatTime: 0,
+    stalls: 0,
+    coughs: 0,
+    stallCause: 'none',
+    switchedOn: true,
+    lastStart: 'starter',
+    damage: 0,
+    immobile: false,
+    sink: 0,
+    slip: 0,
+    rockWay: 0,
+    rockTime: 0,
+    strain: 0,
+    side: 0,
+    thrown: 0,
+    refit: 0,
+    wet: 0,
+    falls: 0,
+    fall: 0,
+    against: 0,
+    load: 0,
+    mud: 0,
+    water: 0,
   };
   settle(s);
   return s;
@@ -432,10 +480,13 @@ export function stepDrive(
   s.against = against;
   s.load = driving && demand > 0.2 ? loadStrain(against, s.gear) : 0;
   // The governor eases the revs into where the engine heads (GOVERNOR_BAND).
-  const rise = speeding ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) * governorShare(s.gear, s.speed, speedTarget) : 0;
-  let speed = rise > 0
-    ? approach(s.speed, speedTarget, rise * dt)
-    : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
+  const rise = speeding
+    ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) * governorShare(s.gear, s.speed, speedTarget)
+    : 0;
+  let speed =
+    rise > 0
+      ? approach(s.speed, speedTarget, rise * dt)
+      : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
   pullIn.gravity = gravity;
   pullIn.drag = drag;
   pullIn.speed = s.speed;
@@ -616,7 +667,9 @@ export function engineStrain(rpm: number, gear: Gear): number {
 
 /** Where the coolant heads while the engine runs at `rpm` in `gear`, labouring `load` (0 to 1) against the ground (F5.3d), °C. */
 export function coolantTarget(rpm: number, gear: Gear, load = 0): number {
-  return COOLANT_IDLE + (COOLANT_FULL - COOLANT_IDLE) * engineLoad(rpm) + STRAIN_HEAT * Math.max(engineStrain(rpm, gear), LOAD_HEAT_SHARE * load);
+  return (
+    COOLANT_IDLE + (COOLANT_FULL - COOLANT_IDLE) * engineLoad(rpm) + STRAIN_HEAT * Math.max(engineStrain(rpm, gear), LOAD_HEAT_SHARE * load)
+  );
 }
 
 /** The coolant and the fuel, `dt` seconds on at the tank's RPM. */
@@ -696,7 +749,6 @@ const OUTLINE_REACH = Math.max(...OUTLINE.map(([x, z]) => Math.hypot(x, z)));
 
 const normal: [number, number] = [0, 0];
 const slowed = { factor: 1, touching: false, closing: 0 };
-
 
 /**
  * How much to scale the tank's speed and turn rate this step so that no

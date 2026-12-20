@@ -33,7 +33,9 @@ const RIM_TUBE = 0.011;
 /** The screen sits this far in front of its frame's face, m. */
 export const SCREEN_GAP = 0.006;
 
-const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true });
+const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+});
 
 const ALONG_Z: readonly [number, number, number] = [Math.PI / 2, 0, 0];
 const ALONG_X: readonly [number, number, number] = [0, 0, Math.PI / 2];
@@ -54,18 +56,38 @@ export function createLever(spec: LeverSpec): Mesh {
   // The rod ends inside the ferrule.
   const rodLength = handleStart + 0.036;
   const parts: Part[] = [
-    { geometry: new CylinderGeometry(ROD_RADIUS * 0.8, ROD_RADIUS * 1.15, rodLength, 8, 1), color: STEEL, position: [0, -0.03 + rodLength / 2, 0] },
+    {
+      geometry: new CylinderGeometry(ROD_RADIUS * 0.8, ROD_RADIUS * 1.15, rodLength, 8, 1),
+      color: STEEL,
+      position: [0, -0.03 + rodLength / 2, 0],
+    },
     // The ferrule, wider than both the rod and the handle.
-    { geometry: new CylinderGeometry(GRIP_RADIUS + 0.003, GRIP_RADIUS + 0.003, 0.016, 10, 1), color: STEEL, position: [0, handleStart + 0.004, 0] },
+    {
+      geometry: new CylinderGeometry(GRIP_RADIUS + 0.003, GRIP_RADIUS + 0.003, 0.016, 10, 1),
+      color: STEEL,
+      position: [0, handleStart + 0.004, 0],
+    },
     // The handle starts at the ferrule's top, so its faces never sit just inside the ferrule's.
-    { geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, spec.gripLength - 0.012, 10, 1), color: RUBBER, position: [0, handleStart + 0.012 + (spec.gripLength - 0.012) / 2, 0] },
+    {
+      geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, spec.gripLength - 0.012, 10, 1),
+      color: RUBBER,
+      position: [0, handleStart + 0.012 + (spec.gripLength - 0.012) / 2, 0],
+    },
     // A cap a little wider than the handle so their faces don't meet (the convoy grips clamp over it).
-    { geometry: new CylinderGeometry(GRIP_RADIUS + 0.004, GRIP_RADIUS + 0.006, 0.014, 10, 1), color: STEEL, position: [0, spec.length + 0.004, 0] },
+    {
+      geometry: new CylinderGeometry(GRIP_RADIUS + 0.004, GRIP_RADIUS + 0.006, 0.014, 10, 1),
+      color: STEEL,
+      position: [0, spec.length + 0.004, 0],
+    },
   ];
   // Finger ridges round the handle, standing 2.5 mm proud.
   for (let i = 1; i <= 3; i++) {
     const y = handleStart + (i * spec.gripLength) / 4.4;
-    parts.push({ geometry: new CylinderGeometry(GRIP_RADIUS + 0.0025, GRIP_RADIUS + 0.0025, 0.006, 10, 1), color: RUBBER, position: [0, y, 0] });
+    parts.push({
+      geometry: new CylinderGeometry(GRIP_RADIUS + 0.0025, GRIP_RADIUS + 0.0025, 0.006, 10, 1),
+      color: RUBBER,
+      position: [0, y, 0],
+    });
   }
   if (spec.latch) parts.push(...latchLinkParts(spec));
   return named(mergeParts(parts, interiorFinish), 'Lever');
@@ -107,12 +129,29 @@ function latchLinkParts(spec: LeverSpec): Part[] {
     // Two lugs either side of the bar, from inside the handle out to the hinge, and the pin across them.
     { geometry: new BoxGeometry(0.004, 0.012, 0.022), color: STEEL_DARK, position: [L.barWidth / 2 + 0.003, hingeY, front + 0.006] },
     { geometry: new BoxGeometry(0.004, 0.012, 0.022), color: STEEL_DARK, position: [-L.barWidth / 2 - 0.003, hingeY, front + 0.006] },
-    { geometry: new CylinderGeometry(0.0028, 0.0028, L.barWidth + 0.014, 6, 1), color: STEEL, position: [0, hingeY, front], rotation: ALONG_X },
+    {
+      geometry: new CylinderGeometry(0.0028, 0.0028, L.barWidth + 0.014, 6, 1),
+      color: STEEL,
+      position: [0, hingeY, front],
+      rotation: ALONG_X,
+    },
     // The rod down the lever's front, from under the bar's foot to the pawl.
-    { geometry: new CylinderGeometry(0.0032, 0.0032, rodTop - rodBottom, 6, 1), color: STEEL, position: [0, (rodTop + rodBottom) / 2, front + 0.002] },
+    {
+      geometry: new CylinderGeometry(0.0032, 0.0032, rodTop - rodBottom, 6, 1),
+      color: STEEL,
+      position: [0, (rodTop + rodBottom) / 2, front + 0.002],
+    },
     // The pawl beside the lever's foot, over the quadrant's teeth, on a plate clamped round the lever from the rod's end.
-    { geometry: new BoxGeometry(L.side + 0.006, 0.006, -front + 0.006), color: STEEL_DARK, position: [(L.side + 0.006) / 2 - 0.003, rodBottom + 0.003, front / 2 + 0.002] },
-    { geometry: new BoxGeometry(0.008, rodBottom + 0.006 - (L.pawlRadius - 0.004), 0.01), color: STEEL_DARK, position: [L.side, (rodBottom + 0.006 + L.pawlRadius - 0.004) / 2, 0] },
+    {
+      geometry: new BoxGeometry(L.side + 0.006, 0.006, -front + 0.006),
+      color: STEEL_DARK,
+      position: [(L.side + 0.006) / 2 - 0.003, rodBottom + 0.003, front / 2 + 0.002],
+    },
+    {
+      geometry: new BoxGeometry(0.008, rodBottom + 0.006 - (L.pawlRadius - 0.004), 0.01),
+      color: STEEL_DARK,
+      position: [L.side, (rodBottom + 0.006 + L.pawlRadius - 0.004) / 2, 0],
+    },
   ];
   // Guides holding the rod to the lever: one under the handle's ferrule, one half way down.
   for (const y of [spec.length - spec.gripLength - 0.03, (rodTop + rodBottom) / 2 - 0.04]) {
@@ -166,14 +205,29 @@ export function createWheel(spec: WheelSpec): Mesh {
     const mid = 0.02 + length / 2;
     const spoke = new CylinderGeometry(0.005, 0.009, length, 4, 1);
     spoke.scale(1.6, 1, 0.7);
-    parts.push({ geometry: spoke, color: i === 0 ? MARK : STEEL, position: [-mid * Math.sin(a), mid * Math.cos(a), 0], rotation: [0, 0, a] });
+    parts.push({
+      geometry: spoke,
+      color: i === 0 ? MARK : STEEL,
+      position: [-mid * Math.sin(a), mid * Math.cos(a), 0],
+      rotation: [0, 0, a],
+    });
   }
   if (spec.grip === 'crank') {
     // The knob: rubber on a steel pin that starts inside the rim.
     parts.push({ geometry: new CylinderGeometry(0.008, 0.008, 0.02, 6, 1), color: STEEL, position: [0, r, 0.004], rotation: ALONG_Z });
-    parts.push({ geometry: new CylinderGeometry(0.015, 0.0135, spec.knobLength - 0.01, 10, 1), color: RUBBER, position: [0, r, 0.01 + (spec.knobLength - 0.01) / 2], rotation: ALONG_Z });
+    parts.push({
+      geometry: new CylinderGeometry(0.015, 0.0135, spec.knobLength - 0.01, 10, 1),
+      color: RUBBER,
+      position: [0, r, 0.01 + (spec.knobLength - 0.01) / 2],
+      rotation: ALONG_Z,
+    });
     // The knob's rounded end.
-    parts.push({ geometry: new CylinderGeometry(0.008, 0.0135, 0.006, 10, 1), color: RUBBER, position: [0, r, 0.01 + spec.knobLength - 0.01 + 0.003], rotation: ALONG_Z });
+    parts.push({
+      geometry: new CylinderGeometry(0.008, 0.0135, 0.006, 10, 1),
+      color: RUBBER,
+      position: [0, r, 0.01 + spec.knobLength - 0.01 + 0.003],
+      rotation: ALONG_Z,
+    });
     if (spec.trigger) {
       // The trigger bar along the knob's outer side, 4 mm off the rubber, on a stem from the pin.
       const along = spec.knobLength - 0.01;
@@ -191,12 +245,22 @@ export function createWheel(spec: WheelSpec): Mesh {
  */
 export function createTwistGrip(spec: TwistSpec): Mesh {
   const top = spec.base + spec.length;
-  return named(mergeParts([
-    { geometry: new CylinderGeometry(0.03, 0.03, 0.01, 10, 1), color: STEEL, position: [0, spec.base - 0.007, 0] },
-    { geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, spec.length + 0.004, 8, 1), color: RUBBER, position: [0, spec.base + spec.length / 2 - 0.002, 0] },
-    { geometry: new BoxGeometry(0.012, 0.028, 0.015), color: STEEL_DARK, position: [0, top - 0.03, -GRIP_RADIUS - 0.004] },
-    { geometry: new BoxGeometry(0.008, 0.008, 0.03), color: MARK, position: [0, top + 0.002, -0.012] },
-  ], interiorFinish), 'Twist Grip');
+  return named(
+    mergeParts(
+      [
+        { geometry: new CylinderGeometry(0.03, 0.03, 0.01, 10, 1), color: STEEL, position: [0, spec.base - 0.007, 0] },
+        {
+          geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, spec.length + 0.004, 8, 1),
+          color: RUBBER,
+          position: [0, spec.base + spec.length / 2 - 0.002, 0],
+        },
+        { geometry: new BoxGeometry(0.012, 0.028, 0.015), color: STEEL_DARK, position: [0, top - 0.03, -GRIP_RADIUS - 0.004] },
+        { geometry: new BoxGeometry(0.008, 0.008, 0.03), color: MARK, position: [0, top + 0.002, -0.012] },
+      ],
+      interiorFinish,
+    ),
+    'Twist Grip',
+  );
 }
 
 /** The pedestal a twist grip stands on, its top 3 mm under the grip's flange. */
@@ -211,23 +275,29 @@ function twistPedestal(spec: TwistSpec, x: number, z: number): Part {
  */
 export function createYoke(spec: YokeSpec): Mesh {
   const length = spec.outer - spec.inner;
-  return named(mergeParts([
-    { geometry: new BoxGeometry(0.05, 0.05, 0.05), color: OLIVE },
-    { geometry: new BoxGeometry(0.01, 0.01, 0.03), color: MARK, position: [0, 0.03, -0.012] },
-    beam([-spec.inner - 0.01, 0, 0], [spec.inner + 0.01, 0, 0], 0.012, STEEL, 6),
-    ...[-1, 1].map((s) => ({
-      geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, length, 8, 1),
-      color: RUBBER,
-      position: [s * (spec.inner + length / 2), 0, 0] as const,
-      rotation: ALONG_X,
-    })),
-    ...[-1, 1].map((s) => ({
-      geometry: new CylinderGeometry(GRIP_RADIUS + 0.005, GRIP_RADIUS + 0.005, 0.012, 8, 1),
-      color: STEEL,
-      position: [s * (spec.outer + 0.004), 0, 0] as const,
-      rotation: ALONG_X,
-    })),
-  ], interiorFinish), 'Yoke');
+  return named(
+    mergeParts(
+      [
+        { geometry: new BoxGeometry(0.05, 0.05, 0.05), color: OLIVE },
+        { geometry: new BoxGeometry(0.01, 0.01, 0.03), color: MARK, position: [0, 0.03, -0.012] },
+        beam([-spec.inner - 0.01, 0, 0], [spec.inner + 0.01, 0, 0], 0.012, STEEL, 6),
+        ...[-1, 1].map((s) => ({
+          geometry: new CylinderGeometry(GRIP_RADIUS, GRIP_RADIUS, length, 8, 1),
+          color: RUBBER,
+          position: [s * (spec.inner + length / 2), 0, 0] as const,
+          rotation: ALONG_X,
+        })),
+        ...[-1, 1].map((s) => ({
+          geometry: new CylinderGeometry(GRIP_RADIUS + 0.005, GRIP_RADIUS + 0.005, 0.012, 8, 1),
+          color: STEEL,
+          position: [s * (spec.outer + 0.004), 0, 0] as const,
+          rotation: ALONG_X,
+        })),
+      ],
+      interiorFinish,
+    ),
+    'Yoke',
+  );
 }
 
 /**
@@ -235,10 +305,14 @@ export function createYoke(spec: YokeSpec): Mesh {
  * Its own material, so it can glow while on (`emissive`).
  */
 export function createButtonCap(spec: ButtonSpec, color: number): Mesh {
-  const geometry = mergeParts([
-    { geometry: new CylinderGeometry(spec.radius, spec.radius, 0.014, 10, 1), color, position: [0, 0, -0.007], rotation: ALONG_Z },
-  ], interiorFinish);
-  const mesh = new Mesh(geometry, litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }));
+  const geometry = mergeParts(
+    [{ geometry: new CylinderGeometry(spec.radius, spec.radius, 0.014, 10, 1), color, position: [0, 0, -0.007], rotation: ALONG_Z }],
+    interiorFinish,
+  );
+  const mesh = new Mesh(
+    geometry,
+    litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }),
+  );
   mesh.name = 'Button Cap';
   return mesh;
 }
@@ -249,7 +323,17 @@ export const TOGGLE_NUT = { radius: 0.008, proud: 0.004 } as const;
 /** A toggle switch's nut, fixed on the face at the origin (toggle space, +Z out of the face). */
 export function createToggleNut(): Mesh {
   const mesh = new Mesh(
-    mergeParts([{ geometry: new CylinderGeometry(TOGGLE_NUT.radius, TOGGLE_NUT.radius, TOGGLE_NUT.proud, 6, 1), color: STEEL, position: [0, 0, TOGGLE_NUT.proud / 2], rotation: ALONG_Z }], interiorFinish),
+    mergeParts(
+      [
+        {
+          geometry: new CylinderGeometry(TOGGLE_NUT.radius, TOGGLE_NUT.radius, TOGGLE_NUT.proud, 6, 1),
+          color: STEEL,
+          position: [0, 0, TOGGLE_NUT.proud / 2],
+          rotation: ALONG_Z,
+        },
+      ],
+      interiorFinish,
+    ),
     material,
   );
   mesh.name = 'Toggle Nut';
@@ -263,11 +347,22 @@ export function createToggleNut(): Mesh {
  */
 export function createToggleBat(spec: ToggleSpec, color: number): Mesh {
   const knob = spec.radius * 1.6;
-  const geometry = mergeParts([
-    { geometry: new CylinderGeometry(spec.radius * 0.7, spec.radius, spec.length - knob, 8, 1), color: STEEL, position: [0, 0, (spec.length - knob) / 2], rotation: ALONG_Z },
-    { geometry: new CylinderGeometry(knob, knob, knob * 2, 8, 1), color, position: [0, 0, spec.length - knob], rotation: ALONG_Z },
-  ], interiorFinish);
-  const mesh = new Mesh(geometry, litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }));
+  const geometry = mergeParts(
+    [
+      {
+        geometry: new CylinderGeometry(spec.radius * 0.7, spec.radius, spec.length - knob, 8, 1),
+        color: STEEL,
+        position: [0, 0, (spec.length - knob) / 2],
+        rotation: ALONG_Z,
+      },
+      { geometry: new CylinderGeometry(knob, knob, knob * 2, 8, 1), color, position: [0, 0, spec.length - knob], rotation: ALONG_Z },
+    ],
+    interiorFinish,
+  );
+  const mesh = new Mesh(
+    geometry,
+    litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }),
+  );
   mesh.name = 'Toggle Bat';
   return mesh;
 }
@@ -286,13 +381,23 @@ export function createPullKnob(spec: PullSpec, color: number): Mesh {
           // A T-handle: the bar across, rounded ends, on a stem that runs back through the plate.
           { geometry: new CylinderGeometry(radius, radius, bar, 10, 1), color, position: [0, 0, depth / 2], rotation: [0, 0, Math.PI / 2] },
           // Back 2 cm past its travel, so pulled fully out it still goes into the plate.
-          { geometry: new CylinderGeometry(0.005, 0.005, depth / 2 + travel + 0.02, 8, 1), color: STEEL, position: [0, 0, (depth / 2 - travel - 0.02) / 2], rotation: ALONG_Z },
+          {
+            geometry: new CylinderGeometry(0.005, 0.005, depth / 2 + travel + 0.02, 8, 1),
+            color: STEEL,
+            position: [0, 0, (depth / 2 - travel - 0.02) / 2],
+            rotation: ALONG_Z,
+          },
         ]
       : [
           { geometry: new CylinderGeometry(radius, radius * 0.9, depth, 10, 1), color, position: [0, 0, depth / 2], rotation: ALONG_Z },
           { geometry: new CylinderGeometry(0.003, 0.003, travel, 6, 1), color: STEEL, position: [0, 0, -travel / 2], rotation: ALONG_Z },
-        ], interiorFinish);
-  const mesh = new Mesh(geometry, litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }));
+        ],
+    interiorFinish,
+  );
+  const mesh = new Mesh(
+    geometry,
+    litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }),
+  );
   mesh.name = 'Pull Knob';
   return mesh;
 }
@@ -324,12 +429,20 @@ export function createBench(): Mesh {
   ];
   // The lever's housing hides its pivot; a slot plate stands 4 mm proud of its top.
   const lever = MOUNTS.lever.at;
-  parts.push({ geometry: new BoxGeometry(0.07, lever[1] + 0.03, 0.12), color: OLIVE_DARK, position: [lever[0], (lever[1] + 0.03) / 2 - 0.005, lever[2]] });
+  parts.push({
+    geometry: new BoxGeometry(0.07, lever[1] + 0.03, 0.12),
+    color: OLIVE_DARK,
+    position: [lever[0], (lever[1] + 0.03) / 2 - 0.005, lever[2]],
+  });
   parts.push({ geometry: new BoxGeometry(0.035, 0.008, 0.09), color: FRAME, position: [lever[0], lever[1] + 0.025, lever[2]] });
   // Each wheel turns on an axle boss behind its hub, held up by a stay from the bench.
   const rear: Vec3 = [0, 0, 0];
   for (const mount of [MOUNTS.crank, MOUNTS.wheel]) {
-    parts.push(...mounted(mount, [{ geometry: new CylinderGeometry(0.016, 0.016, 0.06, 8, 1), color: STEEL_DARK, position: [0, 0, -0.045], rotation: ALONG_Z }]));
+    parts.push(
+      ...mounted(mount, [
+        { geometry: new CylinderGeometry(0.016, 0.016, 0.06, 8, 1), color: STEEL_DARK, position: [0, 0, -0.045], rotation: ALONG_Z },
+      ]),
+    );
     mountToBench(mount, [0, 0, -0.07], rear);
     parts.push(beam([rear[0], rear[1], rear[2]], [rear[0], -0.01, rear[2]], 0.013, OLIVE_DARK, 6));
   }
@@ -337,7 +450,9 @@ export function createBench(): Mesh {
   // The buttons' bezels: square plates whose faces stay 3 mm behind a cap pushed right in.
   for (const mount of [MOUNTS.button, MOUNTS.switch]) {
     const z = -(0.008 + BEZEL.gap + BEZEL.depth / 2);
-    parts.push(...mounted(mount, [{ geometry: new BoxGeometry(2 * BEZEL.half, 2 * BEZEL.half, BEZEL.depth), color: FRAME, position: [0, 0, z] }]));
+    parts.push(
+      ...mounted(mount, [{ geometry: new BoxGeometry(2 * BEZEL.half, 2 * BEZEL.half, BEZEL.depth), color: FRAME, position: [0, 0, z] }]),
+    );
   }
   // The yoke turns on a column stopping 5 mm under its hub.
   const yoke = MOUNTS.yoke.at;
@@ -345,11 +460,15 @@ export function createBench(): Mesh {
   // The board's frame, tilted back, on a stalk each side from the back of the bench.
   const fy = board.y - Math.sin(board.tilt) * 0.01;
   const fz = board.z - Math.cos(board.tilt) * 0.01;
-  parts.push({ geometry: new BoxGeometry(board.width + 0.03, board.height + 0.03, 0.02), color: FRAME, position: [0, fy, fz], rotation: [-board.tilt, 0, 0] });
+  parts.push({
+    geometry: new BoxGeometry(board.width + 0.03, board.height + 0.03, 0.02),
+    color: FRAME,
+    position: [0, fy, fz],
+    rotation: [-board.tilt, 0, 0],
+  });
   for (const s of [-1, 1]) {
     const x = s * (board.width / 2 - 0.01);
     parts.push(beam([x, -0.01, top.z - top.depth / 2 + 0.03], [x, fy - board.height * 0.3, fz - 0.005], 0.01, STEEL, 5));
   }
   return named(mergeParts(parts, interiorFinish), 'Mechanism Bench');
 }
-

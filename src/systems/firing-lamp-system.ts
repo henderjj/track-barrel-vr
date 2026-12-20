@@ -2,7 +2,16 @@ import { createSystem, type Entity, MeshBasicMaterial, Vector3 } from '@iwsdk/co
 import { createLampLens } from '../scene-assets/firing-lamp.scene-asset.js';
 import { seatToHull, SEATS } from '../sim/cabin.js';
 import { twistAcross } from '../sim/crew-bot.js';
-import { FiringLamp, FIRING_LAMP, gunReady, LAMP_REPEATER, type LampLook, lensFront, PRACTICE_FIRE_AFTER, type ReadyInputs } from '../sim/firing-lamp.js';
+import {
+  FiringLamp,
+  FIRING_LAMP,
+  gunReady,
+  LAMP_REPEATER,
+  type LampLook,
+  lensFront,
+  PRACTICE_FIRE_AFTER,
+  type ReadyInputs,
+} from '../sim/firing-lamp.js';
 import type { Vec3 } from '../sim/mechanism.js';
 import { shotListeners } from './firing-system.js';
 import { handUse } from './grip-system.js';
@@ -114,7 +123,14 @@ export class FiringLampSystem extends createSystem({}) {
 
     const self = this;
     (window as unknown as { __firingLamp: FiringLampDebug }).__firingLamp = {
-      state: () => ({ ...self.inputs, ready: self.ready, look: self.lamp.look, flashing: self.lamp.flashing, flashes: self.lamp.flashes, practiceFire: self.practiceFire }),
+      state: () => ({
+        ...self.inputs,
+        ready: self.ready,
+        look: self.lamp.look,
+        flashing: self.lamp.flashing,
+        flashes: self.lamp.flashes,
+        practiceFire: self.practiceFire,
+      }),
       watch: () => self.watch(),
       holdGrip: (on) => {
         self.testGrip = on;
@@ -139,7 +155,9 @@ export class FiringLampSystem extends createSystem({}) {
     this.litFor = 0;
     sayAboutTheGun(
       'Gun ready',
-      alone ? ['The lamp by the turret dial is lit: hold steady', `It flashes at the shot, in ${PRACTICE_FIRE_AFTER} s`] : ["The gunner's page lays and loads", 'The lamp lights as they take the grip'],
+      alone
+        ? ['The lamp by the turret dial is lit: hold steady', `It flashes at the shot, in ${PRACTICE_FIRE_AFTER} s`]
+        : ["The gunner's page lays and loads", 'The lamp lights as they take the grip'],
     );
     console.info(`[FiringLamp] Practice: watch the lamp${alone ? ', firing by itself' : ''}`);
   }
@@ -187,7 +205,8 @@ export class FiringLampSystem extends createSystem({}) {
   /** Whether a gunner's hand is on a control with a trigger: this page's own on the gunner's page (or alone), else the crewmate's hold kinds. */
   private gunnerHandOnTrigger(): boolean {
     // The AI crewmate gunning on this page (docs/ai-crewmate.md) shows its hands as a crewmate's do.
-    if (ownsTurret() && !(seating.ai && seating.crew === 'gunner')) return TRIGGER_KINDS.has(holdKindOf(handUse.left)) || TRIGGER_KINDS.has(holdKindOf(handUse.right));
+    if (ownsTurret() && !(seating.ai && seating.crew === 'gunner'))
+      return TRIGGER_KINDS.has(holdKindOf(handUse.left)) || TRIGGER_KINDS.has(holdKindOf(handUse.right));
     if (!netLink.haveRemote || seating.crew !== 'gunner') return false;
     const holds = netLink.remote.holds;
     return TRIGGER_KINDS.has(holds & 15) || TRIGGER_KINDS.has(holds >> 4);

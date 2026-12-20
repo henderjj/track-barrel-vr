@@ -522,6 +522,8 @@ export function governorShare(gear: Gear, speed: number, target: number): number
  */
 export function slowRate(s: GearboxState, c: GearboxControls): number {
   const hold = engagement(s, c) * (realControls(c.mode) ? ENGINE_HOLD : 1);
-  const brake = c.parkingBrake ? 1 : clamp(s.speed >= 0 || realControls(c.mode) ? -Math.min(c.left, c.right) : Math.max(c.left, c.right), 0, 1);
+  const brake = c.parkingBrake
+    ? 1
+    : clamp(s.speed >= 0 || realControls(c.mode) ? -Math.min(c.left, c.right) : Math.max(c.left, c.right), 0, 1);
   return COAST_DECEL + (MAX_ACCEL - COAST_DECEL) * Math.max(hold, brake);
 }

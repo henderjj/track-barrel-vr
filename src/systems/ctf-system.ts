@@ -93,7 +93,10 @@ export class CtfSystem extends createSystem({}) {
   private readonly at = { x: 0, z: 0, heading: 0, carrying: false, alive: false };
   private readonly pennantAt: (null | { x: number; z: number })[] = [null, null];
   /** Each pennant's place, made once and pointed to by pennantAt while it flies: set every frame. */
-  private readonly pennantPlace = [{ x: 0, z: 0 }, { x: 0, z: 0 }];
+  private readonly pennantPlace = [
+    { x: 0, z: 0 },
+    { x: 0, z: 0 },
+  ];
   /** The carriers' smoke this page has laid: up to this match time, s, and the match's time last frame (a new match starts it again). */
   private smokeTo = -1;
   private matchTime = 0;
@@ -192,7 +195,8 @@ export class CtfSystem extends createSystem({}) {
       // The flag comes down its mast as it is taken, and goes back up if the taker gives up (docs/ctf-zone.md).
       const down = match ? flagDown(s, t, MAST_FLAG_TRAVEL) : 0;
       // Back up at once once it has left its mast: it is hidden till it comes home, and then flies at the top.
-      this.shownDown[t] = flag.at !== 'home' ? 0 : down >= this.shownDown[t] ? down : Math.max(down, this.shownDown[t] - FLAG_RAISE_SPEED * ease);
+      this.shownDown[t] =
+        flag.at !== 'home' ? 0 : down >= this.shownDown[t] ? down : Math.max(down, this.shownDown[t] - FLAG_RAISE_SPEED * ease);
       this.mastFlags[t].position.copy(this.masts[t].position);
       this.mastFlags[t].position.y -= this.shownDown[t];
       // Home (or no match): on the mast, the ring filling with the taker's colour. Carried by an AI tank: on its aerial. Dropped: on a stake where it lies.
@@ -221,7 +225,8 @@ export class CtfSystem extends createSystem({}) {
         stake.visible = true;
         // Its pennant comes down the stake as it is picked up or sent home.
         const target = droppedDown(s, t) * DROP_FLAG_TRAVEL;
-        this.shownDroppedDown[t] = target >= this.shownDroppedDown[t] ? target : Math.max(target, this.shownDroppedDown[t] - FLAG_RAISE_SPEED * ease);
+        this.shownDroppedDown[t] =
+          target >= this.shownDroppedDown[t] ? target : Math.max(target, this.shownDroppedDown[t] - FLAG_RAISE_SPEED * ease);
         d.position.copy(stake.position);
         d.position.y -= this.shownDroppedDown[t];
         d.visible = true;

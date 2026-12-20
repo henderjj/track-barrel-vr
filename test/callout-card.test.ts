@@ -96,7 +96,11 @@ describe('the callout card (F2.6)', () => {
     const distance = Math.hypot(c.x - ex, c.y - ey, c.z - ez);
     expect(distance).toBeGreaterThan(1);
     expect(distance).toBeLessThan(1.35);
-    const driverDistance = Math.hypot(CARDS.driver.x - SEATS.driver.eye[0], CARDS.driver.y - SEATS.driver.eye[1], CARDS.driver.z - SEATS.driver.eye[2]);
+    const driverDistance = Math.hypot(
+      CARDS.driver.x - SEATS.driver.eye[0],
+      CARDS.driver.y - SEATS.driver.eye[1],
+      CARDS.driver.z - SEATS.driver.eye[2],
+    );
     expect(c.height / distance).toBeGreaterThan(0.66 * (CARDS.driver.height / driverDistance));
     // From the eye point the card's near edge is further left than the eyepiece's (5 cm round, 18 cm ahead).
     const cardLeftOf = Math.atan2(ex - (c.x + c.width / 2), ez - c.z);

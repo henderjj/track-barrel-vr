@@ -132,7 +132,11 @@ const side: [number, number] = [0, 0];
  * faces (heading, as the tank's), into `out`: on the road's right half, or
  * slewed off onto the verge if knocked out (but on the bridge).
  */
-export function truckPlace(d: number, alive: boolean, out: { x: number; z: number; heading: number }): { x: number; z: number; heading: number } {
+export function truckPlace(
+  d: number,
+  alive: boolean,
+  out: { x: number; z: number; heading: number },
+): { x: number; z: number; heading: number } {
   convoyPoint(d, road);
   // On the bridge there is no verge: a wreck stays where it stopped, between the parapets.
   const onBridge = Math.abs(d - CONVOY.bridgeD) < CONVOY.bridgeHalf + TRUCK.length / 2;
@@ -174,8 +178,7 @@ export function driveTrucks(s: EscortSnapshot, dt: number, tankD: number): void 
       s.speed[k] = 0;
       continue;
     }
-    const want =
-      ahead < Infinity ? ahead - ESCORT.spacing : s.released ? ESCORT.end + ESCORT.spacing * ESCORT.trucks : tankD - ESCORT.gap;
+    const want = ahead < Infinity ? ahead - ESCORT.spacing : s.released ? ESCORT.end + ESCORT.spacing * ESCORT.trucks : tankD - ESCORT.gap;
     const wish = Math.max(-ESCORT.reverse, Math.min(ESCORT.speed, (want - s.d[k]) * ESCORT.follow));
     const change = ESCORT.accel * dt;
     s.speed[k] += Math.max(-change, Math.min(change, wish - s.speed[k]));
@@ -302,7 +305,10 @@ export function escortDebrief(s: Readonly<EscortSnapshot>): [string, string] {
           ? `Escorting, ${clock(s.time)}, ${trucksLeft(s)} of ${ESCORT.trucks} trucks`
           : 'Convoy off';
   const trucks = lost === 0 ? 'no truck lost' : lost === 1 ? '1 truck lost' : `${lost} trucks lost`;
-  return [head, `${s.killed} of ${s.enemies} enemies out, ${s.truckShots} shots at the trucks, ${trucks}; hit ${s.hits} times, ${s.through} through`];
+  return [
+    head,
+    `${s.killed} of ${s.enemies} enemies out, ${s.truckShots} shots at the trucks, ${trucks}; hit ${s.hits} times, ${s.through} through`,
+  ];
 }
 
 /** One line for the menu. */

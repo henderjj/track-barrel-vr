@@ -72,7 +72,9 @@ export function enemyTankHullParts(wrecked = false): Part[] {
   const wheel = wrecked ? shade(WHEEL, SCORCH) : WHEEL;
   const parts: Part[] = [];
   // The tracks either side round their sprockets, road wheels, rollers and idlers (src/sim/running-gear.ts).
-  parts.push(...runningGearParts(ENEMY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }));
+  parts.push(
+    ...runningGearParts(ENEMY_GEAR, { track, shoe: shade(track, 1.45), wheel, rubber: shade(track, 0.85), steel: shade(wheel, 0.75) }),
+  );
   // The lower hull between the tracks with its sloped nose plates, and the superstructure over the tracks, its top edges bevelled.
   parts.push({ geometry: loft(LOWER_HULL), color: shade(paint, 0.9) });
   parts.push({ geometry: loft(SUPERSTRUCTURE), color: paint });
@@ -103,7 +105,9 @@ export function enemyTankTurretParts(wrecked = false, droop = 0): Part[] {
   });
   const end = TANK_MUZZLE[2];
   const from = 1.43;
-  parts.push(beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.07, shade(paint, 0.8), 8));
+  parts.push(
+    beam([0, y, from], [0, y - Math.sin(droop) * (end - from), from + Math.cos(droop) * (end - from)], 0.07, shade(paint, 0.8), 8),
+  );
   parts.push({
     geometry: new BoxGeometry(0.2, 0.2, 0.3),
     color: shade(paint, 0.6),

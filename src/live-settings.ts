@@ -45,7 +45,15 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     current: (s) => s.bumps,
   },
   // The AI crewmate in the other seat when playing alone (docs/ai-crewmate.md): in the You tab, under Seat.
-  { key: 'aicrew', label: 'AI crewmate', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.aicrew) },
+  {
+    key: 'aicrew',
+    label: 'AI crewmate',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.aicrew),
+  },
   // The drive (F1.16, F1.17): shown in the menu's Driving section.
   {
     key: 'gearbox',
@@ -67,7 +75,15 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => s.engine,
   },
-  { key: 'hud', label: 'Perf HUD (X)', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.hud) },
+  {
+    key: 'hud',
+    label: 'Perf HUD (X)',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.hud),
+  },
   {
     key: 'hz',
     label: 'Frame rate (Hz)',
@@ -114,9 +130,25 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     current: (s) => String(s.lamps),
   },
   // The callout card in each seat (F2.6): also in the Sound and view tab.
-  { key: 'card', label: 'Callout card', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.card) },
+  {
+    key: 'card',
+    label: 'Callout card',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.card),
+  },
   // The hull direction mark in the gunner's sights (F2.4): in the Sights tab.
-  { key: 'hullmark', label: 'Hull in sights', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.hullmark) },
+  {
+    key: 'hullmark',
+    label: 'Hull in sights',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.hullmark),
+  },
   // How the commander's map orders are measured (docs/navigator.md): in the Tank tab's Commander section.
   {
     key: 'mapnav',
@@ -128,10 +160,34 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     current: (s) => s.mapnav,
   },
   // The crew board (F6.5): news floats in front of the player too, as before the board.
-  { key: 'popups', label: 'Pop-ups', options: [['0', 'Off'], ['1', 'On']], current: (s) => onOff(s.popups) },
-  { key: 'fog', label: 'Range fog', options: [['1', 'On'], ['0', 'Off']], current: (s) => onOff(s.fog) },
+  {
+    key: 'popups',
+    label: 'Pop-ups',
+    options: [
+      ['0', 'Off'],
+      ['1', 'On'],
+    ],
+    current: (s) => onOff(s.popups),
+  },
+  {
+    key: 'fog',
+    label: 'Range fog',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.fog),
+  },
   // What Y opens in the tank (docs/game-menu.md): in the Dev menu's Test rigs tab.
-  { key: 'devmenu', label: 'Y opens', options: [['0', 'Field menu'], ['1', 'Dev menu']], current: (s) => onOff(s.devmenu) },
+  {
+    key: 'devmenu',
+    label: 'Y opens',
+    options: [
+      ['0', 'Field menu'],
+      ['1', 'Dev menu'],
+    ],
+    current: (s) => onOff(s.devmenu),
+  },
   {
     key: 'foveation',
     label: 'Foveation',

@@ -430,8 +430,13 @@ export class ThrowablesSystem extends createSystem({}) {
       const p = object.position;
       const q = object.quaternion;
       const pose = this.sample;
-      pose.px = p.x; pose.py = p.y; pose.pz = p.z;
-      pose.qx = q.x; pose.qy = q.y; pose.qz = q.z; pose.qw = q.w;
+      pose.px = p.x;
+      pose.py = p.y;
+      pose.pz = p.z;
+      pose.qx = q.x;
+      pose.qy = q.y;
+      pose.qz = q.z;
+      pose.qw = q.w;
       o.history.push(now, pose, 0);
       let target = 0;
       if (delay > 0 && o.speed > FLYING_SPEED) {
@@ -559,7 +564,11 @@ export class ThrowablesSystem extends createSystem({}) {
           // (measured there, so the frame rate doesn't add to it).
           const first = o.buffer.oldestTime();
           if (o.measureBlend && o.history.sample(first, this.catchOld) >= 0 && o.buffer.sample(first, this.catchNew) >= 0) {
-            const gap = Math.hypot(this.catchOld.px - this.catchNew.px, this.catchOld.py - this.catchNew.py, this.catchOld.pz - this.catchNew.pz);
+            const gap = Math.hypot(
+              this.catchOld.px - this.catchNew.px,
+              this.catchOld.py - this.catchNew.py,
+              this.catchOld.pz - this.catchNew.pz,
+            );
             this.recordHandover(gap);
           }
           o.history.clear();
@@ -605,9 +614,7 @@ export class ThrowablesSystem extends createSystem({}) {
       if (!flying && !hand.down) {
         continue;
       }
-      const d = flying
-        ? segmentDistance(o.prev, o.entity.object3D!.position, hand.pos)
-        : o.entity.object3D!.position.distanceTo(hand.pos);
+      const d = flying ? segmentDistance(o.prev, o.entity.object3D!.position, hand.pos) : o.entity.object3D!.position.distanceTo(hand.pos);
       if (d < (flying ? CATCH_RADIUS : GRAB_REACH) && d < bestDistance) {
         best = o;
         bestDistance = d;
@@ -788,10 +795,20 @@ export class ThrowablesSystem extends createSystem({}) {
         continue;
       }
       const pose = this.packet.pose;
-      pose.px = p.x; pose.py = p.y; pose.pz = p.z;
-      pose.qx = q.x; pose.qy = q.y; pose.qz = q.z; pose.qw = q.w;
-      last.px = p.x; last.py = p.y; last.pz = p.z;
-      last.qx = q.x; last.qy = q.y; last.qz = q.z; last.qw = q.w;
+      pose.px = p.x;
+      pose.py = p.y;
+      pose.pz = p.z;
+      pose.qx = q.x;
+      pose.qy = q.y;
+      pose.qz = q.z;
+      pose.qw = q.w;
+      last.px = p.x;
+      last.py = p.y;
+      last.pz = p.z;
+      last.qx = q.x;
+      last.qy = q.y;
+      last.qz = q.z;
+      last.qw = q.w;
       this.packet.id = o.id;
       this.packet.epoch = state.epoch;
       this.packet.flags = o.heldBy ? 1 : 0;
@@ -858,10 +875,14 @@ export class ThrowablesSystem extends createSystem({}) {
 
 /** Distance from `point` to the segment a–b. */
 function segmentDistance(a: Vector3, b: Vector3, point: Vector3): number {
-  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const abx = b.x - a.x,
+    aby = b.y - a.y,
+    abz = b.z - a.z;
   const len2 = abx * abx + aby * aby + abz * abz;
   let t = len2 > 0 ? ((point.x - a.x) * abx + (point.y - a.y) * aby + (point.z - a.z) * abz) / len2 : 0;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
-  const dx = a.x + abx * t - point.x, dy = a.y + aby * t - point.y, dz = a.z + abz * t - point.z;
+  const dx = a.x + abx * t - point.x,
+    dy = a.y + aby * t - point.y,
+    dz = a.z + abz * t - point.z;
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }

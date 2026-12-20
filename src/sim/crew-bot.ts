@@ -13,14 +13,7 @@
 
 import { type Seat, type SeatId, seatToHull } from './cabin.js';
 import { type LeverSpec, type TwistSpec, type WheelSpec } from './mechanism.js';
-import {
-  BREECH_MOUTH,
-  gunToTurret,
-  LEVER_BLOCKED,
-  leverHandle,
-  SHELL_LENGTH,
-  type Vec3,
-} from './loading.js';
+import { BREECH_MOUTH, gunToTurret, LEVER_BLOCKED, leverHandle, SHELL_LENGTH, type Vec3 } from './loading.js';
 import { MAX_SPEED, MAX_YAW_RATE } from './comfort.js';
 import type { EngineControlId } from './driver-station.js';
 import { CHOKE_COOLANT, CHOKE_HOLD, chokeLevel, type EngineStart, HOT_COOLANT, RESTART_COOLANT, WARM_COOLANT } from './engine.js';
@@ -119,7 +112,22 @@ function wrap(a: number): number {
  * event `crew-call`; the other page shows them on a sign, and the
  * practice crewmate does what they say.
  */
-export const CREW_CALLS = ['advance', 'halt', 'reverse', 'left', 'right', 'route', 'course', 'fire', 'hold', 'on-the-way', 'target', 'ap', 'he', 'smoke'] as const;
+export const CREW_CALLS = [
+  'advance',
+  'halt',
+  'reverse',
+  'left',
+  'right',
+  'route',
+  'course',
+  'fire',
+  'hold',
+  'on-the-way',
+  'target',
+  'ap',
+  'he',
+  'smoke',
+] as const;
 export type CrewCall = (typeof CREW_CALLS)[number];
 
 /** What each call says on the sign. */
@@ -220,7 +228,6 @@ export interface RouteLeg {
  */
 export let ROUTE: readonly RouteLeg[] = [];
 
-
 /** Course legs are this far apart, m, and a through leg is passed this far short of being level with it (so the tank always aims a few metres ahead). */
 const COURSE_STEP = 10;
 const THROUGH_AHEAD = 4;
@@ -283,11 +290,14 @@ function zoneAt(s: number): { kmh: number; step: number } {
   const first = SLALOM_GATES[0].s;
   const last = SLALOM_GATES[SLALOM_GATES.length - 1].s;
   if (s >= first - 24 && s <= last + 12) return { kmh: COURSE_KMH.slalom, step: FINE_STEP };
-  if (s >= northSideAt(HILL.crest) - 10 && s <= westSideAt(COURSE.north + COURSE.tight)) return { kmh: COURSE_KMH.descent, step: COURSE_STEP };
+  if (s >= northSideAt(HILL.crest) - 10 && s <= westSideAt(COURSE.north + COURSE.tight))
+    return { kmh: COURSE_KMH.descent, step: COURSE_STEP };
   if (s >= BRIDGE_SPAN[0] - 25 && s <= BRIDGE_SPAN[1] + 4) return { kmh: COURSE_KMH.bridge, step: FINE_STEP };
-  if (s >= westSideAt(COURSE.south - COURSE.tight) - 10 && s <= southSideAt(COURSE.west + COURSE.tight)) return { kmh: COURSE_KMH.tight, step: COURSE_STEP };
+  if (s >= westSideAt(COURSE.south - COURSE.tight) - 10 && s <= southSideAt(COURSE.west + COURSE.tight))
+    return { kmh: COURSE_KMH.tight, step: COURSE_STEP };
   if (s >= southSideAt(MUD.from) - 20 && s <= southSideAt(MUD.to)) return { kmh: COURSE_KMH.mud, step: COURSE_STEP };
-  if (s >= southSideAt(STREAM.x - STREAM.half - 15) && s <= southSideAt(STREAM.x + STREAM.half)) return { kmh: COURSE_KMH.ford, step: COURSE_STEP };
+  if (s >= southSideAt(STREAM.x - STREAM.half - 15) && s <= southSideAt(STREAM.x + STREAM.half))
+    return { kmh: COURSE_KMH.ford, step: COURSE_STEP };
   return { kmh: Infinity, step: COURSE_STEP };
 }
 
@@ -299,7 +309,7 @@ export function slalomOffset(s: number): number {
     return gates[k].z - COURSE.north;
   };
   if (s <= gates[0].s - 16 || s >= gates[gates.length - 1].s + 12) return 0;
-  const ease = (a: number, b: number, t: number) => a + (b - a) * (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, t)))) / 2;
+  const ease = (a: number, b: number, t: number) => a + ((b - a) * (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, t))))) / 2;
   if (s < gates[0].s) return ease(0, offOf(0), (s - (gates[0].s - 16)) / 16);
   for (let k = 0; k + 1 < gates.length; k++) {
     if (s <= gates[k + 1].s) return ease(offOf(k), offOf(k + 1), (s - gates[k].s) / (gates[k + 1].s - gates[k].s));
@@ -534,7 +544,9 @@ export class BotDriver {
     let z = from.z;
     this.gotoLegs = path.map(([px, pz], k) => {
       const last = k === path.length - 1;
-      const leg: RouteLeg = last ? { x: px, z: pz, kmh: GOTO_KMH, halt: 1 } : { x: px, z: pz, kmh: GOTO_KMH, halt: 0, through: true, heading: headingTo(px - x, pz - z) };
+      const leg: RouteLeg = last
+        ? { x: px, z: pz, kmh: GOTO_KMH, halt: 1 }
+        : { x: px, z: pz, kmh: GOTO_KMH, halt: 0, through: true, heading: headingTo(px - x, pz - z) };
       x = px;
       z = pz;
       return leg;
@@ -800,7 +812,8 @@ export function startTask(
     const choke = chokeLevel(c.choke);
     if (choke === 1 && sinceCaught > CHOKE_HOLD + CHOKE_SPARE) return { kind: 'choke', to: 0.5 };
     if (choke === 0.5 && engine.coolant >= CHOKE_COOLANT) return { kind: 'choke', to: 0 };
-    if (choke < 1 && engine.coolant < WARM_COOLANT && c.throttle < WARM_UP_THROTTLE - 0.05) return { kind: 'throttle', to: WARM_UP_THROTTLE };
+    if (choke < 1 && engine.coolant < WARM_COOLANT && c.throttle < WARM_UP_THROTTLE - 0.05)
+      return { kind: 'throttle', to: WARM_UP_THROTTLE };
     return null;
   }
   // Knocked out (F3.4): no start-up at all, so no starter cranking a dead engine (John, 19 December 2026).
@@ -864,7 +877,13 @@ export function twistForDemand(spec: TwistSpec, demand: number): number {
  * tank (world x and z) that it hasn't
  * hit yet (`done`), or -1. Once it has hit them all it starts again.
  */
-export function chooseTarget(x: number, z: number, faces: readonly { x: number; z: number }[], done: readonly boolean[], reach: number): number {
+export function chooseTarget(
+  x: number,
+  z: number,
+  faces: readonly { x: number; z: number }[],
+  done: readonly boolean[],
+  reach: number,
+): number {
   let best = -1;
   let bestDistance = reach;
   // As aimAt does: the faces stand in the middle tile, so the tank is put there too.

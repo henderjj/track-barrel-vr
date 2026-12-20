@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { hoverBuzz, pointerLook, RETICLE_ANGLE, RETICLE_IDLE, RETICLE_MAX, RETICLE_MIN, RETICLE_PRESSED, reticleRadius } from '../src/sim/menu-pointer.js';
+import {
+  hoverBuzz,
+  pointerLook,
+  RETICLE_ANGLE,
+  RETICLE_IDLE,
+  RETICLE_MAX,
+  RETICLE_MIN,
+  RETICLE_PRESSED,
+  reticleRadius,
+} from '../src/sim/menu-pointer.js';
 
 describe('the controller pointer on the panels', () => {
   const on = { immersive: true, connected: true, rayEnabled: true, activeKind: 'ray', hit: true, panelShown: true } as const;

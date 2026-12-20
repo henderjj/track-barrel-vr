@@ -10,9 +10,29 @@ import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
 import { TWO_FARMS } from '../src/sim/maps/two-farms.js';
 import { CaptureTheFlag, CTF, type CtfShared, defaultCtfSettings, flagHomes, noCtf, parseCtf } from '../src/sim/ctf.js';
-import { crewCue, ctfBoard, ctfClock, cueLine, DROP_MARK, droppedDown, flagDown, RING_MARK, ringFilled, runOnProgress, secondsLeft } from '../src/sim/ctf-zone.js';
+import {
+  crewCue,
+  ctfBoard,
+  ctfClock,
+  cueLine,
+  DROP_MARK,
+  droppedDown,
+  flagDown,
+  RING_MARK,
+  ringFilled,
+  runOnProgress,
+  secondsLeft,
+} from '../src/sim/ctf-zone.js';
 import { AiFight, type FightCrew, MAX_FIGHT, MAX_SIDE } from '../src/sim/tank-ai.js';
-import { mastParts, MAST_FLAG_TRAVEL, ringFillParts, dropRingParts, MARKER_FLAG_VERTICES, FILL_PIECE_VERTICES, dropStakeAt } from '../src/scene-assets/ctf-flag.scene-asset.js';
+import {
+  mastParts,
+  MAST_FLAG_TRAVEL,
+  ringFillParts,
+  dropRingParts,
+  MARKER_FLAG_VERTICES,
+  FILL_PIECE_VERTICES,
+  dropStakeAt,
+} from '../src/scene-assets/ctf-flag.scene-asset.js';
 import { mergeParts } from '../src/scene-assets/lowpoly.js';
 
 beforeAll(() => useMap(TWO_FARMS));
@@ -81,7 +101,8 @@ describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
     expect(rp.count).toBe(12 * MARKER_FLAG_VERTICES);
     for (let k = 0; k < 12; k++) {
       const [sx, sz] = dropStakeAt(k);
-      for (let i = k * MARKER_FLAG_VERTICES; i < (k + 1) * MARKER_FLAG_VERTICES; i++) expect(Math.hypot(rp.getX(i) - sx, rp.getZ(i) - sz)).toBeLessThan(DROP_MARK.length + 0.1);
+      for (let i = k * MARKER_FLAG_VERTICES; i < (k + 1) * MARKER_FLAG_VERTICES; i++)
+        expect(Math.hypot(rp.getX(i) - sx, rp.getZ(i) - sz)).toBeLessThan(DROP_MARK.length + 0.1);
     }
   });
 
