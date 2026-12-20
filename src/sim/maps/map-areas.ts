@@ -115,18 +115,24 @@ export function linesOffset(lines: readonly MapLine[], x: number, z: number, til
     const out = Math.hypot(Math.max(0, b.west - x, x - b.east), Math.max(0, b.north - z, z - b.south));
     if (out > reach) return out;
   }
+  // Squared until the end, indexed and without Math.hypot: the ground's height asks this for every road, so it runs
+  // thousands of times a second, and those made garbage on every line (docs/perf-tools.md).
   let best = Infinity;
-  for (const l of lines) {
-    const [fx, fz] = laneDirection(l, dir);
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    laneDirection(l, dir);
+    const fx = dir[0];
+    const fz = dir[1];
     // From the start, taking the copy nearest the line's middle (a line may be longer than half a tile).
     const half = l.length / 2;
     const dx = wrapBy(x - l.x - fx * half, tile) + fx * half;
     const dz = wrapBy(z - l.z - fz * half, tile) + fz * half;
     const along = Math.min(l.length, Math.max(0, dx * fx + dz * fz));
-    const off = Math.hypot(dx - fx * along, dz - fz * along);
-    best = Math.min(best, off);
+    const ox = dx - fx * along;
+    const oz = dz - fz * along;
+    best = Math.min(best, ox * ox + oz * oz);
   }
-  return best;
+  return Math.sqrt(best);
 }
 
 const near: [number, number] = [0, 0];

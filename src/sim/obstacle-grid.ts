@@ -15,8 +15,12 @@
  * tile; on a finite map the outermost squares also hold anything beyond
  * the edge.
  *
- * Engine-free. The lists it returns are shared and refilled by the next
- * lookup of the same kind: use one before the next.
+ * Engine-free. The lists it fills are shared and refilled by the next
+ * lookup of the same kind: use one before the next. The game's own
+ * lookups use the counted forms (nearCount into NEAR, alongCount into
+ * ALONG), which fill a list that never shrinks: emptying one with
+ * `length = 0` gave its storage back, so every lookup made a new one
+ * (docs/perf-tools.md).
  */
 
 import type { Obstacle } from './maps/map-def.js';
@@ -85,7 +89,7 @@ function indexOf(list: readonly Obstacle[]): ObstacleIndex {
   return index;
 }
 
-/** Gather the obstacles in the squares within `span` squares of (bx, bz) into `out`. */
+/** Gather the obstacles in the squares within `span` squares of (bx, bz) into `out` from `n` on; returns the new count. */
 function gather(
   list: readonly Obstacle[],
   index: ObstacleIndex,
@@ -94,8 +98,9 @@ function gather(
   bz: number,
   span: number,
   out: Obstacle[],
-  once = false,
-): void {
+  n: number,
+  once: boolean,
+): number {
   for (let a = -span; a <= span; a++) {
     for (let b = -span; b <= span; b++) {
       const square = stepBucket(index, bx, a) * index.count + stepBucket(index, bz, b);
@@ -108,40 +113,53 @@ function gather(
         const i = bucket[k];
         if (index.seen[i] === stamp) continue;
         index.seen[i] = stamp;
-        out.push(list[i]);
+        out[n++] = list[i];
       }
     }
   }
+  return n;
 }
 
-const near: Obstacle[] = [];
+/** nearCount's list: its first `count` entries are the last lookup's; the rest are left over from earlier ones. */
+export const NEAR: Obstacle[] = [];
 
-/** The obstacles of `list` that could be within `radius` m of (x, z), into a shared list (no allocation once warm). */
-export function obstaclesNear(list: readonly Obstacle[], x: number, z: number, radius: number): readonly Obstacle[] {
+/** The obstacles of `list` that could be within `radius` m of (x, z), into NEAR; returns how many (no allocation once warm). */
+export function nearCount(list: readonly Obstacle[], x: number, z: number, radius: number): number {
   const index = indexOf(list);
   const stamp = ++index.stamp;
-  near.length = 0;
-  gather(list, index, stamp, bucketOf(index, x), bucketOf(index, z), Math.ceil(radius / BUCKET), near);
-  return near;
+  return gather(list, index, stamp, bucketOf(index, x), bucketOf(index, z), Math.ceil(radius / BUCKET), NEAR, 0, false);
 }
 
-const along: Obstacle[] = [];
+/** nearCount's obstacles as a new list (for tests and tools: it allocates). */
+export function obstaclesNear(list: readonly Obstacle[], x: number, z: number, radius: number): readonly Obstacle[] {
+  return NEAR.slice(0, nearCount(list, x, z, radius));
+}
+
+/** alongCount's list, as NEAR is nearCount's. */
+export const ALONG: Obstacle[] = [];
 
 /**
  * The obstacles of `list` that could touch the line from (ax, az) to (bx,
- * bz), into a shared list: those in the squares round points every half a
+ * bz), into ALONG (returns how many): those in the squares round points every half a
  * square along it, so every point of the line is within half a square of
  * one of them.
  */
-export function obstaclesAlong(list: readonly Obstacle[], ax: number, az: number, bx: number, bz: number): readonly Obstacle[] {
+export function alongCount(list: readonly Obstacle[], ax: number, az: number, bx: number, bz: number): number {
   const index = indexOf(list);
   const stamp = ++index.stamp;
-  along.length = 0;
-  const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (BUCKET / 2)));
+  const dx = bx - ax;
+  const dz = bz - az;
+  const steps = Math.max(1, Math.ceil(Math.sqrt(dx * dx + dz * dz) / (BUCKET / 2)));
   const span = Math.ceil(BUCKET / 2 / BUCKET);
+  let n = 0;
   for (let k = 0; k <= steps; k++) {
     const t = k / steps;
-    gather(list, index, stamp, bucketOf(index, ax + (bx - ax) * t), bucketOf(index, az + (bz - az) * t), span, along, true);
+    n = gather(list, index, stamp, bucketOf(index, ax + dx * t), bucketOf(index, az + dz * t), span, ALONG, n, true);
   }
-  return along;
+  return n;
+}
+
+/** alongCount's obstacles as a new list (for tests and tools: it allocates). */
+export function obstaclesAlong(list: readonly Obstacle[], ax: number, az: number, bx: number, bz: number): readonly Obstacle[] {
+  return ALONG.slice(0, alongCount(list, ax, az, bx, bz));
 }

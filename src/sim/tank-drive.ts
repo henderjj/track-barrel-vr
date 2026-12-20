@@ -69,7 +69,7 @@ import {
   type ThrownSide,
   WATER_DRAG,
 } from './going.js';
-import { obstaclesNear } from './obstacle-grid.js';
+import { NEAR, nearCount } from './obstacle-grid.js';
 import { AHEAD, type Obstacle, obstacleAhead, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
 import { OUTLINE_EXTENT } from './exterior.js';
 
@@ -746,6 +746,13 @@ export const OUTLINE: readonly (readonly [number, number])[] = (() => {
 })();
 /** Furthest an outline point is from the hull's middle, m. */
 const OUTLINE_REACH = Math.max(...OUTLINE.map(([x, z]) => Math.hypot(x, z)));
+/**
+ * The outline's x and z as flat arrays, for the loops that run for every
+ * near obstacle each step: `for (const [hx, hz] of OUTLINE)` there went
+ * through the iterator and made garbage on every point (docs/perf-tools.md).
+ */
+const OUTLINE_X = Float64Array.from(OUTLINE, (p) => p[0]);
+const OUTLINE_Z = Float64Array.from(OUTLINE, (p) => p[1]);
 
 const normal: [number, number] = [0, 0];
 const slowed = { factor: 1, touching: false, closing: 0 };
@@ -767,16 +774,27 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
   const vz = -c * speed;
   // Only obstacles the tank could reach within a couple of seconds.
   const reach = OUTLINE_REACH + Math.abs(speed) * 2 + Math.abs(yawRate) * OUTLINE_REACH * 2 + 0.5;
-  for (const o of obstaclesNear(obstacles, s.x, s.z, reach)) {
+  const count = nearCount(obstacles, s.x, s.z, reach);
+  for (let i = 0; i < count; i++) {
+    const o = NEAR[i];
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
     // Squared, not Math.hypot: this runs for every obstacle in the world each step.
     const far = reach + o.r;
     if (dx * dx + dz * dz > far * far) continue;
-    for (const [hx, hz] of OUTLINE) {
+    // No outline point is nearer the obstacle than the hull's middle less OUTLINE_REACH (a distance changes no faster
+    // than the point moves): one call here spares the outline's when none can be within `reach`.
+    if (obstacleDistance(o, s.x, s.z, normal) - OUTLINE_REACH > reach) continue;
+    for (let k = 0; k < OUTLINE_X.length; k++) {
+      const hx = OUTLINE_X[k];
+      const hz = OUTLINE_Z[k];
       // The point in world space (hull space turned by the heading about +Y), relative to the hull's middle.
       const rx = hx * c + hz * sn;
       const rz = -hx * sn + hz * c;
+      // Past `reach` from the obstacle's bounding circle, so from the obstacle: skip the call (each one boxes its numbers).
+      const ox = rx - dx;
+      const oz = rz - dz;
+      if (ox * ox + oz * oz > far * far) continue;
       const d = obstacleDistance(o, s.x + rx, s.z + rz, normal);
       if (d > reach) continue;
       // The point's velocity: the hull's, plus the turn's (yawRate about +Y moves (rx, rz) along (rz, -rx)).
@@ -815,15 +833,29 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
 function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
   const c = Math.cos(s.heading);
   const sn = Math.sin(s.heading);
-  for (const o of obstaclesNear(obstacles, s.x, s.z, OUTLINE_REACH + 0.5)) {
+  const count = nearCount(obstacles, s.x, s.z, OUTLINE_REACH + 0.5);
+  for (let i = 0; i < count; i++) {
+    const o = NEAR[i];
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
-    if (Math.hypot(dx, dz) > OUTLINE_REACH + o.r + 0.5) continue;
+    const far = OUTLINE_REACH + o.r + 0.5;
+    if (dx * dx + dz * dz > far * far) continue;
+    // As in obstacleFactor: when the hull's middle is OUTLINE_REACH or more off it, no outline point is in it.
+    if (obstacleDistance(o, s.x, s.z, normal) >= OUTLINE_REACH) continue;
     let deepest = 0;
     let nx = 0;
     let nz = 0;
-    for (const [hx, hz] of OUTLINE) {
-      const d = obstacleDistance(o, s.x + hx * c + hz * sn, s.z - hx * sn + hz * c, normal);
+    const r2 = o.r * o.r;
+    for (let k = 0; k < OUTLINE_X.length; k++) {
+      const hx = OUTLINE_X[k];
+      const hz = OUTLINE_Z[k];
+      const rx = hx * c + hz * sn;
+      const rz = -hx * sn + hz * c;
+      // Outside the obstacle's bounding circle, so not in it: skip the call.
+      const ox = rx - dx;
+      const oz = rz - dz;
+      if (ox * ox + oz * oz >= r2) continue;
+      const d = obstacleDistance(o, s.x + rx, s.z + rz, normal);
       if (d < deepest) {
         deepest = d;
         nx = normal[0];

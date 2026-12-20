@@ -52,7 +52,7 @@ import { driveHeight, waterDepth } from './course.js';
 import { onBridgeWay } from './map-bridges.js';
 import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
-import { obstaclesNear } from './obstacle-grid.js';
+import { NEAR, nearCount } from './obstacle-grid.js';
 import { rng } from './random.js';
 import { ENEMY_TANK, type RoutePose } from './enemy-tanks.js';
 import { obstacleDistance, OBSTACLES } from './terrain.js';
@@ -1017,7 +1017,8 @@ export function allyBlocked(x: number, z: number): boolean {
   const map = activeMap();
   if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
   if (onBridgeWay(x, z, ALLY_CLEAR)) return false;
-  for (const o of obstaclesNear(OBSTACLES, x, z, ALLY_CLEAR)) if (obstacleDistance(o, x, z, normal2) < ALLY_CLEAR) return true;
+  const count = nearCount(OBSTACLES, x, z, ALLY_CLEAR);
+  for (let i = 0; i < count; i++) if (obstacleDistance(NEAR[i], x, z, normal2) < ALLY_CLEAR) return true;
   return waterDepth(x, z) > FORDING;
 }
 
@@ -1032,7 +1033,8 @@ export function clearFor(x: number, z: number, h: number): number {
   const sx = -Math.sin(h);
   const sz = -Math.cos(h);
   let clear = 0;
-  for (const d of LOOK_AT) {
+  for (let i = 0; i < LOOK_AT.length; i++) {
+    const d = LOOK_AT[i];
     if (allyBlocked(x + sx * d, z + sz * d)) return clear;
     clear = d;
   }
@@ -1042,7 +1044,8 @@ export function clearFor(x: number, z: number, h: number): number {
 /** The nearest house, wall or rock to (x, z) within `reach`, m (reach if none). */
 export function nearestObstacle(x: number, z: number, reach: number): number {
   let d = reach;
-  for (const o of obstaclesNear(OBSTACLES, x, z, reach)) d = Math.min(d, obstacleDistance(o, x, z, normal2));
+  const count = nearCount(OBSTACLES, x, z, reach);
+  for (let i = 0; i < count; i++) d = Math.min(d, obstacleDistance(NEAR[i], x, z, normal2));
   return d;
 }
 

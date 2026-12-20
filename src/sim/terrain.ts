@@ -127,6 +127,38 @@ export function groundHeight(x: number, z: number): number {
 }
 
 /**
+ * Whether the ground stands above the straight line from (ax, ay, az) by
+ * (dx, dy, dz) at any of the n − 1 points k/n along it (not its ends):
+ * groundHeight's triangles worked out in the loop rather than called for
+ * each point, so a sight line hundreds of metres long boxes its numbers
+ * once rather than at every point (docs/perf-tools.md). Gives exactly what
+ * comparing groundHeight at each point gives (test/terrain.test.ts).
+ */
+export function groundAboveLine(ax: number, ay: number, az: number, dx: number, dy: number, dz: number, n: number): boolean {
+  for (let k = 1; k < n; k++) {
+    const t = k / n;
+    const gx = (ax + dx * t) / CELL;
+    const gz = (az + dz * t) / CELL;
+    const ix = Math.floor(gx);
+    const iz = Math.floor(gz);
+    const u = gx - ix;
+    const v = gz - iz;
+    const h00 = cornerHeight(ix, iz);
+    const h11 = cornerHeight(ix + 1, iz + 1);
+    let h: number;
+    if (u >= v) {
+      const h10 = cornerHeight(ix + 1, iz);
+      h = h00 + u * (h10 - h00) + v * (h11 - h10);
+    } else {
+      const h01 = cornerHeight(ix, iz + 1);
+      h = h00 + v * (h01 - h00) + u * (h11 - h01);
+    }
+    if (h > ay + dy * t) return true;
+  }
+  return false;
+}
+
+/**
  * A map's obstacles, the same on every page and in every realm: its own
  * first, then its random rocks, walls and houses from its seed (each where
  * the map allows and clear of those before it), less any the map takes out
@@ -189,8 +221,10 @@ export function obstacleDistance(o: Obstacle, px: number, pz: number, normal: [n
   // The point relative to the obstacle's nearest copy.
   const dx = wrapTile(px - o.x);
   const dz = wrapTile(pz - o.z);
+  // Math.sqrt rather than Math.hypot here and below: this runs for every outline point against every near obstacle,
+  // and Math.hypot's result is boxed into a new heap number each call (docs/perf-tools.md).
   if (o.kind === 'rock') {
-    const d = Math.hypot(dx, dz);
+    const d = Math.sqrt(dx * dx + dz * dz);
     if (d < 1e-9) {
       normal[0] = 0;
       normal[1] = 1;
@@ -214,7 +248,7 @@ export function obstacleDistance(o: Obstacle, px: number, pz: number, normal: [n
     // Outside: towards the nearest point on the box.
     const ox = Math.max(qx, 0);
     const oz = Math.max(qz, 0);
-    d = Math.hypot(ox, oz);
+    d = Math.sqrt(ox * ox + oz * oz);
     nx = (ox / d) * Math.sign(lx);
     nz = (oz / d) * Math.sign(lz);
   } else if (qx > qz) {
