@@ -22,7 +22,9 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: process.env.NODE_ENV !== 'production',
     target: 'esnext',
-    rolldownOptions: { input: './index.html' },
+    // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
+    // which minifying would otherwise shorten to T1t and the like.
+    rolldownOptions: { input: './index.html', output: { keepNames: true } },
   },
   oxc: { target: 'esnext' },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph

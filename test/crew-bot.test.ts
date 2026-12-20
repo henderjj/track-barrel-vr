@@ -409,6 +409,9 @@ describe('practice crewmate: starting the engine (F1.17)', () => {
 
   it('leaves a hot starter to rest', () => {
     expect(startTask({ running: false, starterHot: true, coolant: 20 }, { battery: true, ignition: true, choke: 1, throttle: 0.3, start: 'full' }, 0)).toBeNull();
+    // Knocked out by a hit, it won't start: the bot leaves the starter alone, whatever the switches.
+    expect(startTask({ running: false, starterHot: false, coolant: 80, knocked: true }, { battery: false, ignition: false, choke: 0, throttle: 0, start: 'full' }, 0)).toEqual({ kind: 'out' });
+    expect(startTask({ running: false, starterHot: false, coolant: 80, knocked: true }, { battery: true, ignition: true, choke: 0, throttle: 0, start: 'starter' }, 0)).toEqual({ kind: 'out' });
   });
 });
 

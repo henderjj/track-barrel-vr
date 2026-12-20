@@ -5,7 +5,7 @@
  */
 
 export const CSV_HEADER =
-  'seconds,hz,fps,frame_ms_avg,frame_ms_p95,frame_ms_max,dropped,cpu_ms_avg,cpu_ms_p95,draw_calls,triangles,heap_mb,rtt_ms,label';
+  'seconds,hz,fps,frame_ms_avg,frame_ms_p95,frame_ms_max,dropped,cpu_ms_avg,cpu_ms_p95,draw_calls,triangles,heap_mb,rtt_ms,gpu_ms_avg,systems_ms,busiest_systems,label';
 
 export interface FrameSample {
   /** Time between this frame and the previous one, ms. */
@@ -14,6 +14,8 @@ export interface FrameSample {
   cpuMs: number;
   drawCalls: number;
   triangles: number;
+  /** The main view's GPU time, ms, or NaN where the browser can't time it (or it isn't being timed). */
+  gpuMs: number;
 }
 
 export class RingBuffer {
@@ -67,6 +69,12 @@ export interface SecondSummary {
   triangles: number;
   heapMb: number;
   rttMs: number;
+  /** NaN where the GPU wasn't timed this second. */
+  gpuAvg: number;
+  /** Every timed system's update() together, ms a frame, NaN when systems weren't timed. */
+  systemsMs: number;
+  /** The busiest systems, "PanelUI 0.31 Units 0.20", or '' when not timed. */
+  busiest: string;
 }
 
 export class PerfRecorder {
@@ -77,13 +85,19 @@ export class PerfRecorder {
   latest: SecondSummary = {
     seconds: 0, hz: 0, fps: 0, frameAvg: 0, frameP95: 0, frameMax: 0, dropped: 0,
     cpuAvg: 0, cpuP95: 0, drawCalls: 0, triangles: 0, heapMb: 0, rttMs: Number.NaN,
+    gpuAvg: Number.NaN, systemsMs: Number.NaN, busiest: '',
   };
   label = '';
   /** Network round trip, set by the network layer. NaN when not connected. */
   rttMs = Number.NaN;
+  /** The system timings' last report, set by the perf HUD before each `record`: NaN and '' when systems aren't timed. */
+  systemsMs = Number.NaN;
+  busiest = '';
 
   private secondIntervals = new Float32Array(512);
   private secondCpu = new Float32Array(512);
+  private secondGpuSum = 0;
+  private secondGpuCount = 0;
   private secondCount = 0;
   private secondStart = -1;
   private lastDrawCalls = 0;
@@ -110,6 +124,10 @@ export class PerfRecorder {
       this.secondIntervals[this.secondCount] = sample.intervalMs;
       this.secondCpu[this.secondCount] = sample.cpuMs;
       this.secondCount++;
+    }
+    if (!Number.isNaN(sample.gpuMs)) {
+      this.secondGpuSum += sample.gpuMs;
+      this.secondGpuCount++;
     }
     if (nowMs - this.secondStart < 1000) {
       return null;
@@ -149,17 +167,25 @@ export class PerfRecorder {
     s.triangles = this.lastTriangles;
     s.heapMb = heapMb;
     s.rttMs = this.rttMs;
+    s.gpuAvg = this.secondGpuCount ? this.secondGpuSum / this.secondGpuCount : Number.NaN;
+    s.systemsMs = this.systemsMs;
+    s.busiest = this.busiest;
     if (this.rows.length < this.maxRows) {
       this.rows.push(
         [
           s.seconds, s.hz, s.fps.toFixed(1), s.frameAvg.toFixed(2), s.frameP95.toFixed(2),
           s.frameMax.toFixed(2), s.dropped, s.cpuAvg.toFixed(2), s.cpuP95.toFixed(2),
           s.drawCalls, s.triangles, Number.isNaN(heapMb) ? '' : heapMb.toFixed(1),
-          Number.isNaN(s.rttMs) ? '' : s.rttMs.toFixed(1), this.label,
+          Number.isNaN(s.rttMs) ? '' : s.rttMs.toFixed(1),
+          Number.isNaN(s.gpuAvg) ? '' : s.gpuAvg.toFixed(2),
+          Number.isNaN(s.systemsMs) ? '' : s.systemsMs.toFixed(2),
+          s.busiest.replace(/,/g, ' '), this.label,
         ].join(','),
       );
     }
     this.secondCount = 0;
+    this.secondGpuSum = 0;
+    this.secondGpuCount = 0;
     this.secondStart = nowMs;
     return s;
   }

@@ -409,12 +409,14 @@ export function trackPoint(x: number, z: number, heading: number, side: number, 
   return out;
 }
 const tp: Vec2 = [0, 0];
+/** Left and right track, made once: these run for every tank every frame. */
+const TRACK_SIDES = [-1, 1] as const;
 
 /** Whether a tank at (x, z) facing `heading` has fallen off the bridge: a track's point over the ditch and not on a tread. */
 export function fellOffBridge(x: number, z: number, heading: number): boolean {
   const near = Math.abs(wrapTile(z - DITCH.z)) < DITCH.half + 6 && Math.abs(wrapTile(x - BRIDGE.x)) < DITCH.to - DITCH.from + 2 * DITCH.fade;
   if (!near) return false;
-  for (const side of [-1, 1]) {
+  for (const side of TRACK_SIDES) {
     for (const back of TRACK_POINTS) {
       trackPoint(x, z, heading, side, back, tp);
       if (inDitch(tp[0], tp[1]) && !onTread(tp[0], tp[1])) return true;
@@ -430,7 +432,7 @@ export function goingUnder(x: number, z: number, heading: number, out: Vec2): Ve
   // Off the course only a map's own water (a ford, F5.21) is anything but firm.
   if (outsideCourse(x, z) && MAP_WATERS.length === 0) return out;
   const share = 1 / (2 * TRACK_POINTS.length);
-  for (const side of [-1, 1]) {
+  for (const side of TRACK_SIDES) {
     for (const back of TRACK_POINTS) {
       trackPoint(x, z, heading, side, back, tp);
       const g = goingAt(tp[0], tp[1]);

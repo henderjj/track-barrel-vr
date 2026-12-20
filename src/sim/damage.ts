@@ -266,6 +266,30 @@ export function repair(s: DamageState): void {
   s.v = v + 1;
 }
 
+/**
+ * Capture the flag with the crew's engine (or the whole tank) knocked out:
+ * a new tank is on its way (docs/ctf.md "Disabled"), so nothing tells the
+ * crew it stalled or how to start it again: no driver's stall or starter
+ * signs, no "start her up" from the commander (John, 19 December 2026).
+ */
+export function quietEngineSigns(d: Readonly<Pick<DamageState, 'engine' | 'out'>>, ctfOn: boolean): boolean {
+  return ctfOn && (d.out || d.engine >= 2);
+}
+
+/**
+ * Whether the damage notes say what a change did in capture the flag, where
+ * the game's own news has it already (ctfNews in src/sim/ctf.ts): a
+ * knock-out (it says a new tank is coming, not Repair, and not "Bail out!"
+ * as well), and the repair of a tank that was disabled or knocked out (the
+ * new tank, or the clock stopped by a Repair: "New tank: back in the
+ * fight"). Elsewhere every note is said.
+ */
+export function damageNoteSaid(note: 'knocked-out' | 'repaired', was: Readonly<Pick<DamageState, 'engine' | 'out' | 'immobile'>>, ctfOn: boolean): boolean {
+  if (!ctfOn) return true;
+  if (note === 'knocked-out') return false;
+  return !(was.out || was.engine >= 2 || was.immobile !== '');
+}
+
 const EFFECT_WORDS: Readonly<Record<DamageEffect, string>> = {
   engine: 'engine hit',
   'left-track': 'left track broken',

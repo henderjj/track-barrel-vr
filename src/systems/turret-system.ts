@@ -436,13 +436,16 @@ export class TurretSystem extends createSystem({}) {
       input.traverse = 0;
     }
     // The power traverse's motor knocked out by a hit (F3.4) turns nothing, as with the engine stopped.
-    const knocked = damageState().traverse;
+    const damage = damageState();
+    const knocked = damage.traverse;
     const rpm = knocked ? 0 : engineRpm();
     // With the engine stopped (F1.17) the power grip does nothing: say so once, until it runs again.
     if (rpm >= POWER_TRAVERSE_MIN_RPM) this.toldNoPower = false;
     else if (Math.abs(input.traverse) > 0.3 && !this.toldNoPower && !ride.active) {
       this.toldNoPower = true;
-      this.say('No power traverse', [knocked ? 'Its motor is knocked out by a hit' : 'The engine is stopped: the driver starts it', 'The hand crank still turns the turret']);
+      // The engine knocked out by a hit won't start again: don't send the driver to the starter.
+      const why = knocked ? 'Its motor is knocked out by a hit' : damage.engine >= 2 ? 'The engine is knocked out by a hit' : 'The engine is stopped: the driver starts it';
+      this.say('No power traverse', [why, 'The hand crank still turns the turret']);
     }
     // The Practice shortcut's turn (F2.3) gives way to the gunner's hands and to a test's traverse.
     if (this.slewTarget !== null && (this.grip.anyHeld || this.crankWheel.anyHeld || o?.traverse !== undefined || ride.active)) this.slewTarget = null;

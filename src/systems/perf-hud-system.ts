@@ -8,7 +8,10 @@ import {
   SRGBColorSpace,
   VisibilityState,
 } from '@iwsdk/core';
+import { BenchRun, benchHudLines, benchLine } from '../perf/bench.js';
+import { GpuTimer } from '../perf/gpu-timer.js';
 import { PerfRecorder } from '../perf/perf-recorder.js';
+import { SystemTimings } from '../perf/system-timings.js';
 import { changeSetting, LIVE_ITEMS, onSettingChange } from '../live-settings.js';
 import { settings } from '../settings.js';
 import { estimateRefreshHz } from '../perf/refresh-rate.js';
@@ -25,8 +28,96 @@ import { sightSummary } from './sight-system.js';
 /** Shared recorder: the network layer writes `rttMs`, tests read `csv()`. */
 export const perf = new PerfRecorder();
 
+/** Each system's update() time (docs/perf-tools.md): timed while the HUD shows or a benchmark runs. */
+export const systemTimings = new SystemTimings();
+
+/** The benchmark (docs/perf-tools.md): Dev menu → Practice → Benchmark, or `__perf.bench(name)`. */
+export const bench = new BenchRun(systemTimings);
+
+/** A scene the benchmark can set up: `setup` starts it, `waiting` is true while it is still getting ready (a map switch). */
+export interface BenchScene {
+  setup: () => void;
+  waiting: () => boolean;
+}
+
+/** The benchmark's scenes by name, filled by the game menu, which owns the modes' start buttons. */
+export const benchScenes = new Map<string, BenchScene>();
+
+/** Where a finished benchmark's line is kept, newest last, so it survives leaving VR. */
+const BENCH_KEY = 'track-barrel.bench';
+/** Results kept. */
+const BENCH_KEPT = 20;
+/** How long the HUD stays up after a benchmark ends, to read its result, ms. */
+const BENCH_SHOW_MS = 20000;
+/** Busiest systems on the HUD and in the CSV. */
+const TOP_SYSTEMS = 4;
+
+let benchScene: BenchScene | null = null;
+let benchLabel = '';
+
+/**
+ * Start benchmark `name` (a scene in `benchScenes`, or 'here' for the scene
+ * as it is): sets the scene up, settles `settleS`, measures `runS`. Returns
+ * false for an unknown name.
+ */
+export function startBench(name: string, settleS?: number, runS?: number): boolean {
+  const scene = name === 'here' ? null : benchScenes.get(name);
+  if (name !== 'here' && !scene) return false;
+  benchScene = scene ?? null;
+  scene?.setup();
+  if (!bench.busy) benchLabel = perf.label;
+  perf.label = `bench ${name}`;
+  bench.begin(name, performance.now(), settleS, runS);
+  return true;
+}
+
+/** The benchmark's state for the menu: '' when none has run. */
+export function benchStatus(): string {
+  return bench.status(performance.now());
+}
+
+/** The results kept from earlier runs, oldest first. */
+export function benchHistory(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BENCH_KEY) ?? '[]') as unknown;
+    return Array.isArray(saved) ? saved.filter((l): l is string => typeof l === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function keepBenchLine(line: string): void {
+  try {
+    localStorage.setItem(BENCH_KEY, JSON.stringify([...benchHistory(), line].slice(-BENCH_KEPT)));
+  } catch {
+    // Storage full or blocked: the line is still in the console and on the HUD.
+  }
+}
+
+/**
+ * Time every registered system's update() into `systemTimings` (call once,
+ * after the last registration). Each update is wrapped; while timing is off
+ * the wrapper costs one test.
+ */
+export function timeSystems(world: { getSystems(): { update(delta: number, time: number): void }[] }): void {
+  for (const system of world.getSystems()) {
+    const slot = systemTimings.register(system.constructor.name);
+    if (slot < 0) continue;
+    const update = system.update.bind(system);
+    system.update = (delta: number, time: number): void => {
+      if (!systemTimings.on) {
+        update(delta, time);
+        return;
+      }
+      const start = performance.now();
+      update(delta, time);
+      systemTimings.add(slot, performance.now() - start);
+    };
+  }
+}
+
 const CANVAS_W = 512;
-const CANVAS_H = 400;
+const CANVAS_H = 550;
 const HUD_REFRESH_MS = 250;
 /** Recent frames used to measure the refresh rate when the runtime doesn't report it. */
 const MEASURE_FRAMES = 90;
@@ -37,6 +128,13 @@ interface PerfWindow {
     csv: () => string;
     download: () => void;
     setLabel: (label: string) => void;
+    /** Start a benchmark (see startBench); settle and run seconds shortened for tests. */
+    bench: (name: string, settleS?: number, runS?: number) => boolean;
+    benchState: () => { phase: string; status: string; result: unknown; history: string[] };
+    /** The busiest systems as last reported, and every timed system's total, ms a frame. */
+    systems: () => { on: boolean; total: number; top: { name: string; ms: number }[]; count: number };
+    /** The main view's latest GPU time, ms (NaN where it can't be timed). */
+    gpuMs: () => number;
   };
 }
 
@@ -62,7 +160,13 @@ export class PerfHudSystem extends createSystem({}) {
   private lastHudDraw = 0;
   private lastLog = 0;
   private visible = settings.hud;
-  private sample = { intervalMs: 0, cpuMs: 0, drawCalls: 0, triangles: 0 };
+  private sample = { intervalMs: 0, cpuMs: 0, drawCalls: 0, triangles: 0, gpuMs: Number.NaN };
+  /** The main view's GPU time, where the browser offers timer queries. */
+  private gpu: GpuTimer | null = null;
+  /** Whether this frame's main view is being timed (the HUD showing or a benchmark running). */
+  private gpuOn = false;
+  private lastSystemsReport = 0;
+  private benchEndedAt = -Infinity;
   private measureScratch = new Float32Array(MEASURE_FRAMES);
   private immersiveFrames = 0;
 
@@ -88,9 +192,18 @@ export class PerfHudSystem extends createSystem({}) {
     });
 
     const renderer = this.renderer;
+    const gl = renderer.getContext();
+    if (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext) {
+      this.gpu = new GpuTimer(gl);
+      this.cleanupFuncs.push(() => this.gpu?.dispose());
+    }
     const render = renderer.render.bind(renderer);
     renderer.render = (scene, camera) => {
+      // The gunsight and periscopes render their views with XR turned off (scope-lens.ts, renderScope), timed on their own.
+      const main = renderer.xr.enabled;
+      if (main && this.gpuOn) this.gpu?.begin();
       render(scene, camera);
+      if (main && this.gpuOn) this.gpu?.end();
       this.renderEnd = performance.now();
     };
 
@@ -142,18 +255,38 @@ export class PerfHudSystem extends createSystem({}) {
       setLabel: (label: string) => {
         perf.label = label.replace(/[,\n]/g, ' ');
       },
+      bench: (name, settleS, runS) => startBench(name, settleS, runS),
+      benchState: () => ({ phase: bench.phase, status: benchStatus(), result: bench.result, history: benchHistory() }),
+      systems: () => ({
+        on: systemTimings.on,
+        total: systemTimings.latestTotal,
+        top: systemTimings.latestTop.map((c) => ({ ...c })),
+        count: systemTimings.names.length,
+      }),
+      gpuMs: () => this.gpu?.ms ?? Number.NaN,
     };
   }
 
   update(): void {
     const now = performance.now();
+    // The frame before this one is over: every system has run and the view is drawn.
+    systemTimings.endFrame();
+    this.gpu?.poll();
     if (this.lastFrameStart > 0) {
       const info = this.renderer.info.render;
       this.sample.intervalMs = now - this.lastFrameStart;
       this.sample.cpuMs = Math.max(0, this.renderEnd - this.frameStart);
       this.sample.drawCalls = info.calls;
       this.sample.triangles = info.triangles;
+      this.sample.gpuMs = this.gpuOn && this.gpu ? this.gpu.ms : Number.NaN;
       const hz = budgetHz(!!this.world.session);
+      if (now - this.lastSystemsReport >= 1000) {
+        this.lastSystemsReport = now;
+        systemTimings.report(TOP_SYSTEMS);
+      }
+      perf.systemsMs = systemTimings.on ? systemTimings.latestTotal : Number.NaN;
+      perf.busiest = systemTimings.on ? systemTimings.latestText : '';
+      if (bench.busy && bench.frame(now, this.sample, hz, benchScene?.waiting() ?? false)) this.benchDone(now);
       const summary = perf.record(now, this.sample, hz, heapMb());
       if (summary && this.world.session && frameRateInfo.actual === null) {
         this.measureRefresh();
@@ -178,12 +311,16 @@ export class PerfHudSystem extends createSystem({}) {
       this.immersiveFrames = 0;
     }
 
+    // A benchmark shows the HUD while it runs and for a while after, to read its result.
+    const shown = this.visible || bench.busy || now - this.benchEndedAt < BENCH_SHOW_MS;
+    systemTimings.on = shown;
+    this.gpuOn = shown;
     const immersive = this.world.visibilityState.peek() !== VisibilityState.NonImmersive;
-    this.panel.visible = this.visible && immersive;
+    this.panel.visible = shown && immersive;
     if (this.overlay) {
-      this.overlay.style.display = this.visible && !immersive ? 'block' : 'none';
+      this.overlay.style.display = shown && !immersive ? 'block' : 'none';
     }
-    if (this.visible && now - this.lastHudDraw > HUD_REFRESH_MS) {
+    if (shown && now - this.lastHudDraw > HUD_REFRESH_MS) {
       this.lastHudDraw = now;
       if (immersive) {
         this.drawCanvas();
@@ -191,6 +328,17 @@ export class PerfHudSystem extends createSystem({}) {
         this.drawOverlay();
       }
     }
+  }
+
+  /** A benchmark has finished: its line goes to the console and storage, the perf log's label back. */
+  private benchDone(now: number): void {
+    this.benchEndedAt = now;
+    perf.label = benchLabel;
+    benchScene = null;
+    if (!bench.result) return;
+    const line = benchLine(bench.result);
+    console.info(`[Perf] ${line}`);
+    keepBenchLine(`${new Date().toISOString()} ${line}`);
   }
 
   /** Once a second while immersive: the refresh rate from the last frames in the session. */
@@ -282,6 +430,15 @@ export class PerfHudSystem extends createSystem({}) {
     this.ctx.font = '17px monospace';
     this.ctx.fillStyle = '#cbd5e1';
     this.ctx.fillText(scopeSummary(performance.now()), 10, graphTop + graphH + 262);
+    // The main view's GPU time and the systems' CPU time (docs/perf-tools.md), then the busiest systems.
+    this.ctx.fillStyle = '#e8eef5';
+    this.ctx.fillText(`gpu ${msText(s.gpuAvg)} ms  systems ${msText(s.systemsMs)} ms`, 10, graphTop + graphH + 288);
+    this.ctx.font = '15px monospace';
+    this.ctx.fillText(s.busiest || '-', 10, graphTop + graphH + 312);
+    const benchText = benchHudLines(bench, performance.now());
+    this.ctx.font = '16px monospace';
+    this.ctx.fillStyle = '#fde68a';
+    for (let i = 0; i < benchText.length; i++) this.ctx.fillText(benchText[i], 10, graphTop + graphH + 338 + i * 22);
     this.texture.needsUpdate = true;
   }
 
@@ -305,9 +462,16 @@ export class PerfHudSystem extends createSystem({}) {
     this.overlayText.textContent =
       `${s.fps.toFixed(1)} fps  frame ${s.frameAvg.toFixed(1)}/${s.frameP95.toFixed(1)} ms\n` +
       `cpu ${s.cpuAvg.toFixed(2)} ms  calls ${s.drawCalls}  tris ${(s.triangles / 1000).toFixed(0)}k\n` +
-      `rtt ${Number.isNaN(s.rttMs) ? '-' : s.rttMs.toFixed(0) + ' ms'}\n` +
+      `rtt ${Number.isNaN(s.rttMs) ? '-' : s.rttMs.toFixed(0) + ' ms'}  gpu ${msText(s.gpuAvg)} ms  systems ${msText(s.systemsMs)} ms\n` +
+      `${s.busiest || '-'}\n` +
+      benchHudLines(bench, performance.now()).map((l) => `${l}\n`).join('') +
       `${scopeSummary(performance.now())}  [H] hide  `;
   }
+}
+
+/** Milliseconds for the HUD: "1.23", or "-" when not measured. */
+function msText(ms: number): string {
+  return Number.isNaN(ms) ? '-' : ms.toFixed(2);
 }
 
 /** An eye height for the HUD: "1.62", or "-" before it's known. */

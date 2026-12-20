@@ -45,8 +45,10 @@ import { audioStatus, playEachSound, playSoundTour } from './tank-audio-system.j
 import { hideLeverTest, showLeverTest } from './lever-system.js';
 import { hideMechanismBench, showMechanismBench } from './mechanism-bench-system.js';
 import { startScreen } from './start-screen-system.js';
-import { goToMap, mapShown, mapStatus, mapSwitching } from './map-system.js';
-import { MAPS } from '../sim/maps/map-list.js';
+import { goToMap, mapShown, mapStatus, mapSwitching, stopModesNow } from './map-system.js';
+import { DEFAULT_MAP, MAPS } from '../sim/maps/map-list.js';
+import { benchScenes, benchStatus, startBench } from './perf-hud-system.js';
+import { BENCH_RUN_S, BENCH_SETTLE_S } from '../perf/bench.js';
 import { crewCallStatus, sendCrewCall } from './crew-bot-system.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import { AMMO_KINDS, RACK_CHOICES } from '../sim/ammo.js';
@@ -233,6 +235,9 @@ interface PracticeShortcuts {
   sitIn(seat: string): void;
 }
 
+/** The Benchmark row's line before a run (docs/perf-tools.md). */
+const BENCH_HINT = `Measures ${BENCH_RUN_S} s after ${BENCH_SETTLE_S} s to settle; the result shows on the wrist HUD.`;
+
 /** Whether the game menu is open, for the systems that stand aside while it is. */
 export const gameMenu = { open: false };
 
@@ -385,6 +390,23 @@ export class GameMenuSystem extends createSystem({}) {
       resetTank();
       this.render();
     });
+    // The benchmark (docs/perf-tools.md): each scene as its own button sets it up; the HUD shows the run and its result.
+    benchScenes.set('range', {
+      setup: () => {
+        stopModesNow();
+        goToMap(DEFAULT_MAP.id);
+      },
+      waiting: mapSwitching,
+    });
+    benchScenes.set('battle', { setup: () => startScenario(TROOP_SIZE), waiting: mapSwitching });
+    benchScenes.set('flag', { setup: () => startCtf(), waiting: mapSwitching });
+    for (const name of ['here', 'range', 'battle', 'flag']) {
+      ui.on(`menu-bench-${name}`, () => {
+        this.setOpen(false);
+        stopRide();
+        startBench(name);
+      });
+    }
     practice.upTheRange = () => {
       // Either seat gets something out of this, so it leaves the seats alone.
       this.setOpen(false);
@@ -954,6 +976,7 @@ export class GameMenuSystem extends createSystem({}) {
       this.ui?.setText('menu-run-status', runStatus());
       this.renderTraining();
       this.ui?.setText('menu-map-status', mapStatus());
+      this.ui?.setText('menu-bench-status', benchStatus() || BENCH_HINT);
       this.ui?.setText('menu-course-status', courseStatus());
       this.ui?.setText('menu-race-status', raceStatus());
       this.showPracticeNews();
@@ -1081,6 +1104,7 @@ export class GameMenuSystem extends createSystem({}) {
     ui.setText('menu-ambush-start', shownAmbush().phase === 'on' ? 'Restart' : 'Start');
     ui.setText('menu-run-status', runStatus());
     ui.setText('menu-map-status', mapStatus());
+    ui.setText('menu-bench-status', benchStatus() || BENCH_HINT);
     const run = shownRun();
     ui.setText('menu-run-start', run.phase === 'running' && run.mode === 'range' ? 'Restart' : 'Start');
     ui.setText('menu-course-status', courseStatus());
