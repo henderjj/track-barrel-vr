@@ -6270,6 +6270,20 @@ async function frameRateChecks() {
   const rows = evalInApp('window.__perf.recorder.rows.length');
   check('Perf CSV is recording', rows > 2, `${rows - 1} rows`);
 
+  // 7b. The benchmark (docs/perf-tools.md): a short run of the scene as it is,
+  //     its result naming the busiest systems, and the HUD's systems line.
+  check('Benchmark starts here', evalInApp("window.__perf.bench('here', 0.5, 3)") === true);
+  await waitFor('the benchmark to finish', () => evalInApp('window.__perf.benchState().phase') === 'done', 60000);
+  const benchRun = evalInApp('window.__perf.benchState()');
+  const benchResult = benchRun.result ?? {};
+  check(
+    'The benchmark measures frames and names the busiest systems',
+    benchResult.frames > 0 && benchResult.top?.length > 0 && benchResult.systemsMs > 0 && benchRun.history.length > 0,
+    benchRun.status,
+  );
+  const timed = evalInApp('window.__perf.systems()');
+  check('Every system is timed for the HUD', timed.count > 50 && timed.top.length > 0, `${timed.count} systems; ${timed.top.map((c) => c.name).join(', ')}`);
+
   // 8. A runtime without the frame-rate API (desktop browsers over Link may
   //    lack it): the game skips the request and measures the rate instead.
   iwsdk(['xr', 'exit'], {});

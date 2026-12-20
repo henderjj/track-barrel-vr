@@ -1,6 +1,7 @@
 import { PhysicsSystem, World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { preferHighPerformanceGpu } from './gpu-preference.js';
+import { patchPanelUiScan } from './systems/panel-ui-scan.js';
 import { settings } from './settings.js';
 import { useMap } from './sim/maps/active-map.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
@@ -31,7 +32,7 @@ import { MenuPointerSystem } from './systems/menu-pointer-system.js';
 import { MechanismSystem } from './systems/mechanism-system.js';
 import { NetSystem } from './systems/net-system.js';
 import { OwnHandsSystem } from './systems/own-hands-system.js';
-import { PerfHudSystem } from './systems/perf-hud-system.js';
+import { PerfHudSystem, timeSystems } from './systems/perf-hud-system.js';
 import { PeriscopeSystem } from './systems/periscope-system.js';
 import { PlatformSystem } from './systems/platform-system.js';
 import { PlayStatsSystem } from './systems/play-stats-system.js';
@@ -185,6 +186,10 @@ World.create(
   // The controller pointer's beam and reticle on the panels (docs/menu-pointer.md): after the panels have opened, closed or moved this frame.
   world.registerSystem(MenuPointerSystem);
   world.registerSystem(PlatformSystem);
+  // IWSDK's panel UI system walks the whole scene every frame to find its documents; this keeps a list (docs/perf-tools.md).
+  patchPanelUiScan(world);
+  // Last, once every system is registered: time each one's update() for the perf HUD and the benchmark (docs/perf-tools.md).
+  timeSystems(world);
   // Handles for the automated XR tests.
   (window as unknown as { __debug: unknown }).__debug = { world, PhysicsSystem };
 });

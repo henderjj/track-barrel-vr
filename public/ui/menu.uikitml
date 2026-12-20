@@ -803,6 +803,16 @@
               <Button id="menu-race-ready-1" class="choice" size="sm" variant="secondary">Ready line 2</Button>
             </div>
           </div>
+          <div class="setting">
+            <div class="label">Benchmark</div>
+            <div class="choices">
+              <Button id="menu-bench-here" class="choice" size="sm" variant="secondary">Here</Button>
+              <Button id="menu-bench-range" class="choice" size="sm" variant="secondary">Range</Button>
+              <Button id="menu-bench-battle" class="choice" size="sm" variant="secondary">Battle</Button>
+              <Button id="menu-bench-flag" class="choice" size="sm" variant="secondary">Flag</Button>
+            </div>
+          </div>
+          <div id="menu-bench-status" class="hint">Benchmark</div>
         </div>
         <div class="section">
           <div id="menu-map-status" class="hint" style="display: none">Map</div>
