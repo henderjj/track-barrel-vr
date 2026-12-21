@@ -3992,7 +3992,9 @@ async function aiCrewChecks(browser) {
       const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
       return g.loads >= 1 ? g : null;
     },
-    30000,
+    // Its first load (climbing in, the rack, the breech) takes 21-31 s on CI runners (December 2026 logs), so 30 s
+    // failed about one run in three; the check is that it loads at all with the engine off, not how fast.
+    60000,
   ).catch(() => null);
   await me.page.waitForTimeout(1000);
   const engineOff = await me.page.evaluate(
