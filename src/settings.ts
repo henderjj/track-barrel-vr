@@ -155,6 +155,10 @@ export interface Settings {
    * game menu's Sights tab changes it at once.
    */
   hullmark: boolean;
+  /** The sun (docs/sun.md): one directional light outside, the sky's light turned down beside it. On by default; Off draws the sky's light alone, as before. */
+  sun: boolean;
+  /** Soft blob shadows under the tanks, trucks and guns (docs/sun.md). On by default. */
+  blobs: boolean;
   /**
    * How the commander's map orders are measured (docs/navigator.md, John
    * 2026-12-01): `easy` (the default), one touch on the goal, measured from
@@ -234,6 +238,8 @@ export const DEFAULT_SETTINGS: Settings = {
   bake: true,
   card: true,
   hullmark: true,
+  sun: true,
+  blobs: true,
   mapnav: 'easy',
   popups: false,
   boardRanges: true,
@@ -305,6 +311,8 @@ export function parseSettings(search: string): Settings {
     bake: bool(params, 'bake', d.bake),
     card: bool(params, 'card', d.card),
     hullmark: bool(params, 'hullmark', d.hullmark),
+    sun: bool(params, 'sun', d.sun),
+    blobs: bool(params, 'blobs', d.blobs),
     mapnav: (MAP_NAVS as readonly string[]).includes(params.get('mapnav') ?? '') ? (params.get('mapnav') as MapNav) : d.mapnav,
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),

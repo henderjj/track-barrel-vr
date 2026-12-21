@@ -25,6 +25,7 @@ import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
+import type { SunLook } from '../sun.js';
 
 /**
  * What an obstacle is: a rock, a wall or a house, drawn as one; or the edge
@@ -355,6 +356,8 @@ export interface MapLook {
   light: { sky: Rgba; equator: Rgba; ground: Rgba };
   /** The fog: its colour (0xrrggbb), where it starts and where it hides everything, m. */
   fog: { color: number; near: number; far: number };
+  /** The sun (docs/sun.md): one directional light, and the sky's light turned down beside it. */
+  sun: SunLook;
 }
 
 /**
