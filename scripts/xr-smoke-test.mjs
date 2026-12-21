@@ -3185,8 +3185,10 @@ async function theRangeRun() {
   // The page notes the run, the sign, the clocks and the tank the first time it sees the countdown: on a slow
   // runner the ray click and each call to the page take long enough for the 3 s countdown to be over before
   // the test could look.
+  // No run on: the run clocks are hidden (John, 21 December 2026: test panels only while their test is on).
+  const clocksBefore = evalInApp('window.__rangeRun.clocksShown()');
   const read =
-    '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), tank: window.__drive.state() })';
+    '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), shown: window.__rangeRun.clocksShown(), board: window.__loading.state().boardShown, tank: window.__drive.state() })';
   evalInApp(`(() => {
     window.__countdownSeen = null;
     const id = setInterval(() => {
@@ -3200,7 +3202,7 @@ async function theRangeRun() {
   })()`);
   await menuClick('menu-run-start');
   const seen = await waitFor('the countdown', () => evalInApp('window.__countdownSeen'), 8000).catch(() => evalInApp(read));
-  const { r: counting, sign, clocks, tank } = seen;
+  const { r: counting, sign, clocks, shown, board, tank } = seen;
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-run-countdown.png'], {});
   check(
     'Practice → Range run → Start parks the tank at the start and counts down on a sign and the run clock',
@@ -3210,6 +3212,11 @@ async function theRangeRun() {
       clocks[0] === 'Get ready' &&
       Math.hypot(tank.x, tank.z) < 0.5,
     `clock ${counting.clock.toFixed(1)} s, sign "${sign}", clock board "${clocks.join(' | ')}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`,
+  );
+  check(
+    'The run clocks and the loading board are hidden with no run on, and show once the run starts',
+    !clocksBefore.some(Boolean) && shown.every(Boolean) && board === true,
+    `before ${clocksBefore.join('/')}, during clocks ${shown?.join('/')}, loading board ${board}`,
   );
   const going = await waitFor(
     'the clock to run',
@@ -3343,10 +3350,11 @@ async function theRangeRun() {
     4000,
   ).catch(() => run());
   await menuButtonPress();
+  const after = evalInApp('({ clocks: window.__rangeRun.clocksShown(), board: window.__loading.state().boardShown })');
   check(
-    'Stop ends the run and takes the flags down',
-    stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean),
-    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}`,
+    'Stop ends the run, takes the flags down and hides the run clocks and the loading board',
+    stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean) && !after.clocks.some(Boolean) && !after.board,
+    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}, clocks ${after.clocks.join('/')}, loading board ${after.board}`,
   );
   evalInApp("(window.__loading.reset(), window.__turret.forward(), window.__drive.reset(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});

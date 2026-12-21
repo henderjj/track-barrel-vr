@@ -740,6 +740,17 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('with the loading board and the run clocks shown (their backings are their own meshes, shown only while a test is on)', async () => {
+    const run = await import('../src/scene-assets/range-run.scene-asset.js');
+    const hull = cabin.createHull();
+    hull.add(run.createClockBacking('driver'));
+    const turret = turretWith(0, 0, 0);
+    turret.add(loading.createBoardBacking(), run.createClockBacking('gunner'));
+    turret.updateMatrixWorld(true);
+    hull.updateMatrixWorld(true);
+    expectNone([hull, turret], CABIN_GAP);
+  });
+
   it('on a shell of each round (F3.1) and a casing', () => {
     for (const kind of AMMO_KINDS) expectNone([loading.createShell(0, kind)], CABIN_GAP);
     expectNone([loading.createCasing(0)], CABIN_GAP);
