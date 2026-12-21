@@ -115,6 +115,12 @@ export interface BrainTank {
   team: 0 | 1;
   /** Driven by the AI (false: the players' tank, which the brain counts but can't order). */
   ai: boolean;
+  /**
+   * The players' tank with the AI crewmate driving it and no order of the
+   * commander's on it (docs/ai-driver-jobs.md): the brain gives it jobs as
+   * it does an AI tank's, and the crewmate drives them.
+   */
+  jobs?: boolean;
   present: boolean;
   alive: boolean;
   immobile: boolean;
@@ -298,7 +304,7 @@ export class TeamBrain {
     // Who is fighting, and where the team's forward line is (its tanks' furthest from home).
     let ahead = 0;
     for (const t of tanks) {
-      if (t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
+      if (t.team !== this.team || !t.present || !t.alive || !takesJobs(t)) continue;
       ahead = Math.max(ahead, along(t.x, t.z, home, away));
     }
     const crewTank = crew >= 0 ? tanks[crew] : null;
@@ -312,7 +318,7 @@ export class TeamBrain {
     let n = 0;
     for (let i = 0; i < tanks.length && n < this.order.length; i++) {
       const t = tanks[i];
-      if (t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
+      if (t.team !== this.team || !t.present || !t.alive || !takesJobs(t)) continue;
       this.order[n] = i;
       this.score[n] = along(t.x, t.z, home, away) - (t.job.kind === 'hold' ? TEAM_AI.keepHold : 0);
       n++;
@@ -439,7 +445,7 @@ export class TeamBrain {
       const t = tanks[i];
       if (t.team !== own || !t.present || !t.alive) continue;
       size++;
-      if (!t.ai) {
+      if (!takesJobs(t)) {
         given[i] = 1;
         continue;
       }
@@ -518,7 +524,7 @@ export class TeamBrain {
     // Personalities: every defender left defends; every hunter left goes after the nearest enemy tank its team knows of.
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
-      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai) continue;
+      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t)) continue;
       if (t.persona === 'defender') {
         if (defending >= cap) continue;
         defending++;
@@ -545,7 +551,7 @@ export class TeamBrain {
     let furthest = 0;
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
-      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai || !flags.home[other]) continue;
+      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t) || !flags.home[other]) continue;
       takers++;
       if (this.atPost(t, home, away)) posted++;
       // Going in: on its way to the flag, or halted for the others to come up level.
@@ -567,7 +573,7 @@ export class TeamBrain {
     }
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
-      if (given[i] || t.team !== own || !t.present || !t.alive || !t.ai) continue;
+      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t)) continue;
       if (flags.home[other]) {
         if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
         const post = this.lanes[t.slot % 3];
@@ -644,7 +650,7 @@ export class TeamBrain {
     let bestD = Infinity;
     for (let i = 0; i < tanks.length && i < this.given.length; i++) {
       const t = tanks[i];
-      if (this.given[i] || t.team !== this.team || !t.present || !t.alive || !t.ai) continue;
+      if (this.given[i] || t.team !== this.team || !t.present || !t.alive || !takesJobs(t)) continue;
       const persona = t.persona ?? 'steady';
       if (PERSONA.never[persona][keep]) continue;
       if (persona === 'defender' && Math.hypot(x - this.ctfHome[0], z - this.ctfHome[1]) > PERSONA.defenderReach) continue;
@@ -757,6 +763,11 @@ export class TeamBrain {
       j.key = this.key++ + this.team * 100000;
     }
   }
+}
+
+/** Whether the brain gives tank `t` its jobs: an AI tank's, or the players' while the AI crewmate drives it under no order. */
+export function takesJobs(t: Readonly<BrainTank>): boolean {
+  return t.ai || t.jobs === true;
 }
 
 /** How far (x, z) is along the way from `home` towards `away`, m. */

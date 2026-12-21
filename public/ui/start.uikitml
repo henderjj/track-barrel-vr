@@ -915,6 +915,7 @@
         <div id="hq-call-advance" class="call">Advance</div>
         <div id="hq-call-halt" class="call">Halt</div>
         <div id="hq-call-reverse" class="call">Reverse</div>
+        <div id="hq-call-as-you-were" class="call">As you were</div>
       </div>
       <div class="row">
         <div id="hq-call-left" class="call">Left</div>

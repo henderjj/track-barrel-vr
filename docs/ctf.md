@@ -38,6 +38,8 @@ Terms used here: the **ring** is the circle round a flag's mast where a tank hal
 
 ## How the AI plays it
 
+The AI crewmate driving the crew's tank plays too: the brain gives the crew's tank jobs as it gives an AI tank's, and the commander's calls and map spots come first ([ai-driver-jobs.md](ai-driver-jobs.md)).
+
 Everything is engine-free in `src/sim/`, so it runs headless in the tests.
 
 - **`ctf.ts`** (`CaptureTheFlag`): the flags, the rules above, the replacements, the clock, the result, the shared state, the board's news (`ctfNews`) and the menu's line. It shares the skirmish's `AiFight`, so starting one stops the other.
