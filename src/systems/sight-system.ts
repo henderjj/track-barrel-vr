@@ -512,7 +512,7 @@ export class SightSystem extends createSystem({}) {
     console.info(`[Sight] crank drill: ${this.status}`);
     sayAboutTheGun(result.laid ? `Laid in ${result.seconds.toFixed(1)} s` : 'Not laid', [
       `Overshoots: ${result.overshootsUp} up/down, ${result.overshootsAcross} across`,
-      'Practice, Sights: Crank drill for another',
+      'Dev menu, Sights: Crank drill for another',
     ]);
     if (result.laid) {
       // On: a firm pulse in both hands, felt with the eye still at the sight.

@@ -10,9 +10,9 @@ import { litInside } from './cabin-light.js';
 
 /**
  * The range run's models (F1.11, docs/range-run.md): the run clock's
- * backing in each seat (the clock's face is a canvas, RangeRunSystem's;
- * the backings are merged into the hull's and the turret's meshes by
- * src/scene-assets/cabin.scene-asset.ts) and the hit flag that goes up
+ * backing in each seat (the clock's face is a canvas, RangeRunSystem's,
+ * hung on it; each clock and its backing show only while a run is on) and
+ * the hit flag that goes up
  * beside a target once it has been hit. Low-poly and vertex-coloured.
  */
 
@@ -76,12 +76,12 @@ function backing(c: RunClockPlace): [Part, number, number] {
 }
 
 /** The driver's run clock's backing on the hood's face, hull space. */
-export function driverClockParts(): Part[] {
+function driverClockParts(): Part[] {
   return [backing(RUN_CLOCKS.driver)[0]];
 }
 
 /** The gunner's run clock's backing, and its bracket to the turret's right wall, turret space. */
-export function gunnerClockParts(): Part[] {
+function gunnerClockParts(): Part[] {
   const c = RUN_CLOCKS.gunner;
   const [part, bx, bz] = backing(c);
   const wallX = TURRET.halfWidth - 0.08 + 0.02;
@@ -89,6 +89,18 @@ export function gunnerClockParts(): Part[] {
 }
 
 const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }));
+
+/**
+ * A run clock's backing (and the gunner's its bracket), in hull space for
+ * the driver's and turret space for the gunner's, at that space's origin:
+ * RangeRunSystem hangs the clock's face on it and shows the two only while
+ * a run is on.
+ */
+export function createClockBacking(seat: 'driver' | 'gunner'): Mesh {
+  const mesh = new Mesh(mergeParts(seat === 'driver' ? driverClockParts() : gunnerClockParts()), material);
+  mesh.name = `Run Clock Backing ${seat}`;
+  return mesh;
+}
 
 /**
  * A hit flag: a pale pole from the ground (its foot at the origin) with a

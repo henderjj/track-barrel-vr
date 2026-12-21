@@ -20,6 +20,7 @@ import {
   BLOCK_OPEN_Y,
   BLOCK_Z,
   BOARD,
+  createBoardBacking,
   createBreechBlock,
   createBreechLever,
   createCasing,
@@ -90,15 +91,35 @@ type DrillTestHandFn = (nowMs: number) => DrillTestHand | null;
 
 let active: LoadingSystem | null = null;
 
+/**
+ * Whether the loading board (its loads, times, fumbles and streak) shows:
+ * only for the tests that time the loading, never in ordinary play (John,
+ * 21 December 2026). Load and fire's drill turns it on until the loading
+ * is next reset (a run's start, a new map, the tank parked for HQ, a
+ * lesson); RangeRunSystem turns `boardForRun` on while a range run, a
+ * biathlon race or a line's practice is on.
+ */
+let boardForDrill = false;
+let boardForRun = false;
+
 /** The game menu's Practice → Load and fire: into the gunner's seat with every shell in the rack, the breech open and the stats cleared. */
 export function startLoading(): void {
   seating.ask('gunner');
   active?.start();
+  boardForDrill = true;
 }
 
 /** A range run's start (F1.11): every shell back in the rack, the breech open and the stats cleared, on the gunner's page; the seats stay. */
 export function resetLoading(): void {
   active?.start();
+  boardForDrill = false;
+}
+
+/** RangeRunSystem: whether a run (a range run, a race or a line's practice) is on, so the loading board shows. */
+export function showLoadingBoardForRun(on: boolean): void {
+  boardForRun = on;
+  // At once, not at LoadingSystem's next update: the board shows in the same frame as the clocks.
+  active?.showBoard();
 }
 
 /** Practice → Ready to fire (F1.11): a shell rammed and the breech closed at once, on the gunner's page; `kind` (F3.1) asks for that round. */
@@ -240,6 +261,8 @@ export class LoadingSystem extends createSystem({}) {
   private lever: Mesh | null = null;
   private flash: Mesh | null = null;
   private board!: { ctx: CanvasRenderingContext2D; texture: CanvasTexture };
+  /** The board's backing, with the board's face on it: shown only while a test times the loading (undefined until init). */
+  private boardBacking: Mesh | undefined;
   /** What the board shows now. */
   private boardKey = { loads: -1, last: 0, best: 0, fumbles: 0, streak: 0, bestStreak: 0, phase: -1, shot: '', spent: 0, round: -1 };
   private boardText: [string, string, string] = ['', '', ''];
@@ -322,6 +345,7 @@ export class LoadingSystem extends createSystem({}) {
           rammed: s.rammed,
           loaded: s.loaded,
           board: [...self.boardText],
+          boardShown: self.boardBacking?.visible ?? false,
           owner: self.isOwner(),
           recoil: self.gun.recoil,
           kick: self.gun.kick,
@@ -693,10 +717,11 @@ export class LoadingSystem extends createSystem({}) {
     if (this.flash && this.flash.visible !== g.flash) this.flash.visible = g.flash;
     if (this.lever) this.lever.rotation.x = s.lever;
     if (this.block) this.block.position.y = BLOCK_OPEN_Y + (BLOCK_CLOSED_Y - BLOCK_OPEN_Y) * (s.lever / LEVER_CLOSED);
+    this.showBoard();
     this.drawBoard();
   }
 
-  /** The loading board on the turret wall: a canvas, redrawn only when what it says changes. */
+  /** The loading board on the turret wall, on its backing: a canvas, redrawn only when what it says changes; hidden until a test needs it. */
   private createBoard(turret: Entity): void {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -709,7 +734,19 @@ export class LoadingSystem extends createSystem({}) {
     mesh.name = 'Loading Board';
     mesh.position.set(BOARD.x, BOARD.y, BOARD.z);
     mesh.rotation.y = BOARD.yaw;
-    this.world.createTransformEntity(mesh, { parent: turret });
+    // The backing stands at the turret's origin (its parts are in turret space), so the face keeps its place on it.
+    const backing = createBoardBacking();
+    backing.add(mesh);
+    backing.visible = false;
+    this.boardBacking = backing;
+    this.world.createTransformEntity(backing, { parent: turret });
+  }
+
+  /** The board and its backing show only while a test times the loading (Load and fire's drill, or a run). */
+  showBoard(): void {
+    if (this.boardBacking === undefined) return;
+    const on = boardForDrill || boardForRun;
+    if (this.boardBacking.visible !== on) this.boardBacking.visible = on;
   }
 
   private drawBoard(): void {
