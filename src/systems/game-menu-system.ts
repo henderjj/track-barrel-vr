@@ -112,6 +112,8 @@ import {
   trainingWantsCalls,
   yourTankLine,
 } from './training-system.js';
+import { WEATHER, WEATHER_PICKS, type WeatherPick, weatherNow } from '../sim/weather.js';
+import { chooseWeather } from './weather-system.js';
 
 /** The range's anti-tank gun's board (src/sim/range.ts RANGE_TARGETS, the 250 m one): the Combat tab's Ready on the gun lays on it, a soft target for HE's blast. */
 const GUN_TARGET = 1;
@@ -257,6 +259,14 @@ const CHOICE_ROWS: readonly ChoiceRow[] = [
       stopRide();
       goToMap(value);
     },
+  },
+  {
+    // Practice → Weather (F5.11, docs/weather.md): the conditions at once, for both, to compare them; HQ's briefings pick them for a game.
+    id: 'weather',
+    label: 'Weather',
+    options: WEATHER_PICKS.map((p) => [p, p === 'random' ? 'Random' : WEATHER[p].label] as const),
+    current: () => weatherNow(),
+    choose: (value) => chooseWeather(value as WeatherPick, true),
   },
 ];
 

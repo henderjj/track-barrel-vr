@@ -12,6 +12,7 @@ import {
 import { terrainSteps } from '../scene-assets/terrain.scene-asset.js';
 import { settings } from '../settings.js';
 import { activeMap, useMap } from '../sim/maps/active-map.js';
+import { lookNow } from '../sim/weather.js';
 import type { MapDef, MapLook } from '../sim/maps/map-def.js';
 import { MAPS, mapById } from '../sim/maps/map-list.js';
 import { SUMMER_DAY } from '../sim/maps/looks.js';
@@ -315,6 +316,9 @@ export class MapSystem extends createSystem({}) {
     }
     this.setFade(this.sw.fade);
     this.showSign(delta);
+    // The weather's sky (F5.11, docs/weather.md), and the first frame's once the level has loaded; during a switch the
+    // new map's goes on as its ground does (finish).
+    if (this.drawn === activeMap().id) this.applyLook(lookNow(activeMap()));
   }
 
   /** Behind the black: the modes stopped (host), the new map active, its ground started. */
@@ -365,7 +369,7 @@ export class MapSystem extends createSystem({}) {
     if (group) this.swapGround(group);
     this.drawn = map.id;
     if (this.ground) this.ground.visible = settings.ground;
-    this.applyLook(map.look);
+    this.applyLook(lookNow(map));
     if (netLink.isHost && !this.opening) {
       // As a mode's Start does (docs/maps-plan.md): the tank at the map's start, mended, warm; the rack full.
       repairTank();

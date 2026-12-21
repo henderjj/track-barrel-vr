@@ -30,6 +30,7 @@ import { ALONG, alongCount } from './obstacle-grid.js';
 import { AI_HULL, CREW_HULL, type Hull2, moveBlocked, TRUCK_HULL } from './tank-contact.js';
 import { groundAboveLine, groundHeight, OBSTACLES, wrapTile } from './terrain.js';
 import { clockHour } from './turret-dial.js';
+import { seeRange } from './weather.js';
 
 /**
  * A gun's spot: its name, where it stands (tile-local), which way its
@@ -753,20 +754,22 @@ export class EnemyBattery {
 
   /** Whether enemy `i` (alive) could see the tank now: in range, the ground, the houses, walls and rocks (F3.10) and `clear` (the smoke) letting a line through to some of it. */
   canSee(i: number, tank: Readonly<TankTarget>, clear: SightCheck): boolean {
-    return this.viewOf(i, tank, clear) !== 'none';
+    return this.viewOf(i, tank, clear, TANK_SILHOUETTE.height, this.crewFiredAgo < SPOTTING.firedFor) !== 'none';
   }
 
   /**
    * What of the tank enemy `i` sees now (F3.10): within its spot range, a
    * clear line to its hull (all of it), or only to its turret's top (hull
-   * down behind a crest or a wall), or neither.
+   * down behind a crest or a wall), or neither. No further than the
+   * weather lets it see, or (`flashing`, the target has just fired) its
+   * flash carries (F5.11).
    */
-  viewOf(i: number, tank: Readonly<TankTarget>, clear: SightCheck, top: number = TANK_SILHOUETTE.height): TankView {
+  viewOf(i: number, tank: Readonly<TankTarget>, clear: SightCheck, top: number = TANK_SILHOUETTE.height, flashing = false): TankView {
     const g = this.guns[i];
     // A column vehicle not yet on the road, or away off its end, sees nothing (F5.10).
     if (isColumn(i) && !onRoad(g.d)) return 'none';
     const m = muzzleNear(i, tank.x, tank.z, this.muzzle, g.d, g.off);
-    if (Math.hypot(tank.x - m[0], tank.z - m[2]) > specOf(i).spotRange) return 'none';
+    if (Math.hypot(tank.x - m[0], tank.z - m[2]) > seeRange(specOf(i).spotRange, flashing)) return 'none';
     const open = (to: Vec3) => !groundBlocks(m, to) && !obstaclesBlock(m, to) && clear(m, to);
     this.hull[0] = tank.x;
     this.hull[1] = tank.ground + HULL_SIGHT;
@@ -833,7 +836,7 @@ export class EnemyBattery {
       if (g.look <= 0) {
         g.look += spec.lookEvery;
         if (g.look <= 0) g.look = spec.lookEvery;
-        g.view = this.viewOf(i, tank, clear);
+        g.view = this.viewOf(i, tank, clear, TANK_SILHOUETTE.height, this.crewFiredAgo < SPOTTING.firedFor);
         g.sees = g.view !== 'none';
         // The convoy (F5.8): the nearest truck in its sight.
         g.truck = trucks ? this.truckInView(i, trucks, clear) : -1;

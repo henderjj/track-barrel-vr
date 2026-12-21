@@ -3,6 +3,7 @@ import { type ObstacleName, OBSTACLES } from './course.js';
 import { MAPS } from './maps/map-list.js';
 import { SKIRMISH } from './skirmish.js';
 import { ALLY_SKILLS, type AllySkill } from './units.js';
+import { WEATHER, WEATHER_PICKS, type WeatherPick } from './weather.js';
 
 /**
  * HQ, the game's front menu (docs/game-menu.md): what it offers and how its
@@ -69,8 +70,8 @@ export interface HqGame {
 
 /** Most choices a briefing row shows (hq-row-<r>-0 to -5 in public/ui/start.uikitml). */
 export const MAX_HQ_CHOICES = 6;
-/** Most rows a briefing shows (hq-row-0 to -3). */
-export const MAX_HQ_ROWS = 4;
+/** Most rows a briefing shows (hq-row-0 to -4). */
+export const MAX_HQ_ROWS = 5;
 /** Most games a list shows (hq-item-0 to -3). */
 export const MAX_HQ_ITEMS = 4;
 
@@ -117,6 +118,22 @@ const OBSTACLE_OPTIONS: Readonly<Record<ObstacleName, readonly [label: string, h
   ford: ['Ford', 'Drive through a stream. Faster than a walk and the water drowns the engine.'],
 };
 
+/** Random's button and help on the Weather row (F5.7). */
+const RANDOM_WEATHER = ['Random', 'Drawn as you mount up: mostly clear or grey days, now and then fog, dusk or night.'] as const;
+
+/**
+ * The Weather row (F5.7, F5.11; docs/weather.md), last on every game's
+ * briefing: the conditions the game is played in, or Random. One pick for
+ * every game, kept between visits.
+ */
+export const WEATHER_ROW: HqRow = {
+  key: 'weather',
+  label: 'Weather',
+  options: WEATHER_PICKS.map((p: WeatherPick) =>
+    p === 'random' ? ([p, ...RANDOM_WEATHER] as const) : ([p, WEATHER[p].label, WEATHER[p].help] as const),
+  ),
+};
+
 /** Free drive's help for each map, by its id. */
 export const MAP_HELP: Readonly<Record<string, string>> = {
   training: 'Open fields round the gunnery range, with a long road north. The ground goes on for ever.',
@@ -149,6 +166,7 @@ export const HQ_GAMES: readonly HqGame[] = [
           ['long', 'Long', lengthHelp('long')],
         ],
       },
+      WEATHER_ROW,
     ],
   },
   {
@@ -158,7 +176,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Lead the trucks down the road. Guns in the woods aim for the trucks first.',
     foot: 'Convoy road',
     brief: 'Lead four trucks down the convoy road. Anti-tank guns wait in the woods, and they fire on the trucks first.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'ambush',
@@ -167,7 +185,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Get to the wall, wait unseen, then knock out the column as it passes.',
     foot: 'Ambush ground',
     brief: 'An enemy column comes along the road. Get behind the wall before it does, and knock it out as it passes.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'hill',
@@ -176,7 +194,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Drive up, find a hull-down spot on the ridge and hold it against tanks.',
     foot: 'Hill ridge',
     brief: 'Drive up to the ridge and find a spot with only the turret over the crest. Hold it against the tanks that come.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'contact',
@@ -185,7 +203,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Drive up the range road past hidden anti-tank guns and tanks.',
     foot: 'Training area',
     brief: 'Advance up the range road. Guns and tanks are hidden ahead: find them before they find you.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'troop',
@@ -194,7 +212,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'The same advance, with two allied tanks beside you.',
     foot: 'Training area, two allies',
     brief: 'Advance up the range road with two more tanks of your troop. They spot and fire as well as their skill allows.',
-    rows: [{ key: 'skill', label: "Allies' skill", options: ALLY_SKILLS.map((s) => [s, ...SKILL_OPTIONS[s]] as const) }],
+    rows: [{ key: 'skill', label: "Allies' skill", options: ALLY_SKILLS.map((s) => [s, ...SKILL_OPTIONS[s]] as const) }, WEATHER_ROW],
   },
   {
     id: 'skirmish',
@@ -203,7 +221,10 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'AI tanks on both sides fight across the farms. Yours is one of them.',
     foot: 'Two Farms, 2 to 5 a side',
     brief: 'Two troops meet across Two Farms. Knock out the enemy tanks before they knock out yours.',
-    rows: [{ key: 'size', label: 'Tanks a side', options: SKIRMISH.sizes.map((n) => [String(n), String(n), sideHelp(n)] as const) }],
+    rows: [
+      { key: 'size', label: 'Tanks a side', options: SKIRMISH.sizes.map((n) => [String(n), String(n), sideHelp(n)] as const) },
+      WEATHER_ROW,
+    ],
   },
   {
     id: 'run',
@@ -212,7 +233,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Three targets at 100, 250 and 500 m, against the clock.',
     foot: 'Training area',
     brief: 'Hit the three targets as fast as you can: 100, 250 and 500 m down the range. The clock starts when you move.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'race',
@@ -221,7 +242,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Drive the course and shoot at two firing lines. A miss costs a penalty loop.',
     foot: 'Biathlon ground',
     brief: 'Drive the course, stop in a firing box at each line and knock down the boards. Each miss is a lap of the penalty loop.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'course',
@@ -230,7 +251,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'The biathlon course at your own pace, no clock.',
     foot: 'Biathlon ground',
     brief: 'The tank waits at the start line. Drive the course and stop at the firing lines when you like; nothing is timed.',
-    rows: [],
+    rows: [WEATHER_ROW],
   },
   {
     id: 'drills',
@@ -239,7 +260,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Slalom, hill, bridge, mud or ford, one at a time.',
     foot: 'Biathlon ground',
     brief: 'The tank waits just short of the drill you pick, engine running.',
-    rows: [{ key: 'drill', label: 'Drill', options: OBSTACLES.map((o) => [o, ...OBSTACLE_OPTIONS[o]] as const) }],
+    rows: [{ key: 'drill', label: 'Drill', options: OBSTACLES.map((o) => [o, ...OBSTACLE_OPTIONS[o]] as const) }, WEATHER_ROW],
   },
   {
     id: 'free',
@@ -248,7 +269,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Any map, no enemies.',
     foot: 'Any map',
     brief: 'No enemies and no clock. Pick a map and take your time.',
-    rows: [{ key: 'map', label: 'Map', options: MAPS.map((m) => [m.id, m.name, MAP_HELP[m.id] ?? ''] as const) }],
+    rows: [{ key: 'map', label: 'Map', options: MAPS.map((m) => [m.id, m.name, MAP_HELP[m.id] ?? ''] as const) }, WEATHER_ROW],
   },
 ];
 

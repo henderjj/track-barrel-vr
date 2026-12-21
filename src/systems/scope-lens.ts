@@ -214,6 +214,22 @@ export function renderScope(
 }
 
 /**
+ * The reticle's ink, shared by every lens: near black by day, lit dim red at
+ * night (the weather's, F5.11: src/sim/weather.ts), linear RGB.
+ */
+const lensInk = { value: new Vector3(0.01, 0.01, 0.01) };
+
+/** Draw every lens's reticle in `rgb` (linear). */
+export function setReticleInk(rgb: readonly [number, number, number]): void {
+  lensInk.value.set(rgb[0], rgb[1], rgb[2]);
+}
+
+/** The reticle's ink as drawn now, for the test hook. */
+export function reticleInk(): number[] {
+  return lensInk.value.toArray();
+}
+
+/**
  * The lens: shows the camera's picture as an image at infinity
  * (src/sim/sight.ts, fieldPoint, does the same sums), the reticle over it,
  * the hull direction mark if it has one, a soft field stop at the edge, and
@@ -230,6 +246,7 @@ export function createLensMaterial(target: WebGLRenderTarget, options: LensOptio
     uniforms: {
       uScene: { value: target.texture },
       uReticle: { value: options.reticle },
+      uInk: lensInk,
       uWorldToLens: { value: new Matrix4() },
       uMagnification: { value: options.magnification },
       uTanHalf: { value: new Vector2(Math.tan(options.halfFieldX), Math.tan(options.halfFieldY)) },
@@ -257,6 +274,7 @@ export function createLensMaterial(target: WebGLRenderTarget, options: LensOptio
     fragmentShader: /* glsl */ `
       uniform sampler2D uScene;
       uniform sampler2D uReticle;
+      uniform vec3 uInk;
       uniform float uMagnification;
       uniform vec2 uTanHalf;
       uniform float uRect;
@@ -290,7 +308,7 @@ export function createLensMaterial(target: WebGLRenderTarget, options: LensOptio
           float ink = 0.0;
         #endif
         float edge = uRect > 0.5 ? max(abs(p.x), abs(p.y)) : length(p);
-        vec3 inked = mix(scene, vec3(0.01), ink);
+        vec3 inked = mix(scene, uInk, ink);
         #ifdef HULL_MARK
           // Mark space: its middle at the origin, 1 at its edge, round in the eye (src/sim/hull-direction.ts, fieldToMark).
           vec2 q = (p - uMarkAt) * uTanHalf / uMarkRadius;

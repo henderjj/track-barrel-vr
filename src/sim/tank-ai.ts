@@ -77,6 +77,7 @@ import {
   SKILL,
   STEERS,
 } from './units.js';
+import { seeRange } from './weather.js';
 
 /**
  * The length of (dx, dz), m. Not Math.hypot: its answer comes back boxed in
@@ -1187,7 +1188,8 @@ export class AiFight {
         this.view[p] = VIEW_NONE;
         continue;
       }
-      if (dist(t.x - v.x, t.z - v.z) > TANK_AI.spotRange) {
+      // No further than the weather lets it see, or a flash carries (F5.11).
+      if (dist(t.x - v.x, t.z - v.z) > seeRange(TANK_AI.spotRange, t.firedAgo < SPOTTING.firedFor)) {
         this.view[p] = VIEW_NONE;
         continue;
       }

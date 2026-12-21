@@ -117,7 +117,7 @@ describe('HQ menu', () => {
 
   it("offers capture the flag's difficulty and leaves its dev-only settings out of its briefing (John, 2026-12-12 and 12-21)", () => {
     const ctf = gameById('ctf')!;
-    expect(ctf.rows.map((r) => r.label)).toEqual(['Difficulty', 'Style', 'Tanks a side', 'Length']);
+    expect(ctf.rows.map((r) => r.label)).toEqual(['Difficulty', 'Style', 'Tanks a side', 'Length', 'Weather']);
     expect(ctf.rows[0].options.map(([v]) => v)).toEqual([...CTF_DIFFICULTIES]);
     expect(ctf.rows[0].options.map(([, l]) => l)).toEqual(['Easy', 'Normal', 'Hard', 'Very hard']);
     expect(ctf.rows[1].options.map(([v]) => v)).toEqual([...CTF_STYLES]);

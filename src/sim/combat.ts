@@ -24,6 +24,8 @@
  * Engine-free and deterministic: the host runs it, the tests drive it.
  */
 
+import { weatherSpec } from './weather.js';
+
 /** The tuning: each a multiplier on the base numbers, except knockOut (hits through the armour). */
 export interface CombatTuning {
   /** How quickly the enemy spots the tank: a multiplier on the spotting rate; 0 spots it the moment it has a clear line (as before F3.10). */
@@ -192,7 +194,8 @@ export function spotRate(s: Readonly<SpotSituation>, spot: number): number {
   if (s.view === 'none') return 0;
   if (spot <= 0) return Infinity;
   const seconds = Math.max(SPOTTING.fastest, SPOTTING.seconds * (s.range / SPOTTING.at) ** 2);
-  let rate = spot / seconds;
+  // Grey light, fog or the dark make a tank harder to pick out (F5.11, docs/weather.md).
+  let rate = (spot * weatherSpec().spot) / seconds;
   if (s.moving) rate *= SPOTTING.moving;
   if (s.fired) rate *= SPOTTING.fired;
   if (s.view === 'turret') rate *= SPOTTING.hullDown;

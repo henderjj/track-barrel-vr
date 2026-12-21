@@ -774,6 +774,17 @@
               <Button id="row-map-5" class="choice" size="sm" variant="secondary">Farms</Button>
             </div>
           </div>
+          <div id="row-weather" class="setting">
+            <div id="row-weather-label" class="label">Weather</div>
+            <div id="row-weather-choices" class="choices">
+              <Button id="row-weather-0" class="choice" size="sm" variant="secondary">Random</Button>
+              <Button id="row-weather-1" class="choice" size="sm" variant="secondary">Clear</Button>
+              <Button id="row-weather-2" class="choice" size="sm" variant="secondary">Overcast</Button>
+              <Button id="row-weather-3" class="choice" size="sm" variant="secondary">Fog</Button>
+              <Button id="row-weather-4" class="choice" size="sm" variant="secondary">Dusk</Button>
+              <Button id="row-weather-5" class="choice" size="sm" variant="secondary">Night</Button>
+            </div>
+          </div>
           <div class="setting">
             <div class="label">Tank</div>
             <div class="choices">

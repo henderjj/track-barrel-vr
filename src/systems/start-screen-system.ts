@@ -71,6 +71,8 @@ import {
   troopShown,
   unitsSkirmishSize,
 } from './units-system.js';
+import { chooseWeather, weatherForGame, weatherPick } from './weather-system.js';
+import type { WeatherPick } from '../sim/weather.js';
 
 /** Where HQ stands in VR: ahead of the head and a little below the eyes, m. It is 720 px (about 1.37 m) wide, so further than the old start screen's 1.0 m. */
 const DISTANCE = 1.4;
@@ -270,12 +272,15 @@ export class StartScreenSystem extends createSystem({}) {
       ui.on(`hq-lesson-${lesson.id}`, () => {
         this.close();
         stopRide();
+        // Lessons are taught on a clear day.
+        weatherForGame('clear');
         startLesson(lesson.id);
       });
     }
     ui.on('hq-lesson-next', () => {
       this.close();
       stopRide();
+      weatherForGame('clear');
       startNextLesson();
     });
 
@@ -586,6 +591,12 @@ export class StartScreenSystem extends createSystem({}) {
     const row = game?.rows[r];
     const value = row?.options[c]?.[0];
     if (game == null || row == null || value === undefined) return;
+    if (row.key === 'weather') {
+      // Every game's last row (F5.7, docs/weather.md): the host keeps the pick; a guest's asks the host.
+      chooseWeather(value as WeatherPick);
+      this.showChoices();
+      return;
+    }
     if (game.id === 'ctf') {
       if (row.key === 'difficulty') setCtfSetting({ difficulty: value as CtfDifficulty });
       else if (row.key === 'style') setCtfSetting({ style: value as CtfStyle });
@@ -609,6 +620,7 @@ export class StartScreenSystem extends createSystem({}) {
 
   /** The value in effect in row `key` of the briefing. */
   private current(game: HqGame, key: string): string {
+    if (key === 'weather') return weatherPick();
     if (game.id === 'ctf') {
       const s = ctfSettings();
       return key === 'difficulty' ? s.difficulty : key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
@@ -641,6 +653,8 @@ export class StartScreenSystem extends createSystem({}) {
     this.close();
     stopRide();
     console.info(`[Start] ${game.id}${pick ? ` (${pick})` : ''}`);
+    // The game's weather, drawn now if Random (F5.7), before its map comes in.
+    weatherForGame();
     switch (game.id) {
       case 'ctf':
         startCtf();

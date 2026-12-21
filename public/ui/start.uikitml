@@ -648,6 +648,18 @@
           </div>
           <div id="hq-row-3-help" class="hint">-</div>
         </div>
+        <div id="hq-row-4" class="choice-row">
+          <div id="hq-row-4-label" class="choice-label">-</div>
+          <div class="picks">
+            <div id="hq-row-4-0" class="pick">-</div>
+            <div id="hq-row-4-1" class="pick">-</div>
+            <div id="hq-row-4-2" class="pick">-</div>
+            <div id="hq-row-4-3" class="pick">-</div>
+            <div id="hq-row-4-4" class="pick">-</div>
+            <div id="hq-row-4-5" class="pick">-</div>
+          </div>
+          <div id="hq-row-4-help" class="hint">-</div>
+        </div>
         <div id="hq-brief-none" class="hint">Nothing to choose: just mount up.</div>
       </div>
     </div>

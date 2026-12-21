@@ -6,6 +6,7 @@ import { settings } from '../settings.js';
 import { type CabinLook, cabinLook, interiorLight, lookFor } from '../sim/interior.js';
 import { hatchLetsLightIn } from './hatch-system.js';
 import { seating } from './seating.js';
+import { onWeatherChange, weatherSpec } from '../sim/weather.js';
 
 interface InteriorDebug {
   /** Whether the interior lighting is on, the turret angle its lights are turned to, rad, and the cabin's look. */
@@ -46,6 +47,7 @@ export class CabinLightSystem extends createSystem({}) {
       onSettingChange((key) => {
         if (key === 'hatches' || key === 'cabin' || key === 'lamps') this.applyLook();
       }),
+      onWeatherChange(() => this.applyLook()),
     );
     (window as unknown as { __interior: InteriorDebug }).__interior = {
       state: () => ({
@@ -69,7 +71,9 @@ export class CabinLightSystem extends createSystem({}) {
 
   /** Light the cabin as the settings ask, with daylight through each hatch that stands open. */
   private applyLook(): void {
-    lookFor(settings.hatches, settings.cabin, settings.lamps, cabinLook);
+    // The weather's daylight (F5.11, docs/weather.md): dim at dusk, all but gone at night, the dome lamps turned up.
+    const weather = weatherSpec();
+    lookFor(settings.hatches, settings.cabin, settings.lamps * weather.lamps, cabinLook, weather.daylight);
     this.lit.driver = hatchLetsLightIn('driver');
     this.lit.gunner = hatchLetsLightIn('gunner');
     cabinLook.driverHatch = this.lit.driver;

@@ -112,7 +112,7 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
   });
 
   it('darkens by the bake as the shader does', () => {
-    const look: CabinLook = { driverHatch: true, gunnerHatch: true, ambient: 0.5, lamps: 1 };
+    const look: CabinLook = { driverHatch: true, gunnerHatch: true, ambient: 0.5, lamps: 1, daylight: 1 };
     const p = [0.1, 0.5, -1.2];
     const n = [0, 1, 0];
     const lit = interiorLight(p, n, 0, [0, 0, 0], look);

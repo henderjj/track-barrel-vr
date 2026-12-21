@@ -165,6 +165,8 @@ describe('switching maps (F5.13)', () => {
       'sight-lay',
       'tank-park',
       'turret-forward',
+      'weather',
+      'weather-ask',
     ]);
     const names = new Set<string>();
     const walk = (dir: string) => {

@@ -109,6 +109,8 @@ export interface CabinLook {
   ambient: number;
   /** The dome lamps times this: 0 off. */
   lamps: number;
+  /** The daylight outside, a share of a clear day's (the weather, F5.11): the ambient and the hatches' and slit's light times this. */
+  daylight: number;
 }
 
 /** Which hatches stand open, as the settings spell it. */
@@ -119,16 +121,17 @@ export function parseHatches(raw: unknown, fallback: OpenHatches = 'both'): Open
 }
 
 /** The look the settings ask for: `hatches` open, the ambient times `ambient`, the lamps times `lamps`. */
-export function lookFor(hatches: OpenHatches, ambient: number, lamps: number, out: CabinLook): CabinLook {
+export function lookFor(hatches: OpenHatches, ambient: number, lamps: number, out: CabinLook, daylight = 1): CabinLook {
   out.driverHatch = hatches === 'both' || hatches === 'driver';
   out.gunnerHatch = hatches === 'both' || hatches === 'gunner';
   out.ambient = ambient;
   out.lamps = lamps;
+  out.daylight = daylight;
   return out;
 }
 
 /** The look in effect, which CabinLightSystem keeps to the settings. */
-export const cabinLook: CabinLook = { driverHatch: false, gunnerHatch: false, ambient: 0.5, lamps: 1 };
+export const cabinLook: CabinLook = { driverHatch: false, gunnerHatch: false, ambient: 0.5, lamps: 1, daylight: 1 };
 
 /**
  * How much of the ambient is the sky's light in through each open hatch, the
@@ -140,22 +143,22 @@ export const HATCH_AMBIENT_SHARE = 0.3;
 /** What `look` multiplies the ambient by. */
 export function ambientScale(look: Readonly<CabinLook>): number {
   const shut = (look.driverHatch ? 0 : 1) + (look.gunnerHatch ? 0 : 1);
-  return look.ambient * (1 - HATCH_AMBIENT_SHARE * shut);
+  return look.ambient * look.daylight * (1 - HATCH_AMBIENT_SHARE * shut);
 }
 
-/** What `look` multiplies `light` by: a shut hatch lets no daylight in; the lamps as set; the slit always. */
+/** What `look` multiplies `light` by: a shut hatch lets no daylight in; the lamps as set; the slit always; the daylight as the weather has it. */
 export function lightScale(light: InteriorLight, look: Readonly<CabinLook>): number {
   switch (light.id) {
     case 'driver-hatch':
-      return look.driverHatch ? 1 : 0;
+      return look.driverHatch ? look.daylight : 0;
     case 'gunner-hatch':
-      return look.gunnerHatch ? 1 : 0;
+      return look.gunnerHatch ? look.daylight : 0;
     case 'hull-lamp':
     case 'turret-lamp':
     case 'gunner-lamp':
       return look.lamps;
     default:
-      return 1;
+      return look.daylight;
   }
 }
 
