@@ -22,7 +22,7 @@ The third step of the [maps plan](maps-plan.md) (approved by John on 2026-11-28)
 - **The commander's map** of the hill ridge shows the ridge, the valley, the fold, the far ridge and the farm, with spot heights on the crest, the fold and the far ridge, SP, the crest pencilled HOLD and a dashed red arrow down the valley: "Enemy tanks expected".
 - **Its edge** is the biathlon ground's: woods 72 m in from the map's border stop the tank, the ground rises behind them, and low hills roll away into the fog.
 - **The farm** (two houses and a wall) stands west of the way up, and a barn in the valley's open east side.
-- **The training area** loses the old hill: where it stood is rolling ground. Its random obstacles stay where they were (the ones taken out for the hill stay out until F5.17 tidies the area). The map course's "hold hill crest" and "house behind the hold hill" places are gone from it.
+- **The training area** loses the old hill: where it stood is rolling ground. Its random obstacles stay where they were (the ones taken out for the hill stayed out until F5.17 tidied the area, [training-area.md](training-area.md)). The map course's "hold hill crest" and "house behind the hold hill" places are gone from it.
 
 ## How it works
 
@@ -53,7 +53,7 @@ The drawn ground is 16 squares of 400 m plus the low hills beyond the edge, insi
 - `src/systems/hill-system.ts`: Start and Hull down run through `needMap('hill', ...)`; nothing else changed. A switch away stops a run, as every mode's does (F5.13).
 - `src/sim/report-points.ts`: the hill's route has its own start line, 30 m north of the hill ridge's SP, and its own RPs. `startMarch` picks the hill ridge for the hill's march and the training area for the others.
 - `src/sim/field-map.ts` draws the hill ridge's names, spot heights and objectives on that map only, the HOLD line following the winding crest; the training area's map lost the old hill's spot height and HOLD line.
-- The training area's `HOLD_HILL` is kept only as the place the obstacle filter still keeps clear (`outsideHoldHill`), until F5.17.
+- The training area's `HOLD_HILL` was kept only as the place the obstacle filter kept clear (`outsideHoldHill`), until F5.17 took both out.
 
 ### Both players
 

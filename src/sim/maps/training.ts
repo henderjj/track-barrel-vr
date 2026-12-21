@@ -1,25 +1,20 @@
 /**
- * The training area (F5.12, docs/map-framework.md): the one world every
- * mode played on before maps, moved here unchanged. An 800 m square of
- * rolling ground that repeats in every direction, so a drive of any length
- * never reaches an edge, holding the test range up the middle (F1.7), the
- * cover walls along the lane (F3.10) and the wall the ambush (F5.10) was
- * fought from, to the north-west (the ambush has its own map since F5.15,
- * and Hold the hill since F5.14).
- * test/map-hash.test.ts proves every height, obstacle, target, enemy and
- * route is where it was, but for the biathlon course east of the range
- * (F5.3a to F5.3d), which moved to its own map in F5.13
- * (src/sim/maps/biathlon.ts), and the hold hill to the north-east (F5.9),
- * which moved to its own in F5.14 (src/sim/maps/hill.ts).
+ * The training area (F5.12, docs/map-framework.md; tidied in F5.17,
+ * docs/training-area.md): the one world every mode played on before maps.
+ * An 800 m square of rolling ground that repeats in every direction, so a
+ * drive of any length never reaches an edge, holding the test range up the
+ * middle (F1.7), the cover walls along the lane (F3.10), the enemy guns and
+ * tank routes of Battle and the Meets (F3.2, F3.3), and the map course's
+ * places (F2.12). It keeps free drive, the range, Battle and the map
+ * course; every other mode has a map of its own (src/sim/maps/map-list.ts).
  *
- * The plan (docs/maps-plan.md) moves the missions onto maps of their own
- * too (F5.14 to F5.16); each takes its ground out of here as it goes, and
- * this module keeps free drive, the range, Battle and the map course.
+ * The random obstacles come from one seed, so they stand where they always
+ * have. Those the biathlon course's field, its firing lanes and the hold
+ * hill kept clear came back when F5.17 tidied the area, and the ambush's
+ * old wall went (test/map-hash.test.ts).
  *
- * Engine-free. It imports only the map's types, its sums, its look and
- * the biathlon ground's numbers (which import nothing at run time but the
- * mud bypass's walls), so every mode can import its numbers from here
- * without a cycle.
+ * Engine-free. It imports only the map's types, its look and its sums, so
+ * every mode can import its numbers from here without a cycle.
  */
 
 import type { RouteLeg } from '../crew-bot.js';
@@ -27,9 +22,7 @@ import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
-import { COURSE_FIELD, FIRING_LANES } from './biathlon.js';
 import { SUMMER_DAY } from './looks.js';
-import { linesOffset, outsideRect, outsideRidge } from './map-areas.js';
 import { block, type MapDef, type Obstacle, rock } from './map-def.js';
 
 /** The ground repeats every TRAINING_TILE metres in x and z. */
@@ -68,24 +61,6 @@ export const CROSS_HALF = 17;
 const CROSS_BLEND = 28;
 
 /**
- * Where the hill "Hold the hill" was fought from stood (F5.9,
- * docs/hold-the-hill.md), before the scenario moved to a map of its own in
- * F5.14 (src/sim/maps/hill.ts): a 6 m ridge east of the range road beyond
- * the 500 m board, its crest at z = `crest` from x = `west` to `east`,
- * fading `fade` m beyond each end, its slopes `ahead` m north and `behind`
- * m south. The ridge itself is gone from the ground; the random obstacles
- * that would have stood on it stay taken out until F5.17 tidies the
- * training area, so every other one keeps its place.
- */
-export const HOLD_HILL = { crest: -496, west: 128, east: 256, fade: 48, height: 6, ahead: 64, behind: 80, blend: 32 } as const;
-const HOLD_RIDGE = { kind: 'ridge', ...HOLD_HILL } as const;
-
-/** How far (x, z) is outside where the hold hill's footprint was (its slopes and fading ends), m (0 on it). */
-export function outsideHoldHill(x: number, z: number): number {
-  return outsideRidge(HOLD_RIDGE, x, z, T);
-}
-
-/**
  * Obstacles near the start, placed so a headset check reaches each in a
  * minute: a boulder left of the lane, a wall to its right and a house
  * further on. The lane itself stays clear.
@@ -95,19 +70,6 @@ const NEAR_START: readonly Obstacle[] = [
   block('wall', 17, -70, 6, 0.35, 0.3, 1.2),
   block('house', -26, -110, 3, 4, -0.2, 3),
 ];
-
-/**
- * Random obstacles keep this far clear of where the biathlon course's field
- * stood (F5.3a), m, beyond their own size: the course moved to its own map
- * in F5.13, and the obstacles that would have stood on its field and its
- * firing lanes stay taken out until F5.17 tidies the training area, so
- * every other one keeps its place.
- */
-const COURSE_CLEAR = 4;
-/** Obstacles keep this far clear of where the hold hill's slopes were (F5.9; its own map since F5.14), m, beyond their own size. */
-const HILL_CLEAR = 4;
-/** Nothing stands within this of a firing lane's middle line, m: the outer boards stand 6 m off it, so 8 m clear of them. */
-const LANE_CLEAR = 14;
 
 /**
  * Cover along the lane (F3.10, docs/combat-scenario.md): stretches of dry
@@ -122,15 +84,6 @@ export const LANE_WALLS: readonly Obstacle[] = [
   ...[-135, -190, -275, -350, -425].map((z) => block('wall', -21, z, 15, 0.35, Math.PI / 2, 1.5)),
   ...[-300, -420].map((z) => block('wall', 21, z, 15, 0.35, Math.PI / 2, 1.5)),
 ];
-
-/**
- * Where the ambush's wall stood (F5.10): 30 m of dry stone wall, 1.5 m
- * high. The ambush moved to its own map in F5.15 (src/sim/maps/ambush.ts,
- * with a wall of its own); this one stays, a wall like any other, until
- * F5.17 tidies the training area. Added after the random obstacles, so
- * those stay where they stood.
- */
-export const AMBUSH_WALL: Obstacle = block('wall', -160, -569, 15, 0.35, 0, 1.5);
 
 /**
  * The three static targets (plan §4.7). Each is within the sight's field
@@ -179,14 +132,14 @@ function otherSpot(name: string, x: number, z: number, meetZ: number): EnemyGunS
 const ENEMY_GUNS: readonly EnemyGunSpot[] = [
   gunSpot('Gun A', -200, -220, 0, -120, -80, [otherSpot('Gun A', -50, -190, -60), otherSpot('Gun A', 290, -460, -100)]),
   gunSpot('Gun B', -90, -370, 0, -220, -160, [otherSpot('Gun B', -50, -300, -145), otherSpot('Gun B', -50, -490, -155)]),
-  gunSpot('Gun C', -110, -280, 0, -260, -240, [otherSpot('Gun C', -220, -460, -80), otherSpot('Gun C', -240, -170, -115)]),
+  gunSpot('Gun C', -110, -280, 0, -260, -240, [otherSpot('Gun C', -170, -530, -130), otherSpot('Gun C', -240, -170, -115)]),
 ];
 
 /**
- * The two patrol routes (F3.3), both well off the lane and clear of the obstacles, the
- * biathlon course's field and the guns, and out of a tank's spot range of
- * the range's start (test/enemy-tanks.test.ts): tank A patrols east and
- * west beyond the course's field, about 380 m up the range; tank B
+ * The two patrol routes (F3.3), both well off the lane and clear of the
+ * obstacles and the guns, and out of a tank's spot range of the range's
+ * start (test/enemy-tanks.test.ts): tank A patrols east and west on the
+ * range's right, about 380 m up it; tank B
  * north-east and south-west on the far left, beyond the guns. Seen from the
  * lane, both mostly cross the line of sight, so the gunner must lead them
  * while they move.
@@ -223,7 +176,7 @@ const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the house by the range road', x: 50, z: -320 },
   { name: 'the house in the west', x: -300, z: -257 },
   { name: 'the cross roads in the north', x: 0, z: -800 },
-  { name: 'the field wall in the north-west', x: -160, z: -530 },
+  { name: 'the house near the start', x: 101, z: -112 },
   { name: 'the house east of the range', x: 230, z: -402 },
   { name: 'the house in the north-west', x: -80, z: -680 },
   { name: 'the 600 m marker', x: 13, z: -600 },
@@ -270,19 +223,15 @@ export const TRAINING: MapDef = {
     // Random ones keep off the start field and both roads' corridors.
     placeable: (o) =>
       Math.hypot(o.x, o.z) > FLAT_RADIUS + FLAT_BLEND + o.r && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.abs(o.z) > CROSS_HALF + 4 + o.r,
-    // Those that would stand where the biathlon course's field and firing lanes were (F5.3a; its own map since F5.13) or the hold hill was (F5.9; its own map since F5.14) are taken out afterwards.
-    keep: (o) =>
-      outsideRect(COURSE_FIELD, o.x, o.z, T) > o.r + COURSE_CLEAR &&
-      linesOffset(FIRING_LANES, o.x, o.z, T) > o.r + LANE_CLEAR &&
-      outsideHoldHill(o.x, o.z) > o.r + HILL_CLEAR,
-    fixed: [...LANE_WALLS, AMBUSH_WALL],
+    keep: () => true,
+    fixed: LANE_WALLS,
   },
   scatter: { seed: 91, count: 160 },
   fixtures: ['range'],
   targets: RANGE_TARGETS,
   enemies: { guns: ENEMY_GUNS, tanks: ENEMY_TANKS, hill: [] },
   commander: {
-    // The range and the cross road's copy to the north (and the ground where the course, the hold hill and the column's road were).
+    // The range, the guns and tanks' ground either side of it, and the cross road's copy to the north. The grid's false origin is what the commander's lessons' grid references are read from (src/sim/training-commander.ts).
     fieldMap: { west: -360, east: 660, north: -860, south: 100 },
     gridOrigin: { x: -400, z: 200 },
     navPlaces: NAV_PLACES,

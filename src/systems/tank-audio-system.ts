@@ -126,6 +126,14 @@ interface AudioDebug {
   tour(from?: number, hold?: boolean): void;
   /** RMS of what the tank sounds put out right now (after the duck and the Tank sounds setting), 0 to 1: a meter added on first use, for the tests. */
   outputLevel(): number;
+  /**
+   * The deepest duck handed to the audio graph since the last call, dB, and
+   * start again. The graph reaches each within about 60 ms, so it is what
+   * the player hears; a test reading the graph's gain between frames can
+   * miss a duck that lasts only one slow frame (a fake microphone's 20 ms
+   * beep caught by a frame every 0.4 s).
+   */
+  deepestDuck(): number;
 }
 
 /**
@@ -171,6 +179,8 @@ export class TankAudioSystem extends createSystem({}) {
   private lastCrank = Number.NaN;
   private lastElevation = Number.NaN;
   private readonly ducker = new Ducker();
+  /** The lowest duck gain handed to the graph since the hook last read it (tests). */
+  private lowestDuck = 1;
   private readonly cues = new SoundCues();
   private readonly cueOut = createCues();
   private readonly cueState: CueState = {
@@ -252,6 +262,11 @@ export class TankAudioSystem extends createSystem({}) {
       playEach: () => self.playEach(),
       tour: (from?: number, hold?: boolean) => self.startTour(from, hold),
       outputLevel: () => self.outputLevel(),
+      deepestDuck: () => {
+        const db = 20 * Math.log10(Math.max(1e-6, self.lowestDuck));
+        self.lowestDuck = 1;
+        return db;
+      },
     };
     // The practice crewmate's PC page stays quiet: it would only echo the headset's tank.
     if (settings.bot || typeof AudioContext === 'undefined') return;
@@ -397,6 +412,7 @@ export class TankAudioSystem extends createSystem({}) {
     this.paramClock = 0;
     graph.apply(v, t);
     graph.setDuck(duck, t);
+    if (duck < this.lowestDuck) this.lowestDuck = duck;
   }
 
   /** The gun fired on either page: the report now, the casing landing in the bin as it gets there. */

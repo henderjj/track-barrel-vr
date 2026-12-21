@@ -411,9 +411,6 @@ export function mapFeatures(): MapFeature[] {
     arrow: false,
     dashed: false,
   });
-  // The convoy's rendezvous where the escort was before it had its own map (F5.16); F5.17 tidies it away.
-  const [rx, rz] = markerFoot(600);
-  out.push({ kind: 'objective-point', x: rx, z: rz, text: 'Convoy RP' });
   return out;
 }
 
