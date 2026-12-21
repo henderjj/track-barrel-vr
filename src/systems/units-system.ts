@@ -26,11 +26,13 @@ import {
   ctfClockNote,
   ctfLine,
   ctfNews,
+  type CtfDifficulty,
   type CtfLength,
   type CtfPractice,
   type CtfSettings,
   type CtfShared,
   type CtfStyle,
+  CTF_DIFFICULTIES,
   CTF_STYLES,
   defaultCtfSettings,
   flagHomes,
@@ -266,7 +268,7 @@ export function stopCtf(): void {
   active?.stopCtf();
 }
 
-/** A setting for the next match (team size, length, base guns, reinforcements, remains). The host decides; a guest asks. */
+/** A setting for the next match (team size, length, style, difficulty, base guns, reinforcements, remains). The host decides; a guest asks. */
 export function setCtfSetting(change: Partial<CtfSettings>): void {
   if (!netLink.isHost) {
     const event = { t: 'ctf-ask', settings: change };
@@ -768,11 +770,12 @@ export class UnitsSystem extends createSystem({}) {
     this.skirmish.stop();
     const b = enemyBattery();
     const tune = b?.tuning;
+    // The difficulty sets each side's crews (ctfTuning); the Battle tab's enemy tuning multiplies on top.
     this.ctf.start(activeMap(), this.ctfSettings, {
       practice,
       seed: CTF.seed + Math.floor(this.time * 10),
       tuning: {
-        skill: this.skill,
+        skill: 'regular',
         spot: tune?.spot ?? 1,
         aim: tune?.aim ?? 1,
         react: tune?.react ?? 1,
@@ -791,7 +794,7 @@ export class UnitsSystem extends createSystem({}) {
     // The brief goes on the board with the match's first news (showCtf), on both pages.
     this.afterChange();
     console.info(
-      `[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}${practice ? `, practice ${practice}` : ''}`,
+      `[Units] capture the flag ${this.ctfSettings.size} a side, ${this.ctfSettings.length}, ${this.ctfSettings.difficulty}${practice ? `, practice ${practice}` : ''}`,
     );
   }
 
@@ -821,6 +824,7 @@ export class UnitsSystem extends createSystem({}) {
     if (typeof change.reinforce === 'boolean') s.reinforce = change.reinforce;
     if (typeof change.remains === 'boolean') s.remains = change.remains;
     if (CTF_STYLES.includes(change.style as CtfStyle)) s.style = change.style as CtfStyle;
+    if (CTF_DIFFICULTIES.includes(change.difficulty as CtfDifficulty)) s.difficulty = change.difficulty as CtfDifficulty;
   }
 
   /** The match as the host has it: its news on the board. */

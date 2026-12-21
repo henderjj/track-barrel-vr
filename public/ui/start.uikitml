@@ -11,8 +11,9 @@
     five things to play (Missions, Battle, Range and biathlon, Training,
     Free drive), Last time, and Settings, Dev menu and Exit VR.
   - list: up to four of a group's games as cards (hq-item-<i>).
-  - brief: a game's briefing: what it is, up to three rows of choices
-    (hq-row-<r>-<c>, six choices at most), both seats and MOUNT UP.
+  - brief: a game's briefing: what it is, up to four rows of choices
+    (hq-row-<r>-<c>, six choices at most, each row's help line for the
+    choice in effect under it, hq-row-<r>-help), both seats and MOUNT UP.
   - training: the three courses' lessons by seat, and Start next lesson.
   - crew: who takes the other seat (the AI crewmate, nobody, a friend, the
     practice crewmate on a PC, or join a friend's crew), and a crew's code and state.
@@ -609,6 +610,7 @@
             <div id="hq-row-0-4" class="pick">-</div>
             <div id="hq-row-0-5" class="pick">-</div>
           </div>
+          <div id="hq-row-0-help" class="hint">-</div>
         </div>
         <div id="hq-row-1" class="choice-row">
           <div id="hq-row-1-label" class="choice-label">-</div>
@@ -620,6 +622,7 @@
             <div id="hq-row-1-4" class="pick">-</div>
             <div id="hq-row-1-5" class="pick">-</div>
           </div>
+          <div id="hq-row-1-help" class="hint">-</div>
         </div>
         <div id="hq-row-2" class="choice-row">
           <div id="hq-row-2-label" class="choice-label">-</div>
@@ -631,6 +634,19 @@
             <div id="hq-row-2-4" class="pick">-</div>
             <div id="hq-row-2-5" class="pick">-</div>
           </div>
+          <div id="hq-row-2-help" class="hint">-</div>
+        </div>
+        <div id="hq-row-3" class="choice-row">
+          <div id="hq-row-3-label" class="choice-label">-</div>
+          <div class="picks">
+            <div id="hq-row-3-0" class="pick">-</div>
+            <div id="hq-row-3-1" class="pick">-</div>
+            <div id="hq-row-3-2" class="pick">-</div>
+            <div id="hq-row-3-3" class="pick">-</div>
+            <div id="hq-row-3-4" class="pick">-</div>
+            <div id="hq-row-3-5" class="pick">-</div>
+          </div>
+          <div id="hq-row-3-help" class="hint">-</div>
         </div>
         <div id="hq-brief-none" class="hint">Nothing to choose: just mount up.</div>
       </div>

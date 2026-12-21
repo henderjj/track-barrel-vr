@@ -48,6 +48,7 @@ import { lineAbreast, teamStarts } from './skirmish.js';
 import {
   AiFight,
   type AiTank,
+  DEFAULT_FIGHT_TUNING,
   type FightContext,
   type FightShot,
   type FightTuning,
@@ -58,7 +59,7 @@ import {
 } from './tank-ai.js';
 import { along, type BrainFlags, headingTo, parseMix, type Persona } from './team-ai.js';
 import { driveHeight } from './course.js';
-import { allyBlocked } from './units.js';
+import { allyBlocked, type AllySkill, SKILL } from './units.js';
 
 export type CtfLength = 'short' | 'standard' | 'long';
 
@@ -93,6 +94,43 @@ export function styleMix(style: CtfStyle, size: number): Persona[] {
   const mixes = CTF_STYLE_MIX[style] ?? CTF_STYLE_MIX.standard;
   return parseMix(mixes[Math.max(0, Math.min(2, Math.floor(size) - 3))]);
 }
+/**
+ * How hard a match is (John, 21 December 2026: difficulty on the briefing):
+ * how good each side's AI crews are (SKILL, src/sim/units.ts: spotting,
+ * aim and reactions), and how well the players' own tank's armour holds
+ * on Easy. Normal is the match as it was before. Measured headless, all-AI
+ * at 4 a side, 80 matches each (docs/ctf.md, "Difficulty"): the players'
+ * side won 62/80 against green crews, 27 (32 lost) against regulars, 8
+ * against veterans and 1 with green crews of its own against veterans.
+ */
+export type CtfDifficulty = 'easy' | 'normal' | 'hard' | 'veryhard';
+export const CTF_DIFFICULTIES: readonly CtfDifficulty[] = ['easy', 'normal', 'hard', 'veryhard'];
+export const CTF_DIFFICULTY: Readonly<Record<CtfDifficulty, { enemy: AllySkill; ours: AllySkill; armour: number }>> = {
+  easy: { enemy: 'green', ours: 'regular', armour: 0.8 },
+  normal: { enemy: 'regular', ours: 'regular', armour: 1 },
+  hard: { enemy: 'veteran', ours: 'regular', armour: 1 },
+  veryhard: { enemy: 'veteran', ours: 'green', armour: 1 },
+};
+
+/**
+ * A match's fight tuning at `difficulty`: the players' side's AI crews at
+ * its skill, the enemy's spotting, aim and reactions at theirs, and the
+ * players' tank's armour. `dev` (the Battle tab's enemy tuning, all 1 by
+ * default) multiplies on top, so the dev menu still tunes a match.
+ */
+export function ctfTuning(difficulty: CtfDifficulty, dev: Readonly<FightTuning> = DEFAULT_FIGHT_TUNING): FightTuning {
+  const d = CTF_DIFFICULTY[difficulty] ?? CTF_DIFFICULTY.normal;
+  const e = SKILL[d.enemy];
+  return {
+    skill: d.ours,
+    spot: e.spot * dev.spot,
+    aim: e.aim * dev.aim,
+    react: e.react * dev.react,
+    box: dev.box,
+    armour: d.armour * dev.armour,
+  };
+}
+
 export type CtfPhase = 'off' | 'on' | 'won' | 'lost' | 'draw';
 /** The menu's shortcuts for a headset check (docs/ctf-plan.md, "What players experience"). */
 export type CtfPractice = 'their-flag' | 'carrying' | 'defend';
@@ -207,6 +245,7 @@ export interface CtfShared {
   reinforce: boolean;
   remains: boolean;
   style: CtfStyle;
+  difficulty: CtfDifficulty;
   /** Since it started, s (the guest's runs on between messages), and its limit, s. */
   time: number;
   limit: number;
@@ -236,10 +275,12 @@ export interface CtfSettings {
   remains: boolean;
   /** Both AI teams' mix of personalities (CTF_STYLE_MIX). */
   style: CtfStyle;
+  /** How good each side's crews are (CTF_DIFFICULTY). */
+  difficulty: CtfDifficulty;
 }
 
 export function defaultCtfSettings(): CtfSettings {
-  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true, style: 'standard' };
+  return { size: CTF.size, length: CTF.length, guns: false, reinforce: true, remains: true, style: 'standard', difficulty: 'normal' };
 }
 
 function freshFlag(x: number, z: number): CtfFlag {
@@ -392,6 +433,7 @@ export interface CtfStart {
   /** The crew in it (false in the headless AI-against-AI test). */
   crew?: boolean;
   seed?: number;
+  /** The dev menu's tuning, on top of the difficulty's (ctfTuning); its `skill` isn't used. */
   tuning?: Readonly<FightTuning>;
   /** A practice shortcut's layout. */
   practice?: CtfPractice;
@@ -475,7 +517,7 @@ export class CaptureTheFlag {
       homes: this.homes,
       graph: map.roadGraph,
       seed: opts.seed ?? CTF.seed,
-      tuning: opts.tuning,
+      tuning: ctfTuning(this.settings.difficulty, opts.tuning),
       guns,
       personas: opts.personas ?? [styleMix(this.settings.style, sizes[0]), styleMix(this.settings.style, sizes[1])],
     });
@@ -1024,6 +1066,7 @@ export function parseCtf(raw: unknown): CtfShared | null {
     reinforce: e.reinforce !== false,
     remains: e.remains !== false,
     style: CTF_STYLES.includes(e.style as CtfStyle) ? (e.style as CtfStyle) : 'standard',
+    difficulty: CTF_DIFFICULTIES.includes(e.difficulty as CtfDifficulty) ? (e.difficulty as CtfDifficulty) : 'normal',
     time: num(e.time, 0),
     limit: num(e.limit, CTF.lengths[length].limit),
     captures: num(e.captures, CTF.lengths[length].captures),
