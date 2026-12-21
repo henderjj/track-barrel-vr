@@ -202,6 +202,11 @@ export function botGoTo(path: readonly (readonly [number, number])[], label: str
   return active?.goTo(path, label, kmh) ?? false;
 }
 
+/** The commander's order lifted (the map's goal rubbed out, or As you were, F5.23): the crewmate driving halts, and in an AI fight goes back to the brain's jobs. */
+export function botCancel(): void {
+  if (botDriving()) active?.cancelOrder();
+}
+
 /** Whether this page is the practice crewmate in the driver's seat, or the AI crewmate drives on it (F2.13: it drives to a spot touched on the map). */
 export function botDriving(): boolean {
   return (settings.bot && seating.mine === 'driver') || (seating.ai && seating.crew === 'driver');
@@ -611,13 +616,20 @@ export class CrewBotSystem extends createSystem({}) {
     this.showSign(`${SEATS[this.botSeat].label}: ${CALL_WORDS[call]}`);
   }
 
+  /** "As you were": halt where it is, then, in an AI fight, back to the brain's jobs (docs/ai-driver-jobs.md). */
+  cancelOrder(): void {
+    const s = shownDriverState();
+    this.driver.call('halt', s ? s.heading : this.tank.heading);
+    this.jobs.asYouWere();
+  }
+
   /** The practice crewmate does what a call says, if it is for its seat. */
   private obey(call: CrewCall): void {
     if (CALL_FROM[call] === this.botSeat) return;
     if (this.botSeat === 'driver') {
       const s = shownDriverState();
       // "As you were": back to the brain's jobs in an AI fight (docs/ai-driver-jobs.md); a driving call is an order.
-      if (call === 'as-you-were') this.jobs.asYouWere();
+      if (call === 'as-you-were') this.cancelOrder();
       else if (this.driver.call(call, s ? s.heading : 0)) this.jobs.order();
     } else if (call === 'fire' || call === 'hold') {
       this.fireAtWill = call === 'fire';

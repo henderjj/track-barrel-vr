@@ -22,15 +22,19 @@ import {
   navTouch,
   type NavTouches,
   parseGoto,
+  rubsOutGoal,
   type SpotFrom,
   spotFrom,
 } from '../sim/navigator.js';
 import { settings } from '../settings.js';
 import { onSettingChange } from '../live-settings.js';
-import { botCommanding, botDriving, botGoTo } from './crew-bot-system.js';
+import { botCancel, botCommanding, botDriving, botGoTo } from './crew-bot-system.js';
 import { tankState } from './drive-system.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
-import { onMapTouch, showMapFix, showMapGoal } from './map-case-system.js';
+import { onMapTouch, onOrderTab, orderTabs, setOrderTabs, showMapFix, showMapGoal } from './map-case-system.js';
+import { ORDER_LABELS, needsSpot, type OrderWhat } from '../sim/troop-orders.js';
+import { fightName } from '../sim/tank-ai.js';
+import { sendTroopOrder } from './units-system.js';
 import { zeroTripCounter } from './driver-station-system.js';
 import { shownNav } from './nav-course-system.js';
 import { netLink } from './net-system.js';
@@ -110,6 +114,12 @@ export class NavigatorSystem extends createSystem({}) {
     this.sign = new FloatingSign('Navigator Sign', 0.85, [720, 160], 1.1, 0.3);
     this.world.createTransformEntity(this.sign.mesh);
     onMapTouch((x, z) => this.touched(x, z));
+    // The order strip's tabs that give their order at once (F5.23): As you were to the driver, or an order with no spot to the allies.
+    onOrderTab((what) => {
+      if (orderTabs.who !== 'driver') this.toAllies(what, 0, 0);
+      else if (what === 'free') this.cancel();
+    });
+    netLink.events.set('nav-cancel', () => this.heardCancel());
     netLink.events.set('nav-goto', (e) => {
       const at = parseGoto(e, FIELD_MAP);
       if (at) this.heard(at.x, at.z, at.from);
@@ -131,6 +141,8 @@ export class NavigatorSystem extends createSystem({}) {
         showMapFix(null);
       }),
       () => onMapTouch(null),
+      () => onOrderTab(null),
+      () => netLink.events.delete('nav-cancel'),
       () => netLink.events.delete('nav-goto'),
       () => netLink.events.delete('nav-heading'),
     );
@@ -150,12 +162,25 @@ export class NavigatorSystem extends createSystem({}) {
     };
   }
 
-  /** This player touched the map: in Easy, or Realistic's second touch, the order to the driver, here and on the crewmate's page; Realistic's first touch, the fix. */
+  /**
+   * This player touched the map: in Easy, or Realistic's second touch, the
+   * order to the driver, here and on the crewmate's page; Realistic's first
+   * touch, the fix; a touch on the goal again, the order lifted (F5.23); and
+   * with an ally's tab picked on the order strip, that order to the allies.
+   */
   private touched(x: number, z: number): void {
-    const touch = navTouch(settings.mapnav, this.touches, x, z);
     navTouchesNow.touches++;
     navTouchesNow.touchX = x;
     navTouchesNow.touchZ = z;
+    if (orderTabs.who !== 'driver') {
+      this.toAllies(orderTabs.what, x, z);
+      return;
+    }
+    if (rubsOutGoal(this.touches, this.goal, x, z)) {
+      this.cancel();
+      return;
+    }
+    const touch = navTouch(settings.mapnav, this.touches, x, z);
     navTouchesNow.fix = this.touches.fix !== null;
     if (touch.kind === 'fix') {
       showMapFix({ x, z });
@@ -192,6 +217,55 @@ export class NavigatorSystem extends createSystem({}) {
       this.driveThere(x, z, from);
     } else this.say('No driver aboard', words);
     console.info(`[Navigator] order: ${words}`);
+  }
+
+  /** "Driver, as you were" (F5.23): the goal rubbed out here and on the crewmate's page, and the driver halts, or in an AI fight goes back to the team's jobs. */
+  private cancel(): void {
+    this.clearGoal();
+    const words = 'Driver, as you were';
+    this.lastOrder = words;
+    crewLog.post(`You: ${words}`);
+    if (netLink.connected) {
+      const event = { t: 'nav-cancel' };
+      netLink.sendEvent(event);
+      this.say('To the driver', words);
+    } else if (seating.ai && seating.crew === 'driver') {
+      this.say('To the driver', words);
+      botCancel();
+    } else this.say('No driver aboard', words);
+    console.info('[Navigator] goal rubbed out: as you were');
+  }
+
+  private heardCancel(): void {
+    this.clearGoal();
+    const words = 'Driver, as you were';
+    this.lastOrder = words;
+    crewLog.post(`Commander: ${words}`);
+    this.say('Commander', words);
+    botCancel();
+  }
+
+  private clearGoal(): void {
+    this.goal = null;
+    this.from = null;
+    showMapGoal(null);
+  }
+
+  /** An order to the allies from the order strip (F5.23, docs/troop-orders.md): to the host, and the tabs back to the driver. */
+  private toAllies(what: OrderWhat, x: number, z: number): void {
+    const who = orderTabs.who;
+    if (who === 'driver') return;
+    const name = who === 'all' ? 'All' : fightName(who);
+    const words = `${name}, ${ORDER_LABELS[what].toLowerCase()}${needsSpot(what) ? ` at ${gridRef(x, z, 6)}` : ''}`;
+    setOrderTabs('driver', 'go');
+    this.lastOrder = words;
+    if (!sendTroopOrder({ who: who === 'all' ? -1 : who, what, x, z })) {
+      this.say('No troop to order', words);
+      return;
+    }
+    crewLog.post(`You: ${words}`);
+    this.say('To the troop', words);
+    console.info(`[Navigator] troop order: ${words}`);
   }
 
   /** The commander's order heard: the spot on this map, the order on the sign and the board, and the practice crewmate driving there. */

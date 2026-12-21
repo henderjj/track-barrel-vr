@@ -14,7 +14,21 @@ import {
   VisibilityState,
 } from '@iwsdk/core';
 import { FIST_AXIS, FIST_CENTRE } from '../scene-assets/hand.scene-asset.js';
-import { createMapCase, createMapSheet } from '../scene-assets/map-case.scene-asset.js';
+import { createMapCase, createMapSheet, createOrderStrip, createStripSheet, STRIP_Y } from '../scene-assets/map-case.scene-asset.js';
+import {
+  driverTakes,
+  ORDER_LABELS,
+  ORDER_MARK,
+  ORDER_WHATS,
+  type OrderTabs,
+  type OrderWhat,
+  type OrderWho,
+  STRIP,
+  stripTab,
+  tapTab,
+  type TroopReport,
+  whoChoices,
+} from '../sim/troop-orders.js';
 import { onMapChange } from '../sim/maps/active-map.js';
 import {
   contours,
@@ -54,6 +68,7 @@ import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { HoldKind } from './hand-lock.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { aiFightShown, liveAllies, troopReport, troopReportVersion } from './units-system.js';
 
 /** The map case's `handUse` name; holdKindOf maps it to HoldKind.MapCase. */
 export const MAP_USE = 'map-case';
@@ -147,6 +162,26 @@ export function showMapCheckpoints(cps: readonly MapCheckpoint[]): void {
   marksVersion++;
 }
 
+/**
+ * The order strip's tabs (F5.23, docs/troop-orders.md): who the next order
+ * is for and what it is. The driver and Go there unless the commander picks
+ * other tabs; NavigatorSystem puts them back after each order to an ally.
+ */
+export const orderTabs: OrderTabs = { who: 'driver', what: 'go' };
+let tabsVersion = 0;
+export function setOrderTabs(who: OrderWho, what: OrderWhat): void {
+  if (orderTabs.who === who && orderTabs.what === what) return;
+  orderTabs.who = who;
+  orderTabs.what = what;
+  tabsVersion++;
+}
+
+/** NavigatorSystem's handler for a tab that gives its order at once (one with no spot to touch: Follow me, Attack, Defend, As you were). */
+let tabHandler: ((what: OrderWhat) => void) | null = null;
+export function onOrderTab(handler: ((what: OrderWhat) => void) | null): void {
+  tabHandler = handler;
+}
+
 /** The map case as this page has it, for the training path (F4.5c): in this player's hand (or held up on a PC page), and the free hand's pencil point on the map, world x and z. */
 export const mapCaseNow = { held: false, pencil: false, x: 0, z: 0 };
 
@@ -188,6 +223,17 @@ interface MapCaseDebug {
   relaxedGrip(eye: number[]): { position: number[]; quaternion: { x: number; y: number; z: number; w: number } };
   /** The held case's turn relative to the holding hand's grip space (a quaternion), or null when this page's hand isn't holding it: fixed while held (John, 2026-12-04). */
   inHand(): number[] | null;
+  /** The order strip (F5.23): shown or not, its picked tabs, the who row's labels, and the allies' report as the map paints it. */
+  tabs(): {
+    shown: boolean;
+    who: OrderWho;
+    what: OrderWhat;
+    choices: string[];
+    allies: TroopReport['allies'];
+    enemies: number;
+  };
+  /** Tap the order strip's tab in `row` (0 who, 1 what) and column, as the free hand's trigger on it would. */
+  tap(row: 0 | 1, col: number): void;
 }
 
 /**
@@ -257,6 +303,18 @@ export class MapCaseSystem extends createSystem({}) {
   private hit: [number, number] = [0, 0];
   private hitLocal = new Vector3();
   private clickAt: [number, number] | null = null;
+  /** The order strip (F5.23): its board and painted tabs, shown while held here in an AI fight; the who row's choices and the allies they were made for (a mask of fight ids). */
+  private strip!: Mesh;
+  private stripSheet!: Mesh;
+  private stripCanvas!: HTMLCanvasElement;
+  private stripTexture!: CanvasTexture;
+  private choices: { who: OrderWho; label: string }[] = whoChoices([]);
+  private choicesFor = 0;
+  private allies: { id: number; name: string }[] = [];
+  private paintedTabs = -1;
+  private paintedReport = -1;
+  private tabAt: { row: 0 | 1; col: number } | null = null;
+  private stripShown = false;
   private pointerDown = (event: PointerEvent) => {
     if (this.holder !== 'flat' || !(event.target instanceof HTMLCanvasElement)) return;
     const r = event.target.getBoundingClientRect();
@@ -293,6 +351,21 @@ export class MapCaseSystem extends createSystem({}) {
     this.pencil.name = 'Map Pencil Point';
     this.pencil.visible = false;
     this.group.add(this.pencil);
+    // The order strip under the held case (F5.23).
+    this.strip = createOrderStrip();
+    this.stripSheet = createStripSheet();
+    this.stripCanvas = document.createElement('canvas');
+    this.stripCanvas.width = STRIP.px[0];
+    this.stripCanvas.height = STRIP.px[1];
+    this.stripTexture = new CanvasTexture(this.stripCanvas);
+    this.stripTexture.colorSpace = SRGBColorSpace;
+    this.stripTexture.anisotropy = 8;
+    const stripMaterial = this.stripSheet.material as MeshBasicMaterial;
+    stripMaterial.map = this.stripTexture;
+    stripMaterial.needsUpdate = true;
+    this.strip.visible = false;
+    this.stripSheet.visible = false;
+    this.group.add(this.strip, this.stripSheet);
     this.sign = new FloatingSign('Map Case Sign', 0.75, [600, 200], 1.1, 0.3);
     this.world.createTransformEntity(this.sign.mesh);
     window.addEventListener('keydown', this.keyDown);
@@ -310,6 +383,12 @@ export class MapCaseSystem extends createSystem({}) {
       this.pencil.geometry.dispose();
       (this.pencil.material as MeshBasicMaterial).dispose();
       this.texture.dispose();
+      this.stripTexture.dispose();
+      this.strip.geometry.dispose();
+      (this.strip.material as MeshBasicMaterial).dispose();
+      this.stripSheet.geometry.dispose();
+      stripMaterial.dispose();
+      onOrderTab(null);
       this.caseMesh.geometry.dispose();
       this.sheet.geometry.dispose();
       material.dispose();
@@ -389,6 +468,15 @@ export class MapCaseSystem extends createSystem({}) {
         self.flat = on;
       },
       gridRef: (x, z, figures) => gridRef(x, z, figures),
+      tabs: () => ({
+        shown: self.stripShown,
+        who: orderTabs.who,
+        what: orderTabs.what,
+        choices: self.choices.map((c) => c.label),
+        allies: troopReport().allies.map((a) => ({ ...a })),
+        enemies: troopReport().enemies.length,
+      }),
+      tap: (row, col) => self.tapAt(row, col),
       image: () => self.canvas.toDataURL('image/png'),
     };
   }
@@ -408,7 +496,10 @@ export class MapCaseSystem extends createSystem({}) {
   update(iwsdkDelta: number, time: number): void {
     const delta = frameDelta(iwsdkDelta, time);
     this.time += delta;
-    if (marksVersion !== this.paintedMarks) this.paintMarks();
+    // The allies' report (F5.23) is painted in only while held here: each repaint uploads the whole sheet.
+    const heldHere = this.holder === 'left' || this.holder === 'right' || this.holder === 'flat';
+    if (marksVersion !== this.paintedMarks || (heldHere && troopReportVersion() !== this.paintedReport)) this.paintMarks();
+    this.stripUpdate(heldHere);
     const turret = this.turret?.object3D;
     if (!turret) return;
     turret.updateMatrixWorld();
@@ -500,6 +591,9 @@ export class MapCaseSystem extends createSystem({}) {
         if (this.sheetHit(this.rayO, this.rayD)) {
           aiming = true;
           if (down) point = this.hit;
+        } else if (this.tabAt) {
+          aiming = true;
+          if (down) this.tapAt(this.tabAt.row, this.tabAt.col);
         }
       }
     } else {
@@ -510,6 +604,7 @@ export class MapCaseSystem extends createSystem({}) {
       this.camera.getWorldPosition(this.rayO);
       this.rayD.set(this.clickAt[0], this.clickAt[1], 0.5).unproject(this.camera).sub(this.rayO);
       if (this.sheetHit(this.rayO, this.rayD)) point = this.hit;
+      else if (this.tabAt) this.tapAt(this.tabAt.row, this.tabAt.col);
     }
     this.clickAt = null;
     this.pencil.visible = aiming;
@@ -537,7 +632,83 @@ export class MapCaseSystem extends createSystem({}) {
     const t = (z - origin.z) / direction.z;
     if (t <= 0 || t > 3) return false;
     this.hitLocal.copy(direction).multiplyScalar(t).add(origin);
+    // The order strip's tabs lie in the same plane (F5.23).
+    this.tabAt = this.stripShown ? stripTab(this.hitLocal.x, this.hitLocal.y - STRIP_Y, this.choices.length) : null;
     return sheetToWorld(this.hitLocal.x, this.hitLocal.y, this.hit) !== null;
+  }
+
+  /** The order strip this frame (F5.23): shown while held here in an AI fight, its who row kept to the allies alive, painted when the tabs change. */
+  private stripUpdate(heldHere: boolean): void {
+    const shown = heldHere && aiFightShown();
+    if (shown !== this.stripShown) {
+      this.stripShown = shown;
+      this.strip.visible = shown;
+      this.stripSheet.visible = shown;
+      if (!shown) this.tabAt = null;
+    }
+    if (!shown) return;
+    liveAllies(this.allies);
+    let mask = 0;
+    for (const a of this.allies) mask |= 1 << a.id;
+    if (mask !== this.choicesFor) {
+      this.choicesFor = mask;
+      this.choices = whoChoices(this.allies);
+      // An ally gone (knocked out): the tabs go back to the driver.
+      if (typeof orderTabs.who === 'number' && (mask & (1 << orderTabs.who)) === 0) setOrderTabs('driver', 'go');
+      this.paintedTabs = -1;
+    }
+    if (this.paintedTabs !== tabsVersion) this.paintTabs();
+  }
+
+  /** A tap on the order strip's tab in `row`, `col` (F5.23): the new tabs, and an order that needs no spot goes at once. */
+  private tapAt(row: 0 | 1, col: number): void {
+    if (!this.stripShown) return;
+    const pick = row === 0 ? this.choices[col]?.who : ORDER_WHATS[col];
+    if (pick === undefined) return;
+    const r = tapTab(orderTabs, row, pick);
+    setOrderTabs(r.tabs.who, r.tabs.what);
+    console.info(`[MapCase] tab ${row === 0 ? 'who' : 'what'} ${String(pick)}${r.now ? `: ${r.now} now` : ''}`);
+    if (r.now) tabHandler?.(r.now);
+  }
+
+  /** The order strip's tabs: who above, what below, the picked ones inked in, the orders the driver doesn't take faint while the driver is picked. */
+  private paintTabs(): void {
+    this.paintedTabs = tabsVersion;
+    const ctx = this.stripCanvas.getContext('2d')!;
+    const [w, h] = STRIP.px;
+    ctx.fillStyle = '#efe6cf';
+    ctx.fillRect(0, 0, w, h);
+    const row = (y: number, count: number, label: (k: number) => string, picked: (k: number) => boolean, faint: (k: number) => boolean) => {
+      const tw = w / count;
+      for (let k = 0; k < count; k++) {
+        const x = k * tw;
+        ctx.fillStyle = picked(k) ? BLUE_PENCIL : '#efe6cf';
+        ctx.fillRect(x + 4, y + 4, tw - 8, h / 2 - 8);
+        ctx.strokeStyle = BLUE_PENCIL;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x + 4, y + 4, tw - 8, h / 2 - 8);
+        ctx.fillStyle = picked(k) ? '#f2ead4' : faint(k) ? '#a9b4c4' : BLUE_PENCIL;
+        ctx.font = 'bold 40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label(k), x + tw / 2, y + h / 4 + 2, tw - 16);
+      }
+    };
+    row(
+      0,
+      this.choices.length,
+      (k) => this.choices[k].label,
+      (k) => this.choices[k].who === orderTabs.who,
+      () => false,
+    );
+    row(
+      h / 2,
+      ORDER_WHATS.length,
+      (k) => ORDER_LABELS[ORDER_WHATS[k]],
+      (k) => ORDER_WHATS[k] === orderTabs.what,
+      (k) => orderTabs.who === 'driver' && !driverTakes(ORDER_WHATS[k]),
+    );
+    this.stripTexture.needsUpdate = true;
   }
 
   /** The middle of this player's fist and the handle's way through it, turret space, into `fist` and `axis`; false with no hand. */
@@ -631,6 +802,8 @@ export class MapCaseSystem extends createSystem({}) {
     if (shownGoal) paintGoal(ctx, shownGoal);
     if (shownFix) paintFix(ctx, shownFix, 'Here?');
     for (const m of shownMarks) paintMark(ctx, m);
+    this.paintedReport = troopReportVersion();
+    paintReport(ctx, troopReport());
     this.texture.needsUpdate = true;
   }
 
@@ -874,6 +1047,67 @@ function paintGoal(ctx: CanvasRenderingContext2D, g: MapGoal): void {
   ctx.lineWidth = 10;
   ctx.strokeText('Go', x + 28, y + 14);
   ctx.fillText('Go', x + 28, y + 14);
+  ctx.restore();
+}
+
+/**
+ * The allies' report (F5.23, docs/troop-orders.md): each ally as a blue
+ * track oval with its name, its order's word beneath and a dashed line to
+ * its order's spot; each enemy tank the side knows of as a dashed red oval.
+ */
+function paintReport(ctx: CanvasRenderingContext2D, r: Readonly<TroopReport>): void {
+  if (!r.on) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = PENCIL;
+  ctx.lineWidth = 5;
+  ctx.setLineDash([10, 8]);
+  for (const e of r.enemies) {
+    ctx.beginPath();
+    ctx.roundRect(mapPx(e.x) - 26, mapPy(e.z) - 14, 52, 28, 14);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = BLUE_PENCIL;
+  ctx.fillStyle = BLUE_PENCIL;
+  for (const a of r.allies) {
+    const x = mapPx(a.x);
+    const y = mapPy(a.z);
+    if (a.what === 'go' || a.what === 'hold') {
+      const ox = mapPx(a.ox);
+      const oy = mapPy(a.oz);
+      ctx.lineWidth = 4;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ox, oy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(ox, oy, 14, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.roundRect(x - 26, y - 14, 52, 28, 14);
+    ctx.stroke();
+    ctx.font = 'bold italic 40px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.strokeStyle = '#f2ead4';
+    ctx.lineWidth = 10;
+    ctx.strokeText(a.name, x + 30, y - 6);
+    ctx.fillText(a.name, x + 30, y - 6);
+    const word = a.what ? ORDER_MARK[a.what] : '';
+    if (word) {
+      ctx.font = 'italic 34px serif';
+      ctx.textBaseline = 'top';
+      ctx.strokeText(word, x + 30, y + 2);
+      ctx.fillText(word, x + 30, y + 2);
+    }
+    ctx.strokeStyle = BLUE_PENCIL;
+  }
   ctx.restore();
 }
 

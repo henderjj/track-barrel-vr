@@ -1,6 +1,7 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
 import { litInside } from './cabin-light.js';
 import { CASE_CLIPPED, CASE_HALF, clippedEdges, MAP_CASE, rightWallAt } from '../sim/map-case.js';
+import { STRIP } from '../sim/troop-orders.js';
 import { mergeParts, type Part } from './lowpoly.js';
 
 /**
@@ -56,6 +57,35 @@ export function createMapSheet(): Mesh {
   geometry.translate(0, 0, MAP_CASE.thick / 2 + MAP_CASE.sheetGap);
   const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xe6e6e6, toneMapped: false }));
   mesh.name = 'Map Sheet';
+  return mesh;
+}
+
+/** The order strip's middle under the case, case y (F5.23): its board's top STRIP.gap below the frame's bottom edge. */
+export const STRIP_Y = -CASE_HALF - STRIP.gap - STRIP.border - STRIP.height / 2;
+
+/**
+ * The order strip (F5.23, docs/troop-orders.md), in the case's space: a
+ * leather-edged board hung under the held case, its tabs on a sheet
+ * MapCaseSystem paints (createStripSheet). Shown only in an AI fight.
+ */
+export function createOrderStrip(): Mesh {
+  const { thick } = MAP_CASE;
+  const w = STRIP.width + 2 * STRIP.border;
+  const h = STRIP.height + 2 * STRIP.border;
+  const mesh = new Mesh(
+    mergeParts([{ geometry: new BoxGeometry(w, h, thick), color: LEATHER, position: [0, STRIP_Y, 0] }]),
+    litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), { finish: true }),
+  );
+  mesh.name = 'Map Order Strip';
+  return mesh;
+}
+
+/** The order strip's tab sheet, in the case's space: facing +Z, sheetGap in front of the strip's board. */
+export function createStripSheet(): Mesh {
+  const geometry = new PlaneGeometry(STRIP.width, STRIP.height);
+  geometry.translate(0, STRIP_Y, MAP_CASE.thick / 2 + MAP_CASE.sheetGap);
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ color: 0xe6e6e6, toneMapped: false }));
+  mesh.name = 'Map Order Tabs';
   return mesh;
 }
 

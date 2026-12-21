@@ -187,6 +187,7 @@ export const MAP_EVENTS: ReadonlySet<string> = new Set([
   'marks',
   'nav',
   'nav-ask',
+  'nav-cancel',
   'nav-goto',
   'nav-heading',
   'range-ready',
@@ -197,6 +198,9 @@ export const MAP_EVENTS: ReadonlySet<string> = new Set([
   'shot',
   'shot-hit',
   'skirmish-ask',
+  'troop-map',
+  'troop-order',
+  'troop-reply',
   'unit-shot',
   'units',
 ]);

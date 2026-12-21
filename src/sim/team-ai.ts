@@ -23,6 +23,7 @@
  * nothing once made.
  */
 
+import type { Told } from './troop-orders.js';
 import type { MapPosition } from './maps/map-def.js';
 import { wedgePlace } from './units.js';
 
@@ -139,6 +140,10 @@ export interface BrainTank {
   persona?: Persona;
   /** The other team knows of it (any of its tanks has it spotted enough). */
   known?: boolean;
+  /** The commander's order to it (F5.23): a job before the brain's, so the brain leaves it be (unless it carries a flag). */
+  order?: Job | null;
+  /** The commander told it to attack their flag or defend ours (F5.23): the brain keeps it on that flag job. */
+  told?: Told;
 }
 
 /**
@@ -318,7 +323,8 @@ export class TeamBrain {
     let n = 0;
     for (let i = 0; i < tanks.length && n < this.order.length; i++) {
       const t = tanks[i];
-      if (t.team !== this.team || !t.present || !t.alive || !takesJobs(t)) continue;
+      // Under the commander's order (F5.23): the brain leaves it be.
+      if (t.team !== this.team || !t.present || !t.alive || !takesJobs(t) || t.order) continue;
       this.order[n] = i;
       this.score[n] = along(t.x, t.z, home, away) - (t.job.kind === 'hold' ? TEAM_AI.keepHold : 0);
       n++;
@@ -352,7 +358,13 @@ export class TeamBrain {
       this.bestScore = -Infinity;
       const homeFree = this.nearestPosition(t, home, true);
       const forwardFree = this.nearestPosition(t, this.mid, false);
-      if (stance === 'hold') {
+      if (t.told === 'defend') {
+        // Told to defend (F5.23): it holds at home.
+        this.consider('hold', TEAM_AI.hold);
+      } else if (t.told === 'attack' && stance !== 'hold') {
+        // Told to attack (F5.23): their home.
+        this.consider('attack', TEAM_AI.attack);
+      } else if (stance === 'hold') {
         this.consider('hold', TEAM_AI.hold);
       } else {
         const needHome = size >= TEAM_AI.keepHome && holders === 0 && k === 0;
@@ -454,6 +466,9 @@ export class TeamBrain {
       if (t.carrying) {
         given[i] = 1;
         this.give(t, 'carry', home[0], home[1], headingTo(t.x, t.z, home[0], home[1]), -1);
+      } else if (t.order) {
+        // The commander's order comes first (F5.23): no job from the brain meanwhile.
+        given[i] = 1;
       } else if (t.immobile) {
         given[i] = 1;
         this.give(t, 'hold', t.x, t.z, t.heading, -1);
@@ -511,6 +526,15 @@ export class TeamBrain {
       along(crewTank.x, crewTank.z, home, away) > along(this.mid[0], this.mid[1], home, away);
     const defenders = (size >= TEAM_AI.defendFrom ? 1 : 0) + (crewOut && size >= TEAM_AI.keepHome ? 1 : 0);
     let defending = 0;
+    // Told to defend (F5.23): each of them, whatever the count.
+    for (let i = 0; i < tanks.length && i < given.length; i++) {
+      const t = tanks[i];
+      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t) || t.told !== 'defend') continue;
+      given[i] = 1;
+      if (t.job.pos >= 0) this.taken[t.job.pos] = 0;
+      this.takePosition(t, 'defend', this.nearestPosition(t, home, true), home, away);
+      defending++;
+    }
     for (let n = 0; n < defenders; n++) {
       const i = this.nearestFree(tanks, home[0], home[1], 'defend');
       if (i < 0) break;
@@ -524,7 +548,7 @@ export class TeamBrain {
     // Personalities: every defender left defends; every hunter left goes after the nearest enemy tank its team knows of.
     for (let i = 0; i < tanks.length && i < given.length; i++) {
       const t = tanks[i];
-      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t)) continue;
+      if (given[i] || t.team !== own || !t.present || !t.alive || !takesJobs(t) || t.told) continue;
       if (t.persona === 'defender') {
         if (defending >= cap) continue;
         defending++;
@@ -651,6 +675,9 @@ export class TeamBrain {
     for (let i = 0; i < tanks.length && i < this.given.length; i++) {
       const t = tanks[i];
       if (this.given[i] || t.team !== this.team || !t.present || !t.alive || !takesJobs(t)) continue;
+      // Told to defend (F5.23): nothing else; told to attack: no defending, escorting or chasing.
+      if (t.told === 'defend' && keep !== 'defend') continue;
+      if (t.told === 'attack' && (keep === 'defend' || keep === 'escort' || keep === 'chase')) continue;
       const persona = t.persona ?? 'steady';
       if (PERSONA.never[persona][keep]) continue;
       if (persona === 'defender' && Math.hypot(x - this.ctfHome[0], z - this.ctfHome[1]) > PERSONA.defenderReach) continue;
