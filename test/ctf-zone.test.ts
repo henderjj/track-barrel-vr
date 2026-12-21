@@ -123,7 +123,7 @@ describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
     expect(ringFilled(shown(c), 1)).toBe(0);
   });
 
-  it('counts down whole seconds, 5 to 1 for a take and 3 to 1 for a pick-up', () => {
+  it('counts down whole seconds, 3 to 1 for a take (5 to 1 before 21 December 2026) and for a pick-up', () => {
     const s = noCtf();
     s.phase = 'on';
     s.flags[1].by = 0;
@@ -133,7 +133,7 @@ describe('capture the flag: where to halt (docs/ctf-zone.md)', () => {
       const n = secondsLeft(s, 1);
       if (seen[seen.length - 1] !== n) seen.push(n);
     }
-    expect(seen).toEqual([5, 4, 3, 2, 1]);
+    expect(seen).toEqual([3, 2, 1]);
     s.flags[1].at = 'dropped';
     seen.length = 0;
     for (let p = 0; p < 1; p += 0.01) {
@@ -169,7 +169,7 @@ describe("capture the flag: the orders board's lines (docs/ctf-zone.md)", () => 
     run(c, crew, 0.2);
     const far = ctfBoard(shown(c), homes, crew)!;
     expect(far.objective).toBe('Capture the flag: us 0, them 0');
-    expect(far.tasks[0]).toBe('Halt 5 s in their ring to take it');
+    expect(far.tasks[0]).toBe(`Halt ${CTF.takeFor} s in their ring to take it`);
     expect(far.tasks[1]).toBe(`Their flag: home, ${Math.round((CTF.ring + 20) / 10) * 10} m`);
     expect(far.tasks[2]).toMatch(/^Our flag: home, \d+ m$/);
     // Rolling through the ring: halt.
@@ -177,12 +177,12 @@ describe("capture the flag: the orders board's lines (docs/ctf-zone.md)", () => 
     crew.speed = 2;
     run(c, crew, 0.5);
     expect(ctfBoard(shown(c), homes, crew)!.tasks[0]).toBe('In their ring: halt to take their flag');
-    // Halted: 5, then 4 ...
+    // Halted: 3, then 2 ...
     crew.speed = 0;
     run(c, crew, 0.2);
-    expect(ctfBoard(shown(c), homes, crew)!.tasks[0]).toBe('Taking their flag: 5 s, stay halted');
-    run(c, crew, 2);
-    expect(ctfBoard(shown(c), homes, crew)!.tasks[0]).toBe('Taking their flag: 3 s, stay halted');
+    expect(ctfBoard(shown(c), homes, crew)!.tasks[0]).toBe(`Taking their flag: ${CTF.takeFor} s, stay halted`);
+    run(c, crew, 1);
+    expect(ctfBoard(shown(c), homes, crew)!.tasks[0]).toBe('Taking their flag: 2 s, stay halted');
     expect(ctfBoard(shown(c), homes, crew)!.tasks[1]).toMatch(/^Their flag: being taken/);
     run(c, crew, 3);
     const aboard = ctfBoard(shown(c), homes, crew)!;

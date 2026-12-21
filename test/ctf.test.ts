@@ -47,6 +47,7 @@ import {
   MAX_FIGHT,
   MAX_GUNS,
   MAX_SIDE,
+  fightShared,
   firingShots,
   movingAim,
   TANK_AI,
@@ -332,7 +333,9 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(c.stats.lost[0]).toBe(lostBefore + 1);
     expect(c.flags[1].at).toBe('dropped');
     expect(Math.hypot(c.flags[1].x - crew.x, c.flags[1].z - crew.z)).toBeLessThan(1);
-    expect(Math.hypot(c.wrecks[0] - crew.x, c.wrecks[1] - crew.z)).toBeLessThan(1);
+    // The crew's remains, the last (the AI wrecks burnt out first).
+    const w = c.wrecks.length - 4;
+    expect(Math.hypot(c.wrecks[w] - crew.x, c.wrecks[w + 1] - crew.z)).toBeLessThan(1);
     expect(c.fight.units[0].alive).toBe(true);
 
     // Mended (Combat → Damage → Repair) before the 30 s are up: no new tank, the clock gone.
@@ -370,23 +373,85 @@ describe('capture the flag (F5.22): replacements and the result', () => {
     expect(off.stats.reinforced).toEqual([0, 0]);
   });
 
-  it('leaves smaller remains where a replaced tank was knocked out, or with Wrecks: Clear away nothing at all', () => {
+  it('burns an AI wreck out to smaller remains after a while, or with Wrecks: Clear away to nothing at all; its replacement leaves no more', () => {
     expect(defaultCtfSettings().remains).toBe(true);
+    expect(CTF.burnOut).toBeLessThan(CTF.reinforce);
     for (const remains of [true, false]) {
       const c = matchOf(3, { remains });
       const crew = crewAt(0, 300);
       const e = c.fight.units[MAX_SIDE + 1];
       c.fight.kill(e.id, 0);
-      run(c, crew, 0.2);
-      // Knocked out, it is a whole wreck (drawn from the fight's roster) until its replacement comes.
+      run(c, crew, CTF.burnOut - 1);
+      // Knocked out, it is a whole wreck (drawn from the fight's roster, solid) until it burns out.
       expect(c.wrecks).toEqual([]);
-      run(c, crew, CTF.reinforce + 1);
+      expect(c.fight.units[e.id].present).toBe(true);
+      run(c, crew, 1.5);
+      expect(c.fight.units[e.id].present).toBe(false);
+      expect(c.wrecks.length).toBe(remains ? 4 : 0);
+      if (remains) expect(c.wrecks.slice(0, 2)).toEqual([e.x, e.z]);
+      // Gone from the roster the guest draws; its kill still counts.
+      expect(fightShared(c.fight).ids).not.toContain(e.id);
+      expect(c.fight.kills(0, false)).toBe(1);
+      run(c, crew, CTF.reinforce - CTF.burnOut + 1);
       expect(c.fight.units[e.id].alive).toBe(true);
+      expect(c.fight.units[e.id].present).toBe(true);
       expect(c.stats.reinforced).toEqual([0, 1]);
       expect(c.wrecks.length).toBe(remains ? 4 : 0);
       expect(c.shared().remains).toBe(remains);
     }
-    // No more than CTF.wrecks kept, the oldest going.
+    // Reinforcements off: it burns out all the same.
+    const off = matchOf(3, { reinforce: false });
+    off.fight.kill(MAX_SIDE + 1, 0);
+    run(off, crewAt(0, 300), CTF.burnOut + 1);
+    expect(off.fight.units[MAX_SIDE + 1].present).toBe(false);
+    expect(off.wrecks.length).toBe(4);
+  });
+
+  it("burns a wreck out at once when a shell hits it again, the crew's or a tank's", () => {
+    const c = matchOf(3);
+    const crew = crewAt(0, 300);
+    const e = c.fight.units[MAX_SIDE + 1];
+    c.fight.kill(e.id, 0);
+    run(c, crew, 1);
+    expect(c.fight.units[e.id].present).toBe(true);
+    // A tank alive, a gun and the crew's tank are no wrecks.
+    expect(c.fight.hitWreck(MAX_SIDE + 2)).toBe(false);
+    expect(c.fight.hitWreck(0)).toBe(false);
+    expect(c.fight.hitWreck(e.id)).toBe(true);
+    run(c, crew, 0.2);
+    expect(c.fight.units[e.id].present).toBe(false);
+    expect(c.wrecks.slice(0, 2)).toEqual([e.x, e.z]);
+    expect(c.fight.hitWreck(e.id)).toBe(false);
+  });
+
+  it('has an AI tank with no enemy in sight shoot a wreck in its way, which burns out', () => {
+    const c = matchOf(3, { reinforce: false });
+    const crew = crewAt(0, 300);
+    // Everyone else knocked out; one of theirs drives on to its job, nobody about.
+    const shooter = c.fight.units[MAX_SIDE + 1];
+    const wreck = c.fight.units[MAX_SIDE + 2];
+    for (let i = 1; i < MAX_FIGHT; i++) if (i !== shooter.id) c.fight.kill(i, -1);
+    run(c, crew, 10);
+    expect(Math.abs(shooter.speed)).toBeGreaterThan(2);
+    // A wreck put 30 m ahead of it, loaded: it lays on it and fires, and the wreck burns out to its remains.
+    const before = c.wrecks.length;
+    c.fight.place(wreck.id, shooter.x - Math.sin(shooter.heading) * 30, shooter.z - Math.cos(shooter.heading) * 30, shooter.heading);
+    shooter.ready = 0;
+    const shots = run(c, crew, 10, false);
+    expect(shots.filter((s) => s.at === wreck.id).length).toBeGreaterThan(0);
+    expect(c.fight.units[wreck.id].present).toBe(false);
+    expect(c.wrecks.length).toBe(before + 4);
+    // With hold (nobody fires), it doesn't.
+    const d = matchOf(3, { reinforce: false });
+    const s2 = d.fight.units[MAX_SIDE + 1];
+    for (let i = 1; i < MAX_FIGHT; i++) if (i !== s2.id) d.fight.kill(i, -1);
+    run(d, crew, 10);
+    d.fight.place(MAX_SIDE + 2, s2.x - Math.sin(s2.heading) * 30, s2.z - Math.cos(s2.heading) * 30, s2.heading);
+    expect(run(d, crew, 5).filter((s) => s.at === MAX_SIDE + 2)).toEqual([]);
+    expect(d.fight.units[MAX_SIDE + 2].present).toBe(true);
+  });
+
+  it('keeps no more than CTF.wrecks remains, the oldest going', () => {
     const c = matchOf(3);
     const crew = crewAt(0, 300);
     for (let k = 0; k < CTF.wrecks + 3; k++) {

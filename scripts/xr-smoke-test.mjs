@@ -6910,13 +6910,14 @@ async function partFour() {
  *      on Two Farms with the tank parked by their flag, both masts and their
  *      flag drawn, our two guns dug in and theirs left out; placed in the
  *      ring and halted, the board counts the take down as the flag comes
- *      down its mast and the ring fills (docs/ctf-zone.md), the flag comes aboard in 5 s, leaves its mast and the board
+ *      down its mast and the ring fills (docs/ctf-zone.md), the flag comes aboard in 3 s, leaves its mast and the board
  *      says so, and the commander calls the brief and the flag; the carrier's
  *      smoke mortar lays two clouds by the tank, drawn on the page; the
  *      Missions page still fits the menu with its Wrecks row, Leave remains
  *      lit; knocked out, the crew's tank comes back after 15 s and leaves
  *      smaller remains where it was, drawn instead of a whole wreck
- *      (docs/ctf.md, "Wrecks"); Stop ends the match and every AI tank and
+ *      (docs/ctf.md, "Wrecks"); an enemy wreck 60 m ahead, hit by the
+ *      gunner's AP, burns out to its remains; Stop ends the match and every AI tank and
  *      gun goes. A full match at 5 a side starts each team 3, 1 and 1 at
  *      its spawns, the crew at the rear of the back spawn's column
  *      (docs/ctf-spawns.md).
@@ -6960,7 +6961,7 @@ async function theCaptureTheFlag() {
     `phase ${on.phase}, ${near.toFixed(1)} m from their flag, masts ${on.drawn?.mastFlag}, guns ${guns}, "${on.line}"`,
   );
 
-  // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 5 s.
+  // Into the ring (here placed, 6 m short of the mast), halted: the flag comes aboard after 3 s.
   evalInApp(`(window.__drive.place(${theirs.x}, ${theirs.z + 6}, ${tank.heading}), true)`);
   // On the way, the zone and the countdown (docs/ctf-zone.md): the board counts the take down, the flag comes down its mast and the ring fills.
   const taking = await waitFor(
@@ -6998,7 +6999,7 @@ async function theCaptureTheFlag() {
   // The board's log is capped, so the newest few calls, not a slice from an old length.
   const said = evalInApp('window.__crewBoard.calls().slice(-6).map((c) => c.text)');
   check(
-    'Halted in the ring, their flag comes aboard in 5 s: off its mast, on the board',
+    'Halted in the ring, their flag comes aboard in 3 s: off its mast, on the board',
     aboard.flags[1].at === 'carried' && aboard.drawn.mastFlag[1] === false && said.includes('Flag aboard! Drive it home'),
     `flag ${aboard.flags[1].at} by ${aboard.flags[1].carrier}, mast flags ${aboard.drawn.mastFlag}, board "${said.join(' | ')}"`,
   );
@@ -7080,11 +7081,16 @@ async function theCaptureTheFlag() {
     5000,
     100,
   ).catch(() => ctf());
+  // The crew's remains among them all: ours, within 5 m of where it was hit (AI wrecks burn out to remains too, after 30 s).
+  const crewRemains = (w) => {
+    for (let k = 0; k + 3 < w.length; k += 4) if (w[k + 3] === 0 && Math.hypot(w[k] - knocked.x, w[k + 1] - knocked.z) < 5) return k;
+    return -1;
+  };
   const back = await waitFor(
     "the crew's replacement tank",
     () => {
       const s = ctf();
-      return s.wrecks.length === 4 && s.crewDown < 0 && s;
+      return crewRemains(s.wrecks) >= 0 && s.crewDown < 0 && s;
     },
     60000,
     500,
@@ -7118,16 +7124,55 @@ async function theCaptureTheFlag() {
   );
   const remainsDrawn = await waitFor(
     'the remains drawn',
-    () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") === 1,
+    () => evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Remains')?.count") >= 1,
     5000,
   ).catch(() => false);
   const wrecksDrawn = evalInApp("window.__debug.world.scene.getObjectByName('Ally Tank Wrecks')?.count ?? -1");
-  const where = Math.hypot((back.wrecks[0] ?? 1e3) - knocked.x, (back.wrecks[1] ?? 1e3) - knocked.z);
+  const at = crewRemains(back.wrecks);
+  const where = at >= 0 ? Math.hypot(back.wrecks[at] - knocked.x, back.wrecks[at + 1] - knocked.z) : 1e3;
   // (Whole wrecks are only the AI tanks still down, so their count is logged, not checked.)
   check(
     "Knocked out, the crew's tank comes back and leaves smaller remains where it was",
-    back.wrecks.length === 4 && back.wrecks[3] === 0 && where < 5 && remainsDrawn === true,
+    at >= 0 && where < 5 && remainsDrawn === true,
     `remains [${back.wrecks.join(', ')}] ${where.toFixed(1)} m from where it was hit, crew down ${back.crewDown}, drawn remains ${remainsDrawn}, whole wrecks ${wrecksDrawn}`,
+  );
+
+  // A wreck shot again burns out (docs/ctf.md, "Wrecks"): an enemy tank knocked out 60 m ahead, then the gunner's AP into its wreck.
+  const enemyId = evalInApp('window.__units.skirmish().tanks.find((u) => u.ai && u.team === 1 && u.id < 10)?.id ?? 5');
+  const now = evalInApp('window.__drive.state()');
+  const wx = now.x - Math.sin(now.heading) * 60;
+  const wz = now.z - Math.cos(now.heading) * 60;
+  evalInApp(`(window.__units.fightPlace(${enemyId}, ${wx}, ${wz}, ${now.heading}, true), true)`);
+  const face = await waitFor(
+    'the wreck to shoot',
+    () => {
+      const w = evalInApp(`window.__units.wreckTarget(${enemyId})`);
+      return !w.off && w;
+    },
+    10000,
+    100,
+  ).catch(() => evalInApp(`window.__units.wreckTarget(${enemyId})`));
+  const wreckRecords = evalInApp('window.__firing.records().length');
+  evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${face.target}, 'ap'), true)`);
+  await sleep(300);
+  evalInApp("(window.__firing.fire('ap'), true)");
+  const burnt = await waitFor(
+    'the wreck burnt out',
+    () => {
+      const s = ctf();
+      for (let k = 0; k + 3 < s.wrecks.length; k += 4)
+        if (s.wrecks[k + 3] === 1 && Math.hypot(s.wrecks[k] - wx, s.wrecks[k + 1] - wz) < 1) return s;
+      return null;
+    },
+    10000,
+    100,
+  ).catch(() => null);
+  const wreckShot = evalInApp('window.__firing.records()')[wreckRecords];
+  const roster = evalInApp('window.__units.skirmish().fight.ids');
+  check(
+    "The gunner's AP into an enemy wreck burns it out to its remains, gone from the roster",
+    !face.off && burnt !== null && wreckShot?.counted === face.target && !roster.includes(enemyId),
+    `face ${face.target} off ${face.off}, shot ${wreckShot ? `"${wreckShot.line}" counted ${wreckShot.counted}` : 'none'}, remains ${burnt ? 'left' : 'none'}, roster [${roster.join(', ')}]`,
   );
 
   await menuButtonPress();

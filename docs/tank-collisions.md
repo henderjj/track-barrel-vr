@@ -11,7 +11,7 @@ John's note (2026-12-20): "There are certain objects that you can drive through 
 - An AI tank steers round a wreck, a base gun or a tank standing still as it steers round a house. Where there is no way round, as on the bridge or in a walled lane, it drives up to the wreck and after a second shoves it ahead at walking pace, 2 m/s; a wreck shoved into a parapet or wall slides along it instead. Its road plan counts a stretch past a wreck as 20 s longer, so a short way round wins.
 - Crossing a bridge, AI tanks keep to their own side of the deck (1.7 m left of the middle), so two meeting on it pass each other.
 - The enemy's tanks and lorries on their routes (the combat scenario, hold the hill, the ambush) and the convoy's trucks stop and wait while the crew's tank is in their way, then go on.
-- The crew's tank can't shove a wreck: it stops against it. In capture the flag a whole wreck becomes small remains, which are driven over, when its replacement arrives (90 s for AI tanks); in a skirmish wrecks stay for the fight.
+- The crew's tank can't shove a wreck: it stops against it. In capture the flag an AI tank's whole wreck burns out to small remains, which are driven over, 30 s after it is knocked out, or at once when a shell hits it again: the crew can shoot a wreck out of their way, and an AI tank with no enemy to fight shoots one ahead of it (below, "Scoring back up"). The crew's own wreck goes when their new tank comes. In a skirmish wrecks stay for the fight.
 
 ## How it works
 
@@ -52,7 +52,31 @@ Headless, 100 capture the flag matches a size (seeds 2000 on), against main the 
 | 4 | 1.35 → 1.05 | 70 → 72 % | 57 / 48 |
 | 5 | 1.07 → 0.89 | 72 → 70 % | 40 / 49 |
 
-About half the loss at 4 a side is tanks queueing behind each other in gateways and on the bridge, and half wrecks in the way; giving way, sliding, the bridge lanes and shoving won back about half of what solid tanks first cost (0.60 a match at 4 a side before them). The skirmish's and capture the flag's stuck-tank checks pass at every size. Tuning capture the flag back up (a shorter reinforce, faster shoving) is a choice for John.
+About half the loss at 4 a side is tanks queueing behind each other in gateways and on the bridge, and half wrecks in the way; giving way, sliding, the bridge lanes and shoving won back about half of what solid tanks first cost (0.60 a match at 4 a side before them). The skirmish's and capture the flag's stuck-tank checks pass at every size. Tuning capture the flag back up was a choice for John (below).
+
+### Scoring back up
+
+John (21 December 2026) picked from the options: wrecks burn out to remains after 30 s instead of at the replacement (90 s), and a flag is taken in 3 s instead of 5 s; then asked for a third, a second shell hit turning a wreck into remains so you can shoot the way clear. All three are in ([ctf.md](ctf.md#wrecks)): `CTF.burnOut` 30 s and `CTF.takeFor` 3 s in `src/sim/ctf.ts`; `AiFight.hitWreck`, `burnOut` and `wreckAhead` (a wreck within 60 m ahead and 4.2 m of its line, nothing of the map between) in `src/sim/tank-ai.ts`; a shell face for each AI tank's wreck in capture the flag (`AI_WRECK_TARGETS` in `src/sim/ballistics.ts`, posed by `units-system`).
+
+Headless, 160 matches at 4 a side (seeds 2000 to 5039), flags taken and captured:
+
+| | takes | captures |
+|---|---|---|
+| main (solid tanks) | 305 | 175 |
+| wrecks burn out at 30 s | 329 | 183 |
+| take in 3 s | 300 | 178 |
+| AI tanks shoot wrecks in their way | 333 | 204 |
+| all three | 337 | 190 |
+
+And 100 matches a size, captures a match: before solid tanks → solid tanks → all three.
+
+| a side | before solid | solid | all three |
+|---|---|---|---|
+| 3 | 1.67 | 1.49 | 1.68 |
+| 4 | 1.35 | 1.05 | 1.20 |
+| 5 | 1.07 | 0.89 | 0.85 |
+
+A 160-match run varies by about ±15 captures, so the single changes are each small and the shooting may be the biggest; together they win back all of 3 a side's loss and half of 4 a side's, and nothing measurable at 5 a side, where more defenders, not wrecks, stop most carriers (40 % of takes reach home).
 
 ## Tests
 
@@ -72,3 +96,4 @@ On a Quest 3 after the deploy, with the cache cleared, seated.
 6. **Dev menu → Missions → Escort a convoy → Start**: stop on the road and let the lead truck catch up: it stops behind you and waits until you go on.
 7. Game menu (Y) → **Dev menu → Combat → Enemy tanks → Meet B**: park in its way before it halts: it stops short of you.
 8. Drive into a wreck: the tank stops against it (it can't shove).
+9. In capture the flag, knock out an enemy tank and put a second shell into its wreck (AP or HE): it becomes low remains as the shell lands, and you can drive over them. Say whether it reads as the wreck burning out or as it simply vanishing.

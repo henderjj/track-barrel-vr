@@ -17,7 +17,7 @@ import {
   raceLine,
   raceMisses,
 } from '../src/sim/biathlon.js';
-import { AI_TARGETS, COURSE_TARGET_FIRST, targetFaces } from '../src/sim/ballistics.js';
+import { AI_TARGETS, AI_WRECK_TARGETS, COURSE_TARGET_FIRST, targetFaces } from '../src/sim/ballistics.js';
 import { BotDriver, createDriveWish, RACE_LOOP_FIRST, RACE_ROUTE } from '../src/sim/crew-bot.js';
 import { COURSE, COURSE_START, COURSE_TARGETS, CourseProgress, distanceToTrack, LINE_RANGE_SPAN, LINE_RANGES } from '../src/sim/course.js';
 import {
@@ -65,7 +65,7 @@ describe('biathlon race rules (F5.3b)', () => {
     expect(BOARD_FIRST).toBe(COURSE_TARGET_FIRST);
     expect(BOARD_COUNT).toBe(6);
     // The enemy guns (F3.2) come after the boards.
-    expect(targetFaces()).toHaveLength(BOARD_FIRST + BOARD_COUNT + ENEMY_COUNT + AI_TARGETS);
+    expect(targetFaces()).toHaveLength(BOARD_FIRST + BOARD_COUNT + ENEMY_COUNT + AI_TARGETS + AI_WRECK_TARGETS);
     expect(lineFor(0)).toBe(0);
     expect(lineFor(1)).toBe(1);
     expect(lineFor(2)).toBe(-1);

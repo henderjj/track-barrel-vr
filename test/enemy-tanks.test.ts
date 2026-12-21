@@ -5,6 +5,7 @@ import {
   aimAt,
   AI_TANK_TARGETS,
   AI_TARGETS,
+  AI_WRECK_TARGETS,
   armouredTargets,
   createShotResult,
   decideShot,
@@ -219,7 +220,7 @@ describe('enemy tanks on fixed routes (F3.3)', () => {
 
   it("are among the shells' targets, off until started, armoured: AP knocks one out, HE does not", () => {
     const faces = targetFaces();
-    expect(faces).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS);
+    expect(faces).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS + AI_WRECK_TARGETS);
     expect(faces[ENEMY_TARGET_FIRST + TANK_A].off).toBe(true);
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + TANK_A]).toBe('tank A');
     expect(TARGET_NAMES[ENEMY_TARGET_FIRST + TANK_B]).toBe('tank B');

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { AI_TARGETS, armouredTargets, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
+import { AI_TARGETS, AI_WRECK_TARGETS, armouredTargets, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
 import { INSTANT_SPOTTING } from '../src/sim/combat.js';
 import { resolveDamage } from '../src/sim/damage.js';
 import {
@@ -264,7 +264,7 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
       expect(armoured[ENEMY_TARGET_FIRST + i]).toBe(true);
       expect(TARGET_NAMES[ENEMY_TARGET_FIRST + i]).toBe(HILL_TANKS[k].name.replace(/^T/, 't'));
     }
-    expect(targetFaces()).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS);
+    expect(targetFaces()).toHaveLength(ENEMY_TARGET_FIRST + ENEMY_COUNT + AI_TARGETS + AI_WRECK_TARGETS);
     expect(new Set(HILL_TANKS.map((t) => t.name)).size).toBe(4);
   });
 
