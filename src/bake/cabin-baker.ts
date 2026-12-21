@@ -35,9 +35,14 @@ import {
   hashPositions,
   lightSpread,
   type MeshBake,
+  neighbours,
   samplePattern,
+  smoothBake,
   subdivide,
-  vertexKey,
+  UNBAKED_BLOCKERS,
+  VERTEX_BURIED,
+  VERTEX_OUTSIDE,
+  VERTEX_SEEN,
   vertexSlots,
 } from '../sim/cabin-bake.js';
 import { INTERIOR_LIGHTS, insideCabin, turretToHull } from '../sim/interior.js';
@@ -54,8 +59,9 @@ export interface BakeReport {
     trianglesAfter: number;
     vertices: number;
     ms: number;
-    /** Why faces were split: too long, or the bake changing across them in each channel; and whether the cap was reached. */
-    splits: { long: number; channel: number[]; capped: boolean };
+    /** Faces split (inside the cabin), and vertices found buried under a fitting (given their neighbours' bake). */
+    picked: number;
+    buried: number;
   }[];
 }
 
@@ -70,16 +76,14 @@ function occluders(scene: Scene, replace: ReadonlyMap<Mesh, BufferGeometry>): Bu
   const size = new Vector3();
   scene.traverseVisible((o: Object3D) => {
     const mesh = o as Mesh;
-    // The lamps' glowing lenses are the light itself.
-    if (
-      !mesh.isMesh ||
-      mesh.name === 'Dome Lamp' ||
-      (mesh as { isSkinnedMesh?: boolean }).isSkinnedMesh ||
-      (mesh as { isInstancedMesh?: boolean }).isInstancedMesh
-    )
+    if (!mesh.isMesh || (mesh as { isSkinnedMesh?: boolean }).isSkinnedMesh || (mesh as { isInstancedMesh?: boolean }).isInstancedMesh)
       return;
+    // What a player carries off or loads, and the lamps' glowing lenses (the light itself).
+    for (let up: Object3D | null = mesh; up; up = up.parent) if (UNBAKED_BLOCKERS.includes(up.name)) return;
     const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     if (material && material.transparent && material.opacity < 0.6) return;
+    // The sky's dome is a 1 m ball round the origin, drawn behind everything: it writes no depth, and blocks nothing.
+    if (material && !material.depthWrite) return;
     const geometry = replace.get(mesh) ?? mesh.geometry;
     const position = geometry.getAttribute('position');
     if (!position) return;
@@ -127,10 +131,16 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
   const hullAt: [number, number, number] = [0, 0, 0];
   const world: [number, number, number] = [0, 0, 0];
 
-  const blocked = (from: Vector3, towards: Vector3, far: number): boolean => {
+  /** Cast a ray: whether it meets anything within `far`; if so `hit` says how far, and whether it met that face from behind (it started inside something). */
+  const hit = { distance: 0, behind: false };
+  const cast = (from: Vector3, towards: Vector3, far: number): boolean => {
     ray.origin.copy(from);
     ray.direction.copy(towards);
-    return bvh.raycastFirst(ray, DoubleSide, 0, far) != null;
+    const found = bvh.raycastFirst(ray, DoubleSide, 0, far);
+    if (!found) return false;
+    hit.distance = found.distance;
+    hit.behind = found.face != null && found.face.normal.dot(towards) > 0;
+    return true;
   };
 
   const meshes: MeshBake[] = [];
@@ -144,31 +154,35 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
     const lights = INTERIOR_LIGHTS.map((light) => ({ light, slot: bakeSlot(light, frame), spread: lightSpread(light) })).filter(
       (l) => l.slot > 0,
     );
-    const cache = new Map<string, Uint8Array>();
-    const OUTSIDE = new Uint8Array(BAKE_CHANNELS).fill(255);
 
-    /** The bake at a point on a face, both in the mesh's own space. */
-    const bakeAt = (x: number, y: number, z: number, nx: number, ny: number, nz: number): Uint8Array => {
-      const key = vertexKey(x, y, z, nx, ny, nz);
-      const known = cache.get(key);
-      if (known) return known;
+    /** The bake at a vertex, both in the mesh's own space: its values, whether it is inside the cabin, and whether it is buried. */
+    const bakeAt = (
+      x: number,
+      y: number,
+      z: number,
+      nx: number,
+      ny: number,
+      nz: number,
+      out: Uint8Array,
+    ): 'outside' | 'buried' | 'seen' => {
       p.set(x, y, z).applyMatrix4(matrix);
       world[0] = p.x;
       world[1] = p.y;
       world[2] = p.z;
       if (!insideCabin(world, yaw)) {
-        cache.set(key, OUTSIDE);
-        return OUTSIDE;
+        out.fill(255);
+        return 'outside';
       }
       n.set(nx, ny, nz).applyMatrix3(normalMatrix).normalize();
       origin.copy(p).addScaledVector(n, BAKE.lift);
-      const out = new Uint8Array(BAKE_CHANNELS);
-      // The sky's light let in: cosine-weighted rays over the half-sphere, a fixed pattern turned to the face.
+      // The sky's light let in: cosine-weighted rays over the half-sphere, a fixed pattern turned to the face. A
+      // blocker darkens by how near it is.
       t1.set(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0)
         .cross(n)
         .normalize();
       t2.copy(n).cross(t1);
       let open = 0;
+      let inside = 0;
       for (let s = 0; s < BAKE.skyRays; s++) {
         const r = Math.sqrt(skyPattern[s * 2]);
         const phi = 2 * Math.PI * skyPattern[s * 2 + 1];
@@ -178,7 +192,11 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
           .multiplyScalar(r * Math.cos(phi))
           .addScaledVector(t2, r * Math.sin(phi))
           .addScaledVector(n, up);
-        if (!blocked(origin, dir, BAKE.skyReach)) open++;
+        if (!cast(origin, dir, BAKE.skyReach)) open++;
+        else {
+          open += hit.distance / BAKE.skyReach;
+          if (hit.behind) inside++;
+        }
       }
       out[0] = Math.round((255 * open) / BAKE.skyRays);
       // Each light: rays to points spread over its opening or bulb. A face turned away keeps its little wrap-round light.
@@ -193,94 +211,55 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
           dir.subVectors(at, origin);
           const far = dir.length() - BAKE.stopShort;
           dir.normalize();
-          if (dir.dot(n) <= 0 || far <= 0 || !blocked(origin, dir, far)) seen++;
+          if (dir.dot(n) <= 0 || far <= 0 || !cast(origin, dir, far)) seen++;
         }
         out[slot] = Math.round((255 * seen) / BAKE.lightRays);
       }
-      cache.set(key, out);
-      return out;
+      return inside >= BAKE.buried * BAKE.skyRays ? 'buried' : 'seen';
     };
 
     const soup = soupOf(source.geometry);
     const position = soup.attributes.find((a) => a.name === 'position')!;
     const hash = hashPositions(position.array);
     const before = position.array.length / 9;
-    let triangles = before;
     const bits = bitWriter();
-    const a = new Vector3();
-    const b = new Vector3();
-    const c = new Vector3();
-    const faceNormal = new Vector3();
-    const splits = { long: 0, channel: [0, 0, 0, 0], capped: false };
-    const decide = (k: Corners): boolean => {
-      const answer = shouldSplit(k);
-      if (answer) triangles++;
-      bits.push(answer);
-      return answer;
-    };
-    const shouldSplit = (k: Corners): boolean => {
-      if (triangles >= BAKE.maxTriangles) {
-        splits.capped = true;
-        return false;
-      }
-      a.set(k[0], k[1], k[2]);
-      b.set(k[3], k[4], k[5]);
-      c.set(k[6], k[7], k[8]);
+    let picked = 0;
+    // A face is split where its middle is inside the cabin.
+    const split = subdivide(soup, (k: Corners) => {
       p.set((k[0] + k[3] + k[6]) / 3, (k[1] + k[4] + k[7]) / 3, (k[2] + k[5] + k[8]) / 3).applyMatrix4(matrix);
       world[0] = p.x;
       world[1] = p.y;
       world[2] = p.z;
-      if (!insideCabin(world, yaw)) return false;
-      const ab = a.distanceTo(b);
-      const bc = b.distanceTo(c);
-      const ca = c.distanceTo(a);
-      if (Math.max(ab, bc, ca) > BAKE.maxEdge) {
-        splits.long++;
-        return true;
-      }
-      faceNormal.subVectors(b, a).cross(t1.subVectors(c, a));
-      if (faceNormal.lengthSq() === 0) return false;
-      faceNormal.normalize();
-      const fx = faceNormal.x;
-      const fy = faceNormal.y;
-      const fz = faceNormal.z;
-      const va = bakeAt(a.x, a.y, a.z, fx, fy, fz);
-      const vb = bakeAt(b.x, b.y, b.z, fx, fy, fz);
-      const vc = bakeAt(c.x, c.y, c.z, fx, fy, fz);
-      // The longest edge's middle, as the split would put it, and the middle of the face.
-      const [e0, e1] = ab >= bc && ab >= ca ? [a, b] : bc >= ca ? [b, c] : [c, a];
-      const [w0, w1] = e0 === a ? [va, vb] : e0 === b ? [vb, vc] : [vc, va];
-      const vm = bakeAt((e0.x + e1.x) / 2, (e0.y + e1.y) / 2, (e0.z + e1.z) / 2, fx, fy, fz);
-      const vg = bakeAt((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, (a.z + b.z + c.z) / 3, fx, fy, fz);
-      for (let ch = 0; ch < BAKE_CHANNELS; ch++) {
-        const limit = (ch === 0 ? BAKE.skyThreshold : BAKE.threshold) * 255;
-        if (Math.abs(vm[ch] - (w0[ch] + w1[ch]) / 2) > limit || Math.abs(vg[ch] - (va[ch] + vb[ch] + vc[ch]) / 3) > limit) {
-          splits.channel[ch]++;
-          return true;
-        }
-      }
-      return false;
-    };
-    const split = subdivide(soup, decide);
+      const answer = insideCabin(world, yaw);
+      if (answer) picked++;
+      bits.push(answer);
+      return answer;
+    });
     const splitPos = split.attributes.find((x) => x.name === 'position')!.array;
     const splitNor = split.attributes.find((x) => x.name === 'normal')?.array;
     const { slots, count } = vertexSlots(split);
-    const values = new Uint8Array(count * BAKE_CHANNELS);
-    const done = new Uint8Array(count);
+
+    // Each distinct vertex's bake as cast.
+    const raw = new Uint8Array(count * BAKE_CHANNELS);
+    const state = new Uint8Array(count); // 0 not yet, then VERTEX_OUTSIDE, VERTEX_BURIED or VERTEX_SEEN
+    const sample = new Uint8Array(BAKE_CHANNELS);
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
-      if (done[slot]) continue;
-      done[slot] = 1;
-      const v = bakeAt(
+      if (state[slot]) continue;
+      const result = bakeAt(
         splitPos[i * 3],
         splitPos[i * 3 + 1],
         splitPos[i * 3 + 2],
         splitNor ? splitNor[i * 3] : 0,
         splitNor ? splitNor[i * 3 + 1] : 1,
         splitNor ? splitNor[i * 3 + 2] : 0,
+        sample,
       );
-      values.set(v, slot * BAKE_CHANNELS);
+      raw.set(sample, slot * BAKE_CHANNELS);
+      state[slot] = result === 'outside' ? VERTEX_OUTSIDE : result === 'buried' ? VERTEX_BURIED : VERTEX_SEEN;
     }
+    const values = smoothBake(raw, state, neighbours(slots, count), count);
+    const buried = state.reduce((sum, s) => sum + (s === VERTEX_BURIED ? 1 : 0), 0);
     meshes.push({ name, hash, bitCount: bits.count(), bits: bits.bytes(), vertexCount: count, values });
     report.meshes.push({
       name,
@@ -288,7 +267,8 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
       trianglesAfter: splitPos.length / 9,
       vertices: count,
       ms: Math.round(performance.now() - started),
-      splits,
+      picked,
+      buried,
     });
   }
   return { file: encodeBake(meshes), report };

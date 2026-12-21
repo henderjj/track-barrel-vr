@@ -51,28 +51,44 @@ export function bakeSlot(light: InteriorLight, frame: BakeFrame): number {
 /** The numbers the bake runs with. Changing any of them needs a re-bake (`npm run bake:cabin`). */
 export const BAKE = {
   /** Rays from each vertex towards each light, spread over its opening or bulb: soft edges. */
-  lightRays: 16,
-  /** Rays over each vertex's half-sphere for the sky's light let in, and how far a ray looks for a blocker, m. */
-  skyRays: 40,
-  skyReach: 0.25,
+  lightRays: 24,
+  /**
+   * Rays over each vertex's half-sphere for the sky's light let in, and how
+   * far a ray looks for a blocker, m: a blocker that far away darkens
+   * nothing, one touching the face darkens it fully, so corners fade in
+   * softly rather than with an edge.
+   */
+  skyRays: 48,
+  skyReach: 0.3,
   /** Rays start this far off the face, so they never hit the face they leave, m. */
   lift: 0.006,
   /** A ray stops this short of its light, so the lamp's own housing doesn't block it, m. */
   stopShort: 0.06,
-  /** No edge is split shorter than this, m. */
-  minEdge: 0.07,
-  /** Every edge longer than this is split, so a big face can show a gradient, m. */
-  maxEdge: 0.8,
   /**
-   * A triangle is split where the bake at its middle or an edge's middle
-   * differs from the corners' blend by more than this: for the sky's light
-   * let in (corners darken gently, so it can be coarser), and for a light.
+   * Every edge of a face inside the cabin longer than this is cut in half,
+   * again and again: an even mesh, so the shading, which is worked out at
+   * the corners, blends smoothly across each face instead of in long
+   * spikes, m. 22 cm keeps the cabin near the 51,000 triangles of the first
+   * bake.
    */
-  skyThreshold: 0.25,
-  threshold: 0.2,
-  /** Most triangles a baked mesh may end with: the splitting stops there. */
-  maxTriangles: 30000,
+  edge: 0.22,
+  /**
+   * A point at least this share of whose rays start inside something (they
+   * hit a face from behind) is buried: under a fitting standing on the
+   * wall. It can't be seen, but its darkness would bleed out along the faces
+   * round it, so it takes its seen neighbours' bake instead.
+   */
+  buried: 0.3,
+  /** Times each vertex's bake is blended half way to its neighbours' mean: no single dark or bright corner. */
+  smoothing: 2,
 } as const;
+
+/**
+ * Meshes in and round the cabin that block no light in the bake: whatever
+ * a player carries away or loads (a shadow left behind on the wall would
+ * show where it stood), by the name of the mesh or of a group it hangs in.
+ */
+export const UNBAKED_BLOCKERS: readonly string[] = ['Map Case Mount', 'Shell 1', 'Shell 2', 'Shell 3', 'Shell 4', 'Dome Lamp'];
 
 /** How far each light's rays spread round its point, m (x, y, z in its frame): its opening or its bulb. */
 export function lightSpread(light: InteriorLight): readonly [number, number, number] {
@@ -130,11 +146,15 @@ export interface TriangleSoup {
 export type Corners = readonly [number, number, number, number, number, number, number, number, number];
 
 /**
- * Split `soup`'s triangles in two across their longest edge, again and
- * again, wherever `split` says so. A triangle whose longest edge is under
- * `BAKE.minEdge` is never offered. Deterministic: the bake records each
- * answer and the game replays them (`bitWriter`, `bitReader`), so both end
- * with the same triangles in the same order.
+ * Split each of `soup`'s triangles that `split` picks into an even mesh:
+ * every edge longer than `BAKE.edge` is cut at its middle, again and again.
+ * The cut depends on the edge alone, so two picked faces sharing an edge
+ * always cut it alike: no T-junctions, whose hairline cracks sparkle in a
+ * headset, and no long spikes of shading. A face with one edge cut becomes
+ * two, with two three, with three four. `split` is asked once a triangle,
+ * in order; the bake records the answers and the game replays them
+ * (`bitWriter`, `bitReader`), so both end with the same triangles in the
+ * same order.
  */
 export function subdivide(soup: TriangleSoup, split: (corners: Corners) => boolean): TriangleSoup {
   const attrs = soup.attributes;
@@ -156,51 +176,67 @@ export function subdivide(soup: TriangleSoup, split: (corners: Corners) => boole
     });
     return v;
   };
+  const middle = (a: Float32Array, b: Float32Array): Float32Array => {
+    const m = new Float32Array(stride);
+    // a + b is b + a exactly, so both faces of an edge put its middle at the same point.
+    for (let c = 0; c < stride; c++) m[c] = (a[c] + b[c]) / 2;
+    return m;
+  };
   const p = offsets[posIndex];
+  const limit = BAKE.edge * BAKE.edge;
   const corners: [number, number, number, number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const length2 = (a: Float32Array, b: Float32Array): number => {
+    const dx = a[p] - b[p];
+    const dy = a[p + 1] - b[p + 1];
+    const dz = a[p + 2] - b[p + 2];
+    return dx * dx + dy * dy + dz * dz;
+  };
+  const cuts = (a: Float32Array, b: Float32Array): boolean => length2(a, b) > limit;
   const stack: Float32Array[][] = [];
   const count = pos.array.length / 3;
   for (let t = 0; t < count; t += 3) {
-    stack.push([vertex(t), vertex(t + 1), vertex(t + 2)]);
+    const face = [vertex(t), vertex(t + 1), vertex(t + 2)];
+    for (let k = 0; k < 3; k++) for (let c = 0; c < 3; c++) corners[k * 3 + c] = face[k][p + c];
+    if (!split(corners)) {
+      for (const x of face) for (let c = 0; c < stride; c++) out.push(x[c]);
+      continue;
+    }
+    stack.push(face);
     while (stack.length > 0) {
-      const tri = stack.pop()!;
-      let longest = -1;
-      let edge = 0;
-      for (let e = 0; e < 3; e++) {
-        const a = tri[e];
-        const b = tri[(e + 1) % 3];
-        const dx = a[p] - b[p];
-        const dy = a[p + 1] - b[p + 1];
-        const dz = a[p + 2] - b[p + 2];
-        const l2 = dx * dx + dy * dy + dz * dz;
-        if (l2 > longest) {
-          longest = l2;
-          edge = e;
-        }
-      }
-      let cut = false;
-      if (longest > BAKE.minEdge * BAKE.minEdge) {
-        for (let k = 0; k < 3; k++) {
-          corners[k * 3] = tri[k][p];
-          corners[k * 3 + 1] = tri[k][p + 1];
-          corners[k * 3 + 2] = tri[k][p + 2];
-        }
-        cut = split(corners);
-      }
-      if (!cut) {
-        for (const v of tri) for (let c = 0; c < stride; c++) out.push(v[c]);
+      const v = stack.pop()!;
+      const cut = [cuts(v[0], v[1]), cuts(v[1], v[2]), cuts(v[2], v[0])];
+      const n = (cut[0] ? 1 : 0) + (cut[1] ? 1 : 0) + (cut[2] ? 1 : 0);
+      if (n === 0) {
+        for (const x of v) for (let c = 0; c < stride; c++) out.push(x[c]);
         continue;
       }
-      const a = tri[edge];
-      const b = tri[(edge + 1) % 3];
-      const mid = new Float32Array(stride);
-      for (let c = 0; c < stride; c++) mid[c] = (a[c] + b[c]) / 2;
-      const first = tri.slice();
-      first[(edge + 1) % 3] = mid;
-      const second = tri.slice();
-      second[edge] = mid;
-      // Depth first, the first half before the second.
-      stack.push(second, first);
+      // Pieces are pushed last first, so they come off the stack in order.
+      const pieces: Float32Array[][] = [];
+      if (n === 3) {
+        const m0 = middle(v[0], v[1]);
+        const m1 = middle(v[1], v[2]);
+        const m2 = middle(v[2], v[0]);
+        pieces.push([v[0], m0, m2], [m0, v[1], m1], [m2, m1, v[2]], [m0, m1, m2]);
+      } else if (n === 1) {
+        const k = cut.indexOf(true);
+        const a = v[k];
+        const b = v[(k + 1) % 3];
+        const c = v[(k + 2) % 3];
+        const m = middle(a, b);
+        pieces.push([a, m, c], [m, b, c]);
+      } else {
+        // Edges k and k + 1 cut (they meet at corner k + 1); the corner's triangle, then the rest's quad by its shorter diagonal.
+        const k = !cut[2] ? 0 : !cut[0] ? 1 : 2;
+        const a = v[k];
+        const b = v[(k + 1) % 3];
+        const c = v[(k + 2) % 3];
+        const mab = middle(a, b);
+        const mbc = middle(b, c);
+        pieces.push([mab, b, mbc]);
+        if (length2(a, mbc) <= length2(mab, c)) pieces.push([a, mab, mbc], [a, mbc, c]);
+        else pieces.push([a, mab, c], [mab, mbc, c]);
+      }
+      for (let i = pieces.length - 1; i >= 0; i--) stack.push(pieces[i]);
     }
   }
   const vertices = out.length / stride;
@@ -284,6 +320,76 @@ export function vertexSlots(soup: TriangleSoup): { slots: Uint32Array; count: nu
     slots[i] = slot;
   }
   return { slots, count: seen.size };
+}
+
+/** Each distinct vertex's neighbours along the faces' edges. */
+export function neighbours(slots: Uint32Array, count: number): number[][] {
+  const sets: Set<number>[] = Array.from({ length: count }, () => new Set<number>());
+  for (let t = 0; t < slots.length; t += 3) {
+    for (let k = 0; k < 3; k++) {
+      const a = slots[t + k];
+      const b = slots[t + ((k + 1) % 3)];
+      if (a === b) continue;
+      sets[a].add(b);
+      sets[b].add(a);
+    }
+  }
+  return sets.map((s) => [...s]);
+}
+
+/** What the bake found at a vertex: outside the cabin, buried under a fitting, or seen. */
+export const VERTEX_OUTSIDE = 1;
+export const VERTEX_BURIED = 2;
+export const VERTEX_SEEN = 3;
+
+/**
+ * The bake as shipped, from each distinct vertex's bake as cast (`raw`,
+ * BAKE_CHANNELS bytes each) and what was found there (`state`): each buried
+ * vertex given its seen neighbours' mean, spreading inwards until every one
+ * reachable has a value, then every vertex inside the cabin blended
+ * `BAKE.smoothing` times half way to its neighbours' mean. Vertices outside
+ * the cabin keep their values and lend none.
+ */
+export function smoothBake(raw: Uint8Array, state: Uint8Array, links: number[][], count: number): Uint8Array {
+  const C = BAKE_CHANNELS;
+  let v = Float32Array.from(raw);
+  const known = new Uint8Array(count);
+  for (let s = 0; s < count; s++) known[s] = state[s] === VERTEX_SEEN ? 1 : 0;
+  for (;;) {
+    const filled: number[] = [];
+    for (let s = 0; s < count; s++) {
+      if (state[s] !== VERTEX_BURIED || known[s]) continue;
+      let k = 0;
+      for (const m of links[s]) if (known[m]) k++;
+      if (k === 0) continue;
+      for (let c = 0; c < C; c++) {
+        let sum = 0;
+        for (const m of links[s]) if (known[m]) sum += v[m * C + c];
+        v[s * C + c] = sum / k;
+      }
+      filled.push(s);
+    }
+    if (filled.length === 0) break;
+    for (const s of filled) known[s] = 1;
+  }
+  for (let pass = 0; pass < BAKE.smoothing; pass++) {
+    const next = Float32Array.from(v);
+    for (let s = 0; s < count; s++) {
+      if (state[s] === VERTEX_OUTSIDE) continue;
+      let k = 0;
+      for (const m of links[s]) if (state[m] !== VERTEX_OUTSIDE) k++;
+      if (k === 0) continue;
+      for (let c = 0; c < C; c++) {
+        let sum = 0;
+        for (const m of links[s]) if (state[m] !== VERTEX_OUTSIDE) sum += v[m * C + c];
+        next[s * C + c] = (v[s * C + c] + sum / k) / 2;
+      }
+    }
+    v = next;
+  }
+  const out = new Uint8Array(count * C);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round(Math.min(255, Math.max(0, v[i])));
+  return out;
 }
 
 /** A 32-bit FNV-1a hash of a mesh's positions, so a stale bake is never applied to changed geometry. */
