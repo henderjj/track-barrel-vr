@@ -20,14 +20,16 @@
     "test": "vitest run",
     "lobby": "node --experimental-strip-types lobby/dev-server.ts",
     "test:net": "node scripts/net-test.mjs",
-    "test:budget": "node scripts/perf-budget.mjs"
+    "test:budget": "node scripts/perf-budget.mjs",
+    "bake:cabin": "node scripts/bake-cabin.mjs"
   },
   "dependencies": {
     "@iwsdk/core": "1.2.0",
     "@pmndrs/uikit": "^1.0.77",
     "@pmndrs/uikit-horizon": "^1.0.78",
     "@pmndrs/uikit-lucide": "^1.0.76",
-    "three": "npm:super-three@0.185.0"
+    "three": "npm:super-three@0.185.0",
+    "three-mesh-bvh": "^0.9.18"
   },
   "devDependencies": {
     "@iwsdk/cli": "1.2.0",

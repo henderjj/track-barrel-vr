@@ -86,6 +86,8 @@ John found the fade to black came in too early, and only the middle of the view 
 
 There are still no real-time lights (the building skill's budget allows one, and shadows are off). Every model inside the tank uses `MeshStandardMaterial` lit by the sky's image-based light; `litInside` ([`src/scene-assets/cabin-light.ts`](../src/scene-assets/cabin-light.ts)) patches those materials' shaders so that wherever a surface is inside the hull or the turret, the sky's light on it is multiplied by the interior's: the dim ambient plus a pool from each of five lights (two hatches, the slit, two lamps), each falling off with distance and wrapping a little round faces turned away. It is a few multiplies a pixel. Positions are world space, which is hull space because the tank stays at the origin. `CabinLightSystem` turns the turret's lights and its inside with the turret. The same sum is `interiorLight` in `src/sim/interior.ts`, which the tests check. The lamps' lenses are a small unlit mesh in the hull and one in the turret (two draw calls).
 
+Since 2026-12-20 the hull's and the turret's insides also carry a bake of what stands in each light's way and how much of the sky's light each corner lets in ([cabin-bake.md](cabin-bake.md)): the same pools, multiplied by each vertex's visibility.
+
 What it lights: the cabin, the driver's and gunner's controls, the periscope, the sight, the loading parts, the run clocks, both crew's hands and the crewmate's avatar. The terrain and the riding spike's blockout are not patched. The dial faces, the boards and the needles are unlit as before, so they read clearly in the dim cabin, like illuminated instruments.
 
 ## Sharing

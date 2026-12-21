@@ -138,6 +138,12 @@ export interface Settings {
   cabin: number;
   lamps: number;
   /**
+   * Draw the cabin's baked shading (docs/cabin-bake.md): its corners and
+   * crevices darkened and its lights' shadows (on, the default) or not, for
+   * comparing. The game menu's Sound and view tab changes it at once.
+   */
+  bake: boolean;
+  /**
    * The callout card in each seat (F2.6, src/sim/callout-card.ts): shown
    * (the default) or hidden. The game menu's Sound and view tab changes it
    * at once.
@@ -225,6 +231,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hatches: 'none',
   cabin: 0.5,
   lamps: 1,
+  bake: true,
   card: true,
   hullmark: true,
   mapnav: 'easy',
@@ -295,6 +302,7 @@ export function parseSettings(search: string): Settings {
     hatches: parseHatches(params.get('hatches'), d.hatches),
     cabin: num(params, 'cabin', d.cabin, 0.1, 8),
     lamps: num(params, 'lamps', d.lamps, 0, 4),
+    bake: bool(params, 'bake', d.bake),
     card: bool(params, 'card', d.card),
     hullmark: bool(params, 'hullmark', d.hullmark),
     mapnav: (MAP_NAVS as readonly string[]).includes(params.get('mapnav') ?? '') ? (params.get('mapnav') as MapNav) : d.mapnav,

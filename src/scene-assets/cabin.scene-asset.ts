@@ -30,7 +30,7 @@ import { compassCaseParts } from './compass.scene-asset.js';
 import { mapClipParts } from './map-case.scene-asset.js';
 import { DRIVER_COMPASS, GUNNER_COMPASS } from '../sim/compass.js';
 import { firingLampParts, lampRepeaterParts } from './firing-lamp.scene-asset.js';
-import { litInside } from './cabin-light.js';
+import { litInside, unbaked } from './cabin-light.js';
 import { interiorFinish } from './finish.js';
 import { cradleFittingParts, driveTrainParts, hullAmmoParts, recoilRodParts, turretFittingParts } from './interior-fittings.js';
 
@@ -814,15 +814,25 @@ function gunRecoilParts(): Part[] {
 const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
   finish: true,
 });
+// The hull's and the turret's insides draw their baked shading (docs/cabin-bake.md): a material each.
+const hullMaterial = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+  bake: 'hull',
+});
+const turretMaterial = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
+  finish: true,
+  bake: 'turret',
+});
 
 /** The name of the hull's outside's mesh: the tracks and running gear, the nose's cover, the hoods, lights, the engine deck and the rear (docs/exterior.md). */
 export const HULL_OUTSIDE_NAME = 'Hull Outside';
 
 /** The hull, with everything fixed to it, in one mesh, and what stands on its outside in another. */
 export function createHull(): Mesh {
-  const mesh = new Mesh(mergeParts(hullParts(), interiorFinish), material);
+  const mesh = new Mesh(unbaked(mergeParts(hullParts(), interiorFinish)), hullMaterial);
   mesh.name = 'Hull';
-  const outside = new Mesh(mergeParts(hullOutsideParts(), interiorFinish), material);
+  // The hull's material, so its outside draws exactly as the hull's faces it meets (it is never inside, so never baked).
+  const outside = new Mesh(unbaked(mergeParts(hullOutsideParts(), interiorFinish)), hullMaterial);
   outside.name = HULL_OUTSIDE_NAME;
   mesh.add(outside, createLampLenses('hull'), ...createHatchLids('driver'), createDriverSeat());
   return mesh;
@@ -845,7 +855,7 @@ export function createGun(): Mesh {
 
 /** The turret and its basket in one mesh, in turret space (the gun apart): place it at the ring's centre, (0, 0, TURRET.z). */
 export function createTurret(): Mesh {
-  const mesh = new Mesh(mergeParts(turretParts(), interiorFinish), material);
+  const mesh = new Mesh(unbaked(mergeParts(turretParts(), interiorFinish)), turretMaterial);
   mesh.name = 'Turret';
   mesh.add(createLampLenses('turret'), ...createHatchLids('gunner'));
   return mesh;
