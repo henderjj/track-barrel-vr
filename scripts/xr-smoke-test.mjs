@@ -2818,6 +2818,39 @@ async function theTestRange() {
   await menuClick('row-fog-0');
   await waitFor('the fog back on', () => evalInApp('window.__range.fog().on'), 5000).catch(() => null);
 
+  // The sun and the blob shadows (docs/sun.md): on at the start, a blob under the crew's tank; the menu turns each off and on.
+  const sun = () => evalInApp('window.__sun.state()');
+  const sunFirst = await waitFor('the sun up', () => (sun().drawn.own === 1 ? sun() : null), 5000).catch(() => sun());
+  await menuClick('row-sun-1');
+  const sunOff = await waitFor('the sun off', () => (sun().intensity === 0 ? sun() : null), 5000).catch(() => sun());
+  await menuClick('row-sun-0');
+  await menuClick('row-blobs-1');
+  const blobsOff = await waitFor('the blobs off', () => (sun().count === 0 ? sun() : null), 5000).catch(() => sun());
+  await menuClick('row-blobs-0');
+  const sunOn = await waitFor('the sun and blobs back', () => (sun().intensity > 0 && sun().count > 0 ? sun() : null), 5000).catch(() =>
+    sun(),
+  );
+  check(
+    "The sun shines with the sky turned down beside it and a blob under the tank, and the menu's Sun and Ground shadows turn them off and on",
+    sunFirst.sun &&
+      sunFirst.intensity > 0 &&
+      sunFirst.sky < 1 &&
+      sunFirst.towards[1] > 0.5 &&
+      sunFirst.drawn.own === 1 &&
+      sunOff.intensity === 0 &&
+      sunOff.sky === 1 &&
+      blobsOff.count === 0 &&
+      sunOn.intensity === sunFirst.intensity &&
+      sunOn.sky === sunFirst.sky &&
+      sunOn.count > 0,
+    JSON.stringify({
+      first: sunFirst,
+      off: { intensity: sunOff.intensity, sky: sunOff.sky },
+      blobsOff: blobsOff.count,
+      on: { intensity: sunOn.intensity, sky: sunOn.sky, count: sunOn.count },
+    }),
+  );
+
   // The cabin's look (docs/interior.md): the hatches start shut; open both from the menu, then shut them again.
   const interior = () => evalInApp('window.__interior.state()');
   const shutFirst = interior();

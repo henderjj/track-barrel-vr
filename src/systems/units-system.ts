@@ -78,6 +78,7 @@ import { needMap } from './map-need.js';
 import { netLink } from './net-system.js';
 import { turretState } from './turret-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
+import { castsBlob } from './sun-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
@@ -478,6 +479,13 @@ export class UnitsSystem extends createSystem({}) {
     const remains = createTankRemainsMeshes(CTF.wrecks);
     this.remains = add(remains.ally);
     this.enemyRemains = add(remains.enemy);
+    // A soft shadow under each drawn tank, wreck and remains (docs/sun.md).
+    castsBlob(this.hulls, 'ally');
+    castsBlob(this.wrecks, 'ally');
+    castsBlob(this.enemyHulls, 'enemyTank');
+    castsBlob(this.enemyWrecks, 'enemyTank');
+    castsBlob(this.remains, 'remains');
+    castsBlob(this.enemyRemains, 'remains');
     for (let k = 0; k < MAX_FIGHT; k++) {
       const flash = add(createMuzzleFlash());
       flash.visible = false;

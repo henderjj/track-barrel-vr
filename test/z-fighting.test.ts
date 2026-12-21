@@ -758,6 +758,14 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
+  it('in the blob shadow under things on the ground (docs/sun.md; its flicker against the ground is test/sun.test.ts)', async () => {
+    const { InstancedMesh } = await import('@iwsdk/core');
+    const { createBlobShadows } = await import('../src/scene-assets/blob-shadows.js');
+    const blobs = createBlobShadows();
+    expect(blobs).toBeInstanceOf(InstancedMesh);
+    expectNone([mesh(blobs.geometry, 'Blob Shadow')], WORLD_GAP);
+  });
+
   it('on an enemy anti-tank gun, whole and knocked out (F3.2)', async () => {
     const { createEnemyGun } = await import('../src/scene-assets/enemy-gun.scene-asset.js');
     expectNone([createEnemyGun(0)], WORLD_GAP);

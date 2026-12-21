@@ -149,6 +149,25 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => onOff(s.card),
   },
+  // The sun and the blob shadows (docs/sun.md): in the Sound and view tab.
+  {
+    key: 'sun',
+    label: 'Sun',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.sun),
+  },
+  {
+    key: 'blobs',
+    label: 'Ground shadows',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.blobs),
+  },
   // The hull direction mark in the gunner's sights (F2.4): in the Sights tab.
   {
     key: 'hullmark',

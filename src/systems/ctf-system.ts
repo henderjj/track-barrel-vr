@@ -25,6 +25,7 @@ import { tankState } from './drive-system.js';
 import { laySmoke } from './smoke-system.js';
 import { ctfSettings, ctfShown, ctfStatus, fightRosterShown, setCtfSetting, startCtf, stopCtf, unitDrawn } from './units-system.js';
 import { hideInsideHull } from './hull-clip.js';
+import { castsBlob } from './sun-system.js';
 
 interface CtfDebug {
   /** The match as this page shows it, its settings and line, and what is drawn: each flag's mast flag shown, its pennant's place, the guns. */
@@ -128,6 +129,8 @@ export class CtfSystem extends createSystem({}) {
     for (let g = 0; g < 2 * MAX_GUNS; g++) {
       this.guns.push(hidden(add(createEnemyGun(g))));
       this.gunWrecks.push(hidden(add(createEnemyGun(g, true))));
+      castsBlob(this.guns[g], 'gun');
+      castsBlob(this.gunWrecks[g], 'gun');
     }
     // Black round the eyes, drawn over everything, as the map switch's fade.
     this.black = new Mesh(

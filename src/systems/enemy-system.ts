@@ -60,6 +60,7 @@ import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL, TRUCK_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
+import { castsBlob } from './sun-system.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
 const SHELLS = 6;
@@ -677,6 +678,8 @@ export class EnemySystem extends createSystem({}) {
         this.whole.push(add(createEnemyGun(i)));
         this.turrets.push(null);
         this.wrecks.push(add(createEnemyGun(i, true)));
+        castsBlob(this.whole[i], 'gun');
+        castsBlob(this.wrecks[i], 'gun');
       } else if (!isTank(i)) {
         // A column lorry (F5.10): one mesh, no turret.
         const lorry = add(createEnemyTruck(i - FIRST_COLUMN));
@@ -686,6 +689,8 @@ export class EnemySystem extends createSystem({}) {
         const wreck = add(createEnemyTruck(i - FIRST_COLUMN, true));
         wreck.rotation.order = 'YXZ';
         this.wrecks.push(wreck);
+        castsBlob(lorry, 'truck');
+        castsBlob(wreck, 'truck');
       } else {
         const { hull, turret } = createEnemyTank(i - FIRST_TANK);
         hull.rotation.order = 'YXZ';
@@ -702,6 +707,8 @@ export class EnemySystem extends createSystem({}) {
         const wreck = add(createEnemyTankWreck(i - FIRST_TANK));
         wreck.rotation.order = 'YXZ';
         this.wrecks.push(wreck);
+        castsBlob(hull, 'enemyTank');
+        castsBlob(wreck, 'enemyTank');
       }
       this.flashes.push(add(createMuzzleFlash()));
       this.dusts.push(add(createBurst(false)));
