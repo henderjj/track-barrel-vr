@@ -2,8 +2,9 @@
  * "Hold the hill" (F5.9, docs/hold-the-hill.md): the crew takes up a
  * hull-down position on the crest of the hill ridge's ridge (its own map
  * since F5.14, src/sim/maps/hill.ts, RIDGE) and holds it against four
- * enemy tanks coming at it from the north in two waves (HILL_ATTACKERS
- * there, the battery's HILL_TANKS on that map). Hull down, only
+ * enemy tanks coming at it in two waves (HILL_ATTACKERS there, the
+ * battery's HILL_TANKS on that map: two from the north, then one each from
+ * the east and west, or dealt at random, F5.7b). Hull down, only
  * the turret shows over the crest: the enemy is slow to spot it and has a
  * third of the target, while the gun still clears the crest. Won when all
  * four are knocked out; lost when the tank is, or when an attacker reaches
@@ -169,6 +170,8 @@ export interface HillSnapshot {
   seenTurret: number;
   /** Where the tank stands, as the commander last told the driver. */
   view: HoldView;
+  /** Which of HILL_TANKS come in each wave: HILL.waves, or drawn afresh for the run (F5.7b, drawWaves). */
+  waves: number[][];
   v: number;
 }
 
@@ -188,8 +191,45 @@ export function noHill(): HillSnapshot {
     seenFull: 0,
     seenTurret: 0,
     view: 'off',
+    waves: HILL.waves.map((w) => [...w]),
     v: 0,
   };
+}
+
+/**
+ * The attackers dealt to the waves at random (F5.7b, docs/random-places.md):
+ * any two first, the other two after, so a crew can't learn which way the
+ * first comes. Each still comes over a far ridge with most of a minute to
+ * spare once the crew is hull down (test/hill.test.ts).
+ */
+export function drawWaves(random: () => number): number[][] {
+  const order = HILL.waves.flat();
+  for (let k = order.length - 1; k > 0; k--) {
+    const j = Math.min(k, Math.floor(random() * (k + 1)));
+    [order[k], order[j]] = [order[j], order[k]];
+  }
+  let at = 0;
+  return HILL.waves.map((w) => order.slice(at, (at += w.length)));
+}
+
+/** The way attacker `k` comes from: the north across the valley, or turning in at the east or west end of the hill. */
+export function attackerSide(k: number): 'north' | 'east' | 'west' {
+  const x = HILL_TANKS[k]?.points[0]?.[0] ?? 0;
+  return Math.abs(x) < 300 ? 'north' : x > 0 ? 'east' : 'west';
+}
+
+/** Where a wave of attackers comes from, for the crew's notes: "the north", "the east and the west". */
+export function comingFrom(wave: readonly number[]): string {
+  const sides = [...new Set(wave.map(attackerSide))];
+  return sides.map((s) => `the ${s}`).join(' and ');
+}
+
+/** The note's second line as a wave comes: where from, and how ("From the east and the west, turning in at the ends of the hill"). */
+export function waveLine(wave: readonly number[]): string {
+  const sides = wave.map(attackerSide);
+  if (sides.every((s) => s === 'north')) return 'From the north, across the valley';
+  if (sides.includes('north')) return `From ${comingFrom(wave)}`;
+  return `From ${comingFrom(wave)}, turning in at the ${sides.length > 1 ? 'ends' : 'end'} of the hill`;
 }
 
 /** What the scenario reads from the fight each step. */
@@ -222,9 +262,10 @@ export function wavesDue(time: number, killed: number, came: number, wave: numbe
 export class HillRun {
   readonly snap: HillSnapshot = noHill();
 
-  start(): void {
+  /** Start afresh, the attackers coming in `waves` (HILL.waves unless drawn, drawWaves). */
+  start(waves: readonly (readonly number[])[] = HILL.waves): void {
     const v = this.snap.v;
-    Object.assign(this.snap, noHill(), { phase: 'on', v: v + 1 });
+    Object.assign(this.snap, noHill(), { phase: 'on', waves: waves.map((w) => [...w]), v: v + 1 });
   }
 
   stop(): void {
@@ -248,7 +289,7 @@ export class HillRun {
     const due = wavesDue(s.time, f.killed, s.came, s.wave);
     if (due > s.wave) {
       s.wave = due;
-      s.came += HILL.waves[due - 1].length;
+      s.came += s.waves[due - 1].length;
       result.wave = due;
       s.v++;
     }
@@ -271,7 +312,7 @@ export class HillRun {
     }
     if (f.out) s.loss = 'out';
     else if (f.arrived) s.loss = 'overrun';
-    else if (!(s.wave === HILL.waves.length && s.killed >= s.total)) return result;
+    else if (!(s.wave === s.waves.length && s.killed >= s.total)) return result;
     s.phase = s.loss === '' ? 'won' : 'lost';
     s.v++;
     result.ended = true;
@@ -350,8 +391,25 @@ export function parseHill(raw: unknown): HillSnapshot | null {
     seenFull: num(e.seenFull) ?? 0,
     seenTurret: num(e.seenTurret) ?? 0,
     view: HOLD_VIEWS.includes(e.view as HoldView) ? (e.view as HoldView) : 'off',
+    waves: parseWaves(e.waves),
     v: num(e.v) ?? 0,
   };
+}
+
+/** A run's waves from its message: each of HILL_TANKS once, in waves the size of HILL.waves', or (from before F5.7b, or broken) HILL.waves. */
+function parseWaves(raw: unknown): number[][] {
+  const fallback = HILL.waves.map((w) => [...w]);
+  if (!Array.isArray(raw) || raw.length !== HILL.waves.length) return fallback;
+  const seen = new Set<number>();
+  for (let w = 0; w < raw.length; w++) {
+    const wave: unknown = raw[w];
+    if (!Array.isArray(wave) || wave.length !== HILL.waves[w].length) return fallback;
+    for (const k of wave) {
+      if (typeof k !== 'number' || !Number.isInteger(k) || k < 0 || k >= HILL_TANKS.length || seen.has(k)) return fallback;
+      seen.add(k);
+    }
+  }
+  return (raw as number[][]).map((w) => [...w]);
 }
 
 /** Attacker `k` of HILL_TANKS as an enemy index. */

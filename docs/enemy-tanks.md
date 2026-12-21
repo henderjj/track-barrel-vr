@@ -2,6 +2,8 @@
 
 Two enemy tanks that patrol fixed routes, there and back, well off the range's lane. Each halts to fire once it has the crew's tank in sight and drives on when it loses it. They join the F3.2 guns ([enemy-guns.md](enemy-guns.md)) in the same battery, which looks, lays and fires for both, so everything there about sight, smoke, laying and sharing holds for the tanks too. The routes and how a tank moves are in [`src/sim/enemy-tanks.ts`](../src/sim/enemy-tanks.ts); the battery is [`src/sim/enemy-guns.ts`](../src/sim/enemy-guns.ts); [`src/systems/enemy-system.ts`](../src/systems/enemy-system.ts) draws them; the model is [`src/scene-assets/enemy-tank.scene-asset.ts`](../src/scene-assets/enemy-tank.scene-asset.ts).
 
+**Since F5.7b a fight started at random brings each tank up anywhere on its round, either way** ([random-places.md](random-places.md)).
+
 ## Enemy AI scope
 
 As the plan said, fixed routes after the static guns:

@@ -4624,13 +4624,16 @@ async function main() {
   // Full procedure, a seat) stay in the managed browser's profile, and the
   // rerun after a stalled browser (or a local run after one stopped part
   // way) would start with them.
-  // The gun's scatter and the biathlon's ranges picked afresh each race are
-  // random: the test turns both off (as `scatter=0&boardranges=0` in the
-  // URL would), and its own checks of them set them on purpose. The parking
+  // The gun's scatter, the biathlon's ranges picked afresh each race and
+  // where a fight puts the enemy (F5.7b) are random: the test turns them off
+  // (as `scatter=0&boardranges=0&random=0` in the URL would), and its own
+  // checks of them set them on purpose. The parking
   // brake starts on in the game (F1.18): the test starts with it off
   // (`brake=0`), as its driving steps drive at once, and its own check of
   // the brake sets it.
-  evalInApp('(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0&devmenu=1"), true)');
+  evalInApp(
+    '(localStorage.clear(), localStorage.setItem("track-barrel.settings", "scatter=0&boardranges=0&brake=0&devmenu=1&random=0"), true)',
+  );
 
   try {
     iwsdk(['browser', 'reload'], {});
@@ -6233,6 +6236,66 @@ async function theEnemyGuns() {
     `"${evalInApp("window.__gameMenu.text('menu-enemy-status')")}"`,
   );
   await menuButtonPress();
+
+  // F5.7b: Move digs the guns in at other places, drawn afresh, and the menu says where. Meet A from one of
+  // gun A's other places (its third, 460 m off on the lane's right) parks the tank where it sees it from there,
+  // and AP on its shield there knocks it out: the shield moved with it.
+  await menuButtonPress();
+  await menuClick('menu-enemy-meet-0');
+  await waitFor('the guns back', () => enemy().on, 10000).catch(() => false);
+  await menuButtonPress();
+  await menuClick('menu-enemy-move');
+  const moved = await waitFor(
+    'the guns dug in elsewhere',
+    () => {
+      const e = enemy();
+      const line = evalInApp("window.__gameMenu.text('menu-enemy-status')");
+      return e.places.some((k) => k > 0) && /Guns at places \d, \d, \d$/.test(line) && { places: e.places, line };
+    },
+    5000,
+  ).catch(() => ({ places: enemy().places, line: evalInApp("window.__gameMenu.text('menu-enemy-status')") }));
+  await menuButtonPress();
+  evalInApp('(window.__enemy.placeGuns([2, 0, 0]), window.__damage.repair(), true)');
+  await menuButtonPress();
+  await menuClick('menu-enemy-meet-0');
+  const there = await waitFor(
+    'the tank where gun A sees it from its third place',
+    () => {
+      const e = enemy();
+      const t = evalInApp('window.__drive.state()');
+      const a = e.guns[0];
+      return (
+        e.places[0] === 2 &&
+        a.drawn &&
+        Math.abs(a.x - 290) < 1 &&
+        // Drawn tile-local: 460 m north is 340 m south of the start's tile.
+        Math.abs(a.z - 340) < 1 &&
+        !e.faceOff[0] &&
+        Math.abs(t.z + 100) < 1 &&
+        e
+      );
+    },
+    10000,
+  ).catch(() => enemy());
+  const seesThere = evalInApp('window.__enemy.canSee(0)');
+  check(
+    'Combat → Enemy guns → Move digs the guns in elsewhere and says where; Meet A then parks the tank where gun A sees it from its other place',
+    moved.places.some((k) => k > 0) && /Guns at places \d, \d, \d$/.test(moved.line) && there.places[0] === 2 && seesThere,
+    `moved to ${moved.places.join('/')} "${moved.line}", then gun A at ${there.guns[0].x.toFixed(0)}, ${there.guns[0].z.toFixed(0)}, sees ${seesThere}`,
+  );
+  const placedRecords = evalInApp('window.__firing.records().length');
+  evalInApp(`(window.__loading.loadNow('ap'), window.__firing.aimAt(${gunA}, 'ap'), true)`);
+  await sleep(300);
+  evalInApp("(window.__firing.fire('ap'), true)");
+  const outThere = await waitFor('gun A knocked out at its other place', () => !enemy().alive[0], 10000).catch(() => false);
+  const placedShot = evalInApp('window.__firing.records()')[placedRecords];
+  const struck = placedShot ? Math.hypot(placedShot.point[0] - 290, placedShot.point[2] + 460) : Infinity;
+  check(
+    "AP on gun A's shield at its other place knocks it out there",
+    outThere && placedShot?.counted === gunA && struck < 3,
+    `${placedShot ? `"${placedShot.line}", ${struck.toFixed(1)} m from the gun` : 'no shot'}`,
+  );
+  evalInApp('(window.__enemy.placeGuns([0, 0, 0]), window.__enemy.stop(), window.__damage.repair(), true)');
   evalInApp('(window.__drive.reset("keep"), true)');
 }
 

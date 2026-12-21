@@ -149,8 +149,21 @@ function facing(x: number, z: number, tx: number, tz: number): number {
   return Math.atan2(tx - x, tz - z);
 }
 
-function gunSpot(name: string, x: number, z: number, coverX: number, coverZ: number, meetZ: number): EnemyGunSpot {
-  return { name, x, z, yaw: facing(x, z, coverX, coverZ), meetZ };
+function gunSpot(
+  name: string,
+  x: number,
+  z: number,
+  coverX: number,
+  coverZ: number,
+  meetZ: number,
+  alts?: readonly EnemyGunSpot[],
+): EnemyGunSpot {
+  return { name, x, z, yaw: facing(x, z, coverX, coverZ), meetZ, ...(alts ? { alts } : {}) };
+}
+
+/** One of a gun's other places (F5.7b), laid on the lane a little beyond where it first sees the tank there. */
+function otherSpot(name: string, x: number, z: number, meetZ: number): EnemyGunSpot {
+  return gunSpot(name, x, z, 0, meetZ - 50, meetZ);
 }
 
 /**
@@ -164,9 +177,9 @@ function gunSpot(name: string, x: number, z: number, coverX: number, coverZ: num
  * view (test/enemy-guns.test.ts).
  */
 const ENEMY_GUNS: readonly EnemyGunSpot[] = [
-  gunSpot('Gun A', -200, -220, 0, -120, -80),
-  gunSpot('Gun B', -90, -370, 0, -220, -160),
-  gunSpot('Gun C', -110, -280, 0, -260, -240),
+  gunSpot('Gun A', -200, -220, 0, -120, -80, [otherSpot('Gun A', -50, -190, -60), otherSpot('Gun A', 290, -460, -100)]),
+  gunSpot('Gun B', -90, -370, 0, -220, -160, [otherSpot('Gun B', -50, -300, -145), otherSpot('Gun B', -50, -490, -155)]),
+  gunSpot('Gun C', -110, -280, 0, -260, -240, [otherSpot('Gun C', -220, -460, -80), otherSpot('Gun C', -240, -170, -115)]),
 ];
 
 /**

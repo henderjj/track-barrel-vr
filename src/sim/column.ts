@@ -57,6 +57,8 @@ export const COLUMN = {
   run: 9,
   /** Between vehicles at the start, m: each starts this much further back along the road. */
   gap: 30,
+  /** A column drawn at random (F5.7b) starts up to this much further back along the road, m: up to half a minute late at its pace. */
+  late: 150,
   /** A vehicle stops this close behind a stopped one ahead, m. */
   close: 14,
   /** Held up behind a stopped vehicle this long, it pulls round it, s. */
