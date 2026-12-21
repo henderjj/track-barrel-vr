@@ -80,6 +80,7 @@ import { crewIn, seating } from './seating.js';
 import { damageState } from './damage-system.js';
 import { ctfShown } from './units-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { gatherSolids, solidCount } from '../sim/tank-contact.js';
 
 /** Sign titles that are bad news, red on the crew board (F6.5). */
 const BAD_SIGNS = /thrown|straining|Bogged|stalled|knocked out|overheating|drowned/;
@@ -393,6 +394,8 @@ interface DriveDebug {
   going(patch: { sink?: number; thrown?: 0 | 1 | 2; refit?: number }): void;
   /** Where a world-space point is drawn, in hull space. */
   drawnAt(x: number, y: number, z: number): number[];
+  /** How many other tanks, trucks, guns and wrecks the tank met as solid on its last step (docs/tank-collisions.md). */
+  solids(): number;
   readonly vignetteAlpha: number;
   /** The bumps the tank rides on, and the crewmate's ask (null alone or before it is heard). */
   readonly bumps: Bumps;
@@ -585,6 +588,7 @@ export class DriveSystem extends createSystem({}) {
     const self = this;
     (window as unknown as { __drive: DriveDebug }).__drive = {
       state: () => ({ ...self.shown }),
+      solids: () => solidCount(),
       controls: () => ({ ...self.controls }),
       shownControls: () => ({ ...self.shownControls }),
       driver: () => self.driver(),
@@ -955,6 +959,8 @@ export class DriveSystem extends createSystem({}) {
       source.siren = false;
     }
     const feel = groundFeel(this.bumps);
+    // The other tanks, trucks, guns and wrecks the tank stops against as against a wall (docs/tank-collisions.md).
+    gatherSolids();
     for (let left = dt; left > 1e-6; left -= MAX_STEP) {
       stepDrive(this.sim, source, Math.min(left, MAX_STEP), undefined, feel);
     }

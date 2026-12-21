@@ -21,6 +21,7 @@
 import { clock } from './combat.js';
 import { CONVOY, convoyPoint } from './maps/escort.js';
 import { rightOf, type RoadPoint } from './road-path.js';
+import { CREW_HULL, type Hull2, moveBlocked, TRUCK_HULL } from './tank-contact.js';
 
 /** A truck as the enemy aims at it: its length, width and height to the top of its canvas tilt, m. */
 export const TRUCK = { length: 6.4, width: 2.25, height: 2.85 } as const;
@@ -171,7 +172,7 @@ export function trucksIn(s: Readonly<EscortSnapshot>): number {
  * closer than most of a spacing to the truck ahead. A knocked-out truck
  * stays where it stopped.
  */
-export function driveTrucks(s: EscortSnapshot, dt: number, tankD: number): void {
+export function driveTrucks(s: EscortSnapshot, dt: number, tankD: number, tank?: Readonly<TankPlace>): void {
   let ahead = Infinity;
   for (let k = 0; k < s.d.length; k++) {
     if (!s.alive[k]) {
@@ -182,7 +183,13 @@ export function driveTrucks(s: EscortSnapshot, dt: number, tankD: number): void 
     const wish = Math.max(-ESCORT.reverse, Math.min(ESCORT.speed, (want - s.d[k]) * ESCORT.follow));
     const change = ESCORT.accel * dt;
     s.speed[k] += Math.max(-change, Math.min(change, wish - s.speed[k]));
+    const was = s.d[k];
     s.d[k] += s.speed[k] * dt;
+    // Tanks and trucks are solid (docs/tank-collisions.md): it waits while the crew's tank stands in its way.
+    if (tank && s.d[k] !== was && crewInWay(was, s.d[k], tank)) {
+      s.d[k] = was;
+      s.speed[k] = 0;
+    }
     const closest = ahead - 0.7 * ESCORT.spacing;
     if (s.d[k] > closest) {
       s.d[k] = closest;
@@ -192,12 +199,50 @@ export function driveTrucks(s: EscortSnapshot, dt: number, tankD: number): void 
   }
 }
 
+/** The crew's tank where it stands, world x and z, and its heading. */
+export interface TankPlace {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+const truckNow = { x: 0, z: 0, heading: 0 };
+const truckNext = { x: 0, z: 0, heading: 0 };
+const crewHull: Hull2 = { x: 0, z: 0, heading: 0, ...CREW_HULL };
+
+/** Whether a running truck going from `d` to `next` along the road would come too near the crew's tank (src/sim/tank-contact.ts). */
+function crewInWay(d: number, next: number, tank: Readonly<TankPlace>): boolean {
+  truckPlace(d, true, truckNow);
+  const dx = tank.x - truckNow.x;
+  const dz = tank.z - truckNow.z;
+  if (dx * dx + dz * dz > 400) return false;
+  truckPlace(next, true, truckNext);
+  crewHull.x = tank.x;
+  crewHull.z = tank.z;
+  crewHull.heading = tank.heading;
+  const h = TRUCK_HULL;
+  return moveBlocked(
+    truckNow.x,
+    truckNow.z,
+    truckNow.heading,
+    truckNext.x,
+    truckNext.z,
+    truckNext.heading,
+    h.halfWidth,
+    h.front,
+    h.rear,
+    crewHull,
+  );
+}
+
 /** What the scenario reads from the fight each step. */
 export interface EscortInput {
   /** The tank's place along the road, d (-z). */
   tankD: number;
   /** The tank is knocked out. */
   out: boolean;
+  /** The tank where it stands, so the trucks stop short of it (left out: they drive through it, as before). */
+  tank?: Readonly<TankPlace>;
   gunsKilled: number;
   killed: number;
   enemies: number;
@@ -256,7 +301,7 @@ export class EscortRun {
       s.released = true;
       s.v++;
     }
-    driveTrucks(s, dt, f.tankD);
+    driveTrucks(s, dt, f.tankD, f.tank);
     const lead = s.d.find((_, k) => s.alive[k]) ?? -Infinity;
     if (!s.tanksIn && (lead >= ESCORT.tanksAtD || f.gunsKilled >= ESCORT.tanksAfterGuns)) {
       s.tanksIn = true;

@@ -140,7 +140,8 @@ async function openPlayer(browser, query, initScript) {
   page.on('pageerror', (e) => errors.push(e.message));
   // The engine already running (F1.17's Running setting) unless a check asks for another: these checks are about the crew.
   await page.goto(`${BASE}?${QUIET}&${query}${query.includes('engine=') ? '' : '&engine=running'}`);
-  await waitFor('the game to load', async () => (await state(page)) !== 'loading', 60000);
+  // 120 s: a third page loading beside two running games on a slow runner has taken 60 to 70 s (2026-12-21).
+  await waitFor('the game to load', async () => (await state(page)) !== 'loading', 120000);
   return { context, page, errors };
 }
 
