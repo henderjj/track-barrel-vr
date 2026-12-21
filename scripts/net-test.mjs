@@ -485,6 +485,34 @@ async function sharedHq(a, b) {
   const list = await both('Missions on both', (s) => s.every((x) => x.page === 'list'));
   await host.page.evaluate(() => window.__startScreen.click('hq-item-0'));
   const brief = await both('the briefing on both', (s) => s.every((x) => x.page === 'brief' && x.game === 'ctf'));
+  // The guest's Difficulty → Hard (docs/ctf.md, "Difficulty") goes through the host and shows on both, its help line under it.
+  const difficultyOf = (p) =>
+    p.page.evaluate(() => ({
+      difficulty: window.__ctf.state().settings.difficulty,
+      lit: window.__startScreen.selected('hq-row-0-2'),
+      help: window.__startScreen.text('hq-row-0-help'),
+    }));
+  await guest.page.evaluate(() => window.__startScreen.click('hq-row-0-2'));
+  const hard = await waitFor(
+    'Hard on both pages',
+    async () => {
+      const d = await Promise.all([host, guest].map(difficultyOf));
+      return d.every((x) => x.difficulty === 'hard' && x.lit && x.help.startsWith('Veteran enemy crews')) ? d : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    "The guest's Difficulty → Hard on Capture the flag's briefing reaches the host and shows on both, its help line under it",
+    hard !== null,
+    JSON.stringify(hard ?? (await Promise.all([host, guest].map(difficultyOf)))),
+  );
+  // Back to Normal, so the capture the flag checks later play the match they always have.
+  await host.page.evaluate(() => window.__startScreen.click('hq-row-0-1'));
+  await waitFor(
+    'Normal on both pages',
+    async () => (await Promise.all([host, guest].map(difficultyOf))).every((x) => x.difficulty === 'normal'),
+    8000,
+  ).catch(() => null);
   await host.page.evaluate(() => {
     window.__startScreen.click('hq-back');
     window.__startScreen.click('hq-back');

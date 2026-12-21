@@ -1,8 +1,8 @@
-import { CTF_STYLES, type CtfStyle } from './ctf.js';
-import { OBSTACLES } from './course.js';
+import { CTF, CTF_DIFFICULTIES, CTF_STYLES, type CtfDifficulty, type CtfLength, type CtfStyle } from './ctf.js';
+import { type ObstacleName, OBSTACLES } from './course.js';
 import { MAPS } from './maps/map-list.js';
 import { SKIRMISH } from './skirmish.js';
-import { ALLY_SKILLS } from './units.js';
+import { ALLY_SKILLS, type AllySkill } from './units.js';
 
 /**
  * HQ, the game's front menu (docs/game-menu.md): what it offers and how its
@@ -35,12 +35,23 @@ export function isShared(page: HqPage | null): page is SharedPage {
 /** The groups of games on HQ's front page that open a list. Free drive opens its briefing straight away. */
 export type HqGroup = 'missions' | 'battle' | 'range' | 'free';
 
-/** A row of choices on a briefing: up to six, each `[value, label]`. */
+/**
+ * A row of choices on a briefing: up to six, each `[value, label, help]`.
+ * The help is a line or two in plain words that the briefing shows under
+ * the row for the choice in effect (John, 21 December 2026: every option
+ * explained in a player-friendly way).
+ */
 export interface HqRow {
   key: string;
   label: string;
-  options: readonly (readonly [value: string, label: string])[];
+  options: readonly HqOption[];
 }
+
+/** One choice on a briefing row: its value, its button's word, and its help line. */
+export type HqOption = readonly [value: string, label: string, help: string];
+
+/** Longest help line, in characters: two lines under a row at the briefing's width. */
+export const MAX_HELP = 110;
 
 /** One game HQ can start. */
 export interface HqGame {
@@ -58,14 +69,63 @@ export interface HqGame {
 
 /** Most choices a briefing row shows (hq-row-<r>-0 to -5 in public/ui/start.uikitml). */
 export const MAX_HQ_CHOICES = 6;
-/** Most rows a briefing shows (hq-row-0 to -2). */
-export const MAX_HQ_ROWS = 3;
+/** Most rows a briefing shows (hq-row-0 to -3). */
+export const MAX_HQ_ROWS = 4;
 /** Most games a list shows (hq-item-0 to -3). */
 export const MAX_HQ_ITEMS = 4;
 
-const CTF_STYLE_LABELS: Readonly<Record<CtfStyle, string>> = { standard: 'Standard', race: 'Flag race', brawl: 'Brawl', hunt: 'Tank hunt' };
-const SKILL_LABELS: Readonly<Record<string, string>> = { green: 'Green', regular: 'Regular', veteran: 'Veteran' };
-const OBSTACLE_LABELS: Readonly<Record<string, string>> = { slalom: 'Slalom', hill: 'Hill', bridge: 'Bridge', mud: 'Mud', ford: 'Ford' };
+const CTF_STYLE_OPTIONS: Readonly<Record<CtfStyle, readonly [label: string, help: string]>> = {
+  standard: ['Standard', 'Every AI tank plays a steady game: most go for the flag, one or two stay back to guard home.'],
+  race: ['Flag race', 'Half the AI tanks race for the flag and will not stop to fight. The quickest matches.'],
+  brawl: ['Brawl', 'Some AI tanks hunt enemy tanks, the rest race for the flag. Most of the fighting is in the middle.'],
+  hunt: ['Tank hunt', 'Most AI tanks hunt enemy tanks instead of the flag. A slow, hard fight that often ends in a draw.'],
+};
+
+const CTF_DIFFICULTY_OPTIONS: Readonly<Record<CtfDifficulty, readonly [label: string, help: string]>> = {
+  easy: ['Easy', 'Green enemy crews: slow to spot you, wide with their shots, slow to reload. Your armour stops more shells.'],
+  normal: ['Normal', 'Trained crews on both sides, evenly matched. The game as it was tuned.'],
+  hard: ['Hard', 'Veteran enemy crews: they spot you sooner, shoot straighter and reload faster than your side.'],
+  veryhard: ['Very hard', 'Veteran enemy crews against green crews on your side. Your tank has to carry the team.'],
+};
+
+const NUMBER_WORDS: readonly string[] = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'];
+
+/** A "Tanks a side" choice's help: `n` tanks on each side, the players' own among its side's. */
+function sideHelp(n: number): string {
+  const extra = n <= 3 ? ' A small fight: you are a big part of your side.' : n >= 5 ? ' The biggest battle, with more to watch for.' : '';
+  return `${NUMBER_WORDS[n] ?? String(n)} tanks on each side, yours included.${extra}`;
+}
+
+/** A capture the flag length's help: its captures to win and its time limit. */
+function lengthHelp(length: CtfLength): string {
+  const { captures, limit } = CTF.lengths[length];
+  const first = captures === 1 ? 'The first flag brought home wins' : `First side to bring home ${captures} flags wins`;
+  return `${first}. After ${Math.round(limit / 60)} minutes the side with more flags wins; level is a draw.`;
+}
+
+const SKILL_OPTIONS: Readonly<Record<AllySkill, readonly [label: string, help: string]>> = {
+  green: ['Green', 'New crews: slow to spot the enemy, wide with their shots and slow to reload.'],
+  regular: ['Regular', 'Trained crews: they spot, aim and reload as well as the enemy does.'],
+  veteran: ['Veteran', 'Old hands: they spot the enemy sooner, shoot straighter and reload faster.'],
+};
+
+const OBSTACLE_OPTIONS: Readonly<Record<ObstacleName, readonly [label: string, help: string]>> = {
+  slalom: ['Slalom', 'Weave through four gates of posts. A post knocked down or a gate missed is a fault.'],
+  hill: ['Hill', 'Climb a steep ridge and come down the far side. Pick a low gear before the climb.'],
+  bridge: ['Bridge', 'Cross a ditch on two narrow steel treads. A track off the edge drops the tank in.'],
+  mud: ['Mud', 'Get through deep mud. Too much throttle spins the tracks and bogs the tank.'],
+  ford: ['Ford', 'Drive through a stream. Faster than a walk and the water drowns the engine.'],
+};
+
+/** Free drive's help for each map, by its id. */
+export const MAP_HELP: Readonly<Record<string, string>> = {
+  training: 'Open fields round the gunnery range, with a long road north. The ground goes on for ever.',
+  biathlon: 'The biathlon loop: slalom, hill, bridge, mud and ford, with the firing lines beside it.',
+  hill: 'A long ridge over a wide valley, with dead ground and a far ridge across it.',
+  escort: 'A winding road through woods, over a river and past farms.',
+  ambush: 'A road through woods, with a long stone wall beside it and a way out to the south.',
+  'two-farms': 'Two farms across a river, joined by a bridge and two fords. The capture the flag ground.',
+};
 
 /** Every game, in the order the lists show them. */
 export const HQ_GAMES: readonly HqGame[] = [
@@ -77,23 +137,16 @@ export const HQ_GAMES: readonly HqGame[] = [
     foot: 'Two Farms, 3 to 5 a side',
     brief: 'Their flag is at the north farm. Cross by the bridge or the fords, take it and bring it home to ours.',
     rows: [
-      { key: 'style', label: 'Style', options: CTF_STYLES.map((s) => [s, CTF_STYLE_LABELS[s]] as const) },
-      {
-        key: 'size',
-        label: 'Tanks a side',
-        options: [
-          ['3', '3'],
-          ['4', '4'],
-          ['5', '5'],
-        ],
-      },
+      { key: 'difficulty', label: 'Difficulty', options: CTF_DIFFICULTIES.map((d) => [d, ...CTF_DIFFICULTY_OPTIONS[d]] as const) },
+      { key: 'style', label: 'Style', options: CTF_STYLES.map((s) => [s, ...CTF_STYLE_OPTIONS[s]] as const) },
+      { key: 'size', label: 'Tanks a side', options: CTF.sizes.map((n) => [String(n), String(n), sideHelp(n)] as const) },
       {
         key: 'length',
         label: 'Length',
         options: [
-          ['short', 'Short'],
-          ['standard', 'Standard'],
-          ['long', 'Long'],
+          ['short', 'Short', lengthHelp('short')],
+          ['standard', 'Standard', lengthHelp('standard')],
+          ['long', 'Long', lengthHelp('long')],
         ],
       },
     ],
@@ -141,7 +194,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'The same advance, with two allied tanks beside you.',
     foot: 'Training area, two allies',
     brief: 'Advance up the range road with two more tanks of your troop. They spot and fire as well as their skill allows.',
-    rows: [{ key: 'skill', label: "Allies' skill", options: ALLY_SKILLS.map((s) => [s, SKILL_LABELS[s] ?? s] as const) }],
+    rows: [{ key: 'skill', label: "Allies' skill", options: ALLY_SKILLS.map((s) => [s, ...SKILL_OPTIONS[s]] as const) }],
   },
   {
     id: 'skirmish',
@@ -150,7 +203,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'AI tanks on both sides fight across the farms. Yours is one of them.',
     foot: 'Two Farms, 2 to 5 a side',
     brief: 'Two troops meet across Two Farms. Knock out the enemy tanks before they knock out yours.',
-    rows: [{ key: 'size', label: 'Tanks a side', options: SKIRMISH.sizes.map((n) => [String(n), String(n)] as const) }],
+    rows: [{ key: 'size', label: 'Tanks a side', options: SKIRMISH.sizes.map((n) => [String(n), String(n), sideHelp(n)] as const) }],
   },
   {
     id: 'run',
@@ -186,7 +239,7 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Slalom, hill, bridge, mud or ford, one at a time.',
     foot: 'Biathlon ground',
     brief: 'The tank waits just short of the drill you pick, engine running.',
-    rows: [{ key: 'drill', label: 'Drill', options: OBSTACLES.map((o) => [o, OBSTACLE_LABELS[o] ?? o] as const) }],
+    rows: [{ key: 'drill', label: 'Drill', options: OBSTACLES.map((o) => [o, ...OBSTACLE_OPTIONS[o]] as const) }],
   },
   {
     id: 'free',
@@ -195,9 +248,14 @@ export const HQ_GAMES: readonly HqGame[] = [
     line: 'Any map, no enemies.',
     foot: 'Any map',
     brief: 'No enemies and no clock. Pick a map and take your time.',
-    rows: [{ key: 'map', label: 'Map', options: MAPS.map((m) => [m.id, m.name] as const) }],
+    rows: [{ key: 'map', label: 'Map', options: MAPS.map((m) => [m.id, m.name, MAP_HELP[m.id] ?? ''] as const) }],
   },
 ];
+
+/** The help line for `value` in `row`, or '' if it has none. */
+export function optionHelp(row: Readonly<HqRow>, value: string): string {
+  return row.options.find(([v]) => v === value)?.[2] ?? '';
+}
 
 /** The title over each group's list, and over Free drive's briefing. */
 export const HQ_GROUP_TITLES: Readonly<Record<HqGroup, string>> = {

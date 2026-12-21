@@ -13,7 +13,7 @@ HQ stands 1.4 m in front of the player as VR starts, 0.2 m below the eyes. It is
   - Missions: Capture the flag, Escort a convoy, Ambush a column, Hold the hill.
   - Battle: Advance to contact, Advance with a troop, Skirmish.
   - Range & biathlon: Range run, Biathlon race, Biathlon course, Driving drills.
-- **A briefing**: the orders typed out, the map, at most three rows of choices, both seats, and **MOUNT UP**.
+- **A briefing**: the orders typed out, the map, at most four rows of choices, each with a line under it saying in plain words what the choice in effect does (John, 2026-12-21), both seats, and **MOUNT UP**.
   - Capture the flag: Style, Tanks a side, Length.
   - Advance with a troop: Allies' skill.
   - Skirmish: Tanks a side.
@@ -129,7 +129,7 @@ After the deploy, clear the cache (Ctrl+Shift+R) and enter VR.
 1. HQ stands in front of you, a little below eye level. Is all of it readable from where you sit without leaning? Are the stencil headings, typewriter labels and help lines sharp? Look for flicker on the cards' edges.
 2. Press the Gunner card, then Driver. The one you sit in fills dark and says You; the other says Nobody.
 3. Missions → the four missions. Back. Battle → three. Back. Range & biathlon → four.
-4. Missions → Capture the flag. The briefing shows Style, Tanks a side and Length, with Standard, 3 and Standard filled. Pick Brawl and 5: each fills at once. MOUNT UP: the map loads and the match starts. Y opens the Dev menu: the Missions tab shows Brawl, 5 a side.
+4. Missions → Capture the flag. The briefing shows Difficulty, Style, Tanks a side and Length, with Normal, Standard, 4 and Standard filled, and a help line under each row (more in [ctf.md](ctf.md#difficulty-2026-12-21), step 7d). Pick Brawl and 5: each fills at once. MOUNT UP: the map loads and the match starts. Y opens the Dev menu: the Missions tab shows Brawl, 5 a side.
 5. Dev menu → Back to HQ. The front page's Last time says Capture the flag. Press it: a new match starts straight away.
 6. Back to HQ → Range & biathlon → Driving drills → Mud → MOUNT UP: the tank waits short of the mud on the biathlon ground.
 7. Back to HQ → Free drive → Two Farms → MOUNT UP: the farms load, no enemies.
