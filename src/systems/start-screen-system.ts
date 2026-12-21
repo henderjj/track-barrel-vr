@@ -7,7 +7,7 @@ import { CREW_COLORS } from '../scene-assets/avatar.scene-asset.js';
 import { settings } from '../settings.js';
 import { EYE_RAISE_STEP, MAX_EYE_DROP, MAX_EYE_RAISE } from '../sim/body-height.js';
 import { otherSeat, SEAT_IDS, type SeatId } from '../sim/cabin.js';
-import type { CtfLength, CtfStyle } from '../sim/ctf.js';
+import type { CtfDifficulty, CtfLength, CtfStyle } from '../sim/ctf.js';
 import type { ObstacleName } from '../sim/course.js';
 import type { CrewCall } from '../sim/crew-bot.js';
 import {
@@ -28,6 +28,7 @@ import {
   MAX_HQ_ROWS,
   MAX_SETTINGS_CHOICES,
   MAX_SETTINGS_ROWS,
+  optionHelp,
   otherSeatWho,
   parseHqAsk,
   parseHqShared,
@@ -586,7 +587,8 @@ export class StartScreenSystem extends createSystem({}) {
     const value = row?.options[c]?.[0];
     if (game == null || row == null || value === undefined) return;
     if (game.id === 'ctf') {
-      if (row.key === 'style') setCtfSetting({ style: value as CtfStyle });
+      if (row.key === 'difficulty') setCtfSetting({ difficulty: value as CtfDifficulty });
+      else if (row.key === 'style') setCtfSetting({ style: value as CtfStyle });
       else if (row.key === 'size') setCtfSetting({ size: Number(value) });
       else setCtfSetting({ length: value as CtfLength });
     } else if (game.id === 'troop') {
@@ -609,7 +611,7 @@ export class StartScreenSystem extends createSystem({}) {
   private current(game: HqGame, key: string): string {
     if (game.id === 'ctf') {
       const s = ctfSettings();
-      return key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
+      return key === 'difficulty' ? s.difficulty : key === 'style' ? s.style : key === 'size' ? String(s.size) : s.length;
     }
     if (game.id === 'troop') return troopShown().skill;
     if (game.id === 'skirmish') return String(unitsSkirmishSize());
@@ -1124,6 +1126,8 @@ export class StartScreenSystem extends createSystem({}) {
     game.rows.forEach((row, r) => {
       const now = this.current(game, row.key);
       row.options.forEach(([value], c) => this.select(`hq-row-${r}-${c}`, value === now));
+      // What the choice in effect means, in plain words.
+      this.ui!.setText(`hq-row-${r}-help`, optionHelp(row, now) || '-');
     });
   }
 

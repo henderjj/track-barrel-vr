@@ -34,6 +34,9 @@ import {
   noCtf,
   parseCtf,
   CTF_STYLES,
+  CTF_DIFFICULTIES,
+  CTF_DIFFICULTY,
+  ctfTuning,
   styleMix,
 } from '../src/sim/ctf.js';
 import {
@@ -57,7 +60,7 @@ import { SMOKE, SMOKE_LIFE } from '../src/sim/ammo.js';
 import { groundHeight } from '../src/sim/terrain.js';
 import { type BrainFlags, type BrainTank, noJob, TEAM_AI, TeamBrain, TOGETHER } from '../src/sim/team-ai.js';
 import { homesOf } from '../src/sim/skirmish.js';
-import { allyBlocked } from '../src/sim/units.js';
+import { allyBlocked, SKILL } from '../src/sim/units.js';
 import { LINES } from '../src/sim/commander-voice.js';
 
 beforeAll(() => useMap(TWO_FARMS));
@@ -1077,6 +1080,49 @@ describe('capture the flag: match styles (docs/ctf.md, "Match styles")', () => {
     const c = matchOf(3, { style: 'brawl' });
     expect(parseCtf(JSON.parse(JSON.stringify(c.shared())))?.style).toBe('brawl');
     expect(parseCtf({ ...noCtf(), style: 'chess' })?.style).toBe('standard');
+  });
+});
+
+describe('capture the flag: difficulty (docs/ctf.md, "Difficulty")', () => {
+  it('starts at Normal, the match as it was before: both sides regular, the armour as it was', () => {
+    expect(defaultCtfSettings().difficulty).toBe('normal');
+    expect(ctfTuning('normal')).toEqual({ skill: 'regular', spot: 1, aim: 1, react: 1, box: 1, armour: 1 });
+  });
+
+  it('gets harder a step at a time: the enemy never worse, our side never better, our armour never tougher', () => {
+    const rank = { green: 0, regular: 1, veteran: 2 } as const;
+    for (let i = 1; i < CTF_DIFFICULTIES.length; i++) {
+      const easier = CTF_DIFFICULTY[CTF_DIFFICULTIES[i - 1]];
+      const harder = CTF_DIFFICULTY[CTF_DIFFICULTIES[i]];
+      expect(rank[harder.enemy] - rank[harder.ours]).toBeGreaterThan(rank[easier.enemy] - rank[easier.ours]);
+      expect(harder.armour).toBeGreaterThanOrEqual(easier.armour);
+    }
+  });
+
+  it("sets each side's crews by the difficulty, the dev menu's enemy tuning on top", () => {
+    const hard = ctfTuning('hard');
+    expect(hard.skill).toBe('regular');
+    expect([hard.spot, hard.aim, hard.react]).toEqual([SKILL.veteran.spot, SKILL.veteran.aim, SKILL.veteran.react]);
+    expect(ctfTuning('veryhard').skill).toBe('green');
+    expect(ctfTuning('easy').armour).toBeLessThan(1);
+    expect(ctfTuning('easy').spot).toBe(SKILL.green.spot);
+    const dev = ctfTuning('hard', { skill: 'veteran', spot: 2, aim: 0.5, react: 1.5, box: 1.2, armour: 0.9 });
+    expect(dev.skill).toBe('regular');
+    expect(dev.spot).toBeCloseTo(SKILL.veteran.spot * 2);
+    expect(dev.aim).toBeCloseTo(SKILL.veteran.aim * 0.5);
+    expect(dev.react).toBeCloseTo(SKILL.veteran.react * 1.5);
+    expect(dev.box).toBe(1.2);
+    expect(dev.armour).toBe(0.9);
+  });
+
+  it("starts a match's fight at its difficulty and shares it with the guest, a stranger read as normal", () => {
+    for (const difficulty of CTF_DIFFICULTIES) {
+      const c = matchOf(4, { difficulty });
+      expect(c.fight.tuning).toEqual(ctfTuning(difficulty));
+      expect(parseCtf(JSON.parse(JSON.stringify(c.shared())))?.difficulty).toBe(difficulty);
+    }
+    expect(parseCtf({ ...noCtf(), difficulty: 'nightmare' })?.difficulty).toBe('normal');
+    expect(parseCtf({ ...noCtf(), difficulty: undefined })?.difficulty).toBe('normal');
   });
 });
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from '@drawcall/uikitml';
 import { describe, expect, it } from 'vitest';
-import { CTF } from '../src/sim/ctf.js';
+import { CTF, CTF_DIFFICULTIES, CTF_STYLES } from '../src/sim/ctf.js';
 import { MAPS } from '../src/sim/maps/map-list.js';
 import {
   gameById,
@@ -12,7 +12,9 @@ import {
   lessonLabel,
   MAX_HQ_CHOICES,
   MAX_HQ_ITEMS,
+  MAX_HELP,
   MAX_HQ_ROWS,
+  optionHelp,
   otherSeatWho,
   seatRole,
   trainingLine,
@@ -89,7 +91,7 @@ describe('HQ menu', () => {
     ];
     for (let i = 0; i < MAX_HQ_ITEMS; i++) wanted.push(`hq-item-${i}`, `hq-item-${i}-title`, `hq-item-${i}-line`, `hq-item-${i}-foot`);
     for (let r = 0; r < MAX_HQ_ROWS; r++) {
-      wanted.push(`hq-row-${r}`, `hq-row-${r}-label`);
+      wanted.push(`hq-row-${r}`, `hq-row-${r}-label`, `hq-row-${r}-help`);
       for (let c = 0; c < MAX_HQ_CHOICES; c++) wanted.push(`hq-row-${r}-${c}`);
     }
     for (const lesson of LESSONS) wanted.push(`hq-lesson-${lesson.id}`);
@@ -113,16 +115,47 @@ describe('HQ menu', () => {
     expect(wanted.filter((id) => !ids.has(id))).toEqual([]);
   });
 
-  it("leaves capture the flag's dev-only settings out of its briefing (John, 2026-12-12)", () => {
+  it("offers capture the flag's difficulty and leaves its dev-only settings out of its briefing (John, 2026-12-12 and 12-21)", () => {
     const ctf = gameById('ctf')!;
-    expect(ctf.rows.map((r) => r.label)).toEqual(['Style', 'Tanks a side', 'Length']);
-    expect(ctf.rows[1].options.map(([v]) => Number(v))).toEqual([...CTF.sizes]);
-    expect(ctf.rows[2].options.map(([v]) => v)).toEqual(Object.keys(CTF.lengths));
+    expect(ctf.rows.map((r) => r.label)).toEqual(['Difficulty', 'Style', 'Tanks a side', 'Length']);
+    expect(ctf.rows[0].options.map(([v]) => v)).toEqual([...CTF_DIFFICULTIES]);
+    expect(ctf.rows[0].options.map(([, l]) => l)).toEqual(['Easy', 'Normal', 'Hard', 'Very hard']);
+    expect(ctf.rows[1].options.map(([v]) => v)).toEqual([...CTF_STYLES]);
+    expect(ctf.rows[2].options.map(([v]) => Number(v))).toEqual([...CTF.sizes]);
+    expect(ctf.rows[3].options.map(([v]) => v)).toEqual(Object.keys(CTF.lengths));
+  });
+
+  it('explains every choice on every briefing in a line or two of plain words (John, 2026-12-21)', () => {
+    for (const game of HQ_GAMES) {
+      for (const row of game.rows) {
+        const helps = row.options.map(([, , help]) => help);
+        for (const [value, label, help] of row.options) {
+          const at = `${game.id} ${row.key} ${value}`;
+          expect(help.length, at).toBeGreaterThan(20);
+          expect(help.length, at).toBeLessThanOrEqual(MAX_HELP);
+          // A sentence, not the button's word again.
+          expect(help, at).toMatch(/^[A-Z].*\.$/);
+          expect(help.toLowerCase(), at).not.toBe(label.toLowerCase());
+          expect(optionHelp(row, value)).toBe(help);
+        }
+        // Each choice says something of its own.
+        expect(new Set(helps).size, `${game.id} ${row.key}`).toBe(helps.length);
+      }
+    }
+    expect(optionHelp(gameById('ctf')!.rows[0], 'nightmare')).toBe('');
+    // The lengths' help comes from their numbers.
+    expect(optionHelp(gameById('ctf')!.rows[3], 'long')).toContain(`${CTF.lengths.long.limit / 60} minutes`);
   });
 
   it('writes only plain ASCII, the only glyphs that draw on HQ', () => {
     const words = [
-      ...HQ_GAMES.flatMap((g) => [g.title, g.line, g.foot, g.brief, ...g.rows.flatMap((r) => [r.label, ...r.options.map(([, l]) => l)])]),
+      ...HQ_GAMES.flatMap((g) => [
+        g.title,
+        g.line,
+        g.foot,
+        g.brief,
+        ...g.rows.flatMap((r) => [r.label, ...r.options.flatMap(([, l, h]) => [l, h])]),
+      ]),
       seatRole('gunner', false, true),
       seatRole('driver', false, false),
       lessonLabel('Gears', true, false),
