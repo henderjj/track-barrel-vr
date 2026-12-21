@@ -13,9 +13,14 @@ import {
   decodeBake,
   encodeBake,
   hashPositions,
+  neighbours,
   samplePattern,
+  smoothBake,
   subdivide,
   type TriangleSoup,
+  VERTEX_BURIED,
+  VERTEX_OUTSIDE,
+  VERTEX_SEEN,
   vertexSlots,
 } from '../src/sim/cabin-bake.js';
 import { BAKE_SKY_AMBIENT, type CabinLook, INTERIOR_LIGHTS, interiorLight } from '../src/sim/interior.js';
@@ -52,12 +57,13 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
   it('splits faces the same way when the answers are replayed', () => {
     let n = 0;
     const writer = bitWriter();
-    // Some answers: split the first few, then every third.
+    // Pick the first face only: it is cut down, the second left whole.
     const baked = subdivide(square(), () => {
-      const answer = n++ < 6 || n % 3 === 0;
+      const answer = n++ === 0;
       writer.push(answer);
       return answer;
     });
+    expect(writer.count()).toBe(2);
     const replayed = subdivide(square(), bitReader(writer.bytes(), writer.count()));
     expect(replayed.attributes.map((a) => [...a.array])).toEqual(baked.attributes.map((a) => [...a.array]));
     expect(baked.attributes[0].array.length / 9).toBeGreaterThan(2);
@@ -67,16 +73,62 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
       for (let i = 0; i < c.length; i += 9) expect([c[i], c[i + 3], c[i + 6]]).toSatisfy((r: number[]) => new Set(r).size === 1);
   });
 
-  it('never splits an edge shorter than the shortest it allows', () => {
-    const shortest: number[] = [];
-    subdivide(square(), (c) => {
-      const e = [0, 1, 2].map((k) =>
-        Math.hypot(c[k * 3] - c[((k + 1) % 3) * 3], c[k * 3 + 1] - c[((k + 1) % 3) * 3 + 1], c[k * 3 + 2] - c[((k + 1) % 3) * 3 + 2]),
-      );
-      shortest.push(Math.max(...e));
-      return true;
-    });
-    expect(Math.min(...shortest)).toBeGreaterThan(BAKE.minEdge);
+  it('cuts a picked face down to short edges, without T-junctions, which sparkle as hairline cracks', () => {
+    const split = subdivide(square(), () => true);
+    const p = split.attributes[0].array;
+    expect(area(split)).toBeCloseTo(1, 5);
+    for (let i = 0; i < p.length; i += 9) {
+      for (let k = 0; k < 3; k++) {
+        const a = i + k * 3;
+        const b = i + ((k + 1) % 3) * 3;
+        expect(Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2])).toBeLessThanOrEqual(BAKE.edge + 1e-6);
+      }
+    }
+    // No corner lies inside another triangle's edge: neighbours meet corner to corner.
+    for (let v = 0; v < p.length; v += 3) {
+      for (let i = 0; i < p.length; i += 9) {
+        for (let k = 0; k < 3; k++) {
+          const a = i + k * 3;
+          const b = i + ((k + 1) % 3) * 3;
+          const ex = p[b] - p[a];
+          const ez = p[b + 2] - p[a + 2];
+          const t = ((p[v] - p[a]) * ex + (p[v + 2] - p[a + 2]) * ez) / (ex * ex + ez * ez);
+          if (t <= 1e-6 || t >= 1 - 1e-6) continue;
+          const off = Math.hypot(p[a] + ex * t - p[v], p[a + 2] + ez * t - p[v + 2]);
+          expect(off, `corner ${p[v]}, ${p[v + 2]} on an edge`).toBeGreaterThan(1e-6);
+        }
+      }
+    }
+  });
+
+  it("gives buried corners their seen neighbours' bake and smooths the rest, leaving the outside alone", () => {
+    // A strip of five vertices: seen, buried, buried, seen, outside.
+    const links = [[1], [0, 2], [1, 3], [2, 4], [3]];
+    const C = BAKE_CHANNELS;
+    const raw = new Uint8Array(5 * C);
+    const put = (s: number, v: number) => raw.fill(v, s * C, s * C + C);
+    put(0, 200);
+    put(1, 0);
+    put(2, 0);
+    put(3, 100);
+    put(4, 255);
+    const state = new Uint8Array([VERTEX_SEEN, VERTEX_BURIED, VERTEX_BURIED, VERTEX_SEEN, VERTEX_OUTSIDE]);
+    const out = smoothBake(raw, state, links, 5);
+    const at = (s: number) => out[s * C];
+    // Nothing buried stays black, and nothing goes past the seen values.
+    for (const s of [0, 1, 2, 3]) {
+      expect(at(s)).toBeGreaterThanOrEqual(100);
+      expect(at(s)).toBeLessThanOrEqual(200);
+    }
+    // Smooth: no step bigger than the seen ends' difference shared over the strip.
+    for (const s of [0, 1, 2]) expect(Math.abs(at(s) - at(s + 1))).toBeLessThan(60);
+    expect(at(4)).toBe(255);
+    expect(neighbours(new Uint32Array([0, 1, 2, 2, 1, 3]), 4).map((n) => n.sort((a, b) => a - b))).toEqual([
+      [1, 2],
+      [0, 2, 3],
+      [0, 1, 3],
+      [1, 2],
+    ]);
   });
 
   it('reads back the file it writes', () => {
@@ -145,7 +197,7 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
       before += soup.attributes[0].array.length / 9;
       triangles += applied!.soup.attributes[0].array.length / 9;
     }
-    // The split faces' cost (docs/cabin-bake.md): about 15k triangles became about 50k.
+    // The split faces' cost (docs/cabin-bake.md): about 15k triangles became about 52k.
     expect(before).toBeGreaterThan(10000);
     expect(triangles).toBeLessThan(60000);
   });
