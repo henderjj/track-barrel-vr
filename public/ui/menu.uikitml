@@ -897,6 +897,7 @@
               <Button id="menu-enemy-meet-0" class="choice" size="sm" variant="secondary">Meet A</Button>
               <Button id="menu-enemy-meet-1" class="choice" size="sm" variant="secondary">Meet B</Button>
               <Button id="menu-enemy-meet-2" class="choice" size="sm" variant="secondary">Meet C</Button>
+              <Button id="menu-enemy-move" class="choice" size="sm" variant="secondary">Move</Button>
             </div>
           </div>
           <div id="menu-enemy-status" class="hint">Enemy guns off</div>

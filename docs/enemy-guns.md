@@ -2,6 +2,8 @@
 
 The first enemies that shoot back: three anti-tank guns dug in on the left of the range's lane. Each one watches for the tank, lays on it and fires, and the crew has to find it by its flash, knock it out with AP on its shield or an HE burst beside it, or hide from it in smoke. The numbers live in [`src/sim/enemy-guns.ts`](../src/sim/enemy-guns.ts); the guns are drawn and run by [`src/systems/enemy-system.ts`](../src/systems/enemy-system.ts); the model is [`src/scene-assets/enemy-gun.scene-asset.ts`](../src/scene-assets/enemy-gun.scene-asset.ts).
 
+**Since F5.7b each gun has two other places** ([random-places.md](random-places.md)): a fight started at random digs each in at one of its three, every one meeting the rules below.
+
 ## Enemy AI scope
 
 The roadmap asked for the enemy AI's scope to be decided first, and the plan (§ open questions) already said: start from static anti-tank guns, then tanks on fixed routes (F3.3). For the guns that means:

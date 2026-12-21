@@ -68,9 +68,9 @@ const PREVIEW_PORT = 4173;
 const BASE = `https://localhost:${PREVIEW_PORT}/`;
 // No perf HUD, and no ground: software rendering of the drive's ground
 // halves the frame rate the motion checks sample (docs/testing.md).
-// Random parts off (the gun's scatter, the biathlon's ranges picked each race): their own checks turn them on.
+// Random parts off (the gun's scatter, the biathlon's ranges picked each race, where a fight puts the enemy, F5.7b): their own checks turn them on.
 // brake=0: the game starts with the parking brake on (F1.18); the tests drive at once, and set it on where they test it.
-const QUIET = 'hud=0&ground=0&scatter=0&boardranges=0&brake=0';
+const QUIET = 'hud=0&ground=0&scatter=0&boardranges=0&brake=0&random=0';
 const NET_PART = Number(process.env.NET_PART ?? 0);
 if (![0, 1, 2, 3, 4].includes(NET_PART)) throw new Error(`NET_PART is 1 to 4, not ${process.env.NET_PART}`);
 const EXTRAS = Boolean(process.env.TEST_EXTRAS);
@@ -2276,6 +2276,32 @@ async function enemyChecks(host, guest, label) {
     out !== null && record?.counted === gunA && out.g.alive[1] && out.g.alive[2],
     `${record ? `host "${record.line}"` : 'no shot'}, alive ${JSON.stringify(out?.g.alive ?? (await enemy(guest)).alive)}`,
   );
+
+  // F5.7b: the guest asks for the guns elsewhere; the host digs them in there and both pages draw them there.
+  await guest.page.evaluate(() => window.__enemy.placeGuns([1, 2, 2]));
+  const placed = await waitFor(
+    'the guns at their other places on both pages',
+    async () => {
+      const [h, g] = await Promise.all([enemy(host), enemy(guest)]);
+      const c = g.guns[2];
+      return h.places.join() === '1,2,2' && g.places.join() === '1,2,2' && c.drawn && Math.hypot(c.x + 240, c.z + 170) < 1
+        ? { h, g }
+        : null;
+    },
+    8000,
+  ).catch(() => null);
+  const placedNow = placed ?? { h: await enemy(host), g: await enemy(guest) };
+  check(
+    `A guest's Move digs the host's guns in at other places, drawn there on both pages (${label})`,
+    placed !== null,
+    `host ${placedNow.h.places.join('/')}, guest ${placedNow.g.places.join('/')}, guest's gun C at ${placedNow.g.guns[2].x.toFixed(0)}, ${placedNow.g.guns[2].z.toFixed(0)}`,
+  );
+  await host.page.evaluate(() => window.__enemy.placeGuns([0, 0, 0]));
+  await waitFor(
+    'the guns back at their first places on the guest',
+    async () => (await enemy(guest)).places.every((k) => k === 0),
+    8000,
+  ).catch(() => null);
 
   await host.page.evaluate(() => window.__enemy.stop());
   const stopped = await waitFor(

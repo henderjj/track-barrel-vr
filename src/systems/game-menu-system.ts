@@ -22,7 +22,7 @@ import { OPEN_MENU_EVENT } from './net-system.js';
 import { PanelUi, pressables } from './panel-ui.js';
 import { driveStatus, heatStatus, resetTank, setEngineHeat, startDriving } from './drive-system.js';
 import { damageStatus, repairTank, TEST_HITS, testHit } from './damage-system.js';
-import { enemyStatus, meetGun, meetTank, startEnemies } from './enemy-system.js';
+import { enemyStatus, meetGun, meetTank, moveGunsNow, startEnemies } from './enemy-system.js';
 import { escortAmbush, escortStatus, shownEscort, startEscort, stopEscort } from './escort-system.js';
 import {
   resetCombatTuning,
@@ -714,6 +714,11 @@ export class GameMenuSystem extends createSystem({}) {
         meetGun(i);
       });
     }
+    // Move (F5.7b): the guns dug in at other places, drawn afresh; the menu stays open for a Meet.
+    ui.on('menu-enemy-move', () => {
+      moveGunsNow();
+      this.render();
+    });
     // Enemy tanks (F3.3): the same.
     ui.on('menu-tanks-start', () => {
       this.setOpen(false);

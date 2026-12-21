@@ -20,16 +20,22 @@ import {
   enemyNoteLines,
   type EnemyShared,
   type EnemyShot,
+  drawGunPlaces,
+  enemyGunFaces,
   enemyPose,
   FIRST_COLUMN,
+  FIRST_HILL,
   FIRST_TANK,
   groupOf,
+  gunPlacesNow,
   isColumn,
   isTank,
   gunNear,
   noEnemies,
+  onGunsPlaced,
   parseShared,
   parseShot,
+  placeGuns,
   routeOf,
   sharedGroupOn,
   sharedOf,
@@ -61,6 +67,8 @@ import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL, TRUCK_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
 import { castsBlob } from './sun-system.js';
+import { settings } from '../settings.js';
+import { comingFrom } from '../sim/hill.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
 const SHELLS = 6;
@@ -250,6 +258,22 @@ export function enemyFiredAt(i: number, x: number, z: number): void {
   aimEnemyAt(i, x, z);
 }
 
+/**
+ * The dice for where a fight puts the enemy (F5.7b, docs/random-places.md):
+ * the guns' places, the patrolling tanks' starts and the column's lateness,
+ * or none with `?random=0` (each where it first stands, as the tests want).
+ */
+/** The hill's attackers there in `s` (F5.9), by their index among HILL_TANKS: which way the first wave comes (F5.7b deals them at random). */
+function hillComing(s: Readonly<EnemyShared>): number[] {
+  const out: number[] = [];
+  for (let i = FIRST_HILL; i < ENEMY_COUNT; i++) if (s.present[i]) out.push(i - FIRST_HILL);
+  return out;
+}
+
+function randomPlaces(): (() => number) | null {
+  return settings.random ? Math.random : null;
+}
+
 /** How long an enemy's gun stays turned on an ally after it last fired or laid on it, s. */
 const AIM_HOLD = 12;
 
@@ -307,6 +331,25 @@ export function meetGun(i: number): void {
       netLink.sendEvent(event);
     }
   });
+}
+
+/**
+ * Combat → Enemy guns → Move (F5.7b): each gun dug in at a place drawn
+ * afresh, on the training area, started or not, whatever `?random=0` says.
+ * Meet then parks the tank where that gun sees it from there.
+ */
+export function moveGunsNow(): void {
+  needMap(TRAINING.id, () => moveGuns(null));
+}
+
+/** The guns dug in at `places`, or at places drawn afresh (null). The host does it; a guest asks. */
+function moveGuns(places: readonly number[] | null): void {
+  if (!netLink.isHost) {
+    const event = { t: 'enemy-ask', places };
+    netLink.sendEvent(event);
+    return;
+  }
+  active?.moveGuns(places);
 }
 
 /**
@@ -370,6 +413,8 @@ interface EnemyDebug {
     faceOff: boolean[];
   };
   start(seed?: number, group?: EnemyGroup): void;
+  /** The guns dug in at `places` (F5.7b: 0 each one's first place, k its k-th other), or at places drawn afresh (null). The host does it; a guest asks. */
+  placeGuns(places: readonly number[] | null): void;
   stop(group?: EnemyGroup): void;
   /** Host: enemy `i` fires at the tank now, seeing it or not, at the whole tank (hull down or not). */
   fireNow(i: number): void;
@@ -498,6 +543,9 @@ export class EnemySystem extends createSystem({}) {
 
   init(): void {
     active = this;
+    this.battery.places = randomPlaces();
+    // The guns dug in elsewhere (F5.7b): their shields go with them for the shells.
+    this.cleanupFuncs.push(onGunsPlaced(() => enemyGunFaces().forEach((f, i) => setFacePose(ENEMY_TARGET_FIRST + i, f))));
     // Its guns, tanks and lorries, living or wrecked, are solid to the crew's tank (docs/tank-collisions.md).
     this.cleanupFuncs.push(addSolidSource(() => this.addSolids()));
     const ground = this.world.getSceneEntity('ground') ?? null;
@@ -538,11 +586,13 @@ export class EnemySystem extends createSystem({}) {
     });
     netLink.events.set('enemy-ask', (e) => {
       if (!netLink.isHost) return;
-      const ask = e as { on?: unknown; group?: unknown; meet?: unknown; spot?: unknown };
+      const ask = e as { on?: unknown; group?: unknown; meet?: unknown; spot?: unknown; places?: unknown };
       const group: EnemyGroup = ask.group === 'tanks' || ask.group === 'column' ? ask.group : 'guns';
       if (typeof ask.meet === 'number' && ENEMY_TANKS[ask.meet]) this.meet(ask.meet);
       else if (typeof ask.on === 'boolean') this.setOn(ask.on, group);
       if (typeof ask.spot === 'number') this.battery.spotNow(ask.spot);
+      if (ask.places === null || (Array.isArray(ask.places) && ask.places.every((k) => typeof k === 'number')))
+        this.moveGuns(ask.places as number[] | null);
     });
     // A shell the host decided hit a live enemy knocks it out when it gets there (FiringSystem gives its flight time).
     const onDecided = (target: number, flight: number) => {
@@ -572,6 +622,7 @@ export class EnemySystem extends createSystem({}) {
         alive: [...self.shared.alive],
         d: [...self.shared.d],
         moving: [...self.shared.moving],
+        places: [...self.shared.places],
         guns: Array.from({ length: ENEMY_COUNT }, (_, i) => ({
           name: enemyName(i),
           group: groupOf(i),
@@ -629,6 +680,7 @@ export class EnemySystem extends createSystem({}) {
         self.battery.placeTank(i, d);
         self.afterChange();
       },
+      placeGuns: (places) => moveGuns(places),
       placeColumn: (d) => {
         if (!netLink.isHost) return;
         for (let k = 0; k < COLUMN_VEHICLES.length; k++) {
@@ -726,6 +778,7 @@ export class EnemySystem extends createSystem({}) {
     this.entities.length = 0;
     for (const list of [this.whole, this.turrets, this.wrecks, this.flashes, this.dusts]) list.length = 0;
     this.battery = new EnemyBattery(undefined, this.battery.tuning);
+    this.battery.places = randomPlaces();
     this.shared = noEnemies();
     this.revealed = Array.from({ length: ENEMY_COUNT }, () => false);
     this.along = Array.from({ length: ENEMY_COUNT }, () => 0);
@@ -752,6 +805,18 @@ export class EnemySystem extends createSystem({}) {
     }
     this.makeEnemies();
     this.applyFaces();
+  }
+
+  /** Host: the guns dug in at `places`, or at places drawn afresh (null), and the guest told. */
+  moveGuns(places: readonly number[] | null): void {
+    if (!netLink.isHost) return;
+    // Drawn afresh, somewhere new: a Move that left every gun where it was would look broken.
+    let moved = places ? placeGuns(places) : false;
+    for (let n = 0; !places && !moved && n < 20; n++) moved = placeGuns(drawGunPlaces(Math.random));
+    if (!moved) return;
+    this.battery.version++;
+    this.afterChange();
+    console.info(`[Enemy] guns dug in at places ${gunPlacesNow().join(', ')}`);
   }
 
   /** Host: start or stop a group. */
@@ -788,6 +853,8 @@ export class EnemySystem extends createSystem({}) {
 
   /** Take the battery's shared state: what to draw, which enemies shells can hit, and notes for those started or knocked out. */
   private applyShared(s: EnemyShared): void {
+    // Where the host dug its guns in (F5.7b; on the host they are there already).
+    placeGuns(s.places);
     const was = this.shared;
     if (s.on && !was.on) this.seen.length = 0;
     for (const group of ['guns', 'tanks', 'column', 'hill'] as const) {
@@ -799,7 +866,7 @@ export class EnemySystem extends createSystem({}) {
           group === 'guns'
             ? 'Enemy guns ahead: watch for their flashes'
             : group === 'hill'
-              ? 'Enemy tanks coming from the north'
+              ? `Enemy tanks coming from ${comingFrom(hillComing(s))}`
               : 'Enemy tanks about: watch for them moving';
         this.note(text, [group === 'guns' ? 'guns-ahead' : 'tanks-about']);
       }
@@ -842,6 +909,7 @@ export class EnemySystem extends createSystem({}) {
     was.moving = [...s.moving];
     was.pass = [...s.pass];
     was.sprung = s.sprung;
+    was.places = [...s.places];
     was.hits = s.hits;
     was.shots = s.shots;
     was.v = s.v;

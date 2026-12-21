@@ -166,7 +166,9 @@ describe('the training map is the world as it was', () => {
   });
 
   it('has the same enemies', () => {
-    check('ENEMIES', of([ENEMY_GUNS, ENEMY_TANKS, HILL_TANKS, COLUMN_ROUTE, FIRST_TANK, FIRST_COLUMN, FIRST_HILL, ENEMY_COUNT]));
+    // The guns' first places (their other places, F5.7b, came later: test/random-places.test.ts checks those).
+    const firstPlaces = ENEMY_GUNS.map(({ alts: _, ...g }) => g);
+    check('ENEMIES', of([firstPlaces, ENEMY_TANKS, HILL_TANKS, COLUMN_ROUTE, FIRST_TANK, FIRST_COLUMN, FIRST_HILL, ENEMY_COUNT]));
   });
 
   it('sees along the same lines', () => {

@@ -302,7 +302,8 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
     const drive = Math.hypot(HILL.startX, HILL.startZ - HILL.hullDownZ) / (15 / 3.6);
     const there = { x: HILL.startX, z: HILL.hullDownZ, heading: 0 };
     let soonest = Infinity;
-    HILL.waves.forEach((wave, w) => {
+    // Any of them may come in the first wave (F5.7b deals them at random): each is timed as if it did.
+    HILL.waves.forEach((wave) => {
       for (const k of wave) {
         // When it could first see the turret there, within its spot range: its wave's time and its drive so far.
         const pts = routePoints(k, 2);
@@ -310,7 +311,7 @@ describe('hold the hill (F5.9, F5.14): the attackers', () => {
           ([x, z]) => Math.hypot(x - there.x, z - there.z) <= ENEMY_TANK.spotRange && holdView(there, x, z) !== 'masked',
         );
         expect(at, HILL_TANKS[k].name).toBeGreaterThan(0);
-        soonest = Math.min(soonest, (w === 0 ? HILL.firstWave : HILL.secondWave) + (at * 2) / ENEMY_TANK.speed);
+        soonest = Math.min(soonest, HILL.firstWave + (at * 2) / ENEMY_TANK.speed);
       }
     });
     if (process.env.HILL_SEEDS) console.log(`crew there at ${drive.toFixed(0)} s; first attacker could see it at ${soonest.toFixed(0)} s`);

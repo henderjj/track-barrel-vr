@@ -5,6 +5,7 @@ import { crewLog } from '../sim/crew-board.js';
 import { routeOf } from '../sim/enemy-guns.js';
 import { routePose, type RoutePose } from '../sim/enemy-tanks.js';
 import {
+  drawWaves,
   HILL,
   HILL_BRIEFING,
   hillDebrief,
@@ -18,7 +19,9 @@ import {
   holdView,
   noHill,
   parseHill,
+  waveLine,
 } from '../sim/hill.js';
+import { settings } from '../settings.js';
 import { wrapTile } from '../sim/terrain.js';
 import { shownScenario, stopScenario } from './combat-system.js';
 import { damageState, repairTank } from './damage-system.js';
@@ -210,7 +213,8 @@ export class HillSystem extends createSystem({}) {
     }
     setAmmoRack('ap');
     beginAttack(HILL.seed);
-    this.run.start();
+    // Which attackers come first is drawn afresh (F5.7b), unless `?random=0`.
+    this.run.start(settings.random ? drawWaves(Math.random) : HILL.waves);
     this.stillFor = 0;
     this.publish();
     console.info('[Hill] started');
@@ -277,9 +281,7 @@ export class HillSystem extends createSystem({}) {
     if (s.phase !== 'on') return;
     // The first wave's coming is the enemy's own call (EnemySystem); the second's is ours.
     if (s.wave > wave && s.wave > 1)
-      this.note('Two more tanks coming', 'From the east and the west, turning in at the ends of the hill', BRIEF_SECONDS, false, [
-        'tanks-about',
-      ]);
+      this.note('Two more tanks coming', waveLine(s.waves[s.wave - 1] ?? []), BRIEF_SECONDS, false, ['tanks-about']);
     if (s.view !== view && s.view !== 'off') {
       const call = HOLD_CALLS[s.view];
       crewLog.post(call, s.view === 'hull-down' ? 'good' : s.view === 'exposed' ? 'bad' : 'info');
@@ -337,7 +339,7 @@ export class HillSystem extends createSystem({}) {
       f.view = this.judge();
       f.halted = this.stillFor >= HILL.stillFor;
       const { wave, ended } = this.run.step(dt, f);
-      if (wave > 0) for (const k of HILL.waves[wave - 1]) bringEnemy(hillEnemy(k));
+      if (wave > 0) for (const k of snap.waves[wave - 1]) bringEnemy(hillEnemy(k));
       // Won, the enemy holds its fire while the crew reads the debrief; lost, there is no one left to shoot at.
       if (ended) holdEnemyFire(true);
       if (ended || wave > 0 || this.run.snap.v !== this.shown.v) this.publish();

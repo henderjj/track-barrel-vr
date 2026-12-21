@@ -12,7 +12,7 @@
 import type { HitFace, Vec3 } from './ballistics.js';
 import { type CombatTuning, DEFAULT_TUNING, SPOTTING, spotRate, type TankView } from './combat.js';
 import { DAMAGE, type DamageHit, parseHit } from './damage.js';
-import { COLUMN_SIZE, COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepColumn } from './column.js';
+import { COLUMN, COLUMN_SIZE, COLUMN_TRUCK, COLUMN_VEHICLES, columnPose, columnStart, onRoad, stepColumn } from './column.js';
 import {
   ENEMY_TANK,
   ENEMY_TANKS,
@@ -43,6 +43,12 @@ export interface EnemyGunSpot {
   z: number;
   yaw: number;
   meetZ: number;
+  /**
+   * Other places the gun may be dug in instead (F5.7b, docs/random-places.md),
+   * each meeting the same rules as its first: a fight drawn at random puts
+   * it at one of them, or where it first stands.
+   */
+  alts?: readonly EnemyGunSpot[];
 }
 
 /**
@@ -51,6 +57,56 @@ export interface EnemyGunSpot {
  * tank driving up the lane comes into their sight. Live: they follow the map.
  */
 export let ENEMY_GUNS: readonly EnemyGunSpot[] = activeMap().enemies.guns;
+
+/** The map's guns as it authors them, each with its other places (F5.7b). */
+let MAP_GUNS: readonly EnemyGunSpot[] = ENEMY_GUNS;
+
+/** Where each gun stands now (F5.7b): 0 its first place, k its k-th other. Live, as ENEMY_GUNS. */
+let gunPlaces: number[] = ENEMY_GUNS.map(() => 0);
+
+/** Told when the guns move to other places (F5.7b): the shells' faces follow them. */
+const placeListeners = new Set<() => void>();
+
+/** Be told when the guns move to other places; returns the unsubscribe. */
+export function onGunsPlaced(fn: () => void): () => void {
+  placeListeners.add(fn);
+  return () => placeListeners.delete(fn);
+}
+
+/** How many places gun `i` has: its first and its others. */
+export function gunPlaceCount(i: number): number {
+  return 1 + (MAP_GUNS[i]?.alts?.length ?? 0);
+}
+
+/** Where each gun stands now: 0 its first place, k its k-th other. */
+export function gunPlacesNow(): readonly number[] {
+  return gunPlaces;
+}
+
+/**
+ * Dig the guns in at `places` (one each, 0 its first place, k its k-th
+ * other; missing or out of range counts as 0). Returns whether any moved,
+ * and tells the listeners if so.
+ */
+export function placeGuns(places: readonly number[]): boolean {
+  let moved = false;
+  const next = MAP_GUNS.map((_, i) => {
+    const k = places[i];
+    const p = Number.isInteger(k) && k > 0 && k < gunPlaceCount(i) ? k : 0;
+    if (p !== gunPlaces[i]) moved = true;
+    return p;
+  });
+  if (!moved) return false;
+  gunPlaces = next;
+  ENEMY_GUNS = next.some((k) => k > 0) ? MAP_GUNS.map((g, i) => (next[i] > 0 ? (g.alts?.[next[i] - 1] ?? g) : g)) : MAP_GUNS;
+  for (const fn of placeListeners) fn();
+  return true;
+}
+
+/** A place for each gun, drawn with `random` (each of its places as likely). */
+export function drawGunPlaces(random: () => number): number[] {
+  return MAP_GUNS.map((_, i) => Math.min(gunPlaceCount(i) - 1, Math.floor(random() * gunPlaceCount(i))));
+}
 
 /** The guns' numbers. */
 export const ENEMY_GUN = {
@@ -109,6 +165,8 @@ function countEnemies(): void {
 countEnemies();
 onMapChange((map) => {
   ENEMY_GUNS = map.enemies.guns;
+  MAP_GUNS = ENEMY_GUNS;
+  gunPlaces = ENEMY_GUNS.map(() => 0);
   countEnemies();
 });
 
@@ -592,6 +650,15 @@ export class EnemyBattery {
   private readonly column: EnemyGunState[] = [];
   private readonly situation = { range: 0, view: 'none' as TankView, moving: false, fired: false, alert: false, driving: false };
 
+  /**
+   * Dice for where each start puts the enemy (F5.7b, docs/random-places.md):
+   * each gun at one of its places, each patrolling tank anywhere along its
+   * route either way, the column up to COLUMN.late further back. Null (the
+   * tests, `?random=0`): the guns at their first places, the tanks at their
+   * routes' starts, the column on time.
+   */
+  places: (() => number) | null = null;
+
   constructor(seed = 7531, tuning: Readonly<CombatTuning> = DEFAULT_TUNING) {
     this.random = rng(seed);
     this.tuning = { ...tuning };
@@ -649,11 +716,17 @@ export class EnemyBattery {
       this.truckHits = 0;
       this.crewFiredAgo = Infinity;
     }
+    const places = this.places;
+    if (group === 'guns') placeGuns(places ? drawGunPlaces(places) : []);
+    const late = group === 'column' && places ? places() * COLUMN.late : 0;
     for (let i = 0; i < this.guns.length; i++) {
       if (groupOf(i) !== group) continue;
-      this.guns[i] = EnemyBattery.freshGun();
-      this.guns[i].present = true;
-      if (group === 'column') this.guns[i].d = columnStart(i - FIRST_COLUMN);
+      const g = (this.guns[i] = EnemyBattery.freshGun());
+      g.present = true;
+      if (group === 'column') g.d = columnStart(i - FIRST_COLUMN) - late;
+      const route = group === 'tanks' ? routeOf(i) : null;
+      // Anywhere on its round, out or back.
+      if (places && route && !route.oneWay) g.d = wrapRoute(route, places() * 2 * routeLength(route));
     }
     if (group === 'column') this.sprung = false;
     this.version++;
@@ -1129,6 +1202,8 @@ export interface EnemyShared {
   /** The column (F5.10): each vehicle pulling round a stopped one, and whether the ambush is sprung. */
   pass: boolean[];
   sprung: boolean;
+  /** Where each gun is dug in (F5.7b): 0 its first place, k its k-th other. */
+  places: number[];
   hits: number;
   shots: number;
   v: number;
@@ -1144,6 +1219,7 @@ export function noEnemies(): EnemyShared {
     moving: Array.from({ length: ENEMY_COUNT }, () => false),
     pass: Array.from({ length: ENEMY_COUNT }, () => false),
     sprung: false,
+    places: Array.from({ length: FIRST_TANK }, () => 0),
     hits: 0,
     shots: 0,
     v: 0,
@@ -1166,6 +1242,8 @@ export function sharedOf(b: EnemyBattery, out: EnemyShared): EnemyShared {
     out.pass.push(g.pass);
   }
   out.sprung = b.sprung;
+  out.places.length = 0;
+  for (const k of gunPlacesNow()) out.places.push(k);
   out.hits = b.hits;
   out.shots = b.shotsFired;
   out.v = b.version;
@@ -1186,6 +1264,7 @@ export function parseShared(raw: unknown): EnemyShared | null {
   const d = list(e.d);
   const moving = list(e.moving);
   const pass = list(e.pass);
+  const places = list(e.places);
   const on = e.on;
   return {
     on,
@@ -1195,6 +1274,11 @@ export function parseShared(raw: unknown): EnemyShared | null {
     moving: Array.from({ length: ENEMY_COUNT }, (_, i) => moving[i] === true),
     pass: Array.from({ length: ENEMY_COUNT }, (_, i) => pass[i] === true),
     sprung: (e as { sprung?: unknown }).sprung === true,
+    // A message from before F5.7b has every gun at its first place.
+    places: Array.from({ length: FIRST_TANK }, (_, i) => {
+      const k = places[i];
+      return typeof k === 'number' && Number.isInteger(k) && k > 0 && k < gunPlaceCount(i) ? k : 0;
+    }),
     hits: e.hits,
     shots: typeof e.shots === 'number' ? e.shots : 0,
     v: e.v,
@@ -1232,7 +1316,9 @@ export function parseShot(raw: unknown): EnemyShot | null {
 /** One line for the menu, for the guns or the tanks. */
 export function batteryLine(s: Readonly<EnemyShared>, group: EnemyGroup = 'guns'): string {
   const word = group === 'guns' ? 'guns' : group === 'tanks' ? 'tanks' : 'vehicles';
-  if (!sharedGroupOn(s, group)) return `Enemy ${word} off`;
+  // Guns dug in elsewhere than their first places (F5.7b) say where: "at places 3, 1, 2".
+  const where = group === 'guns' && s.places.some((k) => k > 0) ? `. Guns at places ${s.places.map((k) => k + 1).join(', ')}` : '';
+  if (!sharedGroupOn(s, group)) return `Enemy ${word} off${where}`;
   let count = 0;
   let alive = 0;
   s.present.forEach((p, i) => {
@@ -1240,6 +1326,6 @@ export function batteryLine(s: Readonly<EnemyShared>, group: EnemyGroup = 'guns'
     count++;
     if (s.alive[i]) alive++;
   });
-  if (alive === 0) return `All ${count} ${word} knocked out. Hits taken ${s.hits}`;
-  return `${alive} of ${count} ${word} in action, ${count - alive} knocked out. Hits taken ${s.hits} of ${s.shots} shots`;
+  if (alive === 0) return `All ${count} ${word} knocked out. Hits taken ${s.hits}${where}`;
+  return `${alive} of ${count} ${word} in action, ${count - alive} knocked out. Hits taken ${s.hits} of ${s.shots} shots${where}`;
 }
