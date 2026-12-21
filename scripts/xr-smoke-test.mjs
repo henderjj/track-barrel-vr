@@ -3202,7 +3202,7 @@ async function theRangeRun() {
   })()`);
   await menuClick('menu-run-start');
   const seen = await waitFor('the countdown', () => evalInApp('window.__countdownSeen'), 8000).catch(() => evalInApp(read));
-  const { r: counting, sign, clocks, shown, board, tank } = seen;
+  const { r: counting, sign, clocks, shown: clocksShown, board, tank } = seen;
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-run-countdown.png'], {});
   check(
     'Practice → Range run → Start parks the tank at the start and counts down on a sign and the run clock',
@@ -3215,8 +3215,8 @@ async function theRangeRun() {
   );
   check(
     'The run clocks and the loading board are hidden with no run on, and show once the run starts',
-    !clocksBefore.some(Boolean) && shown.every(Boolean) && board === true,
-    `before ${clocksBefore.join('/')}, during clocks ${shown?.join('/')}, loading board ${board}`,
+    !clocksBefore.some(Boolean) && clocksShown.every(Boolean) && board === true,
+    `before ${clocksBefore.join('/')}, during clocks ${clocksShown?.join('/')}, loading board ${board}`,
   );
   const going = await waitFor(
     'the clock to run',
