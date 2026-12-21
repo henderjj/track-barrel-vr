@@ -43,6 +43,7 @@ import { CONVOY, convoyD, convoyPoint, ESCORT_MAP } from '../sim/maps/escort.js'
 import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { addSolid, addSolidSource, TRUCK_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
@@ -134,6 +135,8 @@ interface EscortDebug {
  */
 export class EscortSystem extends createSystem({}) {
   readonly run = new EscortRun();
+  /** Scratch for addSolids. */
+  private readonly solidPlace = { x: 0, z: 0, heading: 0 };
   /** What this page shows: the host's run; a guest's as last told, its trucks driven on since. */
   readonly shown: EscortSnapshot = noEscort();
   private time = 0;
@@ -158,8 +161,20 @@ export class EscortSystem extends createSystem({}) {
   private signText = '';
   private signUntil = 0;
 
+  /** The convoy's trucks (running or wrecked), for the crew's drive (src/sim/tank-contact.ts). */
+  private addSolids(): void {
+    const s = this.run.snap;
+    if (s.phase === 'off') return;
+    for (let k = 0; k < s.d.length; k++) {
+      truckPlace(s.d[k], s.alive[k], this.solidPlace);
+      addSolid(this.solidPlace.x, this.solidPlace.z, this.solidPlace.heading, TRUCK_HULL);
+    }
+  }
+
   init(): void {
     active = this;
+    // Its trucks, running or wrecked, are solid to the crew's tank (docs/tank-collisions.md).
+    this.cleanupFuncs.push(addSolidSource(() => this.addSolids()));
     const ground = this.world.getSceneEntity('ground') ?? null;
     const add = (mesh: Mesh) => {
       mesh.visible = false;
@@ -308,7 +323,7 @@ export class EscortSystem extends createSystem({}) {
     else if (this.shown.phase === 'on' && !paused) {
       this.shown.time += dt;
       const tank = tankState();
-      driveTrucks(this.shown, dt, convoyD(tank.x, tank.z));
+      driveTrucks(this.shown, dt, convoyD(tank.x, tank.z), tank);
     }
     this.draw();
     this.drawSign(delta);
@@ -339,6 +354,7 @@ export class EscortSystem extends createSystem({}) {
       const d = damageState();
       const ended = this.run.step(dt, {
         tankD: convoyD(tankState().x, tankState().z),
+        tank: tankState(),
         out: d.out,
         gunsKilled,
         killed,

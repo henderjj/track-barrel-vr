@@ -54,15 +54,28 @@ import {
   type TankTarget,
 } from './enemy-guns.js';
 import { driveHeight, waterDepth } from './course.js';
-import { onBridgeWay } from './map-bridges.js';
+import { bridgeLane, onBridgeWay } from './map-bridges.js';
 import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
 import { activeMap } from './maps/active-map.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
-import { createThreats, createTrip, MAX_THREATS, RoadPlanner, type Trip } from './road-graph.js';
+import { createThreats, createTrip, MAX_THREATS, MAX_WRECKS, RoadPlanner, type Trip } from './road-graph.js';
+import { AI_HULL, CREW_HULL, GUN_HULL, type Hull2, moveBlocked } from './tank-contact.js';
 import { type BrainFlags, headingTo, noJob, type Job, type Persona, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
 import { wrapAngle } from './turret.js';
-import { ALLY, ALLY_SPEC, ALLY_TOUCH, type AllySkill, allyBlocked, clearFor, FORDING, nearestObstacle, SKILL, STEERS } from './units.js';
+import {
+  ALLY,
+  ALLY_SPEC,
+  ALLY_TOUCH,
+  type AllySkill,
+  allyBlocked,
+  clearFor,
+  FORDING,
+  LOOK_AT,
+  nearestObstacle,
+  SKILL,
+  STEERS,
+} from './units.js';
 
 /**
  * The length of (dx, dz), m. Not Math.hypot: its answer comes back boxed in
@@ -150,6 +163,13 @@ export const TANK_AI = {
   waryFor: 10,
   /** A shell landing within this of it, m, is a shot at it. */
   nearMiss: 30,
+  /** Run up against another tank with the way, it backs this long, s, then comes on a little aside (docs/tank-collisions.md). */
+  giveWayFor: 2,
+  /** Pressed against a wreck this long, s, it shoves it ahead at `shoveSpeed`, m/s (a Sherman pushing a hulk off the road). */
+  shoveAfter: 1,
+  /** Run against a hull aslant, it slides along it when at least this share of its move goes along (docs/tank-collisions.md). */
+  slideShare: 0.3,
+  shoveSpeed: 2,
   /** Stuck: driving but moved less than `stuckMove` m in `stuckAfter` s; it backs up and plans again. */
   stuckAfter: 8,
   stuckMove: 3,
@@ -276,6 +296,12 @@ export interface AiTank {
   speed: number;
   turret: number;
   moving: boolean;
+  /** Its last move stopped against another hull (docs/tank-collisions.md). */
+  touching: boolean;
+  /** Times it gave way to another tank it ran up against. */
+  gaveWay: number;
+  /** How long it has pressed against a wreck, s (it shoves it after TANK_AI.shoveAfter). */
+  pressFor: number;
   /** Its place in the crew's wedge, if it follows (team 0's AI tanks: 0 Baker...). */
   slot: number;
   job: Job;
@@ -454,6 +480,28 @@ interface AiContext extends TreeContext {
   u: AiTank;
 }
 
+/** A tank's middle keeps this far from a wreck's or a gun's as it looks ahead for a clear way, m: two half widths and a margin. */
+const WRECK_CLEAR = 4.2;
+/** A tank slower than this, m/s, is steered round as a wreck is. */
+const STANDING = 0.5;
+/**
+ * Keeping to its side crossing a bridge (map-bridges.ts bridgeLane): from
+ * `reach` m off an end, it steers for a point `ahead` m on, `keep` m left of
+ * the middle: two tanks' half widths and the contact margin, and still
+ * clear of the parapet's ALLY_TOUCH (an 8 m deck has 1.8 m each side).
+ */
+const LANE = { reach: 14, keep: 1.7, ahead: 8 } as const;
+const lane: [number, number] = [0, 0];
+/** A wreck this near a bridge's end, m, is shoved along, not steered round (AiFight.shoveAlong). */
+const BRIDGE_SHOVE = 6;
+/** A shoved wreck's middle stops this near a wall, m: its half width, so it can be shoved along a lane between walls a tank could only just drive. */
+const WRECK_WALL = AI_HULL.halfWidth;
+/** A way cut short by a wreck or standing tank nearer than this, m, slows it to ALLY.pivotSpeed (farther, it drives on at speed). */
+const TANK_SLOW = 10;
+
+/** Hulls further apart than this can't meet in one step, m: two tanks' half diagonals and more. */
+const CONTACT_REACH = 12;
+
 function freshTank(id: number): AiTank {
   const team = teamOf(id);
   const gun = isGun(id);
@@ -471,6 +519,9 @@ function freshTank(id: number): AiTank {
     speed: 0,
     turret: 0,
     moving: false,
+    touching: false,
+    gaveWay: 0,
+    pressFor: 0,
     slot: 0,
     job: noJob(),
     order: null,
@@ -654,6 +705,10 @@ export class AiFight {
   private readonly toAt: Vec3 = [0, 0, 0];
   private readonly target: TankTarget = { x: 0, ground: 0, z: 0, heading: 0, speed: 0 };
   private readonly pose: TankPose = { x: 0, z: 0, ground: 0, heading: 0, turretYaw: 0 };
+  /** The other hull a move is checked against (hullBlocked). */
+  private readonly contactHull: Hull2 = { x: 0, z: 0, heading: 0, halfWidth: 0, front: 0, rear: 0 };
+  /** Whether the last clearWay was cut short by a wreck, gun or standing tank rather than the map. */
+  private shortByTank = false;
   private readonly situation = { range: 0, view: 'none' as TankView, moving: false, fired: false, alert: false, driving: false };
   private crewFiredAgo = Infinity;
   private flip = false;
@@ -1189,6 +1244,18 @@ export class AiFight {
 
   /** Trips for the tanks waiting for one, at most TANK_AI.plans a step. */
   private plan(): void {
+    // The wrecks shut the stretches they stand on (docs/tank-collisions.md).
+    if (this.planner) {
+      let n = 0;
+      for (let i = 0; i < MAX_FIGHT && n < MAX_WRECKS; i++) {
+        const o = this.units[i];
+        if (!o.present || o.alive) continue;
+        this.planner.wreckX[n] = o.x;
+        this.planner.wreckZ[n] = o.z;
+        n++;
+      }
+      this.planner.wrecks = n;
+    }
     for (let n = 0; n < MAX_FIGHT && this.work.plans < TANK_AI.plans; n++) {
       const c = this.planCursor;
       this.planCursor = (this.planCursor + 1) % MAX_FIGHT;
@@ -1411,6 +1478,145 @@ export class AiFight {
     return fired;
   }
 
+  /**
+   * Whether tank `u`, heading `was` where it stands, would come too near
+   * another hull at (x, z) heading `h`: any other tank, the crew's, a wreck
+   * or a base gun (src/sim/tank-contact.ts moveBlocked).
+   */
+  private hullBlocked(u: Readonly<AiTank>, was: number, x: number, z: number, h: number): boolean {
+    return this.hullBlocker(u, was, x, z, h) >= 0;
+  }
+
+  /** hullBlocked's hull: the unit in the way, or -1. */
+  private hullBlocker(u: Readonly<AiTank>, was: number, x: number, z: number, h: number): number {
+    const w = AI_HULL.halfWidth;
+    const f = AI_HULL.front;
+    const r = AI_HULL.rear;
+    const units = this.units;
+    for (let i = 0; i < units.length; i++) {
+      const o = units[i];
+      if (o === u || !o.present) continue;
+      // Too far to matter, by the hulls' reach: skip the sums.
+      const dx = o.x - x;
+      const dz = o.z - z;
+      if (dx * dx + dz * dz > CONTACT_REACH * CONTACT_REACH) continue;
+      const shape = o.gun ? GUN_HULL : o.ai ? AI_HULL : CREW_HULL;
+      const other = this.contactHull;
+      other.x = o.x;
+      other.z = o.z;
+      other.heading = o.heading;
+      other.halfWidth = shape.halfWidth;
+      other.front = shape.front;
+      other.rear = shape.rear;
+      if (moveBlocked(u.x, u.z, was, x, z, h, w, f, r, other)) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * How far tank `u`'s way along heading `h` is clear (units.ts clearFor),
+   * and short of any wreck, base gun or standing tank near it on the way:
+   * they don't move, so it steers round them as round a house
+   * (docs/tank-collisions.md).
+   */
+  private clearWay(u: Readonly<AiTank>, h: number): number {
+    const clear = clearFor(u.x, u.z, h);
+    this.shortByTank = false;
+    const sx = -Math.sin(h);
+    const sz = -Math.cos(h);
+    const units = this.units;
+    let upTo = clear;
+    for (let i = 0; i < units.length; i++) {
+      const o = units[i];
+      if (o === u || !o.present || (o.alive && !o.gun && Math.abs(o.speed) > STANDING) || this.shoveAlong(o)) continue;
+      const dx = o.x - u.x;
+      const dz = o.z - u.z;
+      if (dx * dx + dz * dz > (ALLY.look + WRECK_CLEAR) * (ALLY.look + WRECK_CLEAR)) continue;
+      // The last point looked at short of it.
+      let last = 0;
+      for (let k = 0; k < LOOK_AT.length && LOOK_AT[k] <= upTo; k++) {
+        const px = u.x + sx * LOOK_AT[k] - o.x;
+        const pz = u.z + sz * LOOK_AT[k] - o.z;
+        if (px * px + pz * pz < WRECK_CLEAR * WRECK_CLEAR) break;
+        last = LOOK_AT[k];
+      }
+      if (last < upTo) {
+        upTo = last;
+        this.shortByTank = true;
+      }
+    }
+    return upTo;
+  }
+
+  /**
+   * Tank `u` has just run up against `o`. Against the crew's tank, or a
+   * friend with the way (the lower id, as for following), or an enemy on
+   * the toss of a coin, it gives way: backs a little and comes on again
+   * a little aside, so two meeting nose to nose in a gateway don't wait on
+   * each other for ever (docs/tank-collisions.md). Against a wreck or a gun
+   * it waits for its look-ahead, or the stuck check's new plan, to take it
+   * round.
+   */
+  private giveWay(u: AiTank, o: AiTank): void {
+    if (u.unstick > 0 || !o.alive || o.gun) return;
+    // A friend standing in its way (halted to fight or hold, or a carrier waiting at home) makes way for it instead.
+    if (o.ai && o.team === u.team && o.unstick <= 0 && Math.abs(o.speed) < STANDING) {
+      this.backAside(o);
+      return;
+    }
+    const yields = !o.ai || (o.team === u.team ? u.id > o.id : this.random() < 0.5);
+    if (yields) this.backAside(u);
+  }
+
+  /** Tank `u` backs a little and comes on again a little aside (giveWay). */
+  private backAside(u: AiTank): void {
+    u.unstick = TANK_AI.giveWayFor;
+    u.bias = (this.random() < 0.5 ? -1 : 1) * (0.4 + 0.4 * this.random());
+    u.biasFor = TANK_AI.giveWayFor + 3;
+    u.treeIn = 0;
+    u.gaveWay++;
+  }
+
+  /**
+   * Whether `o` is a wreck on a bridge or its way on: there is no going round
+   * it between the parapets, so a tank drives straight on and shoves it along
+   * rather than steering aside into them.
+   */
+  private shoveAlong(o: Readonly<AiTank>): boolean {
+    return this.isWreck(o) && onBridgeWay(o.x, o.z, BRIDGE_SHOVE);
+  }
+
+  /** Whether `o` is a wrecked AI tank (the crew's tank's own wreck is the crew's, and a gun is dug in). */
+  private isWreck(o: Readonly<AiTank>): boolean {
+    return o.present && !o.alive && !o.gun && o.ai;
+  }
+
+  /**
+   * Shove wreck `o` by (dx, dz), or failing that as far along its own length
+   * (a wreck pushed aslant into a bridge's parapet slides along it), if
+   * nothing stops it there: a house, a wall, deep water or another hull.
+   * Whether it moved.
+   */
+  private shove(o: AiTank, dx: number, dz: number): boolean {
+    if (this.slide(o, dx, dz)) return true;
+    const fx = -Math.sin(o.heading);
+    const fz = -Math.cos(o.heading);
+    const along = dx * fx + dz * fz >= 0 ? dist(dx, dz) : -dist(dx, dz);
+    return this.slide(o, fx * along, fz * along);
+  }
+
+  private slide(o: AiTank, dx: number, dz: number): boolean {
+    const x = o.x + dx;
+    const z = o.z + dz;
+    const near = nearestObstacle(x, z, WRECK_WALL + 1);
+    if (near < WRECK_WALL && near < nearestObstacle(o.x, o.z, WRECK_WALL + 1)) return false;
+    if (hardBlocked(x, z) && !hardBlocked(o.x, o.z)) return false;
+    if (this.hullBlocked(o, o.heading, x, z, o.heading)) return false;
+    o.x = x;
+    o.z = z;
+    return true;
+  }
+
   /** Tank `u` drives as its tree last asked: halted, along its trip, straight to a goal, or backing. */
   private move(u: AiTank, dt: number): void {
     if (u.haltFor > 0) u.haltFor -= dt;
@@ -1422,6 +1628,7 @@ export class AiFight {
     let want = 0;
     let way = u.heading;
     let steerable = false;
+    let onLane = false;
     if (u.intent === HALT) {
       if (!Number.isNaN(u.face)) way = u.face;
     } else if (u.intent === REVERSE) {
@@ -1451,6 +1658,11 @@ export class AiFight {
         if (last) want = Math.min(want, 1 + 0.4 * d);
         way = headingTo(u.x, u.z, gx, gz);
         steerable = true;
+        // Crossing a bridge, it keeps to its own side of the deck, so one coming the other way passes it.
+        if (d > LANE.ahead && bridgeLane(u.x, u.z, (gx - u.x) / d, (gz - u.z) / d, LANE.reach, LANE.keep, LANE.ahead, lane)) {
+          way = headingTo(u.x, u.z, lane[0], lane[1]);
+          onLane = true;
+        }
       }
     }
     let yielding = false;
@@ -1483,7 +1695,8 @@ export class AiFight {
           yielding = true;
         }
         const reach = spread && o.team === u.team && o.alive ? TANK_AI.keepApart : TANK_AI.keepClear;
-        if (n >= reach) continue;
+        // On a bridge its side of the deck keeps it clear; steering off a tank there would put it into the parapet.
+        if (n >= reach || onLane || this.shoveAlong(o)) continue;
         const k = (1.5 * (reach - n)) / reach;
         wx += (ax / n) * k;
         wz += (az / n) * k;
@@ -1502,16 +1715,24 @@ export class AiFight {
       u.lookIn = ALLY.lookEvery;
       let best = 0;
       let bestClear = -1;
+      let byTank = false;
       for (const turn of STEERS) {
-        const clear = clearFor(u.x, u.z, way + turn);
+        const clear = this.clearWay(u, way + turn);
         if (clear > bestClear) {
           best = turn;
           bestClear = clear;
+          byTank = this.shortByTank;
         }
         if (clear >= ALLY.look) break;
       }
       u.steer = best;
       u.cramped = bestClear < ALLY.look ? (bestClear >= 5 ? 1 : 2) : 0;
+      // Short of a wreck or a standing tank, not a wall: it only slows near it, and with no way round
+      // it goes on straight to shove the wreck along or meet the tank (which gives way).
+      if (byTank) {
+        u.cramped = bestClear < TANK_SLOW ? 1 : 0;
+        if (bestClear < 5) u.steer = 0;
+      }
       // Already inside a wall's margin (squeezing through a gateway): every look is shut at once, so it
       // creeps on its way and only the touch test below stops it.
       if (bestClear <= 0 && allyBlocked(u.x, u.z)) {
@@ -1529,19 +1750,85 @@ export class AiFight {
     }
     const err = wrapAngle(way + u.steer - u.heading);
     const turn = ALLY.turnRate * dt;
+    const was = u.heading;
     u.heading = wrapAngle(u.heading + Math.max(-turn, Math.min(turn, err)));
     if (want > 0 && Math.abs(err) > ALLY.pivot) want = Math.min(want, ALLY.pivotSpeed);
     const dv = want - u.speed;
     u.speed += dv > 0 ? Math.min(dv, ALLY.accel * dt) : Math.max(dv, -ALLY.brake * dt);
-    const nx = u.x - Math.sin(u.heading) * u.speed * dt;
-    const nz = u.z - Math.cos(u.heading) * u.speed * dt;
+    let nx = u.x - Math.sin(u.heading) * u.speed * dt;
+    let nz = u.z - Math.cos(u.heading) * u.speed * dt;
+    // Tanks are solid (docs/tank-collisions.md): a move into another hull stops it as a wall does; a turn on the spot
+    // that stays clear still goes, so it can pivot away; a move that opens the gap always goes. A turn that would
+    // swing its tail into a hull beside it is left for later, and it drives on straight.
+    let by = this.hullBlocker(u, was, nx, nz, u.heading);
+    if (by >= 0 && u.heading !== was) {
+      const sx = u.x - Math.sin(was) * u.speed * dt;
+      const sz = u.z - Math.cos(was) * u.speed * dt;
+      if (this.hullBlocker(u, was, sx, sz, was) < 0) {
+        u.heading = was;
+        nx = sx;
+        nz = sz;
+        by = -1;
+      }
+    }
+    // A glancing touch: it slides along the other hull, with what of its move doesn't go into it, rather than
+    // stopping dead (a tank brushing past a wreck or a friend at a gateway).
+    let slid = false;
+    if (by >= 0 && u.speed !== 0) {
+      const o = this.units[by];
+      const ox = u.x - o.x;
+      const oz = u.z - o.z;
+      const on = dist(ox, oz);
+      const mvx = nx - u.x;
+      const mvz = nz - u.z;
+      const into = on > 1e-6 ? (mvx * ox + mvz * oz) / on : 0;
+      if (into < 0) {
+        const tx = mvx - (into * ox) / on;
+        const tz = mvz - (into * oz) / on;
+        const share = dist(tx, tz) / Math.max(1e-6, dist(mvx, mvz));
+        if (share > TANK_AI.slideShare && this.hullBlocker(u, was, u.x + tx, u.z + tz, u.heading) < 0) {
+          nx = u.x + tx;
+          nz = u.z + tz;
+          u.speed *= share;
+          by = -1;
+          slid = true;
+        }
+      }
+    }
     const near = nearestObstacle(nx, nz, ALLY_TOUCH + 1);
-    if ((near < ALLY_TOUCH && near < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1)) || (hardBlocked(nx, nz) && !hardBlocked(u.x, u.z))) {
+    // Pressed on against a wreck a while, it shoves it ahead of it, slowly (docs/tank-collisions.md): a wreck on the
+    // bridge or in a gateway would otherwise shut it for good.
+    if (by >= 0 && u.speed !== 0 && this.isWreck(this.units[by])) {
+      // Held a second past shoveAfter, so a step's wriggle clear of it doesn't start the wait again.
+      u.pressFor = Math.min(u.pressFor + dt, TANK_AI.shoveAfter + 1);
+      if (u.pressFor >= TANK_AI.shoveAfter) {
+        u.speed = Math.max(-TANK_AI.shoveSpeed, Math.min(TANK_AI.shoveSpeed, u.speed));
+        // The wreck goes a little further than the tank does, at least half shoveSpeed, so the gap opens and the
+        // tank gathers way behind it rather than nudging it on from a standstill each step.
+        const step = Math.max(Math.abs(u.speed) * 1.1, TANK_AI.shoveSpeed / 2) * dt + 0.002;
+        const push = u.speed > 0 ? step : -step;
+        if (this.shove(this.units[by], -Math.sin(u.heading) * push, -Math.cos(u.heading) * push))
+          by = this.hullBlocker(u, was, u.x - Math.sin(u.heading) * u.speed * dt, u.z - Math.cos(u.heading) * u.speed * dt, u.heading);
+      }
+    } else if (u.pressFor > 0) u.pressFor = Math.max(0, u.pressFor - dt);
+    const mx = slid ? nx : u.x - Math.sin(u.heading) * u.speed * dt;
+    const mz = slid ? nz : u.z - Math.cos(u.heading) * u.speed * dt;
+    const bumped = by >= 0;
+    if (bumped) {
+      if (!u.touching) this.giveWay(u, this.units[by]);
+      u.touching = true;
+      if (this.hullBlocked(u, was, u.x, u.z, u.heading)) u.heading = was;
+    } else u.touching = false;
+    if (
+      bumped ||
+      (near < ALLY_TOUCH && near < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1)) ||
+      (hardBlocked(nx, nz) && !hardBlocked(u.x, u.z))
+    ) {
       u.speed = 0;
     } else {
       const moved = Math.abs(u.speed) * dt;
-      u.x = nx;
-      u.z = nz;
+      u.x = mx;
+      u.z = mz;
       // Bounds on a long trip: every so far it halts to watch (not near its goal, nor following the crew, nor racing a flag).
       if (u.intent === DRIVE && BOUNDS[u.job.kind] && !u.order && !u.carrying) {
         u.boundLeft -= moved;

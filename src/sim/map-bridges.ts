@@ -92,6 +92,39 @@ export function onBridgeWay(x: number, z: number, reach: number): boolean {
 }
 
 /**
+ * On a bridge's deck or its way on (within `reach` m of an end), heading
+ * along (fx, fz): the point `ahead` m on along the bridge and `keep` m to the
+ * left of its middle line, into `out`, so two tanks meeting on it each keep
+ * to their own side and pass (docs/tank-collisions.md). False off a bridge,
+ * or heading straight across one.
+ */
+export function bridgeLane(
+  x: number,
+  z: number,
+  fx: number,
+  fz: number,
+  reach: number,
+  keep: number,
+  ahead: number,
+  out: [number, number],
+): boolean {
+  for (const b of MAP_BRIDGES) {
+    local(b, x, z, p);
+    if (Math.abs(p[0]) > b.length / 2 + reach || Math.abs(p[1]) > b.half) continue;
+    const along = b.alongZ ? fz : fx;
+    if (Math.abs(along) < 0.3) return false;
+    const dir = along > 0 ? 1 : -1;
+    // Left of the way along: (fz, -fx) turned onto the bridge's axes.
+    const a = p[0] + dir * ahead;
+    const across = b.alongZ ? dir * keep : -dir * keep;
+    out[0] = b.alongZ ? b.x + across : b.x + a;
+    out[1] = b.alongZ ? b.z + a : b.z + across;
+    return true;
+  }
+  return false;
+}
+
+/**
  * A bridge's two parapets as obstacles the tank stops against (drawn with
  * the bridge, not by themselves): their inner faces at the deck's edges,
  * each `ground` m (the ground under its middle) plus enough to stand

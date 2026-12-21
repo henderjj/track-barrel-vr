@@ -56,6 +56,7 @@ import { NEAR, nearCount } from './obstacle-grid.js';
 import { rng } from './random.js';
 import { ENEMY_TANK, type RoutePose } from './enemy-tanks.js';
 import { obstacleDistance, OBSTACLES } from './terrain.js';
+import { AI_HULL, CREW_HULL, type Hull2, moveBlocked } from './tank-contact.js';
 import { wrapAngle } from './turret.js';
 
 /** Which side a unit fights on. The crew's tank is always on the allies' side. */
@@ -282,6 +283,8 @@ export class Troop {
   readonly units: Unit[] = Array.from({ length: MAX_ALLIES }, (_, k) => freshUnit(k));
   /** Allies out (0 none). */
   count = 0;
+  /** The other hull a move is checked against (hullBlocked). */
+  private readonly contactHull: Hull2 = { x: 0, z: 0, heading: 0, halfWidth: 0, front: 0, rear: 0 };
   skill: AllySkill = 'regular';
   /** Bumped on every change both pages must agree on (who's out, alive, kills). */
   version = 0;
@@ -902,6 +905,34 @@ export class Troop {
     return out;
   }
 
+  /** Whether ally `k`, heading `was` where it stands, would come too near the crew's tank or another of the troop at (x, z) heading `h`. */
+  private hullBlocked(k: number, was: number, x: number, z: number, h: number, crew: Readonly<CrewTank>): boolean {
+    const u = this.units[k];
+    const w = AI_HULL.halfWidth;
+    const f = AI_HULL.front;
+    const r = AI_HULL.rear;
+    const other = this.contactHull;
+    other.x = crew.x;
+    other.z = crew.z;
+    other.heading = crew.heading;
+    other.halfWidth = CREW_HULL.halfWidth;
+    other.front = CREW_HULL.front;
+    other.rear = CREW_HULL.rear;
+    if (moveBlocked(u.x, u.z, was, x, z, h, w, f, r, other)) return true;
+    other.halfWidth = w;
+    other.front = f;
+    other.rear = r;
+    for (let j = 0; j < this.count; j++) {
+      if (j === k) continue;
+      const o = this.units[j];
+      other.x = o.x;
+      other.z = o.z;
+      other.heading = o.heading;
+      if (moveBlocked(u.x, u.z, was, x, z, h, w, f, r, other)) return true;
+    }
+    return false;
+  }
+
   /**
    * Ally `k` drives to its place in the wedge (or halts there, or to fight),
    * keeping apart from the others and the crew's tank, and turning off its
@@ -981,15 +1012,18 @@ export class Troop {
     // Tanks turn on the spot: it turns to its way whether moving or not.
     const err = wrapAngle(way + u.steer - u.heading);
     const turn = ALLY.turnRate * dt;
+    const was = u.heading;
     u.heading = wrapAngle(u.heading + Math.max(-turn, Math.min(turn, err)));
     if (Math.abs(err) > ALLY.pivot) want = Math.min(want, ALLY.pivotSpeed);
     const dv = want - u.speed;
     u.speed += dv > 0 ? Math.min(dv, ALLY.accel * dt) : Math.max(dv, -ALLY.brake * dt);
     const nx = u.x - Math.sin(u.heading) * u.speed * dt;
     const nz = u.z - Math.cos(u.heading) * u.speed * dt;
-    // Never into a house, wall or rock: it stops against it, as the crew's tank does.
+    // Never into a house, wall or rock: it stops against it, as the crew's tank does. Nor into the crew's tank or another of the troop (docs/tank-collisions.md).
     const near = nearestObstacle(nx, nz, ALLY_TOUCH + 1);
-    if (near < ALLY_TOUCH && near < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1)) {
+    const bumped = this.hullBlocked(k, was, nx, nz, u.heading, crew);
+    if (bumped && this.hullBlocked(k, was, u.x, u.z, u.heading, crew)) u.heading = was;
+    if (bumped || (near < ALLY_TOUCH && near < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1))) {
       u.speed = 0;
     } else {
       u.x = nx;

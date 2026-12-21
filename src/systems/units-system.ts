@@ -79,6 +79,7 @@ import { netLink } from './net-system.js';
 import { turretState } from './turret-system.js';
 import { smokeClouds, smokeNow } from './smoke-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { addSolid, addSolidSource, AI_HULL, GUN_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
@@ -439,8 +440,25 @@ export class UnitsSystem extends createSystem({}) {
   private readonly back = new Vector3(0, 0, 1);
   private clear: SightCheck = (a, b) => !smokeBlocks(smokeClouds(), smokeNow(), a as Vec3, b as Vec3);
 
+  /** The fight's tanks (living or wrecked) and base guns, and the troop's, for the crew's drive (src/sim/tank-contact.ts). */
+  private addSolids(): void {
+    const units = this.skirmish.fight.units;
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (!u.present || !(u.ai || u.gun)) continue;
+      addSolid(u.x, u.z, u.heading, u.gun ? GUN_HULL : AI_HULL);
+    }
+    if (!this.troop.on) return;
+    for (let k = 0; k < this.troop.count; k++) {
+      const u = this.troop.units[k];
+      addSolid(u.x, u.z, u.heading, AI_HULL);
+    }
+  }
+
   init(): void {
     active = this;
+    // Its tanks, wrecks and base guns are solid to the crew's tank (docs/tank-collisions.md).
+    this.cleanupFuncs.push(addSolidSource(() => this.addSolids()));
     const ground = this.world.getSceneEntity('ground') ?? null;
     const add = <T extends Mesh>(mesh: T): T => {
       mesh.frustumCulled = false;

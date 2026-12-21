@@ -58,6 +58,7 @@ import { turretState } from './turret-system.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { addSolid, addSolidSource, AI_HULL, GUN_HULL, TRUCK_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
 
 /** Incoming shells followed at once: five enemies firing every 7 or 8 s never have more than five in the air. */
@@ -409,6 +410,8 @@ interface EnemyDebug {
  */
 export class EnemySystem extends createSystem({}) {
   battery = new EnemyBattery();
+  /** Scratch for addSolids. */
+  private readonly solidPose: RoutePose = { x: 0, z: 0, heading: 0 };
   shared: EnemyShared = noEnemies();
   revealed: boolean[] = Array.from({ length: ENEMY_COUNT }, () => false);
   /** How far along its route each tank is as this page draws it, m. */
@@ -475,8 +478,27 @@ export class EnemySystem extends createSystem({}) {
   private back = new Vector3(0, 0, 1);
   private clear: SightCheck = (a, b) => !smokeBlocks(smokeClouds(), smokeNow(), a as Vec3, b as Vec3);
 
+  /** The battery's guns, tanks and lorries out (living or wrecked), for the crew's drive (src/sim/tank-contact.ts). */
+  private addSolids(): void {
+    const guns = this.battery.guns;
+    for (let i = 0; i < guns.length; i++) {
+      const g = guns[i];
+      if (!g.present) continue;
+      if (i < FIRST_TANK) {
+        const spot = ENEMY_GUNS[i];
+        // The model's +Z (its barrel) is laid at its yaw; a heading of 0 faces −z.
+        if (spot) addSolid(spot.x, spot.z, spot.yaw + Math.PI, GUN_HULL);
+        continue;
+      }
+      enemyPose(i, g.d, g.off, this.solidPose);
+      addSolid(this.solidPose.x, this.solidPose.z, this.solidPose.heading, isTank(i) ? AI_HULL : TRUCK_HULL);
+    }
+  }
+
   init(): void {
     active = this;
+    // Its guns, tanks and lorries, living or wrecked, are solid to the crew's tank (docs/tank-collisions.md).
+    this.cleanupFuncs.push(addSolidSource(() => this.addSolids()));
     const ground = this.world.getSceneEntity('ground') ?? null;
     this.ground = ground;
     const add = (mesh: Mesh) => {

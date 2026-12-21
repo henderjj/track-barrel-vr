@@ -70,6 +70,7 @@ import {
   WATER_DRAG,
 } from './going.js';
 import { NEAR, nearCount } from './obstacle-grid.js';
+import { SOLID_BOXES, SOLIDS, solidCount } from './tank-contact.js';
 import { AHEAD, type Obstacle, obstacleAhead, obstacleDistance, OBSTACLES, wrapTile } from './terrain.js';
 import { OUTLINE_EXTENT } from './exterior.js';
 
@@ -774,7 +775,8 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
   const vz = -c * speed;
   // Only obstacles the tank could reach within a couple of seconds.
   const reach = OUTLINE_REACH + Math.abs(speed) * 2 + Math.abs(yawRate) * OUTLINE_REACH * 2 + 0.5;
-  const count = nearCount(obstacles, s.x, s.z, reach);
+  // The map's obstacles near, then the other tanks, trucks, guns and wrecks the host gathered (src/sim/tank-contact.ts).
+  const count = withSolids(nearCount(obstacles, s.x, s.z, reach));
   for (let i = 0; i < count; i++) {
     const o = NEAR[i];
     const dx = wrapTile(o.x - s.x);
@@ -826,14 +828,126 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
       slowed.factor = Math.min(slowed.factor, factor);
     }
   }
+  cornersOfSolids(s, speed, vx, vz, yawRate, dt, reach);
   return slowed;
+}
+
+/** The solids after the `count` obstacles in NEAR, so the drive meets them as it meets a wall; how many in all. */
+function withSolids(count: number): number {
+  const n = solidCount();
+  for (let j = 0; j < n; j++) NEAR[count + j] = SOLID_BOXES[j];
+  return count + n;
+}
+
+/** The footprint's corner nearest a hull-space point outside it, and the way out: filled by footprintGap. */
+const out: [number, number] = [0, 0];
+
+/** How far the hull-space point (x, z) is outside the footprint, m (negative inside), and the way out of it at that point into `out`. */
+function footprintGap(x: number, z: number): number {
+  const { halfWidth: w, front, rear } = FOOTPRINT;
+  const mz = (front + rear) / 2;
+  const hz = (rear - front) / 2;
+  const qx = Math.abs(x) - w;
+  const qz = Math.abs(z - mz) - hz;
+  const sx = x < 0 ? -1 : 1;
+  const sz = z < mz ? -1 : 1;
+  if (qx > 0 && qz > 0) {
+    const d = Math.sqrt(qx * qx + qz * qz);
+    out[0] = (sx * qx) / d;
+    out[1] = (sz * qz) / d;
+    return d;
+  }
+  if (qx > qz) {
+    out[0] = sx;
+    out[1] = 0;
+    return qx;
+  }
+  out[0] = 0;
+  out[1] = sz;
+  return qz;
+}
+
+/**
+ * Whether a hull-space point at (x, z) moving along (ux, uz) runs into the
+ * footprint grown by PASS_MARGIN: the slab test along each axis.
+ */
+function cornerMeets(x: number, z: number, ux: number, uz: number): boolean {
+  const w = FOOTPRINT.halfWidth + PASS_MARGIN;
+  const front = FOOTPRINT.front - PASS_MARGIN;
+  const rear = FOOTPRINT.rear + PASS_MARGIN;
+  let enter = 0;
+  let leave = Infinity;
+  if (Math.abs(ux) < 1e-9) {
+    if (x < -w || x > w) return false;
+  } else {
+    const a = (-w - x) / ux;
+    const b = (w - x) / ux;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  if (Math.abs(uz) < 1e-9) {
+    if (z < front || z > rear) return false;
+  } else {
+    const a = (front - z) / uz;
+    const b = (rear - z) / uz;
+    enter = Math.max(enter, Math.min(a, b));
+    leave = Math.min(leave, Math.max(a, b));
+  }
+  return enter <= leave;
+}
+
+/**
+ * The other way round from the outline's points: each solid's corners
+ * against the footprint, so a tank's corner can't slip in between two of
+ * the outline's points 0.6 m apart. Slows the tank as obstacleFactor does.
+ */
+function cornersOfSolids(s: TankDrive, speed: number, vx: number, vz: number, yawRate: number, dt: number, reach: number): void {
+  const n = solidCount();
+  if (n === 0) return;
+  const c = Math.cos(s.heading);
+  const sn = Math.sin(s.heading);
+  const brake = BUMP_DECEL * dt;
+  for (let j = 0; j < n; j++) {
+    const o = SOLIDS[j];
+    const ox = wrapTile(o.x - s.x);
+    const oz = wrapTile(o.z - s.z);
+    const far = reach + o.front + o.rear + o.halfWidth;
+    if (ox * ox + oz * oz > far * far) continue;
+    const fx = -Math.sin(o.heading);
+    const fz = -Math.cos(o.heading);
+    for (let k = 0; k < 4; k++) {
+      const along = k < 2 ? o.front : -o.rear;
+      const across = k % 2 === 0 ? o.halfWidth : -o.halfWidth;
+      // The corner relative to the hull's middle, world space (right is (-fz, fx)).
+      const rx = ox + fx * along - fz * across;
+      const rz = oz + fz * along + fx * across;
+      // Into hull space (the inverse of the heading's turn).
+      const hx = rx * c - rz * sn;
+      const hz = rx * sn + rz * c;
+      const d = footprintGap(hx, hz);
+      if (d > reach) continue;
+      // The way out at that point, world space, and how fast the hull's point there closes on the corner.
+      const nx = out[0] * c + out[1] * sn;
+      const nz = -out[0] * sn + out[1] * c;
+      const closing = (vx + yawRate * rz) * nx + (vz - yawRate * rx) * nz;
+      if (d < TOUCH && closing > 0) {
+        slowed.touching = true;
+        slowed.closing = Math.max(slowed.closing, closing);
+      }
+      if (closing <= 0) continue;
+      // Passing it by: going on as now, the corner (as the hull sees it, moving against the hull's own point there) never meets the footprint.
+      if (!cornerMeets(hx, hz, -yawRate * hz, speed + yawRate * hx)) continue;
+      const allowed = Math.sqrt(brake * brake + 2 * BUMP_DECEL * Math.max(d, 0)) - brake;
+      if (closing > allowed) slowed.factor = Math.min(slowed.factor, allowed / closing);
+    }
+  }
 }
 
 /** Move the tank out of any obstacle its outline went into (a step's rounding, or a test placing it). */
 function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
   const c = Math.cos(s.heading);
   const sn = Math.sin(s.heading);
-  const count = nearCount(obstacles, s.x, s.z, OUTLINE_REACH + 0.5);
+  const count = withSolids(nearCount(obstacles, s.x, s.z, OUTLINE_REACH + 0.5));
   for (let i = 0; i < count; i++) {
     const o = NEAR[i];
     const dx = wrapTile(o.x - s.x);
@@ -865,6 +979,37 @@ function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
     if (deepest < 0) {
       s.x -= nx * deepest;
       s.z -= nz * deepest;
+    }
+  }
+  // A solid's corner in the footprint: back off it.
+  const n = solidCount();
+  for (let j = 0; j < n; j++) {
+    const o = SOLIDS[j];
+    const ox = wrapTile(o.x - s.x);
+    const oz = wrapTile(o.z - s.z);
+    const far = OUTLINE_REACH + o.front + o.rear + o.halfWidth;
+    if (ox * ox + oz * oz > far * far) continue;
+    const fx = -Math.sin(o.heading);
+    const fz = -Math.cos(o.heading);
+    let deepest = 0;
+    let wx = 0;
+    let wz = 0;
+    for (let k = 0; k < 4; k++) {
+      const along = k < 2 ? o.front : -o.rear;
+      const across = k % 2 === 0 ? o.halfWidth : -o.halfWidth;
+      const rx = ox + fx * along - fz * across;
+      const rz = oz + fz * along + fx * across;
+      const d = footprintGap(rx * c - rz * sn, rx * sn + rz * c);
+      if (d < deepest) {
+        deepest = d;
+        wx = out[0] * c + out[1] * sn;
+        wz = -out[0] * sn + out[1] * c;
+      }
+    }
+    // The way out points from the hull to the corner: the hull moves the other way.
+    if (deepest < 0) {
+      s.x += wx * deepest;
+      s.z += wz * deepest;
     }
   }
 }

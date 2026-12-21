@@ -7129,6 +7129,9 @@ async function theCaptureTheFlag() {
     100,
   ).catch(() => evalInApp('window.__units.skirmish().tanks').filter((u) => u.id < 10));
   const crewTank = evalInApp('window.__drive.state()');
+  // Tanks are solid (docs/tank-collisions.md): the crew's drive meets the nine AI tanks.
+  const solids = evalInApp('window.__drive.solids()');
+  check('The crew tank meets the 9 AI tanks as solid', solids === 9, `${solids} solids`);
   const spawnsOf = (team) => {
     const s = team === 0 ? 1 : -1;
     const spots = [

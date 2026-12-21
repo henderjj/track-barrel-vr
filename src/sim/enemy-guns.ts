@@ -27,6 +27,7 @@ import { TRUCK } from './escort.js';
 import { rng } from './random.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { ALONG, alongCount } from './obstacle-grid.js';
+import { AI_HULL, CREW_HULL, type Hull2, moveBlocked, TRUCK_HULL } from './tank-contact.js';
 import { groundAboveLine, groundHeight, OBSTACLES, wrapTile } from './terrain.js';
 import { clockHour } from './turret-dial.js';
 
@@ -564,6 +565,10 @@ function normal(random: () => number): number {
  */
 export class EnemyBattery {
   readonly guns: EnemyGunState[] = Array.from({ length: ENEMY_COUNT }, () => EnemyBattery.freshGun());
+  /** Scratch for crewInWay: a driving enemy's pose now and a step on, and the crew's tank as a hull. */
+  private readonly wayNow: RoutePose = { x: 0, z: 0, heading: 0 };
+  private readonly wayNext: RoutePose = { x: 0, z: 0, heading: 0 };
+  private readonly crewHull: Hull2 = { x: 0, z: 0, heading: 0, ...CREW_HULL };
   /** Hits the tank has taken, and shots fired at it, since it was started. */
   hits = 0;
   shotsFired = 0;
@@ -800,6 +805,22 @@ export class EnemyBattery {
    * route while it hasn't the tank, and halts while it has. Shots fired go
    * into `out` (cleared first); returns how many.
    */
+  /** Whether driving enemy `i` going from `d` to `next` along its way would come too near the crew's tank (src/sim/tank-contact.ts). */
+  private crewInWay(i: number, d: number, next: number, off: number, tank: Readonly<TankTarget>): boolean {
+    const now = enemyPose(i, d, off, this.wayNow);
+    const then = enemyPose(i, next, off, this.wayNext);
+    const shape = isTank(i) ? AI_HULL : TRUCK_HULL;
+    const crew = this.crewHull;
+    // The crew's tank's copy nearest it, on a ground that repeats.
+    crew.x = now.x + wrapTile(tank.x - now.x);
+    crew.z = now.z + wrapTile(tank.z - now.z);
+    const dx = crew.x - now.x;
+    const dz = crew.z - now.z;
+    if (dx * dx + dz * dz > 400) return false;
+    crew.heading = tank.heading;
+    return moveBlocked(now.x, now.z, now.heading, then.x, then.z, then.heading, shape.halfWidth, shape.front, shape.rear, crew);
+  }
+
   step(dt: number, tank: Readonly<TankTarget>, clear: SightCheck, out: EnemyShot[], trucks?: readonly Readonly<TruckTarget>[]): number {
     out.length = 0;
     this.crewFiredAgo += dt;
@@ -847,12 +868,15 @@ export class EnemyBattery {
       const route = routeOf(i);
       if (route) {
         // A one-way route's end is where it halts for good (F5.9).
-        const moving = !g.tracking && !g.convoyTracking && !g.held && !g.engaged && !(route.oneWay && g.d >= routeLength(route) - 0.01);
+        let moving = !g.tracking && !g.convoyTracking && !g.held && !g.engaged && !(route.oneWay && g.d >= routeLength(route) - 0.01);
+        // Tanks are solid (docs/tank-collisions.md): it waits while the crew's tank stands in its way.
+        const next = moving ? wrapRoute(route, g.d + ENEMY_TANK.speed * dt) : g.d;
+        if (moving && this.crewInWay(i, g.d, next, g.off, tank)) moving = false;
         if (moving !== g.moving) {
           g.moving = moving;
           this.version++;
         }
-        if (moving) g.d = wrapRoute(route, g.d + ENEMY_TANK.speed * dt);
+        if (moving) g.d = next;
       }
       if (!g.tracking && !g.convoyTracking) continue;
       g.ready -= dt;

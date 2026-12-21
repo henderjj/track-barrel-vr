@@ -125,7 +125,15 @@ class Heap {
   }
 }
 
+/** The most wrecks a plan steers round. */
+export const MAX_WRECKS = 16;
+/** A stretch passing nearer than this to a wreck costs WRECK_COST more, m: a tank's width beside the wreck's half width, and a margin. */
+export const WRECK_BLOCK = 4;
+/** What a stretch past a wreck costs on top, s: about the time to shove it clear (TANK_AI.shoveAfter, shoveSpeed). */
+export const WRECK_COST = 20;
+
 /** A map's road graph made ready for planning. */
+
 export class RoadPlanner {
   readonly n: number;
   readonly px: Float64Array;
@@ -146,6 +154,15 @@ export class RoadPlanner {
   private readonly nearD = new Float64Array(ENTRY_CHOICES);
   /** Points expanded on the last plan (the work cap's test reads it). */
   expanded = 0;
+  /**
+   * Wrecks on the ground (docs/tank-collisions.md): a stretch passing within
+   * WRECK_BLOCK of one costs WRECK_COST more, so a wreck on the bridge or in
+   * a gateway sends the tanks round by another way where there is one; where
+   * there isn't, they go on and shove it aside. The fight sets them before it plans.
+   */
+  readonly wreckX = new Float64Array(MAX_WRECKS);
+  readonly wreckZ = new Float64Array(MAX_WRECKS);
+  wrecks = 0;
 
   /**
    * `blocked` says whether a tank can't stand at (x, z) (a wall, a house,
@@ -285,7 +302,8 @@ export class RoadPlanner {
         if (this.closed[j]) continue;
         const c =
           this.cost[i] +
-          (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]);
+          (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]) +
+          (this.wrecks > 0 && this.wreckOn(this.px[i], this.pz[i], this.px[j], this.pz[j]) ? WRECK_COST : 0);
         if (c < this.cost[j]) {
           this.cost[j] = c;
           this.came[j] = i;
@@ -322,6 +340,22 @@ export class RoadPlanner {
       out.count++;
     }
     return out.count;
+  }
+
+  /** Whether a wreck stands within WRECK_BLOCK of the stretch from (ax, az) to (bx, bz). */
+  private wreckOn(ax: number, az: number, bx: number, bz: number): boolean {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    for (let w = 0; w < this.wrecks; w++) {
+      const px = this.wreckX[w] - ax;
+      const pz = this.wreckZ[w] - az;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, (px * dx + pz * dz) / len2)) : 0;
+      const qx = px - dx * t;
+      const qz = pz - dz * t;
+      if (qx * qx + qz * qz < WRECK_BLOCK * WRECK_BLOCK) return true;
+    }
+    return false;
   }
 
   /** Whether nothing blocks the line from (fx, fz) to (tx, tz), looked at every LINE_STEP. */
