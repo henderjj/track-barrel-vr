@@ -2098,6 +2098,31 @@ async function ctfChecks(host, guest, label) {
     `asked [${asked.join(', ')}]`,
   );
 
+  // Orders to the allies (docs/troop-orders.md): the guest, commanding, holds the map up, picks All and Defend on its
+  // order strip; the host's allies take it, and the allies' report on the guest's map says so.
+  await guest.page.evaluate(() => window.__mapCase.holdUp(true));
+  await waitFor(
+    "the order strip on the guest's map",
+    async () => (await guest.page.evaluate(() => window.__mapCase.tabs())).shown || null,
+    5000,
+  ).catch(() => null);
+  await guest.page.evaluate(() => (window.__mapCase.tap(0, 1), window.__mapCase.tap(1, 4)));
+  const defending = await waitFor(
+    "the guest's Defend order taken by the host's allies",
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__mapCase.tabs())));
+      const all = (r) => r.allies.length > 0 && r.allies.every((a) => a.what === 'defend');
+      return all(h) && all(g) && g.who === 'driver' ? { h: h.allies, g: g.allies } : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The guest's order to all allies from its map's tabs reaches the host's allies, and their report comes back to the guest's map (${label})`,
+    defending !== null,
+    JSON.stringify(defending ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__mapCase.tabs()))))),
+  );
+  await guest.page.evaluate(() => window.__mapCase.holdUp(false));
+
   await guest.page.evaluate(() => window.__ctf.stop());
   const off = await waitFor(
     'the match over on both pages',
@@ -3967,7 +3992,9 @@ async function aiCrewChecks(browser) {
       const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
       return g.loads >= 1 ? g : null;
     },
-    30000,
+    // Its first load (climbing in, the rack, the breech) takes 21-31 s on CI runners (December 2026 logs), so 30 s
+    // failed about one run in three; the check is that it loads at all with the engine off, not how fast.
+    60000,
   ).catch(() => null);
   await me.page.waitForTimeout(1000);
   const engineOff = await me.page.evaluate(
@@ -4218,6 +4245,73 @@ async function aiCrewChecks(browser) {
     ordered !== null && again !== null,
     JSON.stringify({ ordered, again: again ?? (await me.page.evaluate(() => window.__bot.driving)) }),
   );
+  // Cancelling a direction (docs/troop-orders.md): a spot touched on the map is an order; touching the spot again rubs
+  // it out and the AI driver goes back to its job. Then orders to the allies from the order strip under the held map.
+  await me.page.evaluate(() => window.__mapCase.holdUp(true));
+  const strip = await waitFor(
+    'the order strip under the held map',
+    async () => (await me.page.evaluate(() => window.__mapCase.tabs())).shown || null,
+    5000,
+  ).catch(() => null);
+  const spot = await me.page.evaluate(() => {
+    const t = window.__drive.state();
+    return [Math.round(t.x + 60), Math.round(t.z - 60)];
+  });
+  await me.page.evaluate(([x, z]) => window.__mapCase.touch(x, z), spot);
+  const toSpot = await waitFor(
+    'the AI driver ordered to the spot',
+    async () => ((await me.page.evaluate(() => window.__bot.driving)).ordered ? true : null),
+    10000,
+    300,
+  ).catch(() => null);
+  await me.page.evaluate(([x, z]) => window.__mapCase.touch(x + 5, z + 5), spot);
+  const rubbed = await waitFor(
+    'the goal rubbed out and the AI driver back on its job',
+    async () => {
+      const [n, d] = await Promise.all([me.page.evaluate(() => window.__navigator.state()), me.page.evaluate(() => window.__bot.driving)]);
+      return n.goal === null && n.lastOrder === 'Driver, as you were' && !d.ordered ? { n: n.lastSign, d } : null;
+    },
+    10000,
+    300,
+  ).catch(() => null);
+  check(
+    'AI crewmate: touching the goal again on the map rubs it out, and the AI driver goes back to its job',
+    strip !== null && toSpot !== null && rubbed !== null,
+    JSON.stringify({ strip, toSpot, rubbed: rubbed ?? (await me.page.evaluate(() => window.__navigator.state())) }),
+  );
+  // All, Go there, then the touch: the allies' report has them going; then All, As you were.
+  await me.page.evaluate(() => (window.__mapCase.tap(0, 1), window.__mapCase.tap(1, 0)));
+  await me.page.evaluate(([x, z]) => window.__mapCase.touch(x, z), spot);
+  const goingThere = await waitFor(
+    'the allies going to the spot',
+    async () => {
+      const r = await me.page.evaluate(() => window.__mapCase.tabs());
+      return r.allies.length > 0 &&
+        r.allies.every((a) => a.what === 'go' && Math.hypot(a.ox - spot[0], a.oz - spot[1]) < 20) &&
+        r.who === 'driver'
+        ? r
+        : null;
+    },
+    10000,
+    300,
+  ).catch(() => null);
+  const board = await me.page.evaluate(() => window.__crewBoard.text().calls.map((c) => c.text));
+  await me.page.evaluate(() => (window.__mapCase.tap(0, 1), window.__mapCase.tap(1, 5)));
+  const free = await waitFor(
+    'the allies as they were',
+    async () => {
+      const r = await me.page.evaluate(() => window.__mapCase.tabs());
+      return r.allies.length > 0 && r.allies.every((a) => a.what === '') ? r : null;
+    },
+    10000,
+    300,
+  ).catch(() => null);
+  check(
+    'AI crewmate: the order strip sends all allies to a spot touched on the map, they answer on the board, and As you were lifts it',
+    goingThere !== null && free !== null && board.some((t) => /: wilco, moving to \d{6}$/.test(t)),
+    JSON.stringify({ goingThere, free: free ?? (await me.page.evaluate(() => window.__mapCase.tabs())), board: board.slice(-6) }),
+  );
+  await me.page.evaluate(() => window.__mapCase.holdUp(false));
   await me.page.evaluate(() => window.__ctf.stop());
 
   // Off in the menu: the seat is empty again, nobody drives.

@@ -15,7 +15,16 @@ import { ENEMY_TANK } from '../sim/enemy-tanks.js';
 import { AMMO, smokeBlocks } from '../sim/ammo.js';
 import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { TWO_FARMS } from '../sim/maps/two-farms.js';
-import { noSkirmish, parseSkirmish, Skirmish, SKIRMISH, skirmishBrief, skirmishLine, type SkirmishShared } from '../sim/skirmish.js';
+import {
+  homesOf,
+  noSkirmish,
+  parseSkirmish,
+  Skirmish,
+  SKIRMISH,
+  skirmishBrief,
+  skirmishLine,
+  type SkirmishShared,
+} from '../sim/skirmish.js';
 import { runOnProgress } from '../sim/ctf-zone.js';
 import {
   CaptureTheFlag,
@@ -84,6 +93,18 @@ import { castsBlob } from './sun-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL } from '../sim/tank-contact.js';
 import type { Job } from '../sim/team-ai.js';
+import {
+  buildReport,
+  giveOrder,
+  noReport,
+  orderReply,
+  parseReport,
+  parseTroopOrder,
+  REPORT_EVERY,
+  type TroopOrder,
+  type TroopReport,
+} from '../sim/troop-orders.js';
+import { gridRef } from '../sim/field-map.js';
 import type { Trip } from '../sim/road-graph.js';
 import { hideInsideHull } from './hull-clip.js';
 
@@ -271,6 +292,40 @@ export function planCrewTrip(out: Trip): number {
   return a.skirmish.fight.planCrew(out);
 }
 
+/**
+ * The commander's order to the allies (F5.23, docs/troop-orders.md): the
+ * host gives it to the AI allies it names and each answers on the board;
+ * a guest's goes to the host (`troop-order`). False with no AI fight on.
+ */
+export function sendTroopOrder(order: TroopOrder): boolean {
+  if (!aiFightShown()) return false;
+  if (!netLink.isHost) {
+    const event = { t: 'troop-order', ...order };
+    netLink.sendEvent(event);
+    return true;
+  }
+  active?.troopOrder(order);
+  return true;
+}
+
+/** The allies' last report for the commander's map (F5.23): where each is, its order, the enemy the side knows of; and its version (a new report, a new number). */
+export function troopReport(): Readonly<TroopReport> {
+  return active?.report ?? noReport();
+}
+export function troopReportVersion(): number {
+  return active?.reportV ?? 0;
+}
+
+/** The allies alive on this page's side in the AI fight, by fight id and name, for the map case's tabs (F5.23). */
+export function liveAllies(out: { id: number; name: string }[]): { id: number; name: string }[] {
+  out.length = 0;
+  const f = active?.shownFight;
+  if (!f || !f.on) return out;
+  for (let k = 0; k < f.ids.length; k++)
+    if (f.ids[k] > 0 && f.ids[k] < MAX_SIDE && f.alive[k]) out.push({ id: f.ids[k], name: f.names[k] });
+  return out;
+}
+
 /** The settings the next match starts with, as this page knows them (the host's). */
 export function ctfSettings(): Readonly<CtfSettings> {
   return active?.ctfSettings ?? defaultCtfSettings();
@@ -409,6 +464,10 @@ export class UnitsSystem extends createSystem({}) {
   private ctfClockWas = 0;
   skirmishSize: number = SKIRMISH.size;
   shownFight: FightShared = noFight();
+  /** The allies' last report for the commander's map (F5.23), its version, and when the host reports next, s. */
+  report: TroopReport = noReport();
+  reportV = 0;
+  private reportIn = 0;
   shownSkirmish: SkirmishShared = noSkirmish();
   private fightShots: FightShot[] = [];
   private fightSeen: FightShot[] = [];
@@ -550,6 +609,7 @@ export class UnitsSystem extends createSystem({}) {
         this.shownFight = noFight();
         this.shownSkirmish = noSkirmish();
         this.shownCtf = noCtf();
+        this.takeReport(noReport());
         this.pendingKills.length = 0;
         this.drawnCount = 0;
         this.buffer.clear();
@@ -577,6 +637,22 @@ export class UnitsSystem extends createSystem({}) {
       if (c) this.showCtf(c);
       const settings = (e as { settings?: unknown }).settings;
       if (settings && typeof settings === 'object') this.takeCtfSettings(settings as Partial<CtfSettings>);
+    });
+    // The commander's orders to the allies (F5.23): a guest's to the host; the answers and the map's report to the guest.
+    netLink.events.set('troop-order', (e) => {
+      if (!netLink.isHost) return;
+      const order = parseTroopOrder(e);
+      if (order) this.troopOrder(order);
+    });
+    netLink.events.set('troop-reply', (e) => {
+      if (netLink.isHost) return;
+      const lines = (e as { lines?: unknown }).lines;
+      if (Array.isArray(lines)) for (const line of lines.slice(0, 6)) if (typeof line === 'string') crewLog.post(line.slice(0, 80));
+    });
+    netLink.events.set('troop-map', (e) => {
+      if (netLink.isHost) return;
+      const r = parseReport(e);
+      if (r) this.takeReport(r);
     });
     netLink.events.set('ctf-ask', (e) => {
       if (!netLink.isHost) return;
@@ -986,6 +1062,10 @@ export class UnitsSystem extends createSystem({}) {
   /** The host's part: step the troop or the skirmish, send their shots, roster and places. */
   private host(dt: number, paused: boolean): void {
     this.hostSkirmish(dt, paused);
+    // The allies report for the commander's map (F5.23) every REPORT_EVERY s, and once when the fight ends.
+    this.reportIn -= dt;
+    const fightOn = this.skirmish.fight.on && (this.skirmish.on || this.ctf.on);
+    if ((fightOn && this.reportIn <= 0) || (!fightOn && this.report.on)) this.hostReport();
     const battery = enemyBattery();
     const t = this.troop;
     if (t.on && battery && !paused) {
@@ -1071,6 +1151,44 @@ export class UnitsSystem extends createSystem({}) {
       netLink.send(this.sendBuffer, encodeUnits(this.sendBuffer, this.seq++, performance.now(), f));
       this.packets++;
     }
+  }
+
+  /** Host: the commander's order to the allies (F5.23): given, answered on the board here and on the guest's, and reported on the map at once. */
+  troopOrder(order: TroopOrder): void {
+    const fight = this.skirmish.fight;
+    if (!fight.on || (!this.skirmish.on && !this.ctf.on)) return;
+    const map = activeMap();
+    const home = this.ctf.on ? flagHomes(map)[0] : homesOf(map)[0];
+    const crew = fight.units[0];
+    const took = giveOrder(fight.units, order, map.positions ?? [], crew, home);
+    const ref = order.what === 'go' || order.what === 'hold' ? gridRef(order.x, order.z, 6) : '';
+    const lines = took.length > 0 ? took.map((id) => orderReply(fightName(id), order.what, ref)) : ['No ally to answer'];
+    for (const line of lines) crewLog.post(line);
+    console.info(`[Units] order ${order.what} to ${order.who === -1 ? 'all' : fightName(order.who)}: ${lines.join('; ')}`);
+    if (netLink.connected) {
+      const event = { t: 'troop-reply', lines };
+      netLink.sendEvent(event);
+    }
+    fight.version++;
+    this.hostReport();
+  }
+
+  /** Host: the allies' report for the commander's map, here and to the guest. */
+  private hostReport(): void {
+    this.reportIn = REPORT_EVERY;
+    const fight = this.skirmish.fight;
+    const on = fight.on && (this.skirmish.on || this.ctf.on);
+    const r = on ? buildReport(fight.units) : noReport();
+    this.takeReport(r);
+    if (netLink.connected) {
+      const event = { t: 'troop-map', ...r };
+      netLink.sendEvent(event);
+    }
+  }
+
+  private takeReport(r: TroopReport): void {
+    this.report = r;
+    this.reportV++;
   }
 
   /**

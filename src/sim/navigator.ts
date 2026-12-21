@@ -115,6 +115,15 @@ export function navTouch(
   return { kind: 'order', from: fix };
 }
 
+/**
+ * Whether a touch at (x, z) rubs out the goal (F5.23, "cancel a
+ * direction"): a touch within FIX_RUB_OUT of the goal pencilled, with no
+ * fix waiting for its goal (Realistic's second touch is always a goal).
+ */
+export function rubsOutGoal(touches: NavTouches, goal: { x: number; z: number } | null, x: number, z: number): boolean {
+  return goal !== null && touches.fix === null && Math.hypot(x - goal.x, z - goal.z) < FIX_RUB_OUT;
+}
+
 /** The leg between two marks on the map: its bearing (degrees clockwise from north) and distance; `turn` is left 0. */
 export function legBetween(fx: number, fz: number, x: number, z: number, out: SpotFrom): SpotFrom {
   spotFrom(fx, fz, 0, x, z, out);

@@ -459,7 +459,7 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     }
   });
 
-  it('on the map case (F2.10): the case on its clips on the turret wall, the map in its window, and the case held alone', async () => {
+  it('on the map case (F2.10): the case on its clips on the turret wall, the map in its window, and the case held alone with its order strip (F5.23)', async () => {
     const { Group } = await import('@iwsdk/core');
     const { CASE_CLIPPED } = await import('../src/sim/map-case.js');
     const asset = await import('../src/scene-assets/map-case.scene-asset.js');
@@ -479,7 +479,9 @@ describe('no faces that flicker through each other (z-fighting)', () => {
       turret.updateMatrixWorld(true);
       expectNone([turret], CABIN_GAP);
     }
+    // Held, with the order strip under it (F5.23: only drawn while held in an AI fight).
     const held = mapCase();
+    held.add(asset.createOrderStrip(), asset.createStripSheet());
     held.rotation.set(0.4, -0.7, 0.3);
     held.updateMatrixWorld(true);
     expectNone([held], CABIN_GAP);
