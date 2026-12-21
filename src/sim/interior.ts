@@ -79,6 +79,23 @@ export const FLOOR_SHADE_HEIGHT = 0.9;
 export const WRAP = 0.25;
 
 /**
+ * The baked shading (src/sim/cabin-bake.ts, docs/cabin-bake.md): how much a
+ * baked corner darkens the ambient (1 = all of its share of the sky blocked
+ * makes it black) and each light (a little, for contact shadows).
+ */
+export const BAKE_SKY_AMBIENT = 0.75;
+export const BAKE_SKY_DIRECT = 0.25;
+
+/**
+ * A vertex's bake as the shader reads it: the sky's light let in (0 to 1),
+ * and each of INTERIOR_LIGHTS' visibility from there (1 where not baked).
+ */
+export interface BakedVisibility {
+  sky: number;
+  lights: readonly number[];
+}
+
+/**
  * How each player has the cabin, from the game menu's Sound and view tab
  * (src/live-settings.ts), to find what looks best (John's headset check,
  * 2026-10-30): which hatches stand open, and the ambient and the dome lamps
@@ -218,6 +235,7 @@ export function interiorLight(
   yaw: number,
   out: [number, number, number],
   look: Readonly<CabinLook> = cabinLook,
+  baked?: BakedVisibility,
 ): [number, number, number] {
   if (!insideCabin(p, yaw)) {
     out[0] = 1;
@@ -226,12 +244,15 @@ export function interiorLight(
     return out;
   }
   const t = Math.min(1, Math.max(0, p[1] / FLOOR_SHADE_HEIGHT));
-  const low = (FLOOR_SHADE + (1 - FLOOR_SHADE) * t * t * (3 - 2 * t)) * ambientScale(look);
+  const sky = baked ? baked.sky : 1;
+  const low = (FLOOR_SHADE + (1 - FLOOR_SHADE) * t * t * (3 - 2 * t)) * ambientScale(look) * (1 - BAKE_SKY_AMBIENT * (1 - sky));
+  const contact = 1 - BAKE_SKY_DIRECT * (1 - sky);
   out[0] = INTERIOR_AMBIENT[0] * low;
   out[1] = INTERIOR_AMBIENT[1] * low;
   out[2] = INTERIOR_AMBIENT[2] * low;
-  for (const light of INTERIOR_LIGHTS) {
-    const scale = lightScale(light, look);
+  for (let i = 0; i < INTERIOR_LIGHTS.length; i++) {
+    const light = INTERIOR_LIGHTS[i];
+    const scale = lightScale(light, look) * contact * (baked ? baked.lights[i] : 1);
     if (scale === 0) continue;
     const at = light.frame === 'turret' ? turretToHull(light.at, yaw, lightAt) : light.at;
     const dx = at[0] - p[0];

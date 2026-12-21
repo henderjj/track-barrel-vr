@@ -3,33 +3,33 @@
   "scenes": {
     "range": {
       "drawCalls": 119,
-      "triangles": 79672,
-      "sceneTriangles": 128550,
+      "triangles": 120641,
+      "sceneTriangles": 169519,
       "visibleMeshes": 163,
-      "programs": 18,
-      "geometries": 142,
+      "programs": 20,
+      "geometries": 144,
       "textures": 27,
-      "objects": 2519
+      "objects": 2535
     },
     "battle": {
-      "drawCalls": 125,
-      "triangles": 88555,
-      "sceneTriangles": 137432,
-      "visibleMeshes": 166,
-      "programs": 18,
-      "geometries": 145,
-      "textures": 27,
-      "objects": 2519
+      "drawCalls": 127,
+      "triangles": 129528,
+      "sceneTriangles": 178406,
+      "visibleMeshes": 168,
+      "programs": 21,
+      "geometries": 150,
+      "textures": 28,
+      "objects": 2535
     },
     "flag": {
-      "drawCalls": 130,
-      "triangles": 163411,
-      "sceneTriangles": 227153,
-      "visibleMeshes": 168,
-      "programs": 20,
-      "geometries": 151,
-      "textures": 28,
-      "objects": 2491
+      "drawCalls": 133,
+      "triangles": 204384,
+      "sceneTriangles": 268126,
+      "visibleMeshes": 171,
+      "programs": 22,
+      "geometries": 156,
+      "textures": 29,
+      "objects": 2507
     }
   }
 }

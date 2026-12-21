@@ -144,6 +144,8 @@ The running record of where the game is and what comes next, so anyone (or any C
 - Less garbage from the driving and tank AI ([perf-tools.md](perf-tools.md#garbage-in-the-driving-and-tank-ai-2026-12-20)), after John's Flag benchmark fell from 50 dropped frames to 15: the AI tanks in capture the flag make about a third of the garbage they did (5.9 MB a second down to 1.8 at 72 steps a second) and the crew tank's drive a quarter beside buildings, by checking obstacles once per hull rather than per outline point, refilling the obstacle lookups' lists rather than emptying them, sampling sight lines in one call, and no `Math.hypot` or destructuring in the hot loops.
 - Nothing from outside inside the tank (2026-12-20, [hull-inside.md](hull-inside.md)): John found flag masts and other tanks showing inside the cabin when he drove through them. Everything the tank can drive through or into (masts, stakes, posts, boards, smoke, tracers and bursts, trucks, guns, wrecks, other tanks) is now cut away inside the hull's cabin and the turret, which turns with the turret, and drawn as before outside the armour.
 
+- Baked cabin shading ([cabin-bake.md](cabin-bake.md)), John's pick from the graphics options (2026-12-20): the hull's and the turret's insides carry a bake of how much of the sky's light their corners let in and how much of each hatch's, the slit's and the dome lamps' light reaches them past the gun, seats and racks, so corners darken and fittings cast soft shadows, for every hatch combination and lamp setting from one bake. `npm run bake:cabin` makes `public/bake/cabin.bin`; a test fails while it is stale. The cabin's two meshes go from 15k to about 51k triangles; no new draw calls or lights. Dev menu → Sound and view → Baked shading turns it off to compare.
+
 ## Next
 
 - Finish Phase 1: the periscopes for both crew (#62, replacing F1.6), the seated avatars' headset check (F1.1b), and trying the practice crewmate (F1.13) and a range run's stats and CSV (F1.14).
@@ -153,6 +155,7 @@ The running record of where the game is and what comes next, so anyone (or any C
 
 ## Waiting on a headset check
 
+- Baked cabin shading: the steps in [cabin-bake.md](cabin-bake.md#headset-check): corners and shadows in each seat with no blotches or flicker, Off against On, each hatch's light and the lamps' shadows, the turret turning, and the frame time.
 - Nothing from outside inside the tank: the steps in [hull-inside.md](hull-inside.md#headset-check): driving through a flag's mast from each seat and head-out, and smoke inside the cabin.
 - Performance tools: the steps in [perf-tools.md](perf-tools.md#headset-check): the HUD's GPU and busiest-systems lines, a benchmark of Range, Flag and Battle with their results read out, and the menus working as before.
 - Fewer frame spikes: steps 7 to 9 in [perf-tools.md](perf-tools.md#headset-check): the three benchmarks' dropped frames again, the board's clock sitting on the paper, and everything moving as before. Steps 10 and 11 after the driving and AI garbage pass: Flag and Battle again, and tanks stopping at walls as before.
