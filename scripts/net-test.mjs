@@ -4146,6 +4146,52 @@ async function aiCrewChecks(browser) {
   );
   await me.page.evaluate(() => window.__nav.stop());
 
+  // In capture the flag the AI driver takes its team's jobs as an AI tank does (docs/ai-driver-jobs.md): off to their
+  // flag (or wherever the brain sends it) by the road graph; a call is an order, and "As you were" puts it back on its jobs.
+  await me.page.evaluate(() => window.__practice.sitIn('gunner'));
+  await sat('gunner', 'driver');
+  await me.page.evaluate(() => window.__ctf.start());
+  const onJob = await waitFor(
+    'the AI driver on a capture the flag job',
+    async () => {
+      const [t, d] = await Promise.all([tank(), me.page.evaluate(() => window.__bot.driving)]);
+      return d.onJob && d.mode === 'goto' && d.job !== '' && t.speed > 1.5 ? { job: d.job, speed: t.speed } : null;
+    },
+    60000,
+    500,
+  ).catch(() => null);
+  check(
+    "AI crewmate: in capture the flag the AI driver takes its team's jobs and drives to them",
+    onJob !== null,
+    JSON.stringify(onJob ?? { tank: await tank(), driving: await me.page.evaluate(() => window.__bot.driving) }),
+  );
+  await me.page.evaluate(() => window.__gameMenu.click('call-halt'));
+  const ordered = await waitFor(
+    'the AI driver halted on the call',
+    async () => {
+      const [t, d] = await Promise.all([tank(), me.page.evaluate(() => window.__bot.driving)]);
+      return d.ordered && !d.onJob && d.mode === 'calls' && t.speed === 0 ? d : null;
+    },
+    20000,
+    500,
+  ).catch(() => null);
+  await me.page.evaluate(() => window.__gameMenu.click('call-as-you-were'));
+  const again = await waitFor(
+    'the AI driver back on its job',
+    async () => {
+      const d = await me.page.evaluate(() => window.__bot.driving);
+      return !d.ordered && d.onJob && d.mode === 'goto' ? d : null;
+    },
+    20000,
+    500,
+  ).catch(() => null);
+  check(
+    'AI crewmate: "Driver, halt" is an order it keeps; "As you were" puts it back on its job',
+    ordered !== null && again !== null,
+    JSON.stringify({ ordered, again: again ?? (await me.page.evaluate(() => window.__bot.driving)) }),
+  );
+  await me.page.evaluate(() => window.__ctf.stop());
+
   // Off in the menu: the seat is empty again, nobody drives.
   await me.page.evaluate(() => window.__gameMenu.click('row-aicrew-1'));
   const gone = await waitFor(

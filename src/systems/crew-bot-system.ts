@@ -61,7 +61,7 @@ import {
 import type { TwistGrip, Wheel } from '../sim/mechanism.js';
 import { sightLimit } from '../sim/range.js';
 import { ELEVATION_WHEEL, muzzlePoint, POWER_GRIP, powerTraverseRate, wheelForElevation, wrapAngle } from '../sim/turret.js';
-import { aiDriverControls, drive, engineRpm, engineStart, shownDriverState, tankState } from './drive-system.js';
+import { aiDriverControls, drive, engineRpm, engineStart, shownDriverState, tankPlacements, tankState } from './drive-system.js';
 import { lastShot, liveFace } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
 import { damageState } from './damage-system.js';
@@ -70,7 +70,9 @@ import { firingLampLit } from './firing-lamp-system.js';
 import { handUse } from './grip-system.js';
 import { LEVER_USE, loadedRound, loadingShown, scriptLoadingHand, SHELL_USE } from './loading-system.js';
 import { raceLineNow, shownRun } from './range-run-system.js';
-import { aiFightShown } from './units-system.js';
+import { aiFightShown, crewCarrying, crewFightJob, planCrewTrip, setCrewJobs } from './units-system.js';
+import { createTrip } from '../sim/road-graph.js';
+import { JobDriver } from '../sim/ai-driver-jobs.js';
 import { enemyAlong, enemyRevealed, enemyShared } from './enemy-system.js';
 import { shownAmbush } from './missions-system.js';
 import { findControl, type ScriptedHand, scriptedHands } from './mechanism-system.js';
@@ -196,8 +198,8 @@ export function crewCallStatus(): string {
 let active: CrewBotSystem | null = null;
 
 /** The practice crewmate driving (F2.13): drive along `path` to the spot touched on the map, named `label`. False unless this page is the crewmate in the driver's seat. */
-export function botGoTo(path: readonly (readonly [number, number])[], label: string): boolean {
-  return active?.goTo(path, label) ?? false;
+export function botGoTo(path: readonly (readonly [number, number])[], label: string, kmh: readonly number[] | null = null): boolean {
+  return active?.goTo(path, label, kmh) ?? false;
 }
 
 /** Whether this page is the practice crewmate in the driver's seat, or the AI crewmate drives on it (F2.13: it drives to a spot touched on the map). */
@@ -283,6 +285,8 @@ export class CrewBotSystem extends createSystem({}) {
 
   // The driver.
   private driver = new BotDriver();
+  /** The AI crewmate driving to the brain's jobs in an AI fight, or to the commander's orders (docs/ai-driver-jobs.md). */
+  private readonly jobs = new JobDriver(this.driver, createTrip());
   /** The race (F5.3b) it last started driving, by the run's id. */
   private raceId = 0;
   private wish = createDriveWish();
@@ -446,6 +450,10 @@ export class CrewBotSystem extends createSystem({}) {
           there: self.driver.there,
           goto: self.driver.gotoLabel,
           wish: { ...self.wish },
+          /** In an AI fight (docs/ai-driver-jobs.md): under the commander's order, on a job, and the menu's line for it. */
+          ordered: self.jobs.ordered,
+          onJob: self.jobs.onJob,
+          job: self.jobs.line() ?? '',
         };
       },
       get gunning() {
@@ -482,6 +490,9 @@ export class CrewBotSystem extends createSystem({}) {
     this.dt = dt;
     this.time += dt;
     this.drawSign(delta);
+    // Nobody takes the brain's jobs in the crew's tank unless the AI crewmate drives it to them below (docs/ai-driver-jobs.md).
+    setCrewJobs(false);
+    this.jobs.onJob = false;
     // The practice crewmate on its own page in a crew, or the AI crewmate on this one playing alone (docs/ai-crewmate.md).
     const ai = seating.ai;
     if (!(settings.bot ? netLink.connected : ai)) {
@@ -574,10 +585,12 @@ export class CrewBotSystem extends createSystem({}) {
     this.showSign(`${from}: ${CALL_WORDS[call]}`);
   }
 
-  goTo(path: readonly (readonly [number, number])[], label: string): boolean {
+  goTo(path: readonly (readonly [number, number])[], label: string, kmh: readonly number[] | null = null): boolean {
     if (!(settings.bot || seating.ai) || this.botSeat !== 'driver' || path.length === 0) return false;
     const t = shownDriverState() ?? tankState();
-    this.driver.goTo(path, label, t);
+    this.driver.goTo(path, label, t, kmh);
+    // A spot on the map is the commander's order: it stays there, off the brain's jobs (docs/ai-driver-jobs.md).
+    this.jobs.order();
     console.info(`[Bot] driving to ${label} by ${path.length} legs`);
     return true;
   }
@@ -603,7 +616,9 @@ export class CrewBotSystem extends createSystem({}) {
     if (CALL_FROM[call] === this.botSeat) return;
     if (this.botSeat === 'driver') {
       const s = shownDriverState();
-      this.driver.call(call, s ? s.heading : 0);
+      // "As you were": back to the brain's jobs in an AI fight (docs/ai-driver-jobs.md); a driving call is an order.
+      if (call === 'as-you-were') this.jobs.asYouWere();
+      else if (this.driver.call(call, s ? s.heading : 0)) this.jobs.order();
     } else if (call === 'fire' || call === 'hold') {
       this.fireAtWill = call === 'fire';
     } else if (call === 'ap' || call === 'he' || call === 'smoke') {
@@ -656,7 +671,7 @@ export class CrewBotSystem extends createSystem({}) {
 
   private driverLine(): string {
     const t = this.task;
-    if (t === null) return this.switches().parkingBrake ? 'letting off the parking brake' : this.driver.describe();
+    if (t === null) return this.switches().parkingBrake ? 'letting off the parking brake' : (this.jobs.line() ?? this.driver.describe());
     if (t.kind === 'cool') return 'waiting for the engine to cool before starting it';
     if (t.kind === 'out') return 'waiting: the engine is knocked out';
     if (t.kind === 'throttle') return 'setting the hand throttle';
@@ -733,6 +748,7 @@ export class CrewBotSystem extends createSystem({}) {
       this.onControl('right', TILLER.right, leverGrip(DRIVER_TILLER, tillerAngle(0), this.p));
       return;
     }
+    this.followJobs(dt);
     this.raceOrders();
     // It drives with the automatic box (DriveSystem gives the crewmate's page no other), so its hands stay on the tillers.
     // The firing lamp lit (F2.5): it holds the tank steady for the shot.
@@ -742,6 +758,27 @@ export class CrewBotSystem extends createSystem({}) {
     this.tillers[1] = wish.right;
     this.onControl('left', TILLER.left, leverGrip(DRIVER_TILLER, tillerAngle(wish.left), this.p));
     this.onControl('right', TILLER.right, leverGrip(DRIVER_TILLER, tillerAngle(wish.right), this.p));
+  }
+
+  /**
+   * The AI crewmate driving in an AI fight (capture the flag, a skirmish;
+   * docs/ai-driver-jobs.md): with no order of the commander's on it, it
+   * takes its team's brain's jobs as an AI tank does (their flag, home with
+   * it, after their carrier, to a dropped flag, defending ours, with our
+   * carrier) and drives each one's trip by the map's road graph, a carrier
+   * planning again every CARRY_REPLAN s round the enemy its team knows of.
+   * A driving call or a spot on the map is an order: it does that instead
+   * till "As you were", a new tank, a match starting, or taking their flag
+   * (the commander's "Driver, take us home!").
+   */
+  private followJobs(dt: number): void {
+    // The practice crewmate on its PC page drives on calls and map spots only.
+    const ai = seating.ai;
+    const fight = ai && aiFightShown();
+    const takes = this.jobs.news(fight, ai && crewCarrying(), tankPlacements(), this.tank.heading);
+    if (!ai) return;
+    setCrewJobs(takes);
+    this.jobs.step(dt, takes ? crewFightJob() : null, this.tank, planCrewTrip);
   }
 
   /**

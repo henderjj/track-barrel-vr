@@ -4,6 +4,12 @@ import { FIELD_MAP, gridRef } from '../sim/field-map.js';
 import { NAV_PLACES, navDone } from '../sim/nav-course.js';
 import { onMap } from '../sim/map-marks.js';
 import { planPath } from '../sim/nav-path.js';
+import { activeMap } from '../sim/maps/active-map.js';
+import type { MapRoadGraph } from '../sim/maps/map-def.js';
+import { createTrip, RoadPlanner } from '../sim/road-graph.js';
+import { allyBlocked } from '../sim/units.js';
+import { tripLegs } from '../sim/ai-driver-jobs.js';
+import { GOTO_KMH } from '../sim/crew-bot.js';
 import {
   goOrder,
   type GotoEvent,
@@ -89,6 +95,12 @@ export class NavigatorSystem extends createSystem({}) {
   private spot: SpotFrom = { bearing: 0, distance: 0, turn: 0 };
   /** The tank on the map's copy of the ground. */
   private onMapAt: [number, number] = [0, 0];
+  /** The road graph's planner for map orders on a map that has one, made for its graph. */
+  private planner: RoadPlanner | null = null;
+  private plannerFor: MapRoadGraph | null = null;
+  private readonly trip = createTrip();
+  private readonly graphPath: [number, number][] = [];
+  private readonly graphKmh: number[] = [];
   private sign!: FloatingSign;
   private signText = '';
   private signUntil = 0;
@@ -198,9 +210,27 @@ export class NavigatorSystem extends createSystem({}) {
     const [mx, mz] = onMap(t.x, t.z, this.onMapAt);
     // Realistic: the leg steered from where the tank really is, which is the goal only if the fix was right.
     const [ex, ez] = from ? legEnd(mx, mz, from.x, from.z, x, z, FIELD_MAP, this.legAt) : [x, z];
+    // A map with a road graph (Two Farms, docs/ai-driver-jobs.md): by its roads, bridges, fords and farm gateways as an AI
+    // tank goes, each leg at its own speed; elsewhere the grid's way round houses, walls, the ditch, the stream and the mud.
+    const graph = activeMap().roadGraph;
+    let kmh: number[] | null = null;
+    let path: [number, number][];
+    if (graph) {
+      if (this.plannerFor !== graph) {
+        this.planner = new RoadPlanner(graph, allyBlocked);
+        this.plannerFor = graph;
+      }
+      (this.planner as RoadPlanner).plan(mx, mz, ex, ez, this.trip);
+      tripLegs(this.trip, ex, ez, GOTO_KMH, this.graphPath, this.graphKmh);
+      path = this.graphPath;
+      kmh = this.graphKmh;
+    } else path = planPath(mx, mz, ex, ez);
     // The spot as the map shows it, from where the map has the tank, back on the tank's own copy of the ground.
-    const path = planPath(mx, mz, ex, ez).map(([px, pz]): [number, number] => [px + t.x - mx, pz + t.z - mz]);
-    if (botGoTo(path, gridRef(x, z, 6))) console.info(`[Navigator] driving there by ${path.length} legs`);
+    for (const p of path) {
+      p[0] += t.x - mx;
+      p[1] += t.z - mz;
+    }
+    if (botGoTo(path, gridRef(x, z, 6), kmh)) console.info(`[Navigator] driving there by ${path.length} legs`);
   }
 
   /** The order's words: Easy's from the tank as it really is, Realistic's from the fix. */

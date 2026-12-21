@@ -347,6 +347,7 @@
               <Button id="call-advance" class="choice" size="sm" variant="secondary">Advance</Button>
               <Button id="call-halt" class="choice" size="sm" variant="secondary">Halt</Button>
               <Button id="call-reverse" class="choice" size="sm" variant="secondary">Reverse</Button>
+              <Button id="call-as-you-were" class="choice" size="sm" variant="secondary">As you were</Button>
             </div>
           </div>
           <div id="row-calls-turn" class="setting">

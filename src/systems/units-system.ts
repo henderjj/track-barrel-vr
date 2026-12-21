@@ -81,6 +81,8 @@ import { smokeClouds, smokeNow } from './smoke-system.js';
 import { castsBlob } from './sun-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL } from '../sim/tank-contact.js';
+import type { Job } from '../sim/team-ai.js';
+import type { Trip } from '../sim/road-graph.js';
 import { hideInsideHull } from './hull-clip.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
@@ -233,6 +235,38 @@ export function ctfStatus(): string {
 export function aiFightShown(): boolean {
   const sk = skirmishShown().phase;
   return sk === 'hold' || sk === 'meet' || ctfShown().phase === 'on';
+}
+
+/** The AI crewmate drives the crew's tank to the brain's jobs (docs/ai-driver-jobs.md): set by CrewBotSystem each frame, given to the fight each step. */
+let crewJobsWanted = false;
+export function setCrewJobs(on: boolean): void {
+  crewJobsWanted = on;
+}
+
+/** Host: the crew's tank's job from its team's brain while it takes them, else null (no fight on, or nobody gives it jobs). */
+export function crewFightJob(): Readonly<Job> | null {
+  const a = active;
+  if (!a || !netLink.isHost || (!a.skirmish.on && !a.ctf.on)) return null;
+  const u = a.skirmish.fight.units[0];
+  return u.present && !u.ai && u.jobs && u.alive ? u.job : null;
+}
+
+/** Host: the crew's tank carries their flag (capture the flag). */
+export function crewCarrying(): boolean {
+  const a = active;
+  if (!a || !netLink.isHost || !a.ctf.on) return false;
+  const u = a.skirmish.fight.units[0];
+  return u.present && !u.ai && u.carrying === true;
+}
+
+/** Host: the crew's tank's trip to its job, by the map's road graph, into `out`; how many points (0 none). */
+export function planCrewTrip(out: Trip): number {
+  const a = active;
+  if (!a || !netLink.isHost) {
+    out.count = 0;
+    return 0;
+  }
+  return a.skirmish.fight.planCrew(out);
 }
 
 /** The settings the next match starts with, as this page knows them (the host's). */
@@ -1079,6 +1113,8 @@ export class UnitsSystem extends createSystem({}) {
     c.heading = tank.heading;
     c.speed = tank.speed;
     c.turretYaw = turretState().yaw;
+    // The AI crewmate driving under no order takes the brain's jobs (docs/ai-driver-jobs.md).
+    if (fight.units[0].present && !fight.units[0].ai) fight.units[0].jobs = crewJobsWanted;
     if (ctf.on) {
       ctf.step(dt, this.fightCtx, this.fightShots);
       this.shownCtf.time = ctf.time;

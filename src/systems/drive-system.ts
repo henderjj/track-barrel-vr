@@ -275,6 +275,12 @@ interface PlaceEvent {
  * Practice shortcuts that put the crew somewhere on the range (F1.7). The
  * host does it; a guest asks the host, as Back to start does.
  */
+/** Times the host has put the tank somewhere new (placeTank, resetTank): the AI crewmate driving drops what it was doing there (docs/ai-driver-jobs.md). */
+let placements = 0;
+export function tankPlacements(): number {
+  return placements;
+}
+
 export function placeTank(x: number, z: number, heading: number): void {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(heading)) return;
   if (!netLink.isHost) {
@@ -668,6 +674,7 @@ export class DriveSystem extends createSystem({}) {
   /** Host only: the tank at rest at (x, z) facing `heading`, settled on the ground, its engine as it was. */
   park(x: number, z: number, heading: number): void {
     if (!netLink.isHost) return;
+    placements++;
     const was = copyTankDrive(this.sim, this.spare);
     Object.assign(this.sim, createTankDrive(x, z, heading), { gear: was.gear });
     copyEngine(was, this.sim);
@@ -681,6 +688,7 @@ export class DriveSystem extends createSystem({}) {
       netLink.sendEvent(event);
       return;
     }
+    placements++;
     const was = copyTankDrive(this.sim, this.spare);
     Object.assign(this.sim, startOfMap(), { gear: was.gear });
     if (engine === 'keep') copyEngine(was, this.sim);
