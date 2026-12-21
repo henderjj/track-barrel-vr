@@ -287,6 +287,8 @@ export interface AiTank {
   name: string;
   /** Driven by the AI (false: the players' tank, moved by the players). */
   ai: boolean;
+  /** The players' tank takes the brain's jobs: the AI crewmate drives it under no order (docs/ai-driver-jobs.md). Its page sets it each step. */
+  jobs: boolean;
   present: boolean;
   alive: boolean;
   immobile: boolean;
@@ -510,6 +512,7 @@ function freshTank(id: number): AiTank {
     team,
     name: fightName(id),
     ai: true,
+    jobs: false,
     present: false,
     alive: true,
     immobile: false,
@@ -764,8 +767,10 @@ export class AiFight {
       const n = Math.max(0, Math.min(MAX_SIDE, Math.floor(setup.sizes[team])));
       u.present = k < n;
       u.ai = !(team === 0 && k === 0 && setup.crew);
-      // Its slot among its team's AI tanks: past the crew in the crew's team only.
-      u.slot = Math.max(0, k - (setup.crew && team === 0 ? 1 : 0));
+      // Its slot among its team's AI tanks: past the crew in the crew's team only. The crew's own is after
+      // theirs (the lane it takes when the AI crewmate drives it to the brain's jobs, docs/ai-driver-jobs.md).
+      const crewTank = setup.crew && team === 0;
+      u.slot = crewTank && k === 0 ? Math.max(0, n - 1) : Math.max(0, k - (crewTank ? 1 : 0));
       // Personalities by its place among its team's AI tanks (the crew's team has one fewer).
       u.persona = setup.personas?.[team]?.[u.slot] ?? 'steady';
       const place = setup.places[team]?.[k];
@@ -863,6 +868,7 @@ export class AiFight {
     const u = freshTank(i);
     u.present = true;
     u.ai = old.ai;
+    u.jobs = old.jobs;
     u.slot = old.slot;
     u.persona = old.persona;
     u.kills = old.kills;
@@ -1205,7 +1211,8 @@ export class AiFight {
 
   /** The brains: both watch every step; one thinks a step, each every TEAM_AI.every s. */
   private think(dt: number): void {
-    const crew = !this.units[0].ai && this.units[0].present ? 0 : -1;
+    // The players' tank taking jobs (the AI crewmate drives) is one of the team like the rest, not a crew to plan round.
+    const crew = !this.units[0].ai && !this.units[0].jobs && this.units[0].present ? 0 : -1;
     if (this.brains[0].thinkIn - dt <= 0 || this.brains[1].thinkIn - dt <= 0) this.markKnown();
     for (let t = 0; t < 2; t++) {
       const b = this.brains[t];
@@ -1295,6 +1302,20 @@ export class AiFight {
       u.boundLeft = TANK_AI.bound;
       this.work.plans++;
     }
+  }
+
+  /**
+   * The players' tank's trip to its job (the AI crewmate driving it,
+   * docs/ai-driver-jobs.md), into `out`, as an AI tank's is planned: by the
+   * road graph, a carrier round the enemy its team knows of. Returns how
+   * many points; 0 with no graph or no job.
+   */
+  planCrew(out: Trip): number {
+    const u = this.units[0];
+    out.count = 0;
+    if (!this.planner || !u.present || u.ai || u.job.kind === 'none') return 0;
+    if (u.carrying) this.knownEnemy(u.team);
+    return this.planner.plan(u.x, u.z, u.job.x, u.job.z, out, u.carrying ? this.threats : null);
   }
 
   /** Carriers on their way home plan again every TANK_AI.carryReplan s, as the enemy they know of moves. */

@@ -11,6 +11,7 @@ John (2026-12-13): "Look at supporting an AI crewmate in the headset. The AI cre
 - **A crew comes first.** A crewmate who joins takes the AI crewmate's place; when they leave it comes back if the setting is on.
 - **It waits at HQ.** While HQ's pages are up (the front page, a list, a briefing, the crew page or Settings opened from HQ), the other seat stays empty; the crewman sits down at **MOUNT UP**, and steps out again on **Leave to HQ**. The field menu (Y in the tank) and the Dev menu leave it working. (John heard it load and lay behind HQ on the Quest 3, 2026-12-13.)
 - **No power traverse with the engine off.** As gunner with the engine stopped it loads, takes the power grip and waits until the engine runs. (Before the fix, the laying divided by the traverse's speed of 0; the NaN reached the turret and its sound, which threw every frame and froze the game, 2026-12-13.)
+- **In an AI fight it plays like an AI tank** (since 21 December 2026, [ai-driver-jobs.md](ai-driver-jobs.md)): as driver in capture the flag or a skirmish it takes its team's jobs from the brain and drives them by the road graph; a driving call or a map spot is an order until Calls → **As you were**, a new tank or taking their flag.
 - **Lessons are for one.** While a training lesson runs, the AI crewmate steps out of its seat, so the lesson's tank is yours alone.
 
 ## How it works

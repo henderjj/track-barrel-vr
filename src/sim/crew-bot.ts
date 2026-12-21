@@ -120,6 +120,7 @@ export const CREW_CALLS = [
   'right',
   'route',
   'course',
+  'as-you-were',
   'fire',
   'hold',
   'on-the-way',
@@ -139,6 +140,7 @@ export const CALL_WORDS: Readonly<Record<CrewCall, string>> = {
   right: 'Driver, right',
   route: 'Driver, drive the route',
   course: 'Driver, drive the course',
+  'as-you-were': 'Driver, as you were',
   fire: 'Gunner, fire at will',
   hold: 'Gunner, hold fire',
   'on-the-way': 'On the way!',
@@ -157,6 +159,7 @@ export const CALL_FROM: Readonly<Record<CrewCall, SeatId>> = {
   right: 'gunner',
   route: 'gunner',
   course: 'gunner',
+  'as-you-were': 'gunner',
   fire: 'driver',
   hold: 'driver',
   'on-the-way': 'gunner',
@@ -247,6 +250,8 @@ const GOTO_HOLD = 8;
 
 /** Its speed to a spot touched on the map (F2.13), km/h: a steady cross-country pace. */
 export const GOTO_KMH = 18;
+/** Fastest it drives a job's trip (docs/ai-driver-jobs.md), km/h: the road graph's roads are 9 m/s (32 km/h) for an AI tank, but its corners need a Sherman slower. */
+export const JOB_KMH_MAX = 26;
 /** Faster than its speed by this much, m/s (running on downhill), it brakes. */
 const OVERSPEED = 0.6;
 const BRAKE = -0.3;
@@ -532,25 +537,36 @@ export class BotDriver {
   /** Driving to a spot touched on the map (F2.13): its legs, and the spot's name for the menu. */
   private gotoLegs: RouteLeg[] = [];
   gotoLabel = '';
+  /** The way it turns to face once there, rad (NaN: as it came in): a job's (docs/ai-driver-jobs.md), such as a defender's facing out. */
+  private gotoFace = Number.NaN;
 
   /**
    * Drive to a spot touched on the map (F2.13): along `path` (its waypoints,
    * the last the spot, src/sim/nav-path.ts) at GOTO_KMH, then halt there and
    * stay. Any driving call takes it off.
    */
-  goTo(path: readonly (readonly [number, number])[], label: string, from: { x: number; z: number }): void {
+  goTo(
+    path: readonly (readonly [number, number])[],
+    label: string,
+    from: { x: number; z: number },
+    kmh: readonly number[] | null = null,
+    face = Number.NaN,
+  ): void {
     if (path.length === 0) return;
     let x = from.x;
     let z = from.z;
     this.gotoLegs = path.map(([px, pz], k) => {
       const last = k === path.length - 1;
+      // A trip by the road graph (docs/ai-driver-jobs.md) gives each leg its own speed.
+      const speed = Math.min(kmh?.[k] ?? GOTO_KMH, JOB_KMH_MAX);
       const leg: RouteLeg = last
-        ? { x: px, z: pz, kmh: GOTO_KMH, halt: 1 }
-        : { x: px, z: pz, kmh: GOTO_KMH, halt: 0, through: true, heading: headingTo(px - x, pz - z) };
+        ? { x: px, z: pz, kmh: speed, halt: 1 }
+        : { x: px, z: pz, kmh: speed, halt: 0, through: true, heading: headingTo(px - x, pz - z) };
       x = px;
       z = pz;
       return leg;
     });
+    this.gotoFace = face;
     this.mode = 'goto';
     this.legs = this.gotoLegs;
     this.leg = 0;
@@ -605,6 +621,22 @@ export class BotDriver {
       default:
         return false;
     }
+  }
+
+  /**
+   * The tank was put somewhere new (a Practice shortcut, or capture the
+   * flag's new tank at a spawn, docs/ai-driver-jobs.md): a spot it was
+   * driving to, or the heading it held, belonged to the old place, so it
+   * halts there facing as the tank now does. A route goes on from where it
+   * is; a race stays as its own system has it.
+   */
+  placed(heading: number): void {
+    this.heading = heading;
+    this.halting = 0;
+    if (this.mode === 'goto' || this.mode === 'calls') {
+      this.mode = 'calls';
+      this.motion = 'halt';
+    } else if (this.mode === 'course' || this.mode === 'route') this.pickLeg = this.mode === 'course';
   }
 
   /** A race started (F5.3b): from the course's start, round RACE_ROUTE once the countdown is over. */
@@ -680,7 +712,7 @@ export class BotDriver {
       const wait = this.mode === 'race' ? legs[this.leg].wait : undefined;
       // At the spot touched on the map (F2.13) it stays, facing as it came in.
       if (this.mode === 'goto') {
-        this.heading = tank.heading;
+        this.heading = Number.isNaN(this.gotoFace) ? tank.heading : this.gotoFace;
         return 0;
       }
       if (wait === 'finish' || (wait === 'line' && this.orders.hold && this.halting <= dt)) return 0;

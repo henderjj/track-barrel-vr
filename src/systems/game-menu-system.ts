@@ -121,6 +121,7 @@ const CALL_BUTTONS: readonly CrewCall[] = [
   'advance',
   'halt',
   'reverse',
+  'as-you-were',
   'left',
   'right',
   'route',
