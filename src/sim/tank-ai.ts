@@ -57,6 +57,7 @@ import { driveHeight, waterDepth } from './course.js';
 import { bridgeLane, onBridgeWay } from './map-bridges.js';
 import type { MapPosition, MapRoadGraph } from './maps/map-def.js';
 import { activeMap } from './maps/active-map.js';
+import { keepOrders, type OrderWhat, type Told } from './troop-orders.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
 import { createThreats, createTrip, MAX_THREATS, MAX_WRECKS, RoadPlanner, type Trip } from './road-graph.js';
@@ -309,8 +310,12 @@ export interface AiTank {
   /** Its place in the crew's wedge, if it follows (team 0's AI tanks: 0 Baker...). */
   slot: number;
   job: Job;
-  /** The commander's order (F5.23 fills it): a job that comes before the brain's. */
+  /** The commander's order (F5.23, src/sim/troop-orders.ts): a job that comes before the brain's. */
   order: Job | null;
+  /** The commander told it to attack their flag or defend ours (F5.23): the brain keeps it on that job. */
+  told: Told;
+  /** The commander's order as given (F5.23), for the map and the board; null none. */
+  orderWhat: OrderWhat | null;
   /** What it is doing (the tree's last branch), for the hook and the tests. */
   branch: string;
   /** What the tree asked: HALT, DRIVE (its trip), REVERSE or DIRECT (to goal); the way to face halted (NaN: as it is). */
@@ -537,6 +542,8 @@ function freshTank(id: number): AiTank {
     slot: 0,
     job: noJob(),
     order: null,
+    told: null,
+    orderWhat: null,
     branch: '',
     intent: HALT,
     face: NaN,
@@ -929,6 +936,8 @@ export class AiFight {
     this.time += dt;
     this.crewFiredAgo += dt;
     this.takeCrew(ctx.crew);
+    // The commander's orders (F5.23): followers' places move with the crew's tank; a carrier drops its order.
+    keepOrders(this.units, this.units[0]);
     this.arrive();
     this.look(ctx);
     this.spot(dt);

@@ -211,7 +211,7 @@ Normal is the match as it was before. Headless, AI against AI (the crew's tank a
 
 - **AI replacements after 90 s, not 30.** With 30 s, a team that lost tanks taking a flag had them back before the carrier got home, and the headless matches ended with almost no captures; at 90 s attacks can succeed while a lost defence still costs something.
 - **The board shows the news, not a standing score.** The score, clock and where each flag is are in the menu's line under the rows, and the board posts each change. Since 12 December 2026 the board also has the score as its objective, the time left, each flag and the crew's own take's countdown ([ctf-zone.md](ctf-zone.md)).
-- **The map case** doesn't show the flags or the allies yet: that comes with the orders on the map case (F5.23).
+- **The map case** shows the allies, their orders and the enemy tanks the side knows of, and gives orders to the allies from the strip of tabs under it ([troop-orders.md](troop-orders.md), F5.23). It doesn't show the flags yet.
 - **Both sides' guns are the enemy gun model**, ours too.
 - **The crew's own tank shows no pennant** (it is drawn from inside); the board says the flag is aboard.
 
