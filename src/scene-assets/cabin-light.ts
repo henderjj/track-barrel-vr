@@ -149,6 +149,13 @@ vec3 cabinLight(vec3 p, vec3 n) {
 const FRAGMENT = /* glsl */ `
 if (cabinOn > 0.5 && cabinInside(vCabinWorld)) {
   vec3 cabinLit = cabinLight(vCabinWorld, normalize(vCabinNormal));
+  // The sun (docs/sun.md) casts no real-time shadow, so it would shine through the armour: none inside.
+  reflectedLight.directDiffuse = vec3(0.0);
+  reflectedLight.directSpecular = vec3(0.0);
+#ifdef USE_ENVMAP
+  // The cabin's light is its own: the sky's strength, turned down beside the sun, doesn't dim it.
+  cabinLit /= max(envMapIntensity, 0.01);
+#endif
   reflectedLight.indirectDiffuse *= cabinLit;
   reflectedLight.indirectSpecular *= cabinLit;
 }

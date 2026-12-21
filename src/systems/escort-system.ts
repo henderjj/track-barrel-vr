@@ -44,6 +44,7 @@ import { driveHeight } from '../sim/course.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { hideInsideHull } from './hull-clip.js';
+import { castsBlob } from './sun-system.js';
 
 /** The host sends the convoy again this often while it runs, s: the trucks' places, in case a guest drifted or missed a message. */
 const RESYNC_SECONDS = 2;
@@ -172,6 +173,8 @@ export class EscortSystem extends createSystem({}) {
     for (let k = 0; k < ESCORT.trucks; k++) {
       this.trucks.push(add(createTruck(k)));
       this.wrecks.push(add(createTruckWreck(k)));
+      castsBlob(this.trucks[k], 'truck');
+      castsBlob(this.wrecks[k], 'truck');
     }
     this.sign = new FloatingSign('Escort Sign', 0.95, [640, 150], 1.1, -0.06);
     this.world.createTransformEntity(this.sign.mesh);

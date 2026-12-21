@@ -550,6 +550,24 @@
               <Button id="row-card-3" class="choice" size="sm" variant="secondary">Choice</Button>
             </div>
           </div>
+          <div id="row-sun" class="setting">
+            <div id="row-sun-label" class="label">Setting</div>
+            <div id="row-sun-choices" class="choices">
+              <Button id="row-sun-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-sun-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-sun-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-sun-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
+          <div id="row-blobs" class="setting">
+            <div id="row-blobs-label" class="label">Setting</div>
+            <div id="row-blobs-choices" class="choices">
+              <Button id="row-blobs-0" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-blobs-1" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-blobs-2" class="choice" size="sm" variant="secondary">Choice</Button>
+              <Button id="row-blobs-3" class="choice" size="sm" variant="secondary">Choice</Button>
+            </div>
+          </div>
           <div id="row-popups" class="setting">
             <div id="row-popups-label" class="label">Setting</div>
             <div id="row-popups-choices" class="choices">

@@ -41,6 +41,7 @@ import { RangeRunSystem } from './systems/range-run-system.js';
 import { RangeSystem } from './systems/range-system.js';
 import { RideSystem } from './systems/ride-system.js';
 import { SeatSystem } from './systems/seat-system.js';
+import { SunSystem } from './systems/sun-system.js';
 import { SightSystem } from './systems/sight-system.js';
 import { SmokeSystem } from './systems/smoke-system.js';
 import { EnemySystem } from './systems/enemy-system.js';
@@ -174,6 +175,8 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   world.registerSystem(PlayStatsSystem);
   // After the controls have moved, so hands drawn on them (grip locking) sit on them this frame.
   world.registerSystem(OwnHandsSystem);
+  // The sun and the blob shadows (docs/sun.md): after every system that poses the things on the ground, before the sights draw them.
+  world.registerSystem(SunSystem);
   // Spike S1's gunsight renders its view once everything in it has moved this frame.
   world.registerSystem(SightSystem);
   // The driver's periscope (F1.6): its yoke is a kit control, and like the gunsight it renders once everything in its view has moved.
