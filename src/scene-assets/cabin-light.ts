@@ -1,7 +1,10 @@
-import { type Material, MeshStandardMaterial, Vector3, Vector4 } from '@iwsdk/core';
+import { BufferAttribute, type BufferGeometry, type Material, MeshStandardMaterial, Vector3, Vector4 } from '@iwsdk/core';
+import { BAKE_CHANNELS, type BakeFrame, bakeSlot } from '../sim/cabin-bake.js';
 import { GLACIS, HULL, TURRET } from '../sim/cabin.js';
 import {
   ambientScale,
+  BAKE_SKY_AMBIENT,
+  BAKE_SKY_DIRECT,
   type CabinLook,
   cabinLook,
   FLOOR_SHADE,
@@ -39,6 +42,8 @@ export const interiorUniforms = {
   cabinLightAt: { value: INTERIOR_LIGHTS.map(() => new Vector4()) },
   /** Each light's colour times strength, and its range in w. */
   cabinLightColor: { value: INTERIOR_LIGHTS.map((l) => new Vector4(l.color[0], l.color[1], l.color[2], l.range)) },
+  /** 1 draws the baked shading (docs/cabin-bake.md), 0 draws as without it, for comparing. */
+  cabinBakeOn: { value: 1 },
 };
 
 const turned: [number, number, number] = [0, 0, 0];
@@ -64,6 +69,11 @@ export function setCabinLook(look: Readonly<CabinLook>): void {
   });
 }
 
+/** Draw the baked shading (docs/cabin-bake.md), or not, for comparing. */
+export function setBakedShading(on: boolean): void {
+  interiorUniforms.cabinBakeOn.value = on ? 1 : 0;
+}
+
 /** Turn the interior lighting on (1) or off (0, the sky's light everywhere, as before), for comparing. */
 export function setInteriorLighting(on: boolean): void {
   interiorUniforms.cabinOn.value = on ? 1 : 0;
@@ -78,6 +88,10 @@ varying vec3 vCabinNormal;
 attribute vec2 finish;
 varying vec2 vCabinFinish;
 #endif
+#ifdef CABIN_BAKE
+attribute vec4 cabinBake;
+varying vec4 vCabinBake;
+#endif
 `;
 // After skinning, so a skinned glove is lit where it is drawn.
 const VERTEX = /* glsl */ `
@@ -85,6 +99,9 @@ vCabinWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vCabinNormal = mat3(modelMatrix) * objectNormal;
 #ifdef CABIN_FINISH
 vCabinFinish = finish;
+#endif
+#ifdef CABIN_BAKE
+vCabinBake = cabinBake;
 #endif
 `;
 
@@ -103,6 +120,41 @@ const METALNESS = /* glsl */ `
 #ifdef CABIN_FINISH
 metalnessFactor = max(metalnessFactor, vCabinFinish.y);
 #endif
+`;
+
+const CHANNEL = ['x', 'y', 'z', 'w'];
+/** Each baked light's channel in a mesh of `frame` (src/sim/cabin-bake.ts's bakeSlot). */
+const visibilityCases = (frame: BakeFrame) =>
+  INTERIOR_LIGHTS.map((light, i) => [i, bakeSlot(light, frame)] as const)
+    .filter(([, slot]) => slot > 0)
+    .map(([i, slot]) => `  if (i == ${i}) return b.${CHANNEL[slot]};`)
+    .join('\n');
+
+// The baked shading (docs/cabin-bake.md): the sky's light let in, and each baked light's visibility.
+const BAKE_PARS = /* glsl */ `
+uniform float cabinBakeOn;
+#ifdef CABIN_BAKE
+varying vec4 vCabinBake;
+#endif
+float cabinSky() {
+#ifdef CABIN_BAKE
+  return mix(1.0, vCabinBake.x, cabinBakeOn);
+#else
+  return 1.0;
+#endif
+}
+float cabinVisibility(int i) {
+#ifdef CABIN_BAKE
+  vec4 b = mix(vec4(1.0), vCabinBake, cabinBakeOn);
+#ifdef CABIN_BAKE_HULL
+${visibilityCases('hull')}
+#endif
+#ifdef CABIN_BAKE_TURRET
+${visibilityCases('turret')}
+#endif
+#endif
+  return 1.0;
+}
 `;
 
 const FRAGMENT_PARS = /* glsl */ `
@@ -131,9 +183,12 @@ bool cabinInside(vec3 p) {
   return p.y > ${f(TURRET_INSIDE.floor)} && length(q) < ${f(TURRET_INSIDE.rounding + 0.03)};
 }
 
+${BAKE_PARS}
 vec3 cabinLight(vec3 p, vec3 n) {
   float low = mix(${f(FLOOR_SHADE)}, 1.0, smoothstep(0.0, ${f(FLOOR_SHADE_HEIGHT)}, p.y));
-  vec3 light = cabinAmbient * low;
+  float sky = cabinSky();
+  vec3 light = cabinAmbient * low * (1.0 - ${f(BAKE_SKY_AMBIENT)} * (1.0 - sky));
+  float contact = 1.0 - ${f(BAKE_SKY_DIRECT)} * (1.0 - sky);
   for (int i = 0; i < ${N}; i++) {
     vec3 d = cabinLightAt[i].xyz - p;
     float d2 = dot(d, d);
@@ -141,7 +196,7 @@ vec3 cabinLight(vec3 p, vec3 n) {
     float inv = inversesqrt(d2);
     float facing = ${f(WRAP)} + ${f(1 - WRAP)} * max(dot(n, d) * inv, 0.0);
     float cone = cabinLightAt[i].w > 0.0 ? pow(max(d.y * inv, 0.0), cabinLightAt[i].w) : 1.0;
-    light += cabinLightColor[i].rgb * facing * cone / (1.0 + d2 / (r * r));
+    light += cabinLightColor[i].rgb * facing * cone * contact * cabinVisibility(i) / (1.0 + d2 / (r * r));
   }
   return light;
 }
@@ -166,16 +221,22 @@ if (cabinOn > 0.5 && cabinInside(vCabinWorld)) {
  * inside the tank. With `finish`, each vertex's gloss and metalness come
  * from its geometry's `finish` attribute (mergeParts with a `finishOf`,
  * src/scene-assets/finish.ts), which every mesh drawn with it must have.
- * Returns it.
+ * With `bake`, it draws the baked shading of a mesh fixed in that frame
+ * (docs/cabin-bake.md) from its geometry's `cabinBake` attribute, which
+ * every mesh drawn with it must have (`unbaked` gives one that changes
+ * nothing). Returns it.
  */
-export function litInside<M extends Material>(material: M, options: { finish?: boolean } = {}): M {
+export function litInside<M extends Material>(material: M, options: { finish?: boolean; bake?: BakeFrame } = {}): M {
   if (!(material instanceof MeshStandardMaterial)) return material;
   const finish = options.finish === true;
-  if (finish)
-    (material as { defines?: Record<string, unknown> }).defines = {
-      ...(material as { defines?: Record<string, unknown> }).defines,
-      CABIN_FINISH: '',
-    };
+  const bake = options.bake;
+  const defines: Record<string, unknown> = { ...(material as { defines?: Record<string, unknown> }).defines };
+  if (finish) defines.CABIN_FINISH = '';
+  if (bake) {
+    defines.CABIN_BAKE = '';
+    defines[bake === 'hull' ? 'CABIN_BAKE_HULL' : 'CABIN_BAKE_TURRET'] = '';
+  }
+  if (finish || bake) (material as { defines?: Record<string, unknown> }).defines = defines;
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, interiorUniforms);
     shader.vertexShader = shader.vertexShader
@@ -187,6 +248,14 @@ export function litInside<M extends Material>(material: M, options: { finish?: b
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${METALNESS}`)
       .replace('#include <aomap_fragment>', `${FRAGMENT}\n#include <aomap_fragment>`);
   };
-  material.customProgramCacheKey = () => (finish ? 'cabin-light-finish' : 'cabin-light');
+  const key = `cabin-light${finish ? '-finish' : ''}${bake ? `-bake-${bake}` : ''}`;
+  material.customProgramCacheKey = () => key;
   return material;
+}
+
+/** The `cabinBake` attribute of a mesh not baked (yet): everything let in, so it draws as without the bake. */
+export function unbaked(geometry: BufferGeometry): BufferGeometry {
+  const values = new Uint8Array(geometry.getAttribute('position').count * BAKE_CHANNELS).fill(255);
+  geometry.setAttribute('cabinBake', new BufferAttribute(values, BAKE_CHANNELS, true));
+  return geometry;
 }

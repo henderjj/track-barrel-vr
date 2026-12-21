@@ -2887,6 +2887,31 @@ async function theTestRange() {
     `first ${JSON.stringify(shutFirst.lids)}, opened ${JSON.stringify(opened.lids)}, shut ${JSON.stringify(shut.lids)}`,
   );
 
+  // The cabin's baked shading (docs/cabin-bake.md): the shipped bake fits both meshes; the menu's row turns it off and on.
+  const bake = () => evalInApp('window.__cabinBake.state()');
+  const baked = await waitFor('the bake applied', () => (bake().applied.length === 2 ? bake() : null), 10000).catch(() => bake());
+  await menuClick('row-bake-1');
+  const bakeOff = await waitFor('the baked shading off', () => (!bake().on ? bake() : null), 5000).catch(() => bake());
+  await menuClick('row-bake-0');
+  const bakeOn = await waitFor('the baked shading on', () => (bake().on ? bake() : null), 5000).catch(() => bake());
+  check(
+    "The cabin's bake fits the hull and the turret, and the menu's Baked shading turns it off and on",
+    baked.loaded &&
+      baked.applied.includes('Hull') &&
+      baked.applied.includes('Turret') &&
+      baked.stale.length === 0 &&
+      !bakeOff.on &&
+      bakeOn.on,
+    JSON.stringify({
+      applied: baked.applied,
+      stale: baked.stale,
+      missing: baked.missing,
+      triangles: baked.triangles,
+      off: bakeOff.on,
+      on: bakeOn.on,
+    }),
+  );
+
   // Practice → Up the range: parked 200 m up the road facing the far target.
   await practice('upTheRange');
   const up = await waitFor(

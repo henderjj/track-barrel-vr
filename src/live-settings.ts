@@ -129,6 +129,16 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => String(s.lamps),
   },
+  // The cabin's baked shading (docs/cabin-bake.md), on or off to compare.
+  {
+    key: 'bake',
+    label: 'Baked shading',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.bake),
+  },
   // The callout card in each seat (F2.6): also in the Sound and view tab.
   {
     key: 'card',

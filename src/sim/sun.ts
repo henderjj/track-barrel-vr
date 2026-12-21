@@ -2,8 +2,8 @@
  * The sun and the soft shadows under things on the ground (docs/sun.md):
  * the numbers both the systems and the tests use. Engine-free.
  *
- * The sun is one directional light hung from the ground, so it turns with
- * the world as the tank turns (the tank stays at the origin). It lights
+ * The sun is one directional light turned with the ground, so it stays put
+ * in the sky as the tank turns (the tank stays at the origin). It lights
  * everything outside; inside the cabin the shader drops it (the armour casts
  * no real-time shadow), so the cabin keeps its own light.
  *

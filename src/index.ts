@@ -8,6 +8,7 @@ import { useMap } from './sim/maps/active-map.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 import { MapSystem } from './systems/map-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
+import { CabinBakeSystem } from './systems/cabin-bake-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
 import { HatchSystem } from './systems/hatch-system.js';
 import { CalloutCardSystem } from './systems/callout-card-system.js';
@@ -120,6 +121,8 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   world.registerSystem(HatchSystem);
   // The cabin's lighting (docs/interior.md): turns the turret's light with it, after TurretSystem sets its angle.
   world.registerSystem(CabinLightSystem);
+  // The cabin's baked shading (docs/cabin-bake.md): reads the bake and splits the hull's and turret's insides once; nothing per frame.
+  world.registerSystem(CabinBakeSystem);
   // Loading and firing (F1.10): after the turret (the gun's elevation, the power grip's trigger), before the throwables and the hands drawn on the lever.
   world.registerSystem(LoadingSystem);
   // The shell's flight, after LoadingSystem fires it.

@@ -40,10 +40,11 @@ interface SunDebug {
 
 /**
  * The sun and the blob shadows (docs/sun.md). The sun is one directional
- * light hung from the ground, made once at the start (adding a light later
- * would recompile every shader), so it turns with the world round the tank;
- * the Sun setting turns its intensity down to nothing rather than taking it
- * away. Inside the cabin the shader drops it (src/scene-assets/cabin-light.ts).
+ * light, made once at the start and never hidden (adding or hiding a light
+ * later would recompile every lit shader), placed each frame where the
+ * ground's turn puts it, so it stays put in the sky as the world turns
+ * round the tank; the Sun setting turns its intensity down to nothing
+ * rather than taking it away. Inside the cabin the shader drops it (src/scene-assets/cabin-light.ts).
  *
  * Each frame it lays a blob under the crew's tank and under every shown
  * thing given `castsBlob`, all in one instanced mesh on the ground. After
@@ -61,7 +62,8 @@ export class SunSystem extends createSystem({}) {
   private readonly local = new Matrix4();
   private readonly own = new Matrix4();
   private readonly scale = new Vector3();
-  private readonly position = new Vector3();
+  /** Towards the sun in the ground's frame, 100 m. */
+  private readonly from = new Vector3();
   private readonly towards = new Vector3();
   private readonly size: [number, number] = [0, 0];
   private readonly away: [number, number] = [0, 0];
@@ -79,13 +81,13 @@ export class SunSystem extends createSystem({}) {
     }
     this.light = new DirectionalLight(0xffffff, 0);
     this.light.name = 'Sun';
-    // The light shines from its place towards its target: both on the ground, so its direction turns with the world.
-    this.light.add(this.light.target);
+    // Not on the ground, though it turns with it: MapSystem hides the ground while it switches maps, and a light
+    // hidden for a frame changes every lit shader's light count, which compiles them all again (twice).
+    // It shines from its place towards its target, left at the origin.
+    this.world.createTransformEntity(this.light, { persistent: true });
     this.blobs = createBlobShadows();
-    if (groundEntity) {
-      this.world.createTransformEntity(this.light, { parent: groundEntity });
-      this.world.createTransformEntity(this.blobs, { parent: groundEntity });
-    } else console.warn('[Sun] no ground in the scene');
+    if (groundEntity) this.world.createTransformEntity(this.blobs, { parent: groundEntity });
+    else console.warn('[Sun] no ground in the scene');
     this.applyLook();
     this.cleanupFuncs.push(
       onSettingChange((key) => {
@@ -94,9 +96,7 @@ export class SunSystem extends createSystem({}) {
     );
     (window as unknown as { __sun: SunDebug }).__sun = {
       state: () => {
-        this.light.getWorldPosition(this.position);
-        this.light.target.getWorldPosition(this.towards);
-        this.towards.subVectors(this.position, this.towards).normalize();
+        this.towards.copy(this.light.position).normalize();
         return {
           sun: settings.sun,
           blobs: settings.blobs,
@@ -113,6 +113,8 @@ export class SunSystem extends createSystem({}) {
   update(): void {
     // A new map's sun, the setting, or the level (loaded after init, its sky's strength from the scene file).
     if (this.look !== activeMap().look.sun || this.sunOn !== settings.sun || this.level !== this.world.activeLevel.peek()) this.applyLook();
+    // The sun stays put in the sky as the ground turns round the tank: its place turns with the ground.
+    if (this.ground) this.light.position.copy(this.from).applyQuaternion(this.ground.quaternion);
     this.layBlobs();
   }
 
@@ -121,11 +123,9 @@ export class SunSystem extends createSystem({}) {
     const look = activeMap().look.sun;
     this.look = look;
     this.sunOn = settings.sun;
-    const [x, y, z] = look.from;
-    const length = Math.hypot(x, y, z) || 1;
-    // 100 m up its line from the ground's middle; only the direction counts.
-    this.light.position.set((x / length) * 100, (y / length) * 100, (z / length) * 100);
-    this.light.target.position.set((-x / length) * 100, (-y / length) * 100, (-z / length) * 100);
+    // 100 m up its line, in the ground's frame; only the direction counts.
+    this.from.set(look.from[0], look.from[1], look.from[2]).setLength(100);
+    this.light.position.copy(this.from);
     this.light.color.setHex(look.color);
     this.light.intensity = this.sunOn ? look.intensity : 0;
     const sky = this.sunOn ? look.sky : 1;
