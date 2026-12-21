@@ -34,6 +34,7 @@ import { seating } from './seating.js';
 import { BIATHLON } from '../sim/maps/biathlon.js';
 import { needMap } from './map-need.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { hideInsideHull } from './hull-clip.js';
 
 /** How long a note (a lap, a missed gate, a penalty loop, a halt in a box) stays on the sign, s. */
 const NOTE_SECONDS = 3;
@@ -177,6 +178,7 @@ export class CourseSystem extends createSystem({}) {
       const post = createSlalomPost(i);
       this.posts.push(post);
       this.postY.push(groundHeight(x, z));
+      hideInsideHull(post);
       if (ground) this.world.createTransformEntity(post, { parent: ground });
     }
     // The words on the course's signs, in a road-sign typeface (docs/biathlon-signs.md): the signs themselves are in the ground's chunks.

@@ -5332,6 +5332,15 @@ async function theCommanderCourse() {
   const east = await stepTo(2, 'the gun on 090');
   evalInApp('(window.__turret.aim(90, 0), true)');
   const nine = await stepTo(3, "the gun on 9 o'clock");
+  // The world is cut away inside the hull and the turret (docs/hull-inside.md): the cut turns with the turret, and its shader links.
+  const cut = evalInApp(
+    '(() => { const c = window.__hullClip; const t = c.turn(); return { t, compiles: c.compiles(), seat: c.inside(0.4, 1.98, -0.2), deck: c.inside(1.5, 1.8, -1.2), roof: c.inside(0, 2.5, 0.2) }; })()',
+  );
+  check(
+    'Things the tank drives through are cut away inside it, the cut turning with the turret',
+    cut.compiles && Math.abs(Math.hypot(cut.t[0], cut.t[1]) - 1) < 1e-3 && Math.abs(cut.t[1]) > 0.9 && cut.seat && !cut.deck && !cut.roof,
+    JSON.stringify(cut),
+  );
   evalInApp('(window.__turret.aim(0, 0), true)');
   const twelve = await stepTo(4, "the gun on 12 o'clock");
   check(
