@@ -118,6 +118,8 @@ export function resetLoading(): void {
 /** RangeRunSystem: whether a run (a range run, a race or a line's practice) is on, so the loading board shows. */
 export function showLoadingBoardForRun(on: boolean): void {
   boardForRun = on;
+  // At once, not at LoadingSystem's next update: the board shows in the same frame as the clocks.
+  active?.showBoard();
 }
 
 /** Practice → Ready to fire (F1.11): a shell rammed and the breech closed at once, on the gunner's page; `kind` (F3.1) asks for that round. */
@@ -259,8 +261,8 @@ export class LoadingSystem extends createSystem({}) {
   private lever: Mesh | null = null;
   private flash: Mesh | null = null;
   private board!: { ctx: CanvasRenderingContext2D; texture: CanvasTexture };
-  /** The board's backing, with the board's face on it: shown only while a test times the loading. */
-  private boardBacking!: Mesh;
+  /** The board's backing, with the board's face on it: shown only while a test times the loading (undefined until init). */
+  private boardBacking: Mesh | undefined;
   /** What the board shows now. */
   private boardKey = { loads: -1, last: 0, best: 0, fumbles: 0, streak: 0, bestStreak: 0, phase: -1, shot: '', spent: 0, round: -1 };
   private boardText: [string, string, string] = ['', '', ''];
@@ -343,7 +345,7 @@ export class LoadingSystem extends createSystem({}) {
           rammed: s.rammed,
           loaded: s.loaded,
           board: [...self.boardText],
-          boardShown: self.boardBacking.visible,
+          boardShown: self.boardBacking?.visible ?? false,
           owner: self.isOwner(),
           recoil: self.gun.recoil,
           kick: self.gun.kick,
@@ -741,7 +743,8 @@ export class LoadingSystem extends createSystem({}) {
   }
 
   /** The board and its backing show only while a test times the loading (Load and fire's drill, or a run). */
-  private showBoard(): void {
+  showBoard(): void {
+    if (this.boardBacking === undefined) return;
     const on = boardForDrill || boardForRun;
     if (this.boardBacking.visible !== on) this.boardBacking.visible = on;
   }
