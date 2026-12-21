@@ -895,7 +895,9 @@ async function driveChecks(host, guest, label) {
         ? { hd, gd, hg, gg }
         : null;
     },
-    5000,
+    // The follower eases at most 0.1 s a frame: at CI's 1-2 s software frames 5 s was two or three frames, short of
+    // the 0.5° (it failed that way on several PRs on 2026-12-21, stopped at 58.9° and 59.85° of 60°).
+    20000,
   ).catch(() => null);
   check(
     `Each page draws the other seat's periscope turned where its owner turned it (${label})`,
@@ -3967,7 +3969,9 @@ async function aiCrewChecks(browser) {
       const g = await me.page.evaluate(() => ({ loads: window.__bot.gunning.loads, phase: window.__bot.gunning.phase }));
       return g.loads >= 1 ? g : null;
     },
-    30000,
+    // Its hands load on the loading's clock, at most 0.1 s a frame: at CI's slow software frames the first load took
+    // over 30 s on several PRs on 2026-12-21.
+    90000,
   ).catch(() => null);
   await me.page.waitForTimeout(1000);
   const engineOff = await me.page.evaluate(
