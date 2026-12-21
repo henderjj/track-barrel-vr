@@ -2,7 +2,7 @@
 
 John (12 December 2026): "There should be some indication of the zone where you have to wait when capturing a flag and a visible countdown."
 
-Before this, each farm's ring was 24 low white stones 3.3 m apart (hard to see as a ring from the seat), a dropped flag had no mark round it at all, and nothing showed a take under way: the flag simply left its mast after 5 s. The rules are unchanged ([ctf.md](ctf.md)): halt (under 0.5 m/s) within 12.5 m of their mast for 5 s to take their flag; halt within 15 m of a dropped flag for 3 s to send it home (ours) or pick it up (theirs).
+Before this, each farm's ring was 24 low white stones 3.3 m apart (hard to see as a ring from the seat), a dropped flag had no mark round it at all, and nothing showed a take under way: the flag simply left its mast after 5 s. The rules are unchanged ([ctf.md](ctf.md)): halt (under 0.5 m/s) within 12.5 m of their mast for 3 s to take their flag (5 s until 21 December 2026, [tank-collisions.md](tank-collisions.md#scoring-back-up)); halt within 15 m of a dropped flag for 3 s to send it home (ours) or pick it up (theirs).
 
 Nothing new floats in front of the eyes (John dislikes signs floating in the view): the zone and the countdown are drawn in the world and written on the orders board already in each seat ([crew-board.md](crew-board.md)).
 
@@ -35,7 +35,7 @@ The first task, from where the crew's tank is:
 | Where | First task |
 | --- | --- |
 | In their ring, moving | In their ring: halt to take their flag |
-| In their ring, halted | Taking their flag: 5 s, stay halted (counting 5, 4, 3, 2, 1) |
+| In their ring, halted | Taking their flag: 3 s, stay halted (counting 3, 2, 1) |
 | By their dropped flag | By their flag: halt to pick it up / Picking up their flag: 3 s, stay halted |
 | By our dropped flag | By our flag: halt to send it home / Sending our flag home: 3 s, stay halted |
 | An ally already at it | Baker is taking their flag |
@@ -43,7 +43,7 @@ The first task, from where the crew's tank is:
 | Carrying | Into our ring to score, 640 m |
 | Disabled (a track, the transmission or the engine out; [ctf.md](ctf.md#disabled)) | Disabled, keep firing: a new tank in 26 s |
 | Knocked out | Knocked out: a new tank in 12 s |
-| Otherwise | Halt 5 s in their ring to take it |
+| Otherwise | Halt 3 s in their ring to take it |
 
 When the match ends the board shows the debrief. This also closes the gap noted in [ctf.md](ctf.md) that the board had no standing score.
 
@@ -87,8 +87,8 @@ Pictures (rendered from the built game): project files `ctf-zone/`.
 On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 
 1. Driver's seat. Game menu (Y) → **Missions → Team size → 3 a side**, then **Flag practice → At their flag**. Look out through the periscope (or head out): the white kerb round their mast should read as a ring with small red flags round it. Say whether you can tell where it starts from the seat.
-2. Glance at the orders board (front right): "Capture the flag: us 0, them 0", the time left in the corner, "Halt 5 s in their ring to take it", their flag 20 m off.
-3. Drive into the ring slowly: the board should say "In their ring: halt to take their flag". Halt: "Taking their flag: 5 s, stay halted", counting down each second. Through the periscope the ring should fill blue from beside you round, and the red flag come down the mast. Say whether the countdown is easy to follow and whether you'd want it anywhere else.
+2. Glance at the orders board (front right): "Capture the flag: us 0, them 0", the time left in the corner, "Halt 3 s in their ring to take it", their flag 20 m off.
+3. Drive into the ring slowly: the board should say "In their ring: halt to take their flag". Halt: "Taking their flag: 3 s, stay halted", counting down each second. Through the periscope the ring should fill blue from beside you round, and the red flag come down the mast. Say whether the countdown is easy to follow and whether you'd want it anywhere else.
 4. Halfway through, drive on a little: the fill should empty and the flag go back up; halt again and let it finish. "Flag aboard!" as before.
 5. **Flag practice → Defend**: watch their tanks take our flag from a distance: the ring should fill red and our flag come down. Say whether it reads from 100 m.
 6. Get knocked out carrying their flag (or watch an ally's carrier knocked out): a ring of small red flags stands round the dropped flag. Drive to it and halt: "Picking up their flag: 3 s", the pennant sliding down its stake.

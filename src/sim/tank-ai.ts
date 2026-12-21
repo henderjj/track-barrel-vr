@@ -305,6 +305,8 @@ export interface AiTank {
   gaveWay: number;
   /** How long it has pressed against a wreck, s (it shoves it after TANK_AI.shoveAfter). */
   pressFor: number;
+  /** A wreck a shell has hit again: capture the flag burns it out to its remains (docs/ctf.md, "Wrecks"). */
+  hitAgain: boolean;
   /** Its place in the crew's wedge, if it follows (team 0's AI tanks: 0 Baker...). */
   slot: number;
   job: Job;
@@ -441,6 +443,8 @@ export interface FightSetup {
   guns?: readonly (readonly { x: number; z: number; yaw: number }[])[];
   /** Each team's AI tanks' personalities, by slot (its place among its team's AI tanks; steady if left out). */
   personas?: readonly (readonly Persona[])[];
+  /** Its AI tanks shoot wrecks in their way with no enemy to fight (capture the flag, docs/ctf.md "Wrecks"). */
+  wreckShots?: boolean;
 }
 
 /** A shell on its way, applied when it gets there. */
@@ -505,6 +509,10 @@ const BRIDGE_SHOVE = 6;
 const WRECK_WALL = AI_HULL.halfWidth;
 /** A way cut short by a wreck or standing tank nearer than this, m, slows it to ALLY.pivotSpeed (farther, it drives on at speed). */
 const TANK_SLOW = 10;
+/** A wreck this far ahead, m, and within WRECK_CLEAR of its way, is in a tank's way: with no enemy to fight it shoots it (AiFight.wreckAhead). */
+const WRECK_SHOOT = 60;
+/** Its way to such a wreck is looked along in steps this long, m, for anything of the map between. */
+const WRECK_STEP = 5;
 
 /** Hulls further apart than this can't meet in one step, m: two tanks' half diagonals and more. */
 const CONTACT_REACH = 12;
@@ -530,6 +538,7 @@ function freshTank(id: number): AiTank {
     touching: false,
     gaveWay: 0,
     pressFor: 0,
+    hitAgain: false,
     slot: 0,
     job: noJob(),
     order: null,
@@ -722,6 +731,8 @@ export class AiFight {
   private readonly situation = { range: 0, view: 'none' as TankView, moving: false, fired: false, alert: false, driving: false };
   private crewFiredAgo = Infinity;
   private flip = false;
+  /** Its AI tanks shoot wrecks in their way (FightSetup.wreckShots). */
+  private wreckShots = false;
 
   constructor() {
     this.brains = [new TeamBrain(0, [], this.homes, MAX_SIDE, 0), new TeamBrain(1, [], this.homes, MAX_SIDE, 1)];
@@ -731,6 +742,7 @@ export class AiFight {
   start(setup: Readonly<FightSetup>): void {
     this.random = rng(setup.seed);
     this.positions = setup.positions;
+    this.wreckShots = setup.wreckShots === true;
     this.homes = setup.homes;
     this.planner = setup.graph ? new RoadPlanner(setup.graph, allyBlocked) : null;
     // Both brains due together: one thinks this step and the other the next, each first in turn.
@@ -823,7 +835,8 @@ export class AiFight {
   /** Tanks `team`'s AI tanks have knocked out (the players' own kills apart). */
   kills(team: Team, ai = true): number {
     let n = 0;
-    for (const u of this.units) if (u.team === team && u.present && (!ai || u.ai)) n += u.kills;
+    // Burnt-out wrecks' too (capture the flag): their kills stand.
+    for (const u of this.units) if (u.team === team && (!ai || u.ai)) n += u.kills;
     return n;
   }
 
@@ -849,6 +862,23 @@ export class AiFight {
     if (!u?.present || !u.alive) return false;
     this.knockOut(u, by);
     return true;
+  }
+
+  /** A shell hit wreck `i` again (the crew's, or a tank's: arrive): capture the flag burns it out. Returns whether it was a wreck. */
+  hitWreck(i: number): boolean {
+    const u = this.units[i];
+    if (!u || !this.isWreck(u)) return false;
+    u.hitAgain = true;
+    return true;
+  }
+
+  /** Wreck `i` burns out: gone from the fight, its remains capture the flag's to draw (docs/ctf.md, "Wrecks"). */
+  burnOut(i: number): void {
+    const u = this.units[i];
+    if (!u || !this.isWreck(u)) return;
+    u.present = false;
+    u.hitAgain = false;
+    this.version++;
   }
 
   /** Put tank `i` at (x, z) facing `heading`, halted (shortcuts and tests). */
@@ -1080,6 +1110,8 @@ export class AiFight {
       if (!shot || this.time < a.at) continue;
       a.shot = null;
       const t = this.units[shot.at];
+      // A wreck hit again burns out (capture the flag; FightSetup.wreckShots).
+      if (t && shot.hit && this.wreckShots && this.isWreck(t)) t.hitAgain = true;
       if (!t?.present || !t.alive) continue;
       // A shell landing near it from someone it hasn't spotted: it backs off from the flash.
       if (t.ai && this.spotted[t.id * MAX_UNITS + shot.by] < 1) {
@@ -1429,9 +1461,12 @@ export class AiFight {
     } else if (sees) {
       u.blind = 0;
     }
-    // The turret: on its target, else on a flash it is wary of, else scanning either side of its way.
+    // With no enemy to fight, a wreck in its way to shoot (capture the flag: hit again, it burns out).
+    const wreck = u.tracking || !this.wreckShots || u.gun ? -1 : this.wreckAhead(u);
+    // The turret: on its target, else on a wreck in its way, else on a flash it is wary of, else scanning either side of its way.
     let want: number;
     if (u.target >= 0) want = wrapAngle(this.targetHeading(u) - u.heading);
+    else if (wreck >= 0) want = wrapAngle(headingTo(u.x, u.z, this.units[wreck].x, this.units[wreck].z) - u.heading);
     else if (u.wary > 0) want = wrapAngle(headingTo(u.x, u.z, u.alarmX, u.alarmZ) - u.heading);
     else {
       const ahead = u.intent === HALT && !Number.isNaN(u.face) ? wrapAngle(u.face - u.heading) : 0;
@@ -1440,7 +1475,15 @@ export class AiFight {
     const off = wrapAngle(want - u.turret);
     const step = ALLY.turretRate * dt;
     u.turret = wrapAngle(u.turret + Math.max(-step, Math.min(step, off)));
-    if (!u.tracking) return;
+    if (!u.tracking) {
+      // Loading meanwhile (taking a target lays afresh, layFirst).
+      u.ready = Math.max(0, u.ready - dt);
+      if (wreck < 0) return;
+      if (ctx.hold || u.ready > 0 || Math.abs(off) > ALLY.laid) return;
+      out.push(this.fire(u, this.units[wreck]));
+      u.ready = spec.reload * react;
+      return;
+    }
     u.ready -= dt;
     // A carrier fires on the move, at what is close.
     const moving = Math.abs(u.speed) > 0.5;
@@ -1457,9 +1500,12 @@ export class AiFight {
    */
   fire(u: AiTank, t: AiTank): FightShot {
     const crew = !t.ai;
+    const wreck = this.isWreck(t);
     // A gun shows only its shield and carriage: aimed at as a small target seen whole, turned to the shooter.
     const view = t.gun ? 'full' : VIEWS[this.view[u.id * MAX_UNITS + t.id]] === 'turret' ? 'turret' : 'full';
-    const aim = (u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim) * movingAim(u.speed);
+    // A wreck in its way is close, big and still: laid on as from a halt, even on the move.
+    const moving = wreck ? 0 : u.speed;
+    const aim = (u.team === 0 ? SKILL[this.tuning.skill].aim : this.tuning.aim) * movingAim(moving);
     const tt = this.target;
     tt.x = t.x;
     tt.z = t.z;
@@ -1474,11 +1520,11 @@ export class AiFight {
       u.z - Math.cos(h) * ahead,
     ];
     const box = t.gun ? AI_GUN.box : crew ? this.tuning.box : 1;
-    const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, firingShots(u.shots, u.speed), this.random, { aim, view, box });
+    const shot = fallOfShot(u.id, from, u.gun ? ENEMY_GUN : AI_SPEC, tt, firingShots(u.shots, moving), this.random, { aim, view, box });
     let result: FightShot['result'] = 'miss';
     let damage: DamageHit | undefined;
-    if (shot.hit && t.gun) {
-      // A shell on a gun's shield or carriage puts it out of action.
+    if (shot.hit && (t.gun || wreck)) {
+      // A shell on a gun's shield or carriage puts it out of action; on a wreck, it burns out.
       result = 'out';
     } else if (shot.hit) {
       const p = this.pose;
@@ -1614,6 +1660,33 @@ export class AiFight {
    */
   private shoveAlong(o: Readonly<AiTank>): boolean {
     return this.isWreck(o) && onBridgeWay(o.x, o.z, BRIDGE_SHOVE);
+  }
+
+  /**
+   * A wreck in tank `u`'s way to shoot: the nearest not yet hit again within
+   * WRECK_SHOOT m ahead, its middle within WRECK_CLEAR of the tank's line,
+   * with nothing of the map between; its id, or -1. Driving on, not halted.
+   */
+  private wreckAhead(u: Readonly<AiTank>): number {
+    if (u.intent === HALT || u.speed < 0) return -1;
+    const fx = -Math.sin(u.heading);
+    const fz = -Math.cos(u.heading);
+    let best = -1;
+    let bestAlong: number = WRECK_SHOOT;
+    for (let i = 0; i < MAX_FIGHT; i++) {
+      const o = this.units[i];
+      if (o === u || o.hitAgain || !this.isWreck(o)) continue;
+      const dx = o.x - u.x;
+      const dz = o.z - u.z;
+      const along = dx * fx + dz * fz;
+      if (along <= 0 || along >= bestAlong || Math.abs(dx * fz - dz * fx) > WRECK_CLEAR) continue;
+      best = i;
+      bestAlong = along;
+    }
+    // Nothing of the map (a house, a wall) between: its way there is clear.
+    for (let d = WRECK_STEP; best >= 0 && d < bestAlong - WRECK_CLEAR; d += WRECK_STEP)
+      if (allyBlocked(u.x + fx * d, u.z + fz * d)) return -1;
+    return best;
   }
 
   /** Whether `o` is a wrecked AI tank (the crew's tank's own wreck is the crew's, and a gun is dug in). */

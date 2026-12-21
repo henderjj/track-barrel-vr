@@ -8,7 +8,7 @@ import { ALLY_MUZZLE, ALLY_TURRET_RING, createAllyTankMeshes } from '../scene-as
 import { createEnemyTankMeshes, TANK_MUZZLE, TURRET_RING } from '../scene-assets/enemy-tank.scene-asset.js';
 import { createBurst, createMuzzleFlash, createTracer } from '../scene-assets/loading.scene-asset.js';
 import { createTankRemainsMeshes } from '../scene-assets/tank-remains.scene-asset.js';
-import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, type HitFace, type Vec3 } from '../sim/ballistics.js';
+import { AI_TANK_TARGETS, AI_TARGET_FIRST, AI_TARGETS, AI_WRECK_TARGETS, type HitFace, type Vec3 } from '../sim/ballistics.js';
 import { crewLog } from '../sim/crew-board.js';
 import { enemyName, GUN_SHIELD, type SightCheck } from '../sim/enemy-guns.js';
 import { ENEMY_TANK } from '../sim/enemy-tanks.js';
@@ -431,6 +431,10 @@ interface UnitsDebug {
   fightFire(by: number, at: number): void;
   /** Host: tank `v` has tank `t` spotted already. */
   fightSpot(v: number, t: number): void;
+  /** Host: AI tank `id` put at (x, z) facing `heading`, halted, and knocked out if `out` (a wreck to shoot, docs/ctf.md "Wrecks"). */
+  fightPlace(id: number, x: number, z: number, heading: number, out: boolean): void;
+  /** The crew's shell target for AI tank `id`'s wreck (FiringSystem's aimAt), and whether its face is on now. */
+  wreckTarget(id: number): { target: number; off: boolean };
   /** The fight's shots this page has seen, oldest first. */
   fightShots(): FightShot[];
 }
@@ -477,8 +481,8 @@ export class UnitsSystem extends createSystem({}) {
     clear: (a, b) => !smokeBlocks(smokeClouds(), smokeNow(), a as Vec3, b as Vec3),
     hold: false,
   };
-  /** The crew's shells the host decided hit an AI enemy: knocked out when they get there. */
-  private pendingKills: { id: number; at: number }[] = [];
+  /** The crew's shells the host decided hit an AI enemy (knocked out) or a wreck (burnt out, capture the flag) when they get there. */
+  private pendingKills: { id: number; at: number; wreck: boolean }[] = [];
   /** Enemies that have fired on the crew's tank (the board says so the first time). */
   private firedOnUs = new Uint8Array(MAX_UNITS);
   private skirmishV = -1;
@@ -689,10 +693,13 @@ export class UnitsSystem extends createSystem({}) {
       if (!netLink.isHost || !this.skirmish.fight.on) return;
       this.skirmish.fight.crewFired();
       const k = target - AI_TARGET_FIRST;
-      if (k >= 0 && k < AI_TANK_TARGETS) this.pendingKills.push({ id: MAX_SIDE + k, at: this.time + flight });
+      if (k >= 0 && k < AI_TANK_TARGETS) this.pendingKills.push({ id: MAX_SIDE + k, at: this.time + flight, wreck: false });
       // Their guns (F5.22): team 1's, after team 0's.
       else if (k >= AI_TANK_TARGETS && k < AI_TARGETS)
-        this.pendingKills.push({ id: GUN_FIRST + MAX_GUNS + (k - AI_TANK_TARGETS), at: this.time + flight });
+        this.pendingKills.push({ id: GUN_FIRST + MAX_GUNS + (k - AI_TANK_TARGETS), at: this.time + flight, wreck: false });
+      // A wreck, either side's (capture the flag): hit again, it burns out (docs/ctf.md, "Wrecks").
+      else if (k >= AI_TARGETS && k < AI_TARGETS + AI_WRECK_TARGETS)
+        this.pendingKills.push({ id: k - AI_TARGETS, at: this.time + flight, wreck: true });
     };
     decidedListeners.add(onDecided);
     // An enemy's shot at the crew: its flash gives it away to the allies, and it reloads before firing at one (host).
@@ -820,6 +827,13 @@ export class UnitsSystem extends createSystem({}) {
       fightSpot: (v, t) => {
         if (netLink.isHost) self.skirmish.fight.spotNow(v, t);
       },
+      fightPlace: (id, x, z, heading, out) => {
+        const f = self.skirmish.fight;
+        if (!netLink.isHost || !f.on) return;
+        f.place(id, x, z, heading);
+        if (out) f.kill(id, -1);
+      },
+      wreckTarget: (id) => ({ target: AI_TARGET_FIRST + AI_TARGETS + id, off: self.wreckOff[id] !== 0 }),
       fightShots: () => self.fightSeen.map((s) => ({ ...s, from: [...s.from] as Vec3, to: [...s.to] as Vec3 })),
       startSkirmish: (size, contact) => startSkirmish(size, contact),
       stopSkirmish: () => stopSkirmish(),
@@ -828,6 +842,8 @@ export class UnitsSystem extends createSystem({}) {
 
   /** The faces' state for the hook: off, and where (each AI enemy's). */
   private readonly faceOff = new Uint8Array(MAX_SIDE).fill(1);
+  /** Each AI tank's wreck's face for the crew's shells (capture the flag): 1 while it has none. */
+  private readonly wreckOff = new Uint8Array(AI_WRECK_TARGETS).fill(1);
   private readonly faceX = new Float64Array(MAX_SIDE);
   private readonly faceZ = new Float64Array(MAX_SIDE);
 
@@ -1203,7 +1219,8 @@ export class UnitsSystem extends createSystem({}) {
       const p = this.pendingKills[k];
       if (this.time < p.at) continue;
       this.pendingKills.splice(k, 1);
-      fight.kill(p.id, 0);
+      if (p.wreck) fight.hitWreck(p.id);
+      else fight.kill(p.id, 0);
     }
     const ctf = this.ctf;
     if ((!sk.on && !ctf.on) || paused) return;
@@ -1360,6 +1377,9 @@ export class UnitsSystem extends createSystem({}) {
     const on = netLink.isHost ? this.troop.on || this.skirmish.fight.on : this.shown.on || this.shownFight.on;
     const count = on ? this.drawnCount : 0;
     for (let k = 0; k < MAX_SIDE; k++) this.faceOff[k] = 1;
+    this.wreckOff.fill(1);
+    // Capture the flag's wrecks can be shot again, to burn them out (docs/ctf.md, "Wrecks").
+    const shootWrecks = on && this.shownCtf.phase === 'on';
     for (let k = 0; k < count; k++) {
       if (!this.drawnHere[k]) {
         this.flashes[k].visible = false;
@@ -1383,6 +1403,7 @@ export class UnitsSystem extends createSystem({}) {
         if (enemy) this.enemyWrecks.setMatrixAt(enemyWrecks++, this.matrix);
         else this.wrecks.setMatrixAt(wrecks++, this.matrix);
         this.flashes[k].visible = false;
+        if (shootWrecks && k < AI_WRECK_TARGETS) this.wreckFace(k, x, z, tank.x, tank.z);
         continue;
       }
       this.turn.makeRotationY(this.drawnTurret[k]);
@@ -1416,6 +1437,7 @@ export class UnitsSystem extends createSystem({}) {
     }
     for (let k = count; k < MAX_FIGHT; k++) this.flashes[k].visible = false;
     for (let k = 0; k < MAX_SIDE; k++) setFaceOff(AI_TARGET_FIRST + k, this.faceOff[k] === 1);
+    for (let k = 0; k < AI_WRECK_TARGETS; k++) setFaceOff(AI_TARGET_FIRST + AI_TARGETS + k, this.wreckOff[k] === 1);
     this.gunFaces();
     // Capture the flag's remains: each replaced tank's, where it was knocked out, tilted to the ground (docs/ctf.md, "Wrecks").
     let remains = 0;
@@ -1508,6 +1530,26 @@ export class UnitsSystem extends createSystem({}) {
     this.faceOff[k] = 0;
     this.faceX[k] = x;
     this.faceZ[k] = z;
+  }
+
+  /**
+   * AI tank `id`'s wreck's face for the crew's shells (capture the flag): its
+   * silhouette from the crew's tank at (cx, cz), as enemyFace (either side's
+   * wreck is about an enemy tank's size).
+   */
+  private wreckFace(id: number, x: number, z: number, cx: number, cz: number): void {
+    const f = this.face;
+    const yaw = Math.atan2(cx - x, cz - z);
+    const h = this.drawnHeading[id];
+    const rel = yaw - Math.atan2(-Math.sin(h), -Math.cos(h));
+    f.x = wrapTile(x);
+    f.z = wrapTile(z);
+    f.y = driveHeight(x, z) + ENEMY_TANK.height / 2;
+    f.halfWidth = 0.5 * (Math.abs(Math.cos(rel)) * ENEMY_TANK.width + Math.abs(Math.sin(rel)) * ENEMY_TANK.length);
+    f.halfHeight = ENEMY_TANK.height / 2;
+    f.yaw = yaw;
+    setFacePose(AI_TARGET_FIRST + AI_TARGETS + id, f);
+    this.wreckOff[id] = 0;
   }
 
   /** How much bigger a burst is drawn so it still shows far away. */

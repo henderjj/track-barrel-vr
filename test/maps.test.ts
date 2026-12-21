@@ -10,7 +10,7 @@ import { type BufferGeometry, Mesh } from '@iwsdk/core';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTerrain } from '../src/scene-assets/terrain.scene-asset.js';
 import { parseSettings } from '../src/settings.js';
-import { AI_TARGETS, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
+import { AI_TARGETS, AI_WRECK_TARGETS, COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST, TARGET_NAMES, targetFaces } from '../src/sim/ballistics.js';
 import { COLUMN_LENGTH, COLUMN_ROUTE } from '../src/sim/column.js';
 import { ROUTE } from '../src/sim/crew-bot.js';
 import { ENEMY_COUNT, ENEMY_GUNS, FIRST_COLUMN, FIRST_HILL, FIRST_TANK } from '../src/sim/enemy-guns.js';
@@ -215,8 +215,8 @@ describe('switching the active map', () => {
     expect([FIRST_TANK, FIRST_COLUMN, FIRST_HILL, ENEMY_COUNT]).toEqual([1, 1, 5, 5]);
     expect(COURSE_TARGET_FIRST).toBe(1);
     expect(ENEMY_TARGET_FIRST).toBe(1);
-    expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT + AI_TARGETS);
-    // Then the AI fight's enemy tanks (F5.20) and guns (F5.22), on every map.
+    expect(targetFaces()).toHaveLength(1 + ENEMY_COUNT + AI_TARGETS + AI_WRECK_TARGETS);
+    // Then the AI fight's enemy tanks (F5.20), guns (F5.22) and wrecks, on every map.
     expect(TARGET_NAMES).toEqual([
       'the 150 m tank',
       'gun X',
@@ -231,6 +231,8 @@ describe('switching the active map', () => {
       'tank E',
       'their gun 1',
       'their gun 2',
+      // Then each AI tank's wreck (capture the flag: shot again, it burns out).
+      ...Array.from({ length: AI_WRECK_TARGETS }, () => 'a wreck'),
     ]);
   });
 

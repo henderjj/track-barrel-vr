@@ -151,8 +151,8 @@ export const CTF = {
   ring: 12.5,
   /** Halted: slower than this, m/s. */
   halted: 0.5,
-  /** Taking a flag from its mast: halted in the ring this long, s. */
-  takeFor: 5,
+  /** Taking a flag from its mast: halted in the ring this long, s (John, 21 December 2026: was 5 s, before tanks were solid). */
+  takeFor: 3,
   /** A dropped flag: within this of it, m, halted this long, s, returns it (its own side) or picks it up (the other). */
   reach: 15,
   pickFor: 3,
@@ -167,6 +167,12 @@ export const CTF = {
   fadeFor: 1.5,
   /** An AI tank's replacement drives out after this, s (reinforcements on). */
   reinforce: 90,
+  /**
+   * An AI tank's wreck burns out to its remains (or is cleared, remains off)
+   * this long after it is knocked out, s, or at once when a shell hits it
+   * again, so wrecks don't block the way for long (John, 21 December 2026).
+   */
+  burnOut: 30,
   /**
    * The spawns (docs/ctf-spawns.md): a spawn with an enemy tank within
    * `clear` m isn't used for a replacement; its slots are `gap` m apart in
@@ -520,6 +526,7 @@ export class CaptureTheFlag {
       tuning: ctfTuning(this.settings.difficulty, opts.tuning),
       guns,
       personas: opts.personas ?? [styleMix(this.settings.style, sizes[0]), styleMix(this.settings.style, sizes[1])],
+      wreckShots: true,
     });
     this.fight.stance[0] = 'ctf';
     this.fight.stance[1] = 'ctf';
@@ -619,7 +626,8 @@ export class CaptureTheFlag {
     const f = this.fight;
     for (let i = 0; i < MAX_FIGHT; i++) {
       const u = f.units[i];
-      if (!u.present) continue;
+      // A burnt-out wreck (not there) still waits for its replacement.
+      if (!u.present && (!u.ai || this.down[i] < 0)) continue;
       if (!u.ai) {
         this.crewLoss(i, u, dt);
         continue;
@@ -636,11 +644,17 @@ export class CaptureTheFlag {
         continue;
       }
       this.down[i] += dt;
+      // The wreck burns out to its remains, after a while or hit again (docs/ctf.md, "Wrecks").
+      if (u.present && (this.down[i] >= CTF.burnOut || u.hitAgain)) {
+        this.wreck(u.x, u.z, u.heading, u.team);
+        f.burnOut(i);
+        this.version++;
+      }
       if (this.settings.reinforce && this.down[i] >= CTF.reinforce) {
         const s = this.spawnFor(i, u.team, u.slot);
         if (!s) continue;
         const p = this.slotAt(s, i);
-        this.wreck(u.x, u.z, u.heading, u.team);
+        if (u.present) this.wreck(u.x, u.z, u.heading, u.team);
         f.revive(i, p[0], p[1], s.heading);
         this.stats.reinforced[u.team]++;
         this.down[i] = -1;

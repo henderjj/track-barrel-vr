@@ -7,7 +7,7 @@
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { action, condition, FAILURE, RUNNING, selector, sequence, SUCCESS, type TreeContext, when } from '../src/sim/behaviour-tree.js';
-import { AI_TANK_TARGETS, AI_TARGETS } from '../src/sim/ballistics.js';
+import { AI_TANK_TARGETS, AI_TARGETS, AI_WRECK_TARGETS } from '../src/sim/ballistics.js';
 import { driveHeight, waterDepth } from '../src/sim/course.js';
 import { useMap } from '../src/sim/maps/active-map.js';
 import { DEFAULT_MAP } from '../src/sim/maps/map-list.js';
@@ -481,9 +481,10 @@ describe("an AI fight's work caps and the crew's place in it (F5.20)", () => {
     expect(f.units[0].kills).toBe(1);
   });
 
-  it("has a shell face for each of team 1's tanks among the crew's targets, and (F5.22) each of its guns", () => {
+  it("has a shell face for each of team 1's tanks among the crew's targets, (F5.22) each of its guns, and each tank's wreck", () => {
     expect(AI_TANK_TARGETS).toBe(MAX_SIDE);
     expect(AI_TARGETS).toBe(MAX_SIDE + MAX_GUNS);
+    expect(AI_WRECK_TARGETS).toBe(MAX_FIGHT);
   });
 
   it('shares its roster and its shots, and reads back what it sent', () => {

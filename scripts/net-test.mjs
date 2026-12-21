@@ -895,7 +895,9 @@ async function driveChecks(host, guest, label) {
         ? { hd, gd, hg, gg }
         : null;
     },
-    5000,
+    // The follower eases at most 0.1 s a frame: at CI's 1-2 s software frames 5 s was two or three frames, short of
+    // the 0.5° (it failed that way on several PRs on 2026-12-21, stopped at 58.9° and 59.85° of 60°).
+    20000,
   ).catch(() => null);
   check(
     `Each page draws the other seat's periscope turned where its owner turned it (${label})`,

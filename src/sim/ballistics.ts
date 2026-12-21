@@ -633,8 +633,15 @@ export function targetFaces(): HitFace[] {
 export const AI_TANK_TARGETS = 5;
 export const AI_GUN_TARGETS = 2;
 export const AI_TARGETS = AI_TANK_TARGETS + AI_GUN_TARGETS;
+/**
+ * Then one face for each AI tank's wreck, either side's, by its id in the
+ * fight (tank-ai.ts MAX_FIGHT): in capture the flag a shell that hits a
+ * wreck again burns it out to its remains (docs/ctf.md, "Wrecks"). Any
+ * direct hit counts, neither soft nor armoured.
+ */
+export const AI_WRECK_TARGETS = 10;
 function aiTankFaces(): HitFace[] {
-  return Array.from({ length: AI_TARGETS }, () => ({ x: 0, y: -100, z: 0, halfWidth: 1, halfHeight: 1, yaw: 0 }));
+  return Array.from({ length: AI_TARGETS + AI_WRECK_TARGETS }, () => ({ x: 0, y: -100, z: 0, halfWidth: 1, halfHeight: 1, yaw: 0 }));
 }
 
 /** Which of targetFaces() are soft, an anti-tank gun's board, an enemy gun or a column's lorry (F5.10): an HE burst within its blast counts on it (F3.1). */
@@ -644,6 +651,7 @@ export function softTargets(): boolean[] {
     ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => i < FIRST_TANK || !isTank(i)),
     ...Array.from({ length: AI_TARGETS }, (_, k) => k >= AI_TANK_TARGETS),
+    ...Array.from({ length: AI_WRECK_TARGETS }, () => false),
   ];
 }
 
@@ -654,6 +662,7 @@ export function armouredTargets(): boolean[] {
     ...(hasCourse ? COURSE_TARGETS.map(() => false) : []),
     ...Array.from({ length: ENEMY_COUNT }, (_, i) => isTank(i)),
     ...Array.from({ length: AI_TARGETS }, (_, k) => k < AI_TANK_TARGETS),
+    ...Array.from({ length: AI_WRECK_TARGETS }, () => false),
   ];
 }
 
@@ -684,6 +693,7 @@ function listTargets(map: MapDef): void {
     ...Array.from({ length: AI_TARGETS }, (_, k) =>
       k < AI_TANK_TARGETS ? `tank ${String.fromCharCode(65 + k)}` : `their gun ${k - AI_TANK_TARGETS + 1}`,
     ),
+    ...Array.from({ length: AI_WRECK_TARGETS }, () => 'a wreck'),
   ];
 }
 listTargets(activeMap());

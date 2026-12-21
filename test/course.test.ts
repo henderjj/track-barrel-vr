@@ -17,6 +17,7 @@ import {
   hullToWorld,
   TARGET_NAMES,
   AI_TARGETS,
+  AI_WRECK_TARGETS,
   targetFaces,
 } from '../src/sim/ballistics.js';
 import {
@@ -356,7 +357,7 @@ describe('biathlon course (F5.3a)', () => {
       setLineRanges(ranges);
       const faces = targetFaces();
       // Then the enemy guns (F3.2), off until their battery starts.
-      expect(faces.length).toBe(RANGE_TARGETS.length + COURSE_TARGETS.length + ENEMY_COUNT + AI_TARGETS);
+      expect(faces.length).toBe(RANGE_TARGETS.length + COURSE_TARGETS.length + ENEMY_COUNT + AI_TARGETS + AI_WRECK_TARGETS);
       expect(TARGET_NAMES.length).toBe(faces.length);
       COURSE_TARGETS.forEach((t, j) => {
         const [x, z, heading] = boxSpot(t.line);
