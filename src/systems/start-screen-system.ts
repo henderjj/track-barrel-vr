@@ -102,6 +102,7 @@ export const HQ_CALLS: readonly CrewCall[] = [
   'advance',
   'halt',
   'reverse',
+  'as-you-were',
   'left',
   'right',
   'route',

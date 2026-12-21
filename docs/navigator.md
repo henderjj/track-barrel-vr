@@ -4,7 +4,7 @@ The last of the commander's tasks for the gunner (John, 2026-11-21): "with the c
 
 Source files:
 - [`src/sim/navigator.ts`](../src/sim/navigator.ts) has the words (bearing, distance, turn).
-- [`src/sim/nav-path.ts`](../src/sim/nav-path.ts) has the crewmate driver's way across country.
+- [`src/sim/nav-path.ts`](../src/sim/nav-path.ts) has the crewmate driver's way across country; on a map with a road graph (Two Farms) the way goes by the graph instead, as an AI tank's does, so farmyards and fords are reached ([ai-driver-jobs.md](ai-driver-jobs.md)).
 - [`src/sim/map-case.ts`](../src/sim/map-case.ts) has `sheetToWorld`, which turns a point on the map's window into the ground.
 - [`src/systems/navigator-system.ts`](../src/systems/navigator-system.ts) gives and hears the orders.
 - [`src/systems/map-case-system.ts`](../src/systems/map-case-system.ts) takes the touch and pencils the spot.
