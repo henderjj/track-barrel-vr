@@ -1,9 +1,19 @@
-import { createSystem, DirectionalLight, IBLGradient, type InstancedMesh, Matrix4, type Object3D, Vector3 } from '@iwsdk/core';
+import {
+  createSystem,
+  DirectionalLight,
+  IBLGradient,
+  type InstancedMesh,
+  Matrix4,
+  type MeshBasicMaterial,
+  type Object3D,
+  Vector3,
+} from '@iwsdk/core';
 import { onSettingChange } from '../live-settings.js';
 import { createBlobShadows } from '../scene-assets/blob-shadows.js';
 import { settings } from '../settings.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { BLOB, BLOB_FOOTPRINTS, type BlobKind, blobAway, blobScale, type SunLook } from '../sim/sun.js';
+import { lookNow, weatherSpec } from '../sim/weather.js';
 
 /** A thing on the ground that lies on a blob shadow: one mesh, or every drawn instance of an instanced one. */
 interface Caster {
@@ -112,7 +122,9 @@ export class SunSystem extends createSystem({}) {
 
   update(): void {
     // A new map's sun, the setting, or the level (loaded after init, its sky's strength from the scene file).
-    if (this.look !== activeMap().look.sun || this.sunOn !== settings.sun || this.level !== this.world.activeLevel.peek()) this.applyLook();
+    // The weather's sun or moon (F5.11) is a look of its own.
+    if (this.look !== lookNow(activeMap()).sun || this.sunOn !== settings.sun || this.level !== this.world.activeLevel.peek())
+      this.applyLook();
     // The sun stays put in the sky as the ground turns round the tank: its place turns with the ground.
     if (this.ground) this.light.position.copy(this.from).applyQuaternion(this.ground.quaternion);
     this.layBlobs();
@@ -120,7 +132,7 @@ export class SunSystem extends createSystem({}) {
 
   /** The active map's sun, or none with the setting off; the sky's light beside it. */
   private applyLook(): void {
-    const look = activeMap().look.sun;
+    const look = lookNow(activeMap()).sun;
     this.look = look;
     this.sunOn = settings.sun;
     // 100 m up its line, in the ground's frame; only the direction counts.
@@ -128,6 +140,8 @@ export class SunSystem extends createSystem({}) {
     this.light.position.copy(this.from);
     this.light.color.setHex(look.color);
     this.light.intensity = this.sunOn ? look.intensity : 0;
+    // Faint shadows under a grey sky, none to speak of in fog (F5.11): the material's opacity scales the blobs' darkness.
+    (this.blobs.material as MeshBasicMaterial).opacity = weatherSpec().shadow;
     const sky = this.sunOn ? look.sky : 1;
     const level = this.world.activeLevel.peek();
     this.level = level;
@@ -145,7 +159,7 @@ export class SunSystem extends createSystem({}) {
       this.blobs.count = 0;
       return;
     }
-    blobAway(activeMap().look.sun.from, this.away);
+    blobAway(lookNow(activeMap()).sun.from, this.away);
     let n = 0;
     // The crew's tank sits at the origin: in the ground's frame it is where the ground's inverse puts it.
     this.own.compose(ground.position, ground.quaternion, this.scale.set(1, 1, 1)).invert();

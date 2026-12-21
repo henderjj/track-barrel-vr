@@ -15,6 +15,7 @@
 import { ENEMY_COUNT, groupOf, isTank } from './enemy-guns.js';
 import { FIELD_MAP } from './field-map.js';
 import { TILE } from './terrain.js';
+import { seeRange } from './weather.js';
 
 /** What a mark is drawn as: the map's symbols for an anti-tank gun, a tank and a lorry. */
 export type MarkKind = 'gun' | 'tank' | 'lorry';
@@ -85,13 +86,13 @@ export function createViewer(): Viewer {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, halfX: 0, halfY: 0 };
 }
 
-/** Whether the point (x, y, z) is in the viewer's field and within MAX_SEE_RANGE (the line to it not checked). */
+/** Whether the point (x, y, z) is in the viewer's field and within MAX_SEE_RANGE, or what the weather lets the eye make out (F5.11) (the line to it not checked). */
 export function inField(v: Readonly<Viewer>, x: number, y: number, z: number): boolean {
   const dx = x - v.x;
   const dy = y - v.y;
   const dz = z - v.z;
   const flat = Math.hypot(dx, dz);
-  if (flat < 1 || flat > MAX_SEE_RANGE) return false;
+  if (flat < 1 || flat > seeRange(MAX_SEE_RANGE)) return false;
   // Its bearing round from the way the viewer looks, positive left, within (−π, π].
   const bearing = Math.atan2(-dx, -dz);
   let across = bearing - v.yaw;

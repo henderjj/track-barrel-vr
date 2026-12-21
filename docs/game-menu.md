@@ -13,7 +13,7 @@ HQ stands 1.4 m in front of the player as VR starts, 0.2 m below the eyes. It is
   - Missions: Capture the flag, Escort a convoy, Ambush a column, Hold the hill.
   - Battle: Advance to contact, Advance with a troop, Skirmish.
   - Range & biathlon: Range run, Biathlon race, Biathlon course, Driving drills.
-- **A briefing**: the orders typed out, the map, at most four rows of choices, each with a line under it saying in plain words what the choice in effect does (John, 2026-12-21), both seats, and **MOUNT UP**.
+- **A briefing**: the orders typed out, the map, at most five rows of choices, each with a line under it saying in plain words what the choice in effect does (John, 2026-12-21), the last always the Weather ([weather.md](weather.md)), both seats, and **MOUNT UP**.
   - Capture the flag: Style, Tanks a side, Length.
   - Advance with a troop: Allies' skill.
   - Skirmish: Tanks a side.

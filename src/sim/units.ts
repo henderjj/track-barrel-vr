@@ -45,6 +45,7 @@ import {
   shotSpread,
   sizeOf,
   specOf,
+  TANK_SILHOUETTE,
   type EnemySpec,
   type TankTarget,
 } from './enemy-guns.js';
@@ -58,6 +59,7 @@ import { ENEMY_TANK, type RoutePose } from './enemy-tanks.js';
 import { obstacleDistance, OBSTACLES } from './terrain.js';
 import { AI_HULL, CREW_HULL, type Hull2, moveBlocked } from './tank-contact.js';
 import { wrapAngle } from './turret.js';
+import { seeRange } from './weather.js';
 
 /** Which side a unit fights on. The crew's tank is always on the allies' side. */
 export type Side = 'ally' | 'enemy';
@@ -541,7 +543,8 @@ export class Troop {
     }
     gunNear(e, u.x, u.z, this.at, g.d, g.off);
     const range = Math.hypot(this.at[0] - u.x, this.at[1] - u.z);
-    if (range > ALLY.spotRange) {
+    // No further than the weather lets it see, or an enemy's flash carries (F5.11).
+    if (range > seeRange(ALLY.spotRange, this.foeFiredAgo[e] < SPOTTING.firedFor)) {
       this.allyView[i] = 0;
       return 0;
     }
@@ -578,11 +581,11 @@ export class Troop {
       return 0;
     }
     gunNear(e, u.x, u.z, this.at, g.d, g.off);
-    if (Math.hypot(this.at[0] - u.x, this.at[1] - u.z) > specOf(e).spotRange) {
+    if (Math.hypot(this.at[0] - u.x, this.at[1] - u.z) > seeRange(specOf(e).spotRange, u.firedAgo < SPOTTING.firedFor)) {
       this.foeView[i] = 0;
       return 0;
     }
-    const view = ctx.battery.viewOf(e, this.asTarget(u), ctx.clear);
+    const view = ctx.battery.viewOf(e, this.asTarget(u), ctx.clear, TANK_SILHOUETTE.height, u.firedAgo < SPOTTING.firedFor);
     this.foeView[i] = view === 'full' ? VIEW_FULL : view === 'turret' ? VIEW_TURRET : VIEW_NONE;
     return 2;
   }

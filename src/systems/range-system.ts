@@ -18,6 +18,7 @@ import { placeTank } from './drive-system.js';
 import { ride } from './ride-system.js';
 import { TRAINING } from '../sim/maps/training.js';
 import { needMap } from './map-need.js';
+import { onWeatherChange } from '../sim/weather.js';
 
 let active: RangeSystem | null = null;
 
@@ -83,11 +84,9 @@ export class RangeSystem extends createSystem({}) {
         if (key === 'fog') this.applyFog();
       }),
       // Each map's own fog (F5.13): range.ts has taken it from the new map first.
-      onMapChange(() => {
-        this.fog.color.set(FOG.color);
-        this.fog.near = FOG.near;
-        this.fog.far = FOG.far;
-      }),
+      onMapChange(() => this.followFog()),
+      // The weather's (F5.11, docs/weather.md): range.ts has taken it first.
+      onWeatherChange(() => this.followFog()),
       () => {
         if (active === this) active = null;
         if (this.scene.fog === this.fog) this.scene.fog = null;
@@ -118,6 +117,13 @@ export class RangeSystem extends createSystem({}) {
     // The ride borrows the scene's fog; put the range's back when it stops.
     if (this.wasRiding && !ride.active) this.applyFog();
     this.wasRiding = ride.active;
+  }
+
+  /** The fog object to range.ts's FOG (the map's, in the weather in effect). */
+  private followFog(): void {
+    this.fog.color.set(FOG.color);
+    this.fog.near = FOG.near;
+    this.fog.far = FOG.far;
   }
 
   /** The fog as the menu has it, unless the ride has borrowed the scene. */

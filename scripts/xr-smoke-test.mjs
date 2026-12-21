@@ -2851,6 +2851,54 @@ async function theTestRange() {
     }),
   );
 
+  // The weather (docs/weather.md): clear at the start; Dev menu → Practice → Weather → Night closes the fog in, puts the
+  // moon up, dims the cabin's daylight and lights the reticle; Clear puts it all back.
+  const weather = () =>
+    evalInApp(
+      '({ w: window.__weather.state(), fog: window.__range.fog(), sun: window.__sun.state(), cabin: window.__interior.state().look })',
+    );
+  const dayFirst = weather();
+  await menuClick('row-weather-5');
+  const night = await waitFor('night', () => (weather().w.now === 'night' && weather().sun.intensity < 1 ? weather() : null), 5000).catch(
+    () => weather(),
+  );
+  await sleep(400);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-night.png'], {});
+  await menuClick('row-weather-1');
+  const dayAgain = await waitFor(
+    'clear again',
+    () => (weather().w.now === 'clear' && weather().fog.far > 700 ? weather() : null),
+    5000,
+  ).catch(() => weather());
+  check(
+    "Dev menu → Practice → Weather → Night closes the fog in, puts a dim moon up, dims the cabin's daylight and lights the reticle; Clear puts the day back",
+    dayFirst.w.now === 'clear' &&
+      night.w.now === 'night' &&
+      night.fog.far < 300 &&
+      night.fog.limit < 250 &&
+      night.sun.intensity < dayFirst.sun.intensity &&
+      night.sun.sky < dayFirst.sun.sky &&
+      night.cabin.daylight < 0.2 &&
+      night.w.ink[0] > 0.5 &&
+      dayAgain.w.now === 'clear' &&
+      dayAgain.fog.far === dayFirst.fog.far &&
+      dayAgain.sun.intensity === dayFirst.sun.intensity &&
+      dayAgain.cabin.daylight === 1 &&
+      dayAgain.w.ink[0] < 0.05,
+    JSON.stringify({
+      first: { fog: dayFirst.fog.far, sun: dayFirst.sun.intensity },
+      night: {
+        fog: night.fog.far,
+        limit: night.fog.limit,
+        sun: night.sun.intensity,
+        sky: night.sun.sky,
+        daylight: night.cabin.daylight,
+        ink: night.w.ink,
+      },
+      again: { now: dayAgain.w.now, fog: dayAgain.fog.far, sun: dayAgain.sun.intensity, daylight: dayAgain.cabin.daylight },
+    }),
+  );
+
   // The cabin's look (docs/interior.md): the hatches start shut; open both from the menu, then shut them again.
   const interior = () => evalInApp('window.__interior.state()');
   const shutFirst = interior();

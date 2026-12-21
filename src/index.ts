@@ -7,6 +7,7 @@ import { settings } from './settings.js';
 import { useMap } from './sim/maps/active-map.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 import { MapSystem } from './systems/map-system.js';
+import { WeatherSystem } from './systems/weather-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
 import { CabinBakeSystem } from './systems/cabin-bake-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
@@ -92,6 +93,8 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   // Switching maps (F5.13): right after NetSystem, so a joining guest hears the map before any mode's word, and before
   // DriveSystem, which places the ground for the map the switch has just made active.
   world.registerSystem(MapSystem);
+  // The weather (F5.11): after the map, whose sky it retints.
+  world.registerSystem(WeatherSystem);
   // After NetSystem, which says who is host: the host drives the tank, a guest draws the host's. It moves the ground, not the cabin.
   world.registerSystem(DriveSystem);
   // Spike S2: before anything draws the hands on the moved rig. The seat system stands aside while it rides.

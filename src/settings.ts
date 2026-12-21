@@ -6,6 +6,7 @@ import { type GearboxMode, parseGearbox } from './sim/gearbox.js';
 import { type OpenHatches, parseHatches } from './sim/interior.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 import { MAP_NAVS, type MapNav } from './sim/navigator.js';
+import { parseWeatherPick, type WeatherPick } from './sim/weather.js';
 
 /**
  * Runtime settings, read once when the page loads: first the ones saved from
@@ -197,6 +198,17 @@ export interface Settings {
    * map's ground when it is chosen.
    */
   map: string;
+  /**
+   * The weather to start in (F5.11, docs/weather.md): `weather=night` and
+   * the like, for development, screenshots and the browser tests (never
+   * saved). Clear by default; HQ's briefings pick it for each game after that.
+   */
+  weather: WeatherPick;
+  /**
+   * Random parts of a game (F5.7, docs/weather.md): on by default; `random=0`
+   * turns them off for the tests, so a Random weather pick is Clear.
+   */
+  random: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -246,6 +258,8 @@ export const DEFAULT_SETTINGS: Settings = {
   scatter: true,
   brake: true,
   map: DEFAULT_MAP.id,
+  weather: 'clear',
+  random: true,
 };
 
 function num(params: URLSearchParams, key: string, fallback: number, min: number, max: number): number {
@@ -319,6 +333,8 @@ export function parseSettings(search: string): Settings {
     scatter: bool(params, 'scatter', d.scatter),
     brake: bool(params, 'brake', d.brake),
     map: mapById(params.get('map') ?? '')?.id ?? d.map,
+    weather: parseWeatherPick(params.get('weather'), d.weather),
+    random: bool(params, 'random', d.random),
   };
 }
 

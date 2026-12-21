@@ -513,6 +513,30 @@ async function sharedHq(a, b) {
     async () => (await Promise.all([host, guest].map(difficultyOf))).every((x) => x.difficulty === 'normal'),
     8000,
   ).catch(() => null);
+  // The Weather row (docs/weather.md), last on every briefing: the guest's Night goes through the host and lights on both.
+  const weatherOf = (p, row) =>
+    p.page.evaluate(
+      (r) => ({
+        ...window.__weather.state(),
+        night: window.__startScreen.selected(`hq-row-${r}-5`),
+        help: window.__startScreen.text(`hq-row-${r}-help`),
+      }),
+      row,
+    );
+  await guest.page.evaluate(() => window.__startScreen.click('hq-row-4-5'));
+  const nightPick = await waitFor(
+    'Night picked on both pages',
+    async () => {
+      const w = await Promise.all([host, guest].map((p) => weatherOf(p, 4)));
+      return w.every((x) => x.pick === 'night' && x.night && x.help.startsWith('Moonlight only') && x.now === 'clear') ? w : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    "The guest's Weather → Night on a briefing reaches the host and shows on both, the weather itself left till the game starts",
+    nightPick !== null,
+    JSON.stringify(nightPick ?? (await Promise.all([host, guest].map((p) => weatherOf(p, 4))))),
+  );
   await host.page.evaluate(() => {
     window.__startScreen.click('hq-back');
     window.__startScreen.click('hq-back');
@@ -520,8 +544,35 @@ async function sharedHq(a, b) {
   await both('home again', (s) => s.every((x) => x.page === 'home'));
   await guest.page.evaluate(() => window.__startScreen.click('hq-free'));
   await both("free drive's briefing", (s) => s.every((x) => x.page === 'brief' && x.game === 'free'));
+  // Free drive in fog: the guest picks it (row 1, under the map) and mounts up; the host draws it and both are in it.
+  await guest.page.evaluate(() => window.__startScreen.click('hq-row-1-3'));
+  await waitFor('Fog picked on the host', () => host.page.evaluate(() => window.__weather.state().pick === 'fog'), 8000).catch(() => null);
   await guest.page.evaluate(() => window.__startScreen.click('hq-go'));
   const gone = await both('HQ shut on both', (s) => s.every((x) => x.page === null && x.shared === null));
+  const inFog = await waitFor(
+    'both pages in fog',
+    async () => {
+      const w = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__weather.state())));
+      return w.every((x) => x.now === 'fog' && x.fog.far === w[0].fog.far && x.sightLimit < 200) ? w : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    'MOUNT UP puts the picked weather on for both: the host decides, the guest is told, and the fog closes in on both pages',
+    inFog !== null,
+    JSON.stringify(inFog ?? (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__weather.state()))))),
+  );
+  // Back to a clear day for the checks after.
+  await host.page.evaluate(() => {
+    window.__weather.pick('clear');
+    window.__weather.set('clear');
+  });
+  await waitFor(
+    'clear again on both',
+    async () =>
+      (await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__weather.state().now)))).every((w) => w === 'clear'),
+    8000,
+  ).catch(() => null);
   // These pages' Engine start is Running (`engine=running`): MOUNT UP finds the engine running again.
   const runningAgain = await waitFor(
     'the engine running after MOUNT UP',

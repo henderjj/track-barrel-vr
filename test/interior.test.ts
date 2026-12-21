@@ -109,7 +109,7 @@ describe('a Sherman-like front (docs/interior.md)', () => {
 describe('the interior lighting (docs/interior.md)', () => {
   const up = [0, 1, 0];
   /** The look the lighting was first tuned in: both hatches open, the ambient and the lamps as set in src/sim/interior.ts. */
-  const open: CabinLook = { driverHatch: true, gunnerHatch: true, ambient: 1, lamps: 1 };
+  const open: CabinLook = { driverHatch: true, gunnerHatch: true, ambient: 1, lamps: 1, daylight: 1 };
   const lit = (p: number[], n = up, yaw = 0) => {
     const c = interiorLight(p, n, yaw, v3(), open);
     return (c[0] + c[1] + c[2]) / 3;
@@ -170,7 +170,7 @@ describe('the interior lighting (docs/interior.md)', () => {
 
   it("shuts the hatches, dims or brightens the cabin and the lamps as the menu asks (John's headset check, 2026-10-30)", () => {
     const look = (hatches: string, ambient = 1, lamps = 1): CabinLook =>
-      lookFor(parseHatches(hatches), ambient, lamps, { driverHatch: true, gunnerHatch: true, ambient: 1, lamps: 1 });
+      lookFor(parseHatches(hatches), ambient, lamps, { driverHatch: true, gunnerHatch: true, ambient: 1, lamps: 1, daylight: 1 });
     const at = (p: number[], l: CabinLook, n = up) => {
       const c = interiorLight(p, n, 0, v3(), l);
       return (c[0] + c[1] + c[2]) / 3;
@@ -210,6 +210,7 @@ describe('the interior lighting (docs/interior.md)', () => {
       gunnerHatch: false,
       ambient: 0.5,
       lamps: 1,
+      daylight: 1,
     });
   });
 
@@ -223,7 +224,7 @@ describe('the interior lighting (docs/interior.md)', () => {
     // With the hatches shut and the cabin at its default, the lamps more than double the light on the elevation wheel's
     // and the crank's hubs (the turret's other lamp, behind the gun, is over 1.4 m from them).
     const turretLamp = INTERIOR_LIGHTS.find((l) => l.id === 'turret-lamp')!;
-    const shut = (lamps: number): CabinLook => ({ driverHatch: false, gunnerHatch: false, ambient: 0.5, lamps });
+    const shut = (lamps: number): CabinLook => ({ driverHatch: false, gunnerHatch: false, ambient: 0.5, lamps, daylight: 1 });
     for (const key of ['elevation', 'crank'] as const) {
       const at = STATION[key].at;
       expect(Math.hypot(at[0] - turretLamp.at[0], at[1] - turretLamp.at[1], at[2] - turretLamp.at[2]), key).toBeGreaterThan(1.4);
