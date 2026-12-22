@@ -2739,9 +2739,22 @@ async function enemyTankChecks(host, guest, label) {
       const g = await enemy(guest);
       return !g.present[A] && !g.present[B] && !g.guns[A].drawn && !g.guns[B].drawn && g.faceOff[B] ? g : null;
     },
-    8000,
+    // A runner's page can draw no frame for 10 s and more (SwiftShader's shared GPU process): wait as the march does.
+    30000,
   ).catch(() => null);
-  check(`Stop takes the enemy tanks away on both pages (${label})`, stopped !== null);
+  const left = stopped ?? (await enemy(guest));
+  check(
+    `Stop takes the enemy tanks away on both pages (${label})`,
+    stopped !== null,
+    stopped
+      ? ''
+      : JSON.stringify({
+          present: left.present,
+          drawn: [left.guns[A]?.drawn, left.guns[B]?.drawn],
+          faceOff: left.faceOff,
+          host: (await enemy(host)).present,
+        }),
+  );
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
 }
