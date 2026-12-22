@@ -35,7 +35,9 @@ import { tankState } from './drive-system.js';
 import { netLink } from './net-system.js';
 import { aimTurret, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import type { StrikeKind } from '../sim/effects.js';
 import { hideInsideHull } from './hull-clip.js';
+import { effectsGunFired, effectsShellStruck } from './effects-system.js';
 
 /** Shots followed at once: a tracer and a burst each. A gun that loads in about 5 s never has more than one or two in the air. */
 const SHOTS = 4;
@@ -320,6 +322,8 @@ export class FiringSystem extends createSystem({}) {
     // The gun's scatter: this page turns the shell off the bore's line, and sends the line it flew (`scatter=0`: none).
     if (settings.scatter) scatterDir(shot.dir, 1 - Math.random(), Math.random(), SCATTER, shot.dir);
     this.fly(shot);
+    // Its flash, smoke and the dust its blast raises (F6.2, docs/effects.md).
+    effectsGunFired(shot.origin, shot.dir, 'tank', true);
     if (netLink.connected) {
       const event = { t: 'shot', id, k: ammoIndex(ammo), o: [...shot.origin], d: [...shot.dir] };
       netLink.sendEvent(event);
@@ -353,6 +357,7 @@ export class FiringSystem extends createSystem({}) {
       shot.dir[k] = Number(d[k]);
     }
     this.fly(shot);
+    effectsGunFired(shot.origin, shot.dir, 'tank', true);
     for (const listener of shotListeners) listener(false);
     if (netLink.isHost) this.decide(shot);
   }
@@ -445,6 +450,13 @@ export class FiringSystem extends createSystem({}) {
     return shot;
   }
 
+  /** What a landed shell throws up (F6.2): HE its fire and smoke, a smoke round a little dirt, AP sparks off armour or dirt off the rest. */
+  private strikeKind(shot: Shot): StrikeKind {
+    if (shot.ammo === 'he') return 'he';
+    if (shot.ammo === 'smoke') return 'smoke';
+    return shot.flight.kind === 'target' && this.armoured[shot.flight.target] ? 'armour' : 'ground';
+  }
+
   private fly(shot: Shot): void {
     this.boardsSeen = syncCourseFaces(this.faces, this.boardsSeen);
     flyShell(shot.origin, shot.dir, this.faces, shot.flight, undefined, AMMO[shot.ammo].speed);
@@ -466,7 +478,10 @@ export class FiringSystem extends createSystem({}) {
       if (!shot.landed && t >= end) {
         shot.landed = true;
         shot.tracer.visible = false;
-        if (shot.flight.kind !== 'none') for (const listener of landedListeners) listener(shot.ammo, shot.flight.point);
+        if (shot.flight.kind !== 'none') {
+          for (const listener of landedListeners) listener(shot.ammo, shot.flight.point);
+          effectsShellStruck(shot.flight.point, this.strikeKind(shot));
+        }
         this.callMiss(shot);
       }
       if (!shot.landed) this.drawTracer(shot, t, offX, offZ);

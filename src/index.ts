@@ -44,6 +44,8 @@ import { RangeSystem } from './systems/range-system.js';
 import { RideSystem } from './systems/ride-system.js';
 import { SeatSystem } from './systems/seat-system.js';
 import { SunSystem } from './systems/sun-system.js';
+import { EffectsSystem } from './systems/effects-system.js';
+import { ToneSystem } from './systems/tone-system.js';
 import { SightSystem } from './systems/sight-system.js';
 import { SmokeSystem } from './systems/smoke-system.js';
 import { EnemySystem } from './systems/enemy-system.js';
@@ -183,6 +185,10 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   world.registerSystem(OwnHandsSystem);
   // The sun and the blob shadows (docs/sun.md): after every system that poses the things on the ground, before the sights draw them.
   world.registerSystem(SunSystem);
+  // The battle effects (F6.2, docs/effects.md): after every system that lays puffs (firing, the enemies, the AI tanks), before the sights draw them.
+  world.registerSystem(EffectsSystem);
+  // Tone mapping (F6.2): keeps the renderer's tone mapper as the setting says, before anything draws.
+  world.registerSystem(ToneSystem);
   // Spike S1's gunsight renders its view once everything in it has moved this frame.
   world.registerSystem(SightSystem);
   // The driver's periscope (F1.6): its yoke is a kit control, and like the gunsight it renders once everything in its view has moved.

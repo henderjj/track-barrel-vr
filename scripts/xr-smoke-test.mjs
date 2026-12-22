@@ -2851,6 +2851,63 @@ async function theTestRange() {
     }),
   );
 
+  // Tone mapping and the battle effects (F6.2, docs/effects.md): Filmic at the start, the menu switches it off and back;
+  // a gun's blast, a strike and a moving tank lay puffs, drawn in one instanced mesh; Dust and smoke off clears them.
+  const toneNow = () => evalInApp('window.__tone.state()');
+  const effectsNow = () => evalInApp('window.__effects.state()');
+  const toneFirst = toneNow();
+  await menuClick('row-tone-0');
+  const toneOff = await waitFor('no tone mapping', () => (toneNow().mapping === 0 ? toneNow() : null), 5000).catch(() => toneNow());
+  await menuClick('row-tone-2');
+  const toneBack = await waitFor('filmic again', () => (toneNow().tone === 'filmic' ? toneNow() : null), 5000).catch(() => toneNow());
+  evalInApp(`(() => {
+    const t = window.__drive.state();
+    window.__effects.fire(t.x, t.y + 1.8, t.z - 6, t.heading);
+    window.__effects.strike(t.x + 5, t.y - 0.55, t.z - 40, 'he');
+    let k = 0;
+    const timer = setInterval(() => {
+      k++;
+      window.__effects.follow(5, t.x + 12, t.z - k * 0.1, 0);
+      if (k > 60) clearInterval(timer);
+    }, 20);
+    return true;
+  })()`);
+  const puffsLaid = await waitFor(
+    'puffs laid and drawn',
+    () => {
+      const e = effectsNow();
+      return e.laid.dust > 0 && e.drawn > 0 && e;
+    },
+    8000,
+  ).catch(() => effectsNow());
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-effects.png'], {});
+  await menuClick('row-effects-1');
+  const effectsOff = await waitFor('effects off', () => (effectsNow().count === 0 && !effectsNow().on ? effectsNow() : null), 5000).catch(
+    () => effectsNow(),
+  );
+  await menuClick('row-effects-0');
+  check(
+    "Filmic tone mapping at the start and the menu's Tone mapping switches it; a gun's blast, a strike and a moving tank lay puffs, and Dust and smoke off clears them",
+    toneFirst.tone === 'filmic' &&
+      toneFirst.mapping === 4 &&
+      toneOff.mapping === 0 &&
+      toneBack.mapping === 4 &&
+      puffsLaid.laid.muzzle > 0 &&
+      puffsLaid.laid.black > 0 &&
+      puffsLaid.laid.dust > 0 &&
+      puffsLaid.drawn > 0 &&
+      effectsOff.count === 0 &&
+      effectsOff.drawn === 0,
+    JSON.stringify({
+      toneFirst,
+      toneOff: toneOff.mapping,
+      toneBack: toneBack.mapping,
+      laid: puffsLaid.laid,
+      drawn: puffsLaid.drawn,
+      off: effectsOff.count,
+    }),
+  );
+
   // The weather (docs/weather.md): clear at the start; Dev menu → Practice → Weather → Night closes the fog in, puts the
   // moon up, dims the cabin's daylight and lights the reticle; Clear puts it all back.
   const weather = () =>
