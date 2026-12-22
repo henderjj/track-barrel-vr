@@ -2,6 +2,8 @@
 
 John's note after playing the biathlon (2026-11-13): the driving had no skill in it, since the tank could go flat out all the way round. He picked five changes (options 1 to 5) and said the 4° tilt cap shouldn't hold the tank's movement back, since the view from inside is so restricted. The shooting side (F5.3c) is in [biathlon-race.md](biathlon-race.md#harder-shooting). Rolling the tank over (option 6) is not wanted.
 
+Since F5.18 the obstacles stand on a new 1,244 m loop on the biathlon ground, in this order: Long Hill (driven north), the woods lane and the slalom, the ford, the bridge and the mud ([biathlon-ground.md](biathlon-ground.md)); how each drives is as below.
+
 The result: a lap can't be driven flat out. The driver picks a gear for the hill, slows into the tight corners, picks a line through the slalom and onto the bridge, eases off in the mud or takes the bypass, and crawls through the ford.
 
 ## What the players meet
@@ -54,7 +56,7 @@ So, since 2026-11-28: the bow of mud's drag (`MUD_PLOUGH` × the speed over 14 k
 - **Host-authoritative.** The host's drive sim decides everything. The tank packet (`PacketType` 5) grows by 4 bytes: sink, sideways push, which track is thrown and the refit's seconds left (and since the fall's fade a fifth, the fall's time to go). A page on the previous build still decodes the old length (no going). The course's `course` event gains faults, knocked posts, slalom gates and falls. The race's `run` event gains faults (and falls). No new packet types or HoldKinds.
 - **Surfaces**: mud, water and steel join grass, dirt and gravel for the track sounds (`src/sim/ground-surface.ts`).
 - **The crewmate** drives the course at a speed set for each stretch of the course: 9 km/h through the slalom (weaving through the gates), 16 down the hill and round the tight corners, 8 over the bridge, 12 through the mud (its tillers well under the 60% that digs a tank in) and 7 through the ford. It brakes when it runs on downhill. A clean race takes it 13:12, and three penalty loops take it 15:32.
-- **Medal times** retuned from that: gold 12:30, silver 13:30, bronze 15:45.
+- **Medal times** retuned from that: gold 12:30, silver 13:30, bronze 15:45 (since F5.18's longer loop: 17:00, 18:00, 20:15).
 
 ## Practice
 
@@ -72,6 +74,6 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated, in
 4. **Obstacles → Bridge**. Line up and cross slowly. Say whether you can see the treads well enough to stay on them. Then drive off on purpose: the engine should cut, the view fade to black and back in about two seconds, and the tank be at the bridge's start with the engine off, the signs saying +30 s and to restart it. Say whether the fade is smooth (no glimpse of the jump, no lurch), whether tipping towards the ditch as it goes dark is uncomfortable, and whether 30 s feels right. Then start the engine and cross. In a crew, the other player should see the same fade.
 5. **Obstacles → Mud**. Back up about 100 m first, then take the mud flat out at full speed (over 30 km/h). It should lurch down to a crawl within half the mud, the tracks churning and the engine revving ("Digging in"), and stop bogged before the far side. Floor it forwards, then backwards: it should stay put, the tracks spinning. Then ease back gently (well under full throttle) in reverse: it should work free in a few seconds and back out. Bog it again and try 1st gently, then rocking between 1st and reverse. Say whether the slowing as you drive in feels too sharp or uncomfortable, and whether you can hear the tracks spin. Then reverse out and take the walled bypass as fast as you dare: try to cut its corners. Then try easing through the mud at just over half throttle in 3rd. The mud should be the quicker way. Say whether it is, whether you found any way to cut the bypass or get round the walls, whether the walls are easy to see from the driver's seat, and whether the mud's slowing as you drive in feels too sharp.
 6. **Obstacles → Ford**. Cross at a crawl (under 8 km/h on the speedometer), then again fast: the engine drowns with the sign, and the starter won't turn it for 12 s.
-7. Drive a whole race (**Biathlon race → Start**) with the crewmate as gunner. Say your time and medal (gold 12:30, silver 13:30, bronze 15:45), whether the TEMP lamp came on, and how many faults you got.
+7. Drive a whole race (**Biathlon race → Start**) with the crewmate as gunner. Say your time and medal (gold 17:00, silver 18:00, bronze 20:15 since F5.18), whether the TEMP lamp came on, and how many faults you got.
 8. Watch the crewmate drive a race from the gunner's seat. Say whether it looks careful but not silly.
 9. With the performance HUD on round the course, say whether the frame time stays as before.

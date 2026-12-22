@@ -194,7 +194,8 @@ describe('field map (F2.10)', () => {
       useMap(TRAINING);
     }
     const red = features.flatMap((f) => (f.kind === 'objective-line' || f.kind === 'objective-point' ? [f.text] : []));
-    expect(red.sort()).toEqual(['Convoy RP', 'OBJ', 'SP'].sort());
+    // The convoy's release point went with the escort to its own map (F5.16, tidied away in F5.17).
+    expect(red.sort()).toEqual(['OBJ', 'SP'].sort());
     const sp = features.find((f) => f.kind === 'objective-point' && f.text === 'SP');
     expect(sp && 'x' in sp ? [sp.x, sp.z] : null).toEqual([0, 0]);
     for (const f of features) {

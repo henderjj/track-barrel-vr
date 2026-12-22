@@ -51,9 +51,10 @@ describe('the surface at a place', () => {
       expect(surfaceAt(COURSE.east + COURSE.halfWidth - 0.2, -150)).toBe('gravel');
       expect(surfaceAt(COURSE.east + COURSE.halfWidth + 0.2, -150)).toBe('grass');
       expect(surfaceAt(COURSE_START.x, COURSE_START.z)).toBe('gravel');
-      // The infield and the open ground, and no roads.
+      // The infield and the open ground south of the stadium's straight (F5.18), and no roads: the middle of the map is on the straight.
       expect(surfaceAt((COURSE.west + COURSE.east) / 2, (COURSE.north + COURSE.south) / 2)).toBe('grass');
-      expect(surfaceAt(0, 0)).toBe('grass');
+      expect(surfaceAt(0, 0)).toBe('gravel');
+      expect(surfaceAt(0, 40)).toBe('grass');
     });
   });
 

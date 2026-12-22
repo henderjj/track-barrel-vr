@@ -366,10 +366,15 @@ function deepestDuck(page, ms, enough = -Infinity) {
   return page.evaluate(
     ([duration, enough]) =>
       new Promise((resolve) => {
+        // The graph's gain as sampled between frames, and the deepest the page handed the graph in between (a duck
+        // that lasts one slow frame is over before a sample can run: window.__audio.deepestDuck).
+        const audio = window.__audio;
+        audio.deepestDuck();
         let deepest = 0;
         const end = performance.now() + duration;
         const tick = () => {
-          deepest = Math.min(deepest, 20 * Math.log10(Math.max(1e-6, window.__audio.state().duckGain)));
+          const now = 20 * Math.log10(Math.max(1e-6, audio.state().duckGain));
+          deepest = Math.min(deepest, now, audio.deepestDuck());
           if (performance.now() < end && deepest > enough) setTimeout(tick, 20);
           else resolve(deepest);
         };
@@ -2973,7 +2978,7 @@ async function mapChecks(host, guest, label) {
     "the guest to see the tank at the biathlon ground's start",
     async () => {
       const t = await guest.page.evaluate(() => window.__drive.state());
-      return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
+      return Math.hypot(t.x - 37, t.z) < 0.5 ? t : null;
     },
     8000,
   ).catch(() => null);
@@ -3196,7 +3201,7 @@ async function raceChecks(host, guest, label) {
   const tank = await host.page.evaluate(() => window.__drive.state());
   check(
     `The host's Start begins a race at the course's start on both pages, the guest gunner's rack holding three rounds on both (${label})`,
-    started !== null && Math.abs(tank.x - 320) < 0.5 && Math.abs(tank.z + 225) < 0.5,
+    started !== null && Math.abs(tank.x - 37) < 0.5 && Math.abs(tank.z) < 0.5,
     started
       ? `guest "${started.g.line}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`
       : JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host), gp: await places(guest) }),
@@ -4773,8 +4778,10 @@ async function main() {
         // through her own microphone, Bo's through Ann's voice arriving. How deep the duck goes is the next check's (a
         // held level, measured at the output). Chromium's fake microphone beeps for about 20 ms twice a second and a
         // page reads the level once a frame, so at a frame every 0.4 s (a slow runner) most frames miss it, and the one
-        // that catches it ducks part of the way before the next lets it go (-5.3 dB on 2026-12-05, -12 and -15): wait for
-        // a beep a frame catches, for up to 15 s, and count a duck of half the 12 dB as the voice having ducked it.
+        // that catches it ducks part of the way before the next lets it go (-5.3 dB on 2026-12-05 and 2026-12-21, -12 and
+        // -15). A sample of the graph's gain can only run between frames, after the next frame has begun letting go, so
+        // deepestDuck also reads the deepest duck the page handed the graph. Wait for a beep a frame catches, for up to
+        // 15 s, and count a duck of half the 12 dB as the voice having ducked it.
         const ducks = await Promise.all([a, b].map((p) => deepestDuck(p.page, 15000, -6)));
         const modes = await Promise.all([a, b].map((p) => p.page.evaluate(() => window.__net.voice.mode)));
         check(

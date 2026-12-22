@@ -19,13 +19,13 @@ import type { EngineControlId } from './driver-station.js';
 import { CHOKE_COOLANT, CHOKE_HOLD, chokeLevel, type EngineStart, HOT_COOLANT, RESTART_COOLANT, WARM_COOLANT } from './engine.js';
 import { TRACK_GAUGE } from './tank-drive.js';
 import {
-  BOX_Z,
+  BOX_X,
   BRIDGE_SPAN,
   COURSE,
   COURSE_PATH,
   COURSE_START,
   eastSideAt,
-  FINISH_Z,
+  FINISH_X,
   JOIN,
   leftOf,
   MUD,
@@ -295,13 +295,17 @@ function zoneAt(s: number): { kmh: number; step: number } {
   const first = SLALOM_GATES[0].s;
   const last = SLALOM_GATES[SLALOM_GATES.length - 1].s;
   if (s >= first - 24 && s <= last + 12) return { kmh: COURSE_KMH.slalom, step: FINE_STEP };
-  if (s >= northSideAt(HILL.crest) - 10 && s <= westSideAt(COURSE.north + COURSE.tight))
+  // Down Long Hill's north slope and round the north-east corner at its foot.
+  if (s >= eastSideAt(HILL.crest) - 10 && s <= northSideAt(COURSE.east - COURSE.radius))
     return { kmh: COURSE_KMH.descent, step: COURSE_STEP };
   if (s >= BRIDGE_SPAN[0] - 25 && s <= BRIDGE_SPAN[1] + 4) return { kmh: COURSE_KMH.bridge, step: FINE_STEP };
+  // The two tight corners on the west side.
+  if (s >= northSideAt(COURSE.west + COURSE.tight) - 10 && s <= westSideAt(COURSE.north + COURSE.tight))
+    return { kmh: COURSE_KMH.tight, step: COURSE_STEP };
   if (s >= westSideAt(COURSE.south - COURSE.tight) - 10 && s <= southSideAt(COURSE.west + COURSE.tight))
     return { kmh: COURSE_KMH.tight, step: COURSE_STEP };
   if (s >= southSideAt(MUD.from) - 20 && s <= southSideAt(MUD.to)) return { kmh: COURSE_KMH.mud, step: COURSE_STEP };
-  if (s >= southSideAt(STREAM.x - STREAM.half - 15) && s <= southSideAt(STREAM.x + STREAM.half))
+  if (s >= westSideAt(STREAM.at - STREAM.half - 15) && s <= westSideAt(STREAM.at + STREAM.half))
     return { kmh: COURSE_KMH.ford, step: COURSE_STEP };
   return { kmh: Infinity, step: COURSE_STEP };
 }
@@ -347,14 +351,14 @@ export const COURSE_ROUTE: readonly RouteLeg[] = (() => {
     }
   };
   const halt = (box: number) => {
-    const p = COURSE_PATH.at(eastSideAt(BOX_Z[box]));
+    const p = COURSE_PATH.at(southSideAt(BOX_X[box]));
     legs.push({ x: p.x, z: p.z, kmh: COURSE_KMH.box, halt: COURSE_HALT, label: `firing box ${box + 1}` });
   };
-  const box1 = eastSideAt(BOX_Z[0]);
-  const box2 = eastSideAt(BOX_Z[1]);
-  const leave = eastSideAt(JOIN.leave);
-  const back = eastSideAt(JOIN.back);
-  const end = eastSideAt(FINISH_Z);
+  const box1 = southSideAt(BOX_X[0]);
+  const box2 = southSideAt(BOX_X[1]);
+  const leave = southSideAt(JOIN.leave);
+  const back = southSideAt(JOIN.back);
+  const end = southSideAt(FINISH_X);
   // Lap A: round to box 1, halt, on to the penalty loop, once round it, then up to the finish.
   add(COURSE_PATH, 0, box1 - COURSE_STEP, COURSE_KMH.loop, box1 - BOX_SLOW);
   halt(0);
@@ -400,13 +404,13 @@ export const RACE_ROUTE: readonly RouteLeg[] = (() => {
       legs.push({ x: p.x, z: p.z, kmh: s >= slowFrom ? COURSE_KMH.box : kmh, halt: 0, through: true, heading: p.heading, lap });
     }
   };
-  const leave = eastSideAt(JOIN.leave);
-  const back = eastSideAt(JOIN.back);
-  const end = eastSideAt(FINISH_Z);
-  for (let lap = 0; lap < BOX_Z.length; lap++) {
-    const box = eastSideAt(BOX_Z[lap]);
+  const leave = southSideAt(JOIN.leave);
+  const back = southSideAt(JOIN.back);
+  const end = southSideAt(FINISH_X);
+  for (let lap = 0; lap < BOX_X.length; lap++) {
+    const box = southSideAt(BOX_X[lap]);
     // Lap 1 from the start, 10 m short of the line; lap 2 from the line.
-    const from = lap === 0 ? eastSideAt(COURSE_START.z) - L : 0;
+    const from = lap === 0 ? southSideAt(COURSE_START.x) - L : 0;
     add(COURSE_PATH, from, box - COURSE_STEP, COURSE_KMH.loop, lap, box - BOX_SLOW);
     const p = COURSE_PATH.at(box);
     legs.push({ x: p.x, z: p.z, kmh: COURSE_KMH.box, halt: LINE_HALT, label: `firing box ${lap + 1}`, lap, wait: 'line' });
@@ -415,10 +419,10 @@ export const RACE_ROUTE: readonly RouteLeg[] = (() => {
     add(COURSE_PATH, leave, end, COURSE_KMH.loop, lap);
   }
   // The last lap, then on past the finish to halt.
-  add(COURSE_PATH, 0, L, COURSE_KMH.loop, BOX_Z.length);
-  add(COURSE_PATH, 0, 30, COURSE_KMH.box, BOX_Z.length + 1);
+  add(COURSE_PATH, 0, L, COURSE_KMH.loop, BOX_X.length);
+  add(COURSE_PATH, 0, 30, COURSE_KMH.box, BOX_X.length + 1);
   const stop = COURSE_PATH.at(40);
-  legs.push({ x: stop.x, z: stop.z, kmh: COURSE_KMH.box, halt: Infinity, label: 'the finish', lap: BOX_Z.length + 1, wait: 'finish' });
+  legs.push({ x: stop.x, z: stop.z, kmh: COURSE_KMH.box, halt: Infinity, label: 'the finish', lap: BOX_X.length + 1, wait: 'finish' });
   // The penalty loop: round its own track, back onto the course and up to the fork.
   add(PENALTY_PATH, 0, PENALTY_OWN, COURSE_KMH.penalty, -1);
   add(COURSE_PATH, back, leave, COURSE_KMH.box, -1);
@@ -789,7 +793,7 @@ export class BotDriver {
       if (leg.wait === 'finish' && this.halting > 0) return 'racing: finished';
       if (leg.wait === 'line' && this.halting > 0) return `racing: halted in ${leg.label} for the gunner`;
       if (leg.lap === -1) return `racing: round the penalty loop (${this.orders.owed} owed)`;
-      return `racing: lap ${Math.min(this.orders.laps + 1, BOX_Z.length + 1)}`;
+      return `racing: lap ${Math.min(this.orders.laps + 1, BOX_X.length + 1)}`;
     }
     if (this.mode === 'goto') return this.there ? `halted at ${this.gotoLabel}` : `driving to ${this.gotoLabel}`;
     if (this.mode === 'course') {

@@ -167,6 +167,8 @@ The three can run as three threads at once: each owns its map module and its mis
 
 ### F5.17 Tidy the training area (S)
 
+Built: [training-area.md](training-area.md).
+
 With the missions gone, the training area holds the range, the range run, free drive, Battle (Advance to contact), the enemy Meets, damage practice and the map course. Taking out the hill and the ambush wall puts back the random obstacles their filters took out. The map course's places and the commander's map are checked against what is left.
 
 ### F6.6 Scenery for each map (M a map)
@@ -176,6 +178,8 @@ The variety John asked for: each map's own look (grass and earth colours, sky, f
 ### F5.18 Biathlon redesign (M, later)
 
 Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop, terrain chosen for the driving challenge. Only once John has played the moved course and says what he wants.
+
+Built (2026-12-21) after John picked layout A of three, one country loop: [biathlon-ground.md](biathlon-ground.md).
 
 ## Avoiding clashes
 

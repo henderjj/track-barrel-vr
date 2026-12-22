@@ -313,7 +313,7 @@ export function boardText(input: Readonly<BoardInput>): BoardText {
     tasks = input.drillTasks.map((text, i) => ({ text, done: input.drillDone?.[i] ?? false }));
   } else {
     objective = 'None: free driving';
-    tasks = [{ text: 'Menu: Practice or Battle', done: false }];
+    tasks = [{ text: 'Menu: Leave to HQ for a game', done: false }];
   }
   const d = input.damage;
   const rack = AMMO_KINDS.filter((k) => input.rack[k] > 0).map((k) => `${AMMO[k].short} ${input.rack[k]}`);

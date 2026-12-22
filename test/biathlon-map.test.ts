@@ -1,15 +1,13 @@
 /**
- * The biathlon moved onto its own map unchanged (F5.13, docs/map-switching.md):
- * everything the course is made of, hashed. Each part's hash was taken on
- * the training area before the move (main at 81f4d29, the course still
- * drawn east of the range), so a course that moved a height, a surface, a
- * board, a gate, a wall or a drawn vertex in the move fails here and names
- * the part.
+ * The biathlon ground as F5.18 laid it out afresh (docs/biathlon-ground.md):
+ * one country loop north of a stadium, the boards at 3 o'clock down two
+ * lanes to the south. First what the layout promises (the obstacles in a
+ * lap's order, the hill's slopes, the stream's bends, the woods lane, the
+ * stadium), then everything the course is made of, hashed, so a later
+ * change that moves a height, a surface, a board, a gate, a wall or a
+ * drawn vertex by accident fails here and names the part.
  *
- * The heights are taken over the course's field and its blend, less the
- * blend's west edge (x under 48, the grid's cells reaching x 32, where the
- * training area's range lane flattened the ground too: there, west of the
- * course's track, the ground rolls a little more than it did), and along
+ * The heights are taken over the course's field and its blend, and along
  * the two firing lanes out to their ends.
  */
 
@@ -19,9 +17,17 @@ import { courseFixtureParts, trackParts } from '../src/scene-assets/course.scene
 import { mergeParts } from '../src/scene-assets/lowpoly.js';
 import { courseFaces } from '../src/sim/ballistics.js';
 import {
-  BOX_Z,
+  BOX_X,
   BRIDGE,
+  BRIDGE_SPAN,
+  COURSE,
   COURSE_PATH,
+  eastSideAt,
+  MUD_SPAN,
+  northSideAt,
+  SLALOM_GATES,
+  southSideAt,
+  westSideAt,
   COURSE_START,
   COURSE_TARGETS,
   driveHeight,
@@ -39,15 +45,17 @@ import { groundBlocks, obstaclesBlock } from '../src/sim/enemy-guns.js';
 import { surfaceAt } from '../src/sim/ground-surface.js';
 import { BYPASS_WALLS } from '../src/sim/mud-bypass.js';
 import { useMap } from '../src/sim/maps/active-map.js';
-import { BIATHLON } from '../src/sim/maps/biathlon.js';
-import { groundHeight } from '../src/sim/terrain.js';
+import { BIATHLON, COURSE_FIELD, FIRING_LANES, HILL, STREAM, streamBend, WOODS_LANE } from '../src/sim/maps/biathlon.js';
+import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
 import { hash, of } from './support/fingerprint.js';
 
-const FIELD = { west: 48, east: 395, north: -320, south: -70 };
-const LANES = [
-  { x: 320, z: -152, bearing: (23 * Math.PI) / 180, length: 580 },
-  { x: 320, z: -170, bearing: (20 * Math.PI) / 180, length: 580 },
-];
+const FIELD = {
+  west: COURSE_FIELD.west - COURSE_FIELD.blend,
+  east: COURSE_FIELD.east + COURSE_FIELD.blend,
+  north: COURSE_FIELD.north - COURSE_FIELD.blend,
+  south: COURSE_FIELD.south + COURSE_FIELD.blend,
+};
+const LANES = FIRING_LANES;
 
 /** The points the course stands on: a 4 m grid over its field and 4 m steps along and 52 m either side of each firing lane. */
 function points(): [number, number][] {
@@ -61,18 +69,18 @@ function points(): [number, number][] {
   return out;
 }
 
-/** Each part's hash on the training area at 81f4d29, before the move. */
+/** Each part's hash as F5.18 laid the ground out. */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: '16ef81928d14b',
-  DECK: '7b24206407e81',
-  GOING: '109d8ba0972487',
-  LAYOUT: '1d392e7e2d347',
-  FACES: 'f672bdbd58551',
-  WALLS: '15908595d91395',
-  ROUTES: 'e8dec632842f7',
-  SIGHT: '124660697e37fe',
-  TRACK: '19b1241fca67f8',
-  FIXTURES: '19e881ed561a4a',
+  HEIGHTS: '151df5e4af9201',
+  DECK: '1d8fedeb763ae',
+  GOING: '1df5c318af2d34',
+  LAYOUT: '12581769860c0e',
+  FACES: 'd4f52398b29b3',
+  WALLS: '13202867af59c5',
+  ROUTES: '4593bf5ca3646',
+  SIGHT: '15f87b7fd7c5b7',
+  TRACK: 'c47bfcdbaa778',
+  FIXTURES: '2417bc6246698',
 };
 
 const now: Record<string, string> = {};
@@ -84,20 +92,87 @@ function check(part: string, value: string): void {
 
 useMap(BIATHLON);
 
-describe('the biathlon course, as it was on the training area', () => {
-  it('stands on the same ground', () => {
+describe('the biathlon ground (F5.18): one country loop and a stadium', () => {
+  it('meets Long Hill, the woods lane, the slalom, the ford, the bridge and the mud in that order round a lap', () => {
+    const hill = eastSideAt(HILL.crest);
+    const woods = northSideAt(WOODS_LANE.x);
+    const slalom = SLALOM_GATES[0].s;
+    const ford = westSideAt(STREAM.at);
+    const order = [hill, woods, slalom, ford, BRIDGE_SPAN[0], MUD_SPAN[0], southSideAt(BOX_X[0])];
+    for (let i = 1; i < order.length; i++) expect(order[i]).toBeGreaterThan(order[i - 1]);
+    // The stadium's straight holds the mud's end, both boxes and the finish: the last 300 m of a lap.
+    expect(COURSE_PATH.length - MUD_SPAN[0]).toBeLessThan(300);
+  });
+
+  it("climbs Long Hill's long, even south slope and runs down its shorter, steeper north slope", () => {
+    const top = groundHeight(COURSE.east, HILL.crest);
+    expect(top).toBeGreaterThan(12);
+    expect(top).toBeLessThan(16);
+    let up = 0;
+    let down = 0;
+    for (let s = eastSideAt(HILL.crest + HILL.behind); s < eastSideAt(HILL.crest - HILL.ahead); s += 4) {
+      const a = COURSE_PATH.at(s);
+      const b = COURSE_PATH.at(s + 4);
+      const slope = (Math.atan2(groundHeight(b.x, b.z) - groundHeight(a.x, a.z), 4) * 180) / Math.PI;
+      up = Math.max(up, slope);
+      down = Math.max(down, -slope);
+    }
+    // Too steep for 3rd up (docs/biathlon-driving.md), and steeper still down.
+    expect(up).toBeGreaterThan(9);
+    expect(up).toBeLessThan(14);
+    expect(down).toBeGreaterThan(up + 2);
+    expect(down).toBeLessThan(20);
+  });
+
+  it('winds the stream across the west side, square to the track at the ford', () => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let x = STREAM.from; x <= STREAM.to; x += 8) {
+      lo = Math.min(lo, streamBend(x));
+      hi = Math.max(hi, streamBend(x));
+    }
+    expect(hi - lo).toBeGreaterThan(20);
+    // Level where the course crosses it, so the ford is square to the track.
+    for (const dx of [-12, -6, 0, 6, 12]) expect(streamBend(COURSE.west + dx)).toBe(0);
+    // Water over the ford's middle, shallow enough to drive through.
+    const depth = waterDepth(COURSE.west, STREAM.at);
+    expect(depth).toBeGreaterThan(0.3);
+    expect(depth).toBeLessThan(0.9);
+  });
+
+  it('runs the north side through the woods lane, trees close on both sides and none on the track', () => {
+    const n: [number, number] = [0, 0];
+    const woods = OBSTACLES.filter((o) => o.kind === 'wood');
+    for (let x = WOODS_LANE.x - 40; x <= WOODS_LANE.x + 40; x += 4) {
+      let north = Infinity;
+      let south = Infinity;
+      for (const o of woods) {
+        const d = obstacleDistance(o, x, COURSE.north, n);
+        if (o.z < COURSE.north) north = Math.min(north, d);
+        else south = Math.min(south, d);
+      }
+      expect(north).toBeGreaterThan(COURSE.halfWidth + 2);
+      expect(north).toBeLessThan(WOODS_LANE.clear + 4);
+      expect(south).toBeGreaterThan(COURSE.halfWidth + 2);
+      expect(south).toBeLessThan(WOODS_LANE.clear + 4);
+    }
+  });
+});
+
+describe('the biathlon course, as F5.18 laid it out', () => {
+  it('stands on the ground as laid out', () => {
     const pts = points();
     check('HEIGHTS', of(pts.map(([x, z]) => groundHeight(x, z))));
     check('DECK', of(pts.map(([x, z]) => driveHeight(x, z))));
     check('GOING', of(pts.map(([x, z]) => [goingAt(x, z), waterDepth(x, z), surfaceAt(x, z)])));
   });
 
-  it('has the same course, boards, walls and routes', () => {
+  it('has the course, boards, walls and routes as laid out', () => {
     check(
       'LAYOUT',
       of([
         COURSE_TARGETS,
-        BOX_Z,
+        BOX_X,
         COURSE_START,
         OBSTACLE_SPOTS,
         GATES,
@@ -113,12 +188,12 @@ describe('the biathlon course, as it was on the training area', () => {
     check('ROUTES', of([COURSE_ROUTE, RACE_ROUTE]));
   });
 
-  it('sees every board from its box as before', () => {
+  it('sees every board from its box as laid out', () => {
     const lines: boolean[] = [];
     for (const t of COURSE_TARGETS) {
       const box = OBSTACLE_SPOTS.slalom; // a fixed spot off the lanes, for a line that crosses the field
       for (const [x, z] of [
-        [320, BOX_Z[t.line]],
+        [BOX_X[t.line], COURSE.south],
         [box.x, box.z],
       ]) {
         const from = [x, groundHeight(x, z) + 2.4, z] as const;
@@ -129,7 +204,7 @@ describe('the biathlon course, as it was on the training area', () => {
     check('SIGHT', of(lines));
   });
 
-  it('draws the same course', () => {
+  it('draws the course as laid out', () => {
     const geometry = (g: BufferGeometry) => {
       const names = Object.keys(g.attributes).sort();
       return `${names.join(',')}|${names.map((n) => hash(Array.from(g.attributes[n].array as ArrayLike<number>, (v) => Math.round(v * 1e4)).join(','))).join(',')}|${g.index ? hash(Array.from(g.index.array).join(',')) : '-'}`;

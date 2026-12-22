@@ -34,6 +34,7 @@ import {
   MAGNIFICATION,
   rangeMarks,
   SIGHT_EYES,
+  SIGHT_SIZE,
   SIGHT_SIZES,
   type SightEye,
   type SightSize,
@@ -52,7 +53,7 @@ import { seating } from './seating.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
-/** The reticle's texture, texels square: finer than the view so its marks stay crisp at 256² and 512². */
+/** The reticle's texture, texels square: as fine as the view at its default 1024². */
 const RETICLE_SIZE = 1024;
 /** The sight camera's near and far planes, m: past the muzzle brake's reach beside it, and beyond the fog. */
 const NEAR = 0.5;
@@ -64,12 +65,12 @@ const LOG_EVERY = 10000;
 
 /** What the sight is doing, for the perf HUD and the tests. */
 export const sightStats = {
-  size: 512 as SightSize,
+  size: SIGHT_SIZE,
   mode: 'auto' as DrawMode,
   eye: 'both' as SightEye,
   /** An eye is at the eyepiece (or the mode is "always"). */
   open: false,
-  /** How far the nearer eye is from the gunner's periscope window over the sight, m (PeriscopeSystem sets it each frame): the sight stays shut while the eyes are nearer that window than its own (F1.19). */
+  /** How far the nearer eye is from the gunner's periscope window over the sight, m, while the periscope would open for them, else Infinity (PeriscopeSystem sets it each frame): the sight stays shut while the eyes are nearer that window than its own (F1.19). */
   periscopeEye: Infinity,
   /** Frames rendered since load. */
   renders: 0,
@@ -203,9 +204,10 @@ interface SightDebug {
  * fixed in the turret where the seated gunner leans in to it, and the
  * objective rides on the gun beside the bore, so the sight looks wherever
  * the gun points while the eye stays put. Put an eye within about 9 cm of
- * the eyepiece and a camera at the objective renders the scene into a 512²
- * texture that the lens shows at 3×, with a reticle and range marks;
- * further away the lens is dark glass and nothing extra is drawn.
+ * the eyepiece (13 cm looking into it) and a camera at the objective
+ * renders the scene into a 1024² texture that the lens shows at 3×, with a
+ * reticle and range marks; further away the lens is dark glass and nothing
+ * extra is drawn.
  *
  * The lens's shader turns each eye's ray into a true angle (src/sim/sight.ts)
  * so the picture sits at infinity for both eyes; it can be shown to one eye
@@ -512,7 +514,7 @@ export class SightSystem extends createSystem({}) {
     console.info(`[Sight] crank drill: ${this.status}`);
     sayAboutTheGun(result.laid ? `Laid in ${result.seconds.toFixed(1)} s` : 'Not laid', [
       `Overshoots: ${result.overshootsUp} up/down, ${result.overshootsAcross} across`,
-      'Practice, Sights: Crank drill for another',
+      'Dev menu, Sights: Crank drill for another',
     ]);
     if (result.laid) {
       // On: a firm pulse in both hands, felt with the eye still at the sight.

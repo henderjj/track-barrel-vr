@@ -1304,6 +1304,31 @@ async function sightStep() {
 
   const along = (d) => lens.at.map((v, i) => v + lens.facing[i] * d);
   const lookDown = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(-20)) });
+
+  // 12 cm out, 3 cm further than it opens for an eye looking anywhere: looking
+  // away it stays dark, looking into it it opens (John, 2026-12-21: sooner).
+  // Away is up, not sideways: turned sideways one eye would come 3 cm nearer.
+  const lookUp = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(0.12).map((v, i) => v + (i === 1 ? 20 : 0))) });
+  lookUp();
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.12)) });
+  lookUp();
+  await sleep(Math.max(800, 3 * slowestFrameMs()));
+  const lookingAway = evalInApp('window.__sight.state()');
+  lookDown();
+  const lookingIn = await waitFor(
+    'the sight to open from 12 cm',
+    () => {
+      const s = evalInApp('window.__sight.state()');
+      return s.open && s;
+    },
+    10000,
+  ).catch(() => evalInApp('window.__sight.state()'));
+  check(
+    'Coming up to 12 cm from the eyepiece opens the sight looking into it, not looking away',
+    !lookingAway.open && lookingIn.open,
+    `looking away ${lookingAway.open ? 'open' : 'shut'}, looking in ${lookingIn.open ? 'open' : 'shut'}`,
+  );
+
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.06)) });
   lookDown();
   const open = await waitFor(
@@ -1397,15 +1422,15 @@ async function sightSpikeTools(later) {
     'the sight size to change',
     () => {
       const s = sizeNow();
-      return s.size !== 512 && s;
+      return s.size !== 1024 && s;
     },
     5000,
   ).catch(() => sizeNow());
   await menuButtonPress();
-  evalInApp('(window.__sight.setSize(512), true)');
+  evalInApp('(window.__sight.setSize(1024), true)');
   check(
     "The game menu's Practice button changes the sight's texture size",
-    sized.size === 1024 && sized.label === '1024 px',
+    sized.size === 1536 && sized.label === '1536 px',
     `size ${sized.size}, label ${sized.label}`,
   );
 }
@@ -3185,8 +3210,10 @@ async function theRangeRun() {
   // The page notes the run, the sign, the clocks and the tank the first time it sees the countdown: on a slow
   // runner the ray click and each call to the page take long enough for the 3 s countdown to be over before
   // the test could look.
+  // No run on: the run clocks are hidden (John, 21 December 2026: test panels only while their test is on).
+  const clocksBefore = evalInApp('window.__rangeRun.clocksShown()');
   const read =
-    '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), tank: window.__drive.state() })';
+    '({ r: window.__rangeRun.state(), sign: window.__rangeRun.sign, clocks: window.__rangeRun.clock(), shown: window.__rangeRun.clocksShown(), board: window.__loading.state().boardShown, tank: window.__drive.state() })';
   evalInApp(`(() => {
     window.__countdownSeen = null;
     const id = setInterval(() => {
@@ -3200,7 +3227,7 @@ async function theRangeRun() {
   })()`);
   await menuClick('menu-run-start');
   const seen = await waitFor('the countdown', () => evalInApp('window.__countdownSeen'), 8000).catch(() => evalInApp(read));
-  const { r: counting, sign, clocks, tank } = seen;
+  const { r: counting, sign, clocks, shown: clocksShown, board, tank } = seen;
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-run-countdown.png'], {});
   check(
     'Practice → Range run → Start parks the tank at the start and counts down on a sign and the run clock',
@@ -3210,6 +3237,11 @@ async function theRangeRun() {
       clocks[0] === 'Get ready' &&
       Math.hypot(tank.x, tank.z) < 0.5,
     `clock ${counting.clock.toFixed(1)} s, sign "${sign}", clock board "${clocks.join(' | ')}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`,
+  );
+  check(
+    'The run clocks and the loading board are hidden with no run on, and show once the run starts',
+    !clocksBefore.some(Boolean) && clocksShown.every(Boolean) && board === true,
+    `before ${clocksBefore.join('/')}, during clocks ${clocksShown?.join('/')}, loading board ${board}`,
   );
   const going = await waitFor(
     'the clock to run',
@@ -3343,10 +3375,11 @@ async function theRangeRun() {
     4000,
   ).catch(() => run());
   await menuButtonPress();
+  const after = evalInApp('({ clocks: window.__rangeRun.clocksShown(), board: window.__loading.state().boardShown })');
   check(
-    'Stop ends the run and takes the flags down',
-    stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean),
-    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}`,
+    'Stop ends the run, takes the flags down and hides the run clocks and the loading board',
+    stopped.phase === 'idle' && !evalInApp('window.__rangeRun.flags()').some(Boolean) && !after.clocks.some(Boolean) && !after.board,
+    `phase ${stopped.phase}, flags ${evalInApp('window.__rangeRun.flags()').join(', ')}, clocks ${after.clocks.join('/')}, loading board ${after.board}`,
   );
   evalInApp("(window.__loading.reset(), window.__turret.forward(), window.__drive.reset(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
@@ -4096,7 +4129,7 @@ async function tankSounds() {
   const astride = await groundAt(4, -100, 'dirt/grass');
   const onGrass = await groundAt(30, -100, 'grass/grass');
   await toMap('biathlon');
-  const onGravel = await groundAt(320, -150, 'gravel/gravel');
+  const onGravel = await groundAt(-256, -60, 'gravel/gravel');
   const grounds = [onRoad, astride, onGrass, onGravel].map((a) => `${a.ground.left}/${a.ground.right}`);
   check(
     'Each track sounds of what it is on: the dirt road, one track on the road and one on the verge, grass, and the gravel of the course',
@@ -6575,7 +6608,7 @@ async function theBiathlonRace() {
     () => {
       const s = run();
       const t = tank();
-      return s.mode === 'biathlon' && s.phase === 'running' && Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && s;
+      return s.mode === 'biathlon' && s.phase === 'running' && Math.abs(t.x - 37) < 0.5 && Math.abs(t.z) < 0.5 && s;
     },
     10000,
   ).catch(() => run());
@@ -6600,6 +6633,7 @@ async function theBiathlonRace() {
   const ranges = started.ranges ?? [];
   const drawn = evalInApp('window.__rangeRun.boardAt(4)');
   const layout = evalInApp('window.__course.layout().boards[4]');
+  const [box2x, box2z] = evalInApp('window.__course.layout().boxes[1]');
   check(
     "The race stands each line's boards at a range of its own picking: line 1 350 to 450 m, line 2 450 to 550 m, drawn there",
     ranges.length === 2 &&
@@ -6610,8 +6644,8 @@ async function theBiathlonRace() {
       ranges.every((r) => r % 10 === 0) &&
       JSON.stringify(evalInApp('window.__rangeRun.ranges()')) === JSON.stringify(ranges) &&
       drawn !== null &&
-      Math.hypot(drawn[0] - 320, drawn[2] + 170) > ranges[1] - 1 &&
-      Math.abs(Math.hypot(layout.x - 320, layout.z + 170) - ranges[1]) < 1,
+      Math.hypot(drawn[0] - box2x, drawn[2] - box2z) > ranges[1] - 1 &&
+      Math.abs(Math.hypot(layout.x - box2x, layout.z - box2z) - ranges[1]) < 1,
     `ranges ${ranges.join(' and ')} m, board 5 drawn at (${drawn?.map((v) => v.toFixed(0)).join(', ')})`,
   );
   // Go! (the run's clock steps at most 0.25 s a frame, so a slow runner takes a while over the countdown).
@@ -6699,7 +6733,7 @@ async function theBiathlonRace() {
     `sign "${sign}", rack ${empty.shells.map((x) => x.place).join('/')}, board "${empty.board[2]}"`,
   );
 
-  // The boards are at 1 o'clock, and the seated gunner turns with the turret: face forward again for the menu's ray.
+  // The boards are at 3 o'clock, and the seated gunner turns with the turret: face forward again for the menu's ray.
   evalInApp('(window.__turret.forward(), true)');
   await sleep(500);
   await menuButtonPress();
@@ -8574,7 +8608,7 @@ async function switchingMaps() {
   );
   check(
     "The switch puts the tank at the biathlon ground's start with no enemies, in about as long as it should take",
-    Math.hypot(tank.x - 320, tank.z + 225) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
+    Math.hypot(tank.x - 37, tank.z) < 1 && tank.speed === 0 && enemies === 0 && there.took > 0.5 && there.took < 240,
     `tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}), ${enemies} enemies; ${there.took.toFixed(1)} s from black to clear, longest build frame ${there.longestStep.toFixed(0)} ms over ${there.steps} steps`,
   );
   await sleep(600);
@@ -9162,10 +9196,10 @@ async function theBiathlonCourse() {
   iwsdk(['xr', 'set-device-state'], {});
   const layout = evalInApp('window.__course.layout()');
   check(
-    'The course is a loop of about 800 m with 7 gates, 2 firing boxes, 6 boards and a penalty loop of about 150 m',
-    layout.length > 780 &&
-      layout.length < 830 &&
-      layout.gates.length === 7 &&
+    'The course is one country loop of about 1.2 km with 10 gates, 2 firing boxes, 6 boards and a penalty loop of about 150 m',
+    layout.length > 1150 &&
+      layout.length < 1300 &&
+      layout.gates.length === 10 &&
       layout.boxes.length === 2 &&
       layout.boards.length === 6 &&
       layout.penalty > 140 &&
@@ -9179,7 +9213,7 @@ async function theBiathlonCourse() {
     'the tank parked on the course',
     () => {
       const t = tank();
-      return Math.abs(t.x - 320) < 0.5 && Math.abs(t.z + 225) < 0.5 && evalInApp('window.__seats.mine') === 'driver' && t;
+      return Math.abs(t.x - 37) < 0.5 && Math.abs(t.z) < 0.5 && evalInApp('window.__seats.mine') === 'driver' && t;
     },
     8000,
   ).catch(() => tank());
@@ -9188,9 +9222,9 @@ async function theBiathlonCourse() {
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-course.png'], {});
   check(
     'Practice → Biathlon → Course seats a solo player as driver, parked on the course short of the start line, no lap started',
-    Math.abs(parked.x - 320) < 0.5 &&
-      Math.abs(parked.z + 225) < 0.5 &&
-      Math.abs(parked.heading) < 0.01 &&
+    Math.abs(parked.x - 37) < 0.5 &&
+      Math.abs(parked.z) < 0.5 &&
+      Math.abs(parked.heading + Math.PI / 2) < 0.01 &&
       !before.started &&
       before.laps === 0 &&
       evalInApp('window.__seats.mine') === 'driver' &&
@@ -9214,20 +9248,20 @@ async function theBiathlonCourse() {
     started.started && started.laps === 0 && started.note === 'Lap 1: go!' && sign === 'Lap 1: go!',
     `started ${started.started}, note "${started.note}", sign "${sign}"`,
   );
-  // Gate 2 is on the hill's crest (F5.3d), past the slalom (whose posts the hops knock down).
+  // Gate 2 is on Long Hill's crest, about 200 m round (F5.18).
   for (let s = 15; s <= 220; s += 10) await hop(s);
   await menuButtonPress();
   const line = await waitFor(
     "the menu's course line",
     () => {
       const text = evalInApp("window.__gameMenu.text('menu-course-status')");
-      return /gates 2 of 6/.test(text) && text;
+      return /gates 2 of 9/.test(text) && text;
     },
     5000,
   ).catch(() => evalInApp("window.__gameMenu.text('menu-course-status')"));
   check(
     "Driving on past gates 1 and 2 counts them, and the menu's Biathlon line says so",
-    /^Lap 1 \d+:\d\d\.\d: gates 2 of 6/.test(line),
+    /^Lap 1 \d+:\d\d\.\d: gates 2 of 9/.test(line),
     `"${line}"`,
   );
 
@@ -9273,7 +9307,7 @@ async function theBiathlonCourse() {
     5000,
   ).catch(() => evalInApp('window.__firing.records()').at(-1));
   check(
-    "A shell laid on a line 1 board from firing box 1 (its lane at 1 o'clock) hits it, the course's boards being among the gun's targets",
+    "A shell laid on a line 1 board from firing box 1 (its lane at 3 o'clock) hits it, the course's boards being among the gun's targets",
     predicted.target === board &&
       shot?.kind === 'target' &&
       shot.target === board &&

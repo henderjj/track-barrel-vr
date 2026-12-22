@@ -622,10 +622,10 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     // On the biathlon ground, the course's own map (F5.13).
     useMap((await import('../src/sim/maps/biathlon.js')).BIATHLON);
     const course = await import('../src/scene-assets/course.scene-asset.js');
-    const { BOX_Z, COURSE_TARGETS, GATES, PENALTY_GATE } = await import('../src/sim/course.js');
+    const { BOX_X, COURSE_TARGETS, GATES, PENALTY_GATE } = await import('../src/sim/course.js');
     GATES.forEach((gate, i) => expectNone([mesh(mergeParts(course.gateParts(gate)), `Gate ${i}`)], WORLD_GAP));
     expectNone([mesh(mergeParts(course.gateParts(PENALTY_GATE, true)), 'Penalty gate')], WORLD_GAP);
-    BOX_Z.forEach((_, k) => expectNone([mesh(mergeParts(course.boxParts(k)), `Firing box ${k + 1}`)], WORLD_GAP));
+    BOX_X.forEach((_, k) => expectNone([mesh(mergeParts(course.boxParts(k)), `Firing box ${k + 1}`)], WORLD_GAP));
     COURSE_TARGETS.forEach((t, j) => expectNone([mesh(mergeParts(course.boardParts(j)), t.name)], WORLD_GAP));
     // The tracks, the finish line and the boxes painted on them, all in one: the paint on the gravel, and the penalty loop's track under the loop's where they meet.
     const parts = [...course.trackParts().map((p) => p.part), ...course.courseFixtureParts().flatMap((p) => p.parts)];
@@ -738,6 +738,17 @@ describe('no faces that flicker through each other (z-fighting)', () => {
         expectNone([hull, turretWith(0, elevation, 0, load)], CABIN_GAP);
       }
     }
+  });
+
+  it('with the loading board and the run clocks shown (their backings are their own meshes, shown only while a test is on)', async () => {
+    const run = await import('../src/scene-assets/range-run.scene-asset.js');
+    const hull = cabin.createHull();
+    hull.add(run.createClockBacking('driver'));
+    const turret = turretWith(0, 0, 0);
+    turret.add(loading.createBoardBacking(), run.createClockBacking('gunner'));
+    turret.updateMatrixWorld(true);
+    hull.updateMatrixWorld(true);
+    expectNone([hull, turret], CABIN_GAP);
   });
 
   it('on a shell of each round (F3.1) and a casing', () => {

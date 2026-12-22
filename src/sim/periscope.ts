@@ -78,11 +78,13 @@ export const PERISCOPE_POWER = 1;
 export const HALF_FIELD_X = 20 * DEG;
 export const HALF_FIELD_Y = 8 * DEG;
 /**
- * The picture's texels across; it is as many up as keep them square. 1024
- * over the 40° the eye sees is about 25 a degree, the Quest 3's display
- * (John's note, 2026-11-07: 768 at 2× and 3× looked low-res).
+ * The picture's texels across; it is as many up as keep them square. 1536
+ * over the 40° the eye sees is about 38 a degree, half as fine again as the
+ * Quest 3's display (about 25), so the lens's filtering doesn't soften it
+ * (John, 2026-12-21: sharper; 1024, about 25 a degree, still looked soft;
+ * 2026-11-07: 768 at 2× and 3× looked low-res).
  */
-export const PICTURE_WIDTH = 1024;
+export const PICTURE_WIDTH = 1536;
 export const PICTURE_HEIGHT = Math.round((PICTURE_WIDTH * Math.tan(HALF_FIELD_Y)) / Math.tan(HALF_FIELD_X));
 
 /** How far the periscope turns for each turn of its crank, radians: a quarter of the way round. */

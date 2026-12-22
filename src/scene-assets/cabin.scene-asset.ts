@@ -23,8 +23,7 @@ import { ELEVATING_GEAR, MANTLET_DEPTH, mountToTurret, POWER_GRIP, STATION, type
 import { DOME_LAMPS } from '../sim/interior.js';
 import { LID_ASIDE } from '../sim/convoy-seat.js';
 import { GUNNER_HATCH_ROUND, GUNNER_LID_HINGE } from '../sim/hatches.js';
-import { binParts, boardParts, BREECH_BORE, BREECH_CHAMFER, breechFittings, rackParts } from './loading.scene-asset.js';
-import { driverClockParts, gunnerClockParts } from './range-run.scene-asset.js';
+import { binParts, BREECH_BORE, BREECH_CHAMFER, breechFittings, rackParts } from './loading.scene-asset.js';
 import { turretDialParts } from './turret-dial.scene-asset.js';
 import { compassCaseParts } from './compass.scene-asset.js';
 import { mapClipParts } from './map-case.scene-asset.js';
@@ -304,8 +303,6 @@ function hullParts(): Part[] {
   // The transmission under the gear lever, the differential and brakes in the nose, the propeller shaft and the pedals.
   parts.push(...driveTrainParts());
   parts.push(...driverStationParts());
-  // The range run's clock on the hood's face, left of the slit (F1.11).
-  parts.push(...driverClockParts());
   // The turret position dial's case on the hood's face, right of the slit (F2.3).
   parts.push(...turretDialParts());
   // The firing lamp's bezel on the hood's face beside the turret dial (F2.5).
@@ -653,10 +650,9 @@ function turretParts(): Part[] {
   parts.push({ geometry: rail, color: STEEL_LIGHT, position: [0, floor + 0.55, 0] });
   const gunner = SEATS.gunner;
   parts.push(...seatParts(gunner.cushion, gunner.floorY));
-  // Loading (F1.10): the ready rack on the right wall, the casing bin under the breech and the loading board's backing.
-  parts.push(...rackParts(), ...binParts(), ...boardParts());
-  // The range run's clock over the loading board (F1.11).
-  parts.push(...gunnerClockParts());
+  // Loading (F1.10): the ready rack on the right wall and the casing bin under the breech. The loading board
+  // and the range run's clocks (F1.11) are their own meshes, shown only while a test needs them.
+  parts.push(...rackParts(), ...binParts());
   // The firing lamp's repeater's bezel on the front wall, right of the gunsight (F2.5).
   parts.push(...lampRepeaterParts());
   // The gunner's compass's case on the front wall over the crew board (F2.9).

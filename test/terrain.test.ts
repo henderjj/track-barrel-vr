@@ -11,7 +11,7 @@ import {
   TILE,
   wrapTile,
 } from '../src/sim/terrain.js';
-import { CROSS_HALF, FLAT_RADIUS, LANE_HALF, outsideHoldHill } from '../src/sim/maps/training.js';
+import { CROSS_HALF, FLAT_RADIUS, LANE_HALF } from '../src/sim/maps/training.js';
 
 describe('terrain (F1.4)', () => {
   it('repeats every tile, so a drive of any length stays on it', () => {
@@ -37,9 +37,7 @@ describe('terrain (F1.4)', () => {
     for (const x of [-100, -250, 333]) for (const z of [-15, 0, 15.5]) expect(groundHeight(x, z)).toBe(0);
     expect(CROSS_HALF).toBeGreaterThan(CELL);
     let max = 0;
-    // Off the hold hill (F5.9), whose 6 m ridge stands in this quarter.
-    for (let x = 60; x < 400; x += 7)
-      for (let z = 0; z < 400; z += 11) if (outsideHoldHill(x, z) > 0) max = Math.max(max, Math.abs(groundHeight(x, z)));
+    for (let x = 60; x < 400; x += 7) for (let z = 0; z < 400; z += 11) max = Math.max(max, Math.abs(groundHeight(x, z)));
     expect(max).toBeGreaterThan(0.8);
     expect(max).toBeLessThan(2.5);
     expect(roughness(200, 200)).toBe(1);

@@ -233,7 +233,7 @@ describe('switching maps (F5.13)', () => {
 
   it("takes the course's mud, ford, bridge and gravel with it: none is left, unseen, on the training area", () => {
     const mud = [(MUD.from + MUD.to) / 2, COURSE.south] as const;
-    const ford = [STREAM.x, (STREAM.from + STREAM.to) / 2] as const;
+    const ford = [COURSE.west, STREAM.at] as const;
     useMap(BIATHLON);
     expect(onMud(...mud)).toBe(true);
     expect(waterDepth(...ford)).toBeGreaterThan(0.3);
