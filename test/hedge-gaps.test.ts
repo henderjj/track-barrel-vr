@@ -5,6 +5,7 @@ import { obstaclesBlock } from '../src/sim/enemy-guns.js';
 import { HEDGE_DRAG, HEDGE_PUSH_SPEED, HEDGE_WALL_SPEED, GEAR_PUSH, hedgeDrag } from '../src/sim/going.js';
 import { GEARS } from '../src/sim/gearbox.js';
 import {
+  fallAway,
   GAP_REACH,
   gapsAt,
   gapsEvent,
@@ -13,6 +14,9 @@ import {
   openGaps,
   plainHedges,
   practiceSpot,
+  PRESS_REACH,
+  pressedAt,
+  pressSpot,
   readGapsEvent,
   softPieces,
   takeGaps,
@@ -23,7 +27,7 @@ import { block, type Obstacle } from '../src/sim/maps/map-def.js';
 import { DEFAULT_MAP, MAPS } from '../src/sim/maps/map-list.js';
 import { TRAINING } from '../src/sim/maps/training.js';
 import { HEDGE_HALF } from '../src/sim/scenery.js';
-import { createControls, createTankDrive, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
+import { createControls, createTankDrive, FOOTPRINT, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
 import { groundHeight, obstacleDistance, OBSTACLES, SCENERY } from '../src/sim/terrain.js';
 
 /**
@@ -231,6 +235,38 @@ describe('gaps (src/sim/hedge-gaps.ts)', () => {
     expect(gapsAt(o.x + ax * (HEDGE_HALF + 3), o.z + az * (HEDGE_HALF + 3), found)).toBe(0);
     expect(gapsAt(o.x + ax * (HEDGE_HALF + GAP_REACH - 0.1), o.z + az * (HEDGE_HALF + GAP_REACH - 0.1), found)).toBe(1);
     expect(found[0]).toBe(k);
+  });
+
+  it('starts a piece falling as the nose meets it, away from the tank, before it breaks', () => {
+    useMap(TRAINING);
+    const k = SCENERY.obstacles.findIndex((o) => o.soft);
+    const o = SCENERY.obstacles[k];
+    const found: number[] = [];
+    const ax = Math.sin(o.yaw);
+    const az = Math.cos(o.yaw);
+    // Square to it, facing it (forward is -Z turned by the heading), the bow `gap` m short of its face.
+    const nose = Math.abs(FOOTPRINT.front);
+    const at = (gap: number) => [o.x + ax * (HEDGE_HALF + nose + gap), o.z + az * (HEDGE_HALF + nose + gap)] as const;
+    const heading = Math.atan2(ax, az);
+    expect(pressedAt(...at(1), heading, found)).toBe(0);
+    expect(pressedAt(...at(PRESS_REACH - 0.1), heading, found)).toBe(1);
+    expect(found[0]).toBe(k);
+    // Pressed, not yet broken: the hull's middle is still well short.
+    expect(gapsAt(...at(PRESS_REACH - 0.1), [])).toBe(0);
+    // Alongside it, 2 m off its face, nothing.
+    const [sx, sz] = [o.x + ax * (HEDGE_HALF + FOOTPRINT.halfWidth + 2), o.z + az * (HEDGE_HALF + FOOTPRINT.halfWidth + 2)];
+    expect(pressedAt(sx, sz, heading + Math.PI / 2, found)).toBe(0);
+    // It falls across, away from the tank, whichever side the tank comes from.
+    const [nx, nz] = at(0);
+    const away = fallAway(k, nx, nz, [0, 0]);
+    expect(away[0] * ax + away[1] * az).toBeCloseTo(-1, 9);
+    const back = fallAway(k, o.x - (nx - o.x), o.z - (nz - o.z), [0, 0]);
+    expect(back[0] * ax + back[1] * az).toBeCloseTo(1, 9);
+    // The test hooks' spot: pressing, facing it, not breaking it.
+    const p = pressSpot(k, nx, nz);
+    expect(pressedAt(p.x, p.z, p.heading, found)).toBe(1);
+    expect(gapsAt(p.x, p.z, [])).toBe(0);
+    expect(Math.abs(Math.atan2(Math.sin(p.heading - heading), Math.cos(p.heading - heading)))).toBeLessThan(1e-9);
   });
 
   it("makes a guest's gaps the host's, and waits for the host's map", () => {

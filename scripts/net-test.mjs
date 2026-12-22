@@ -866,6 +866,32 @@ async function hedgeChecks(host, guest, label) {
     mended !== null,
     JSON.stringify(mended ?? (await state(guest))),
   );
+  // The host's tank noses into a piece: it goes over on both pages, worked out from the tank each draws, and stands again once it backs off.
+  const was = await host.page.evaluate(() => window.__drive.state());
+  const pressed = await host.page.evaluate(() => window.__hedges.press());
+  const fall = (p) => p.page.evaluate((k) => window.__hedges.falls().find(([piece]) => piece === k)?.[1] ?? 0, pressed);
+  const down = await waitFor(
+    'the pressed piece down on both pages',
+    async () => {
+      const [h, g] = await Promise.all([fall(host), fall(guest)]);
+      return h === 1 && g === 1 ? { h, g } : null;
+    },
+    10000,
+  ).catch(() => null);
+  const unbroken = (await Promise.all([state(host), state(guest)])).every((s) => s.gaps.length === 0);
+  const still = Math.abs((await host.page.evaluate(() => window.__drive.state())).speed);
+  await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
+  const up = await waitFor(
+    'the piece standing again on both pages',
+    async () => ((await fall(host)) === 0 && (await fall(guest)) === 0 ? true : null),
+    10000,
+  ).catch(() => null);
+  check(
+    `A piece the host's tank noses into falls over on the guest's page too, unbroken, and stands again once the tank backs off (${label})`,
+    pressed >= 0 && down !== null && unbroken && up !== null,
+    `piece ${pressed}, down ${JSON.stringify(down ?? [await fall(host), await fall(guest)])}, unbroken ${unbroken} (speed ${still.toFixed(2)} m/s), up ${up}`,
+  );
+  await host.page.evaluate(() => window.__hedges.mend());
 }
 
 /**
