@@ -285,7 +285,7 @@ const VILLAGE_BUILDINGS: readonly Obstacle[] = [
 const FARM_BUILDINGS: readonly Obstacle[] = [
   // The farmhouse and the barn either side of its yard, right of the road.
   besideRoad('house', FARM_S - 20, 1, 16, 5, 7, 4),
-  besideRoad('house', FARM_S + 22, 1, 18, 6, 9, 5),
+  { ...besideRoad('house', FARM_S + 22, 1, 18, 6, 9, 5), building: 'barn' },
   // The yard's wall along the road, with the gateway between them.
   besideRoad('wall', FARM_S - 34, 1, 9, 0.35, 8, 1.4),
   besideRoad('wall', FARM_S + 38, 1, 9, 0.35, 8, 1.4),

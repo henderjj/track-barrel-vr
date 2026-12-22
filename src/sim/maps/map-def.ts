@@ -67,7 +67,16 @@ export interface Obstacle {
    * Normandy bocage bank, or anything that isn't a hedge).
    */
   soft?: boolean;
+  /**
+   * What a map's own 'house' is drawn as, when not a dwelling: a barn, a
+   * church or a mill tower (src/scene-assets/scenery.scene-asset.ts
+   * houseParts). Only its look: it stops and hides a tank as any house.
+   */
+  building?: HouseLook;
 }
+
+/** The looks a map's house can be given besides a dwelling's (Obstacle.building). */
+export type HouseLook = 'barn' | 'church' | 'mill';
 
 export function rock(x: number, z: number, r: number): Obstacle {
   return { kind: 'rock', x, z, r, hx: r, hz: r, yaw: 0, height: r * 1.3 };

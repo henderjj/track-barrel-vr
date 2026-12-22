@@ -2,7 +2,6 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  ConeGeometry,
   DodecahedronGeometry,
   Group,
   Mesh,
@@ -22,7 +21,7 @@ import { jitter, mergePartsSteps, type Part, rng, shade, taggedRanges } from './
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
-import { buildingParts, coniferParts, hedgeParts, treeParts, woodTreeParts } from './scenery.scene-asset.js';
+import { buildingParts, coniferParts, hedgeParts, houseParts, treeParts, woodTreeParts } from './scenery.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
 /**
@@ -62,8 +61,6 @@ const PLAIN: GroundPalette = {
 const ROCK = 0x8a8478;
 const STONE = 0x9a958a;
 const WALL = 0x8c8170;
-const PLASTER = 0xd8cdb4;
-const ROOF = 0x8a4b36;
 const FENCE = 0x86705a;
 /** The far squares of hills are drawn on this coarser grid, m: the edge's woods hide their join with the ground. */
 const HILL_CELL = 50;
@@ -311,22 +308,19 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
       },
     ];
   }
-  // Walls and houses go down into the ground below their lowest corner, so a slope never shows a gap.
+  // A map's own houses are drawn in the scenery's style (F6.6c).
+  if (o.kind === 'house') return houseParts(o, x, z);
+  // Walls go down into the ground below their lowest corner, so a slope never shows a gap.
   const base = lowestUnder(x, z, o.hx, o.hz, o.yaw) - 0.3;
   const top = ground + o.height;
-  const body: Part = {
-    geometry: openBox(2 * o.hx, top - base, 2 * o.hz, NO_BOTTOM),
-    color: o.kind === 'wall' ? shade(WALL, 0.9 + random() * 0.2) : PLASTER,
-    position: [x, (top + base) / 2, z],
-    rotation: [0, o.yaw, 0],
-  };
-  if (o.kind === 'wall') return [body];
-  // A hipped roof: a four-sided cone turned square to the walls and stretched over them, its eaves 5 cm below their top.
-  const roofHeight = 1.6;
-  const roof = new ConeGeometry(Math.SQRT2, roofHeight, 4, 1);
-  roof.rotateY(Math.PI / 4);
-  roof.scale(o.hx * 1.15, 1, o.hz * 1.15);
-  return [body, { geometry: roof, color: ROOF, position: [x, top - 0.05 + roofHeight / 2, z], rotation: [0, o.yaw, 0] }];
+  return [
+    {
+      geometry: openBox(2 * o.hx, top - base, 2 * o.hz, NO_BOTTOM),
+      color: shade(WALL, 0.9 + random() * 0.2),
+      position: [x, (top + base) / 2, z],
+      rotation: [0, o.yaw, 0],
+    },
+  ];
 }
 
 /**
