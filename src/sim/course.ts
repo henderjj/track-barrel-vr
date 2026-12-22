@@ -1,16 +1,17 @@
 /**
- * The biathlon course (F5.3a, docs/biathlon-course.md): a loop of about
- * 800 m on the flat field east of the test range, two firing boxes on its
- * east side with three boards each down a lane behind them, a penalty loop of
- * about 150 m beside them, and the gates a lap must pass. The race on it
- * (laps, rounds, penalties owed, medals) is F5.3b's.
+ * The biathlon course (F5.3a, laid out afresh on its own ground by F5.18,
+ * docs/biathlon-ground.md): a country loop of about 1,240 m round the
+ * biathlon ground's field, a stadium on its south side holding the start
+ * and finish, two firing boxes with three boards each down a lane to the
+ * south, and a penalty loop of about 150 m beside them, and the gates a lap
+ * must pass. The race on it (laps, rounds, penalties owed, medals) is
+ * F5.3b's.
  *
  * Engine-free and deterministic: the drawn course
  * (src/scene-assets/course.scene-asset.ts, built into the ground's chunks),
  * the ballistics' boards, the course system, the practice crewmate and the
  * tests all read these numbers. World space as src/sim/range.ts: +X east,
- * -Z north (up the range), headings 0 facing -Z and positive turning left;
- * everything here is tile-local and repeats with the ground every TILE.
+ * -Z north, headings 0 facing -Z and positive turning left.
  *
  * The host keeps a `CourseProgress` (laps, gates, penalty loops, the lap
  * clock) from the tank's track and sends it to the guest as a reliable
@@ -20,7 +21,7 @@
 import { BOGIES, OUTLINE_EXTENT, TRACK } from './exterior.js';
 import { BYPASS, BYPASS_MOVES, MUD } from './mud-bypass.js';
 import { groundHeight, wrapTile } from './terrain.js';
-import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM } from './maps/biathlon.js';
+import { COURSE_FIELD, DITCH, FIRING_LANES, HILL, laneDirection, STREAM, streamBend, WOODS_LANE } from './maps/biathlon.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { bridgeDeckHeight, bridgeRideHeight, MAP_WATERS, waterAt } from './map-bridges.js';
 
@@ -117,19 +118,24 @@ export class Path {
 const QUARTER = Math.PI / 2;
 
 /**
- * The loop: a rounded rectangle on the course's field, driven anticlockwise
- * seen from above (north up the range, east to the right), so its infield is
- * always on the driver's left. Its middle line runs along x = west and east,
- * z = north and south, with corners of `radius` m on the east side and
- * `tight` m on the west (the driving challenge, F5.3d: taken fast they
- * throw a track); the track is 2 × halfWidth wide. 817 m round.
+ * The loop (F5.18, docs/biathlon-ground.md): a rounded rectangle across the
+ * biathlon ground's field, driven anticlockwise seen from above (north up,
+ * east to the right), so its infield is always on the driver's left. Its
+ * middle line runs along x = west and east, z = north and south, with
+ * corners of `radius` m on the east side and `tight` m on the west (the
+ * driving challenge, F5.3d: taken fast they throw a track); the track is 2
+ * × halfWidth wide. 1,244 m round. The south side is the stadium's
+ * straight, driven east: the mud, the firing boxes, the penalty loop and
+ * the finish. The east side climbs Long Hill, the north side runs through
+ * the woods lane and the slalom, the west side fords the stream and
+ * crosses the ditch on the bridge.
  */
 export const COURSE = {
-  west: 60,
-  east: 320,
-  north: -280,
-  south: -110,
-  radius: 30,
+  west: -256,
+  east: 120,
+  north: -272,
+  south: 0,
+  radius: 40,
   tight: 20,
   /** Half the track's width, m: a Sherman is 2.6 m wide, so a driver has room to pick a line. */
   halfWidth: 5,
@@ -137,42 +143,47 @@ export const COURSE = {
   lift: 0.03,
 } as const;
 
-/** The finish line (and the start of every lap): on the east side, north of the firing boxes and the penalty loop, m. */
-export const FINISH_Z = -235;
+/** The finish line (and the start of every lap): on the stadium's straight, east of the firing boxes and the penalty loop, m. */
+export const FINISH_X = 47;
 
 /**
  * The course's middle line, from the finish line round the loop and back to
- * it: up the east side to the north-east corner, west along the north side,
- * down the west side, east along the south side and up the east side past
- * the firing boxes to the finish.
+ * it: east along the stadium's straight to the south-east corner, north up
+ * the east side over the hill, west along the north side through the woods
+ * and the slalom, south down the west side over the ford and the bridge,
+ * and east along the south side through the mud and past the firing boxes
+ * to the finish.
  */
 export const COURSE_PATH = new Path(
-  COURSE.east,
-  FINISH_Z,
-  0,
+  FINISH_X,
+  COURSE.south,
+  -QUARTER,
   [
-    { kind: 'straight', length: FINISH_Z - (COURSE.north + COURSE.radius) },
+    { kind: 'straight', length: COURSE.east - COURSE.radius - FINISH_X },
+    { kind: 'turn', radius: COURSE.radius, angle: QUARTER },
+    { kind: 'straight', length: COURSE.south - COURSE.north - 2 * COURSE.radius },
     { kind: 'turn', radius: COURSE.radius, angle: QUARTER },
     { kind: 'straight', length: COURSE.east - COURSE.west - COURSE.radius - COURSE.tight },
     { kind: 'turn', radius: COURSE.tight, angle: QUARTER },
     { kind: 'straight', length: COURSE.south - COURSE.north - 2 * COURSE.tight },
     { kind: 'turn', radius: COURSE.tight, angle: QUARTER },
-    { kind: 'straight', length: COURSE.east - COURSE.west - COURSE.radius - COURSE.tight },
-    { kind: 'turn', radius: COURSE.radius, angle: QUARTER },
-    { kind: 'straight', length: COURSE.south - COURSE.radius - FINISH_Z },
+    { kind: 'straight', length: FINISH_X - COURSE.west - COURSE.tight },
   ],
   true,
 );
 
-/** How far along the course (from the finish line) the point on the east side at `z` is, m. */
-export function eastSideAt(z: number): number {
-  return COURSE_PATH.length - (z - FINISH_Z);
-}
-
-/** Where the north, west and south sides' straights start along the course, m. */
-const NORTH_FROM = FINISH_Z - (COURSE.north + COURSE.radius) + COURSE.radius * QUARTER;
+const EAST_FROM = COURSE.east - COURSE.radius - FINISH_X + COURSE.radius * QUARTER;
+const NORTH_FROM = EAST_FROM + (COURSE.south - COURSE.north - 2 * COURSE.radius) + COURSE.radius * QUARTER;
 const WEST_FROM = NORTH_FROM + (COURSE.east - COURSE.west - COURSE.radius - COURSE.tight) + COURSE.tight * QUARTER;
-const SOUTH_FROM = WEST_FROM + (COURSE.south - COURSE.north - 2 * COURSE.tight) + COURSE.tight * QUARTER;
+
+/** How far along the course (from the finish line) the point on the south side at `x`, short of the finish, is, m: the mud, the boxes, the penalty loop. */
+export function southSideAt(x: number): number {
+  return COURSE_PATH.length - (FINISH_X - x);
+}
+/** How far along the course the point on the east side (driven north) at `z` is, m. */
+export function eastSideAt(z: number): number {
+  return EAST_FROM + (COURSE.south - COURSE.radius - z);
+}
 /** How far along the course the point on the north side (driven west) at `x` is, m. */
 export function northSideAt(x: number): number {
   return NORTH_FROM + (COURSE.east - COURSE.radius - x);
@@ -181,17 +192,13 @@ export function northSideAt(x: number): number {
 export function westSideAt(z: number): number {
   return WEST_FROM + (z - (COURSE.north + COURSE.tight));
 }
-/** How far along the course the point on the south side (driven east) at `x` is, m. */
-export function southSideAt(x: number): number {
-  return SOUTH_FROM + (x - (COURSE.west + COURSE.tight));
-}
 
 /**
- * The penalty loop: leaves the course to the right at JOIN.leave, runs
- * round a tight oval east of it, and comes back onto the course at
- * JOIN.back, a little south, from where the course runs up past the leaving
- * point again. Driven clockwise. Its last straight is the course's own, so
- * one loop is about 150 m.
+ * The penalty loop: a tight oval on the stadium's infield side of the
+ * straight (north, on the driver's left), so the firing lanes to the south
+ * cross no track. It leaves the straight just past the firing boxes and
+ * comes back onto it 20 m short of where it left, so a loop is its two
+ * curves and its far straight.
  */
 export const PENALTY = {
   /** The curves' radius, m. */
@@ -200,51 +207,56 @@ export const PENALTY = {
   /** Its surface is a centimetre below the course's, where the two meet. */
   lift: 0.02,
 } as const;
-/** Where the penalty loop leaves the course and comes back onto it (z on the east side), m. */
-export const JOIN = { leave: -215, back: -195 } as const;
+/** Where the penalty loop leaves the course and comes back onto it (x on the stadium's straight), m. */
+export const JOIN = { leave: 27, back: 7 } as const;
 
 export const PENALTY_PATH = new Path(
-  COURSE.east,
   JOIN.leave,
-  0,
+  COURSE.south,
+  -QUARTER,
   [
-    { kind: 'turn', radius: PENALTY.radius, angle: -Math.PI },
-    { kind: 'straight', length: JOIN.back - JOIN.leave },
-    { kind: 'turn', radius: PENALTY.radius, angle: -Math.PI },
-    { kind: 'straight', length: JOIN.back - JOIN.leave },
+    { kind: 'turn', radius: PENALTY.radius, angle: Math.PI },
+    { kind: 'straight', length: JOIN.leave - JOIN.back },
+    { kind: 'turn', radius: PENALTY.radius, angle: Math.PI },
+    { kind: 'straight', length: JOIN.leave - JOIN.back },
   ],
   true,
 );
 
 /** How much of the penalty loop is its own track (the rest is the course's): its two curves and its far straight, m. */
-export const PENALTY_OWN = PENALTY_PATH.length - (JOIN.back - JOIN.leave);
+export const PENALTY_OWN = PENALTY_PATH.length - (JOIN.leave - JOIN.back);
 
 // ---------------------------------------------------------------- The driving challenge (F5.3d)
 
 /**
- * The going round the course (docs/biathlon-driving.md): what makes it a
- * driving test as well as a shooting one. In the order a lap meets them:
+ * The going round the course (docs/biathlon-driving.md, laid out afresh by
+ * F5.18, docs/biathlon-ground.md): what makes it a driving test as well as
+ * a shooting one. In the order a lap meets them:
  *
- * - The slalom on the north side: four narrow gates of two posts each,
- *   each set `offset` m to one side of the middle line and then the
- *   other, `spacing` m apart, `half` m from a gate's middle to each post
- *   (a Sherman is 2.6 m wide). A post knocked down, or a gate driven past
- *   outside its posts, is a fault: FAULT_SECONDS on a race's time.
- * - The hill (src/sim/terrain.ts's HILL) straight after: 2nd gear up its
- *   steep middle, and a run-on down the far side into the tight north-west
- *   corner.
- * - The treadway bridge on the west side over the ditch (DITCH): two steel
- *   treads `tread` m wide under the tracks' middles (TRACK.x either side of
- *   the course's middle line), `length` m long with `ramp` m ramps at each
- *   end up to `height` m. A track off a tread over the ditch, or a tank
- *   driven into the ditch, falls: the tank goes back to BRIDGE_START.
- *   Gate BRIDGE_GATE at its far end makes the bridge part of a lap.
+ * - Long Hill on the east side (src/sim/maps/biathlon.ts's HILL): 2nd gear
+ *   up its long south slope, and a run-on down its steeper north slope into
+ *   the north-east corner.
+ * - The woods lane on the north side (WOODS_LANE), then the slalom: four
+ *   narrow gates of two posts each, each set `offset` m to one side of the
+ *   middle line and then the other, at `xs`, `half` m from a gate's middle
+ *   to each post (a Sherman is 2.6 m wide). A post knocked down, or a gate
+ *   driven past outside its posts, is a fault: FAULT_SECONDS on a race's
+ *   time. Then the tight north-west corner.
+ * - The ford over the stream (STREAM) on the west side: its water at
+ *   WATER_Y; faster than 8 km/h through it drowns the engine
+ *   (src/sim/going.ts).
+ * - The treadway bridge further down the west side over the ditch (DITCH):
+ *   two steel treads `tread` m wide under the tracks' middles (TRACK.x
+ *   either side of the course's middle line), `length` m long with `ramp` m
+ *   ramps at each end up to `height` m. A track off a tread over the ditch,
+ *   or a tank driven into the ditch, falls: the tank goes back to
+ *   BRIDGE_START. Gate BRIDGE_GATE at its far end makes the bridge part of
+ *   a lap.
  * - Mud on the south side, `from` to `to` (x), `half` m either side of the
- *   middle line, with a firm gravel bypass round it on the infield side.
- * - The ford over the stream (STREAM): its water at WATER_Y; faster than
- *   8 km/h through it drowns the engine (src/sim/going.ts).
+ *   middle line, with a walled gravel bypass round it on the infield side,
+ *   on the way into the stadium.
  */
-export const SLALOM = { xs: [256, 240, 224, 208], offset: 2, half: 2.2, post: 0.06, height: 1.6 } as const;
+export const SLALOM = { xs: [-112, -128, -144, -160], offset: 2, half: 2.2, post: 0.06, height: 1.6 } as const;
 export const BRIDGE = { x: COURSE.west, z: DITCH.z, length: 38, ramp: 2.5, height: 0.25, tread: 1.0, gauge: TRACK.x } as const;
 export { BYPASS, MUD } from './mud-bypass.js';
 /** The ford's water and the ditch's, m (heights as the ground's). */
@@ -285,11 +297,11 @@ export const OBSTACLES = ['slalom', 'hill', 'bridge', 'mud', 'ford'] as const;
 export type ObstacleName = (typeof OBSTACLES)[number];
 export const OBSTACLE_SPOTS: Readonly<Record<ObstacleName, { x: number; z: number; heading: number }>> = {
   slalom: { x: SLALOM.xs[0] + 30, z: COURSE.north, heading: QUARTER },
-  // Past the slalom's last gate, at the hill's foot.
-  hill: { x: HILL.crest + HILL.half + 6, z: COURSE.north, heading: QUARTER },
+  // At the hill's foot, just out of the south-east corner, facing up it.
+  hill: { x: COURSE.east, z: HILL.crest + HILL.behind + 2, heading: 0 },
   bridge: BRIDGE_START,
   mud: { x: BYPASS.from - 20, z: COURSE.south, heading: -QUARTER },
-  ford: { x: STREAM.x - STREAM.half - 25, z: COURSE.south, heading: -QUARTER },
+  ford: { x: COURSE.west, z: STREAM.at - STREAM.half - 25, heading: Math.PI },
 };
 
 /** The slalom's gates (driven west), each with its posts' places. */
@@ -344,7 +356,7 @@ export function onMud(x: number, z: number): boolean {
 
 /** Whether (x, z) is in the stream's band (where its water can be). */
 function inStreamBand(wx: number, wz: number): boolean {
-  return Math.abs(wx - STREAM.x) < STREAM.half && wz > STREAM.from - STREAM.fade && wz < STREAM.to + STREAM.fade;
+  return wx > STREAM.from - STREAM.fade && wx < STREAM.to + STREAM.fade && Math.abs(wz - STREAM.at - streamBend(wx)) < STREAM.half;
 }
 
 /**
@@ -496,19 +508,25 @@ const BRIDGE_GATE_HALF = 2.4;
  * them: gate 0 is the start and finish line, then about one every
  * GATE_SPACING m round to the south side, placed so none stands in the
  * slalom, on the bridge or by the mud (where it would choose between the
- * mud and the bypass), with one on the hill's crest and gate BRIDGE_GATE
- * just past the bridge, so a lap must go over both.
+ * mud and the bypass), with one on the hill's crest, one just past the
+ * ford, and gate BRIDGE_GATE just past the bridge, so a lap must go over
+ * all three.
  */
 export const GATE_AT: readonly number[] = [
   0,
   80,
-  northSideAt(HILL.crest),
-  320,
+  eastSideAt(HILL.crest),
+  300,
+  northSideAt(WOODS_LANE.x),
+  610,
+  westSideAt(STREAM.at + STREAM.half + 20),
   westSideAt(BRIDGE.z + BRIDGE.length / 2 + BRIDGE_GATE_PAST),
-  470,
+  940,
   southSideAt(BYPASS.to + 5),
 ];
-export const BRIDGE_GATE = 4;
+/** The gates just past the ford and just past the bridge. */
+export const STREAM_GATE = 6;
+export const BRIDGE_GATE = 7;
 /**
  * The course's gates in GATE_AT's order. A lap counts only when it has
  * passed every one.
@@ -517,22 +535,25 @@ export const GATES: readonly Gate[] = GATE_AT.map((s, i) => {
   const p = COURSE_PATH.at(s);
   return { x: p.x, z: p.z, heading: p.heading, half: i === BRIDGE_GATE ? BRIDGE_GATE_HALF : COURSE.halfWidth + GATE_MARGIN, s };
 });
-/** The penalty loop's gate: across the far straight, passed heading south; each pass is one penalty loop. */
+/** The penalty loop's gate: across the far straight, passed heading west; each pass is one penalty loop. */
 export const PENALTY_GATE: Gate = (() => {
-  const s = PENALTY.radius * Math.PI + (JOIN.back - JOIN.leave) / 2;
+  const s = PENALTY.radius * Math.PI + (JOIN.leave - JOIN.back) / 2;
   const p = PENALTY_PATH.at(s);
   return { x: p.x, z: p.z, heading: p.heading, half: PENALTY.halfWidth + GATE_MARGIN, s };
 })();
 
 /**
- * The firing boxes: marked out on the east side where the tank halts to
- * shoot, the first after lap 1 and the second after lap 2 (F5.3b), each
- * with its own three boards across the infield on the driver's left.
- * `z` is the box's middle; it is `length` m along the track and `width`
- * across it. The tank counts as in a box with its middle inside it.
+ * The firing boxes: marked out on the stadium's straight where the tank
+ * halts to shoot, the first after lap 1 and the second after lap 2
+ * (F5.3b), each with its own three boards down a lane to the south, on the
+ * driver's right. `x` is the box's middle; it is `length` m along the
+ * track and `width` across it. The tank counts as in a box with its middle
+ * inside it.
  */
 export const FIRING_BOX = { length: 12, width: 8 } as const;
-export const BOX_Z: readonly number[] = FIRING_LANES.map((l) => l.z);
+export const BOX_X: readonly number[] = FIRING_LANES.map((l) => l.x);
+/** The way the tank faces halted in a box: along the straight, east. */
+export const BOX_HEADING = -QUARTER;
 
 /**
  * How far each line's boards stand from its box, m. Since the harder
@@ -550,17 +571,20 @@ export const LINE_RANGE_SPAN: readonly (readonly [number, number])[] = [
 ];
 export const LINE_RANGE_STEP = 10;
 /**
- * Each line of fire runs out to the right front of its box, at about 1
- * o'clock as the tank stands there facing north, down the ground's firing
- * lane (FIRING_LANES in src/sim/terrain.ts: flat, with nothing standing in
- * it), this far clockwise from north, rad: line 1's at 23° and line 2's at
- * 20°, so the two fan apart and a shell over one line's boards never
- * reaches the other's. The lanes keep clear of the range, its roads'
- * targets and the enemies.
+ * Each line of fire runs out to the right of its box, at 3 o'clock as the
+ * tank stands there facing east, down the ground's firing lane
+ * (FIRING_LANES in src/sim/maps/biathlon.ts: flat, with nothing standing
+ * in it), this far clockwise from north, rad: line 1's at 182° and line
+ * 2's at 178°, so the two fan apart and a shell over one line's boards
+ * never reaches the other's.
  */
 export const LINE_BEARING: readonly number[] = FIRING_LANES.map((l) => l.bearing);
-/** The clock hour each line's boards stand at, seen from its box (the hull facing 12). */
-export const LINE_HOUR: readonly number[] = LINE_BEARING.map((b) => Math.round((b * 6) / Math.PI) % 12 || 12);
+/** The clock hour each line's boards stand at, seen from its box (the hull facing 12; a heading's bearing is minus the heading). */
+export const LINE_HOUR: readonly number[] = LINE_BEARING.map((b) => {
+  const rel = b + BOX_HEADING;
+  const hour = Math.round((rel * 6) / Math.PI);
+  return ((hour % 12) + 12) % 12 || 12;
+});
 export const LINE_ACROSS: readonly number[] = [-6, 0, 6];
 /** The words for each board's place in its line, as the gunner sees them. */
 const ACROSS_WORDS = ['left', 'middle', 'right'] as const;
@@ -572,15 +596,15 @@ const ACROSS_WORDS = ['left', 'middle', 'right'] as const;
  */
 export const COURSE_BOARD = { width: 2.2, height: 2.2, lift: 0.4, disc: 0.8, hitRadius: 0.4 } as const;
 
-/** Where the tank's middle stands in box `k`, and which way it faces (up the east side, north). */
+/** Where the tank's middle stands in box `k`, and which way it faces (along the stadium's straight, east). */
 export function boxSpot(k: number): [x: number, z: number, heading: number] {
-  return [COURSE.east, BOX_Z[k], 0];
+  return [BOX_X[k], COURSE.south, BOX_HEADING];
 }
 
 /** Which box (x, z) is in, or -1. */
 export function boxAt(x: number, z: number): number {
-  for (let k = 0; k < BOX_Z.length; k++) {
-    if (Math.abs(wrapTile(x - COURSE.east)) <= FIRING_BOX.width / 2 && Math.abs(wrapTile(z - BOX_Z[k])) <= FIRING_BOX.length / 2) return k;
+  for (let k = 0; k < BOX_X.length; k++) {
+    if (Math.abs(wrapTile(z - COURSE.south)) <= FIRING_BOX.width / 2 && Math.abs(wrapTile(x - BOX_X[k])) <= FIRING_BOX.length / 2) return k;
   }
   return -1;
 }
@@ -600,7 +624,7 @@ export interface CourseTarget {
 /** The six boards, line 1's three then line 2's, each line left to right as its gunner sees them, at LINE_RANGES until a race moves them. */
 export const COURSE_TARGETS: readonly CourseTarget[] = (() => {
   const list: CourseTarget[] = [];
-  BOX_Z.forEach((_, line) => {
+  BOX_X.forEach((_, line) => {
     LINE_ACROSS.forEach((_, place) => {
       list.push({ line, place, x: 0, z: 0, yaw: 0, range: 0, name: `the line ${line + 1} ${ACROSS_WORDS[place]} board` });
     });
@@ -665,7 +689,7 @@ export function clampLineRange(line: number, range: unknown): number {
 
 /** Move the boards to `ranges` (one a line, each within its span). Returns whether they moved. */
 export function setLineRanges(ranges: readonly number[]): boolean {
-  const next = BOX_Z.map((_, line) => clampLineRange(line, ranges[line]));
+  const next = BOX_X.map((_, line) => clampLineRange(line, ranges[line]));
   if (next.every((r, line) => r === boardRanges[line])) return false;
   boardRanges = next;
   placeBoards(COURSE_TARGETS as CourseTarget[], next);
@@ -686,8 +710,8 @@ export function courseBoardMiddle(): number {
   return COURSE_BOARD.lift + COURSE_BOARD.height / 2;
 }
 
-/** Practice → Biathlon → Course: parked on the east side short of the finish line, facing up it, so the first lap starts as the tank drives off. */
-export const COURSE_START = { x: COURSE.east, z: FINISH_Z + 10, heading: 0 } as const;
+/** Practice → Biathlon → Course: parked on the stadium's straight short of the finish line, facing along it, so the first lap starts as the tank drives off. */
+export const COURSE_START = { x: FINISH_X - 10, z: COURSE.south, heading: -QUARTER } as const;
 
 /** The course's middle line and the penalty loop's own part, sampled every `step` m (and at every piece's ends): for drawing, and for the crewmate. */
 export function samplePath(path: Path, from: number, to: number, step: number): PathPoint[] {

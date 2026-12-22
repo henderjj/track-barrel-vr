@@ -2920,7 +2920,7 @@ async function mapChecks(host, guest, label) {
     "the guest to see the tank at the biathlon ground's start",
     async () => {
       const t = await guest.page.evaluate(() => window.__drive.state());
-      return Math.hypot(t.x - 320, t.z + 225) < 0.5 ? t : null;
+      return Math.hypot(t.x - 37, t.z) < 0.5 ? t : null;
     },
     8000,
   ).catch(() => null);
@@ -3143,7 +3143,7 @@ async function raceChecks(host, guest, label) {
   const tank = await host.page.evaluate(() => window.__drive.state());
   check(
     `The host's Start begins a race at the course's start on both pages, the guest gunner's rack holding three rounds on both (${label})`,
-    started !== null && Math.abs(tank.x - 320) < 0.5 && Math.abs(tank.z + 225) < 0.5,
+    started !== null && Math.abs(tank.x - 37) < 0.5 && Math.abs(tank.z) < 0.5,
     started
       ? `guest "${started.g.line}", tank at ${tank.x.toFixed(1)}, ${tank.z.toFixed(1)}`
       : JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host), gp: await places(guest) }),

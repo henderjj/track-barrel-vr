@@ -116,6 +116,8 @@ export class LensPlacer {
   private readonly rest: Vector3;
   /** Each eye (left, right) in the frame of the lens at rest: +Z towards the eye. */
   private readonly eyes = [new Vector3(), new Vector3()] as const;
+  /** The way the head looks, a unit vector in the frame of the lens at rest. */
+  private readonly look = new Vector3();
 
   /** `lens` rests where it is now in its parent. */
   constructor(
@@ -134,6 +136,7 @@ export class LensPlacer {
     head.getWorldPosition(headAt);
     head.getWorldQuaternion(headQuat);
     right.set(1, 0, 0).applyQuaternion(headQuat);
+    this.look.set(0, 0, -1).applyQuaternion(headQuat).transformDirection(restInverse);
     let nearest = Infinity;
     this.eyes.forEach((eye, i) => {
       eye
@@ -156,12 +159,17 @@ export class LensPlacer {
 
   /**
    * Whether one of the eyes in `mask` is at the lens, measured from where it
-   * rests, with its hysteresis (src/sim/sight.ts, sightOpen). Call after `update`.
+   * rests, with its hysteresis: nearer when looking into it (src/sim/sight.ts,
+   * sightOpen). Call after `update`.
    */
   eyesAt(mask: number, wasOpen: boolean): boolean {
     let open = false;
     this.eyes.forEach((eye, i) => {
-      if ((mask & (1 << i)) !== 0) open ||= sightOpen(wasOpen, eye.length(), eye.z);
+      if ((mask & (1 << i)) === 0) return;
+      const distance = eye.length();
+      // The cosine of the angle between the way the head looks and the line from this eye to the lens's middle (-eye).
+      const aim = distance > 1e-6 ? -eye.dot(this.look) / distance : 1;
+      open ||= sightOpen(wasOpen, distance, eye.z, aim);
     });
     return open;
   }

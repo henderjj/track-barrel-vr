@@ -36,7 +36,7 @@ import {
   WINDOW,
   WINDOW_PROUD,
 } from '../src/sim/periscope.js';
-import { HALF_IPD, OPEN_DISTANCE } from '../src/sim/sight.js';
+import { HALF_IPD, LOOK_OPEN_DISTANCE, OPEN_DISTANCE, sightOpen } from '../src/sim/sight.js';
 import { STATION, STATION_CONTROLS, TRUNNION } from '../src/sim/turret.js';
 
 const DEG = Math.PI / 180;
@@ -247,6 +247,42 @@ describe('the crew periscopes (F1.6, F1.19)', () => {
     const atSight = [EYEPIECE[0], EYEPIECE[1], EYEPIECE[2] + 0.05];
     expect(eyepieceDistance('gunner', [atSight[0], atSight[1] + 0.09, atSight[2]])).toBeGreaterThan(0.005);
     expect(Math.max(...corners.map((p) => p[2]))).toBeLessThan(atSight[2] - 0.02);
+  });
+
+  it("opens from further only for eyes looking into a window: not leant in to the slit or sighting under the gunner's", () => {
+    const unit = (v: P): Vec3 => {
+      const l = Math.hypot(v[0], v[1], v[2]);
+      return [v[0] / l, v[1] / l, v[2] / l];
+    };
+    /** Whether a lens at `lens` facing `facing` opens for any of `eyes` looking along `look` (src/systems/scope-lens.ts, LensPlacer.eyesAt). */
+    const opens = (lens: P, facing: P, eyes: P[], look: P, was = false) =>
+      eyes.some((e) => {
+        const d = sub(e, lens);
+        const distance = Math.hypot(d[0], d[1], d[2]);
+        return sightOpen(was, distance, dot(d, facing), -dot(d, unit(look)) / distance);
+      });
+    for (const id of PERISCOPE_IDS) {
+      const s = PERISCOPES[id];
+      const inward = s.facing.map((v) => -v);
+      // Coming up to the window looking into it, it opens 4 cm sooner than before, and so it does a little off its axis.
+      const near = eyesInto(id, LOOK_OPEN_DISTANCE - 0.005);
+      expect(opens(s.lens, s.facing, near, inward), id).toBe(true);
+      expect(opens(s.lens, s.facing, eyesInto(id, OPEN_DISTANCE + 0.01), unit([inward[0], inward[1] + 0.2, inward[2]])), id).toBe(true);
+      expect(opens(s.lens, s.facing, eyesInto(id, LOOK_OPEN_DISTANCE + 0.005), inward), id).toBe(false);
+    }
+    // The driver leant in to the slit anywhere along the head box, looking ahead (or a little up or down), leaves it shut.
+    const eye = SEATS.driver.eye;
+    for (let lean = 0; lean <= SEATS.driver.headBox[2] + 1e-9; lean += 0.02) {
+      const eyes: P[] = [-1, 1].map((side) => [eye[0] + side * HALF_IPD, eye[1], eye[2] - lean]);
+      for (const pitch of [-10, 0, 10]) {
+        const look = [0, Math.sin(pitch * DEG), -Math.cos(pitch * DEG)];
+        expect(opens(DRIVER_PERISCOPE.lens, DRIVER_PERISCOPE.facing, eyes, look), `lean ${lean.toFixed(2)}, ${pitch}°`).toBe(false);
+      }
+    }
+    // The gunner at the sight, looking into it, leaves the periscope over it shut.
+    for (const back of [0.03, 0.05, 0.08, 0.12]) {
+      expect(opens(GUNNER_PERISCOPE.lens, GUNNER_PERISCOPE.facing, eyesAt(EYEPIECE, back), [0, 0, -1]), `${back}`).toBe(false);
+    }
   });
 
   it('puts each crank in reach of the right hand, clear of the face at the window and of the other controls', () => {

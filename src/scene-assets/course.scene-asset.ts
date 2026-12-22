@@ -1,6 +1,6 @@
 import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, Mesh, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
 import {
-  BOX_Z,
+  BOX_X,
   boxSpot,
   BRIDGE,
   BRIDGE_SPAN,
@@ -29,7 +29,7 @@ import {
 } from '../sim/course.js';
 import { COURSE_SIGNS, type CourseSign, type CourseSignKind, FORD_LIMIT_KMH } from '../sim/course-signs.js';
 import { CELL, groundHeight } from '../sim/terrain.js';
-import { DITCH, STREAM } from '../sim/maps/biathlon.js';
+import { DITCH, STREAM, streamBend } from '../sim/maps/biathlon.js';
 import { beam, mergeParts, type Part } from './lowpoly.js';
 
 /**
@@ -425,14 +425,56 @@ function waterSheet(x: number, y: number, z: number, w: number, d: number, color
   return { geometry, color, position: [x, y, z] };
 }
 
-/** The water in the ford's stream and in the ditch under the bridge, each copy offset by (dx, dz). */
+/**
+ * The stream's water is drawn in pieces this long (x), m, each filed in the
+ * square of ground its middle stands in (400 m, a whole number of them),
+ * and its bends followed in steps this long.
+ */
+const STREAM_PIECE = 50;
+const STREAM_STEP = 8;
+
+/**
+ * A strip of the stream's water, facing up, from x `from` to `to`: its bed's
+ * width either side of the stream's winding middle line (STREAM.bends), at
+ * the water's height. The ground hides it wherever it stands above the water.
+ */
+function streamSheet(from: number, to: number, dx: number, dz: number): BufferGeometry {
+  const positions: number[] = [];
+  const n = Math.max(1, Math.round((to - from) / STREAM_STEP));
+  const edge = (x: number, side: number): number[] => [x + dx, WATER_Y, STREAM.at + streamBend(x) + side * STREAM.half + dz];
+  for (let i = 0; i < n; i++) {
+    const a = from + ((to - from) * i) / n;
+    const b = from + ((to - from) * (i + 1)) / n;
+    // Wound to face up (+Y), as the ribbons are: north edge, south edge, then on east.
+    const aN = edge(a, -1);
+    const aS = edge(a, 1);
+    const bN = edge(b, -1);
+    const bS = edge(b, 1);
+    positions.push(...aN, ...aS, ...bS, ...aN, ...bS, ...bN);
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  return geometry;
+}
+
+/** The water in the ford's stream, along its whole winding length, and in the ditch under the bridge, each copy offset by (dx, dz). */
 export function waterParts(dx = 0, dz = 0): { part: Part; x: number; z: number }[] {
-  const ford = { x: STREAM.x + dx, z: (STREAM.from + STREAM.to) / 2 + dz };
+  const out: { part: Part; x: number; z: number }[] = [];
+  const from = STREAM.from - STREAM.fade;
+  const to = STREAM.to + STREAM.fade;
+  // Pieces cut on STREAM_PIECE m lines, so none reaches across the ground's 400 m squares, which file each part by its middle.
+  for (let a = from; a < to;) {
+    const b = Math.min(to, (Math.floor(a / STREAM_PIECE) + 1) * STREAM_PIECE);
+    const mid = (a + b) / 2;
+    out.push({ part: { geometry: streamSheet(a, b, dx, dz), color: WATER }, x: mid + dx, z: STREAM.at + streamBend(mid) + dz });
+    a = b;
+  }
   const ditch = { x: (DITCH.from + DITCH.to) / 2 + dx, z: DITCH.z + dz };
-  return [
-    { part: waterSheet(ford.x, WATER_Y, ford.z, 2 * STREAM.half, STREAM.to - STREAM.from + 2 * STREAM.fade, WATER), ...ford },
-    { part: waterSheet(ditch.x, DITCH_WATER_Y, ditch.z, DITCH.to - DITCH.from + 2 * DITCH.fade, 2 * DITCH.half, DITCH_WATER), ...ditch },
-  ];
+  out.push({
+    part: waterSheet(ditch.x, DITCH_WATER_Y, ditch.z, DITCH.to - DITCH.from + 2 * DITCH.fade, 2 * DITCH.half, DITCH_WATER),
+    ...ditch,
+  });
+  return out;
 }
 
 /** The slalom's gates alternate these, as a ski slalom's do: the first gate red, the second blue, and so on. */
@@ -488,7 +530,7 @@ export function courseFixtureParts(dx = 0, dz = 0): { parts: Part[]; x: number; 
   const out: { parts: Part[]; x: number; z: number }[] = [];
   for (const gate of GATES) out.push({ parts: gateParts(gate, false, dx, dz), x: gate.x + dx, z: gate.z + dz });
   out.push({ parts: gateParts(PENALTY_GATE, true, dx, dz), x: PENALTY_GATE.x + dx, z: PENALTY_GATE.z + dz });
-  BOX_Z.forEach((_, k) => {
+  BOX_X.forEach((_: number, k: number) => {
     const [x, z] = boxSpot(k);
     out.push({ parts: boxParts(k, dx, dz), x: x + dx, z: z + dz });
   });
@@ -629,17 +671,17 @@ export function signLocalParts(kind: CourseSignKind): Part[] {
       ];
     }
     case 'penalty': {
-      // PENALTY LOOP and an arrow to the right, black on the penalty gate's yellow.
+      // PENALTY LOOP and an arrow to the left (the loop turns off on the stadium's infield side), black on the penalty gate's yellow.
       const y = 2.1;
       return [
         ...signPosts([-0.9, 0.9], y),
         ...framedPlate(2.6, 1.7, y, SIGN_BLACK, SIGN_YELLOW, 0.05),
-        // Up and then to the right, as a turn-off's arrow.
+        // Up and then to the left, as a turn-off's arrow.
         ...bentArrow(
           [
-            [-0.6, y - 0.72],
-            [-0.6, y - 0.38],
-            [0.8, y - 0.38],
+            [0.6, y - 0.72],
+            [0.6, y - 0.38],
+            [-0.8, y - 0.38],
           ],
           0.12,
           2,
@@ -648,12 +690,12 @@ export function signLocalParts(kind: CourseSignKind): Part[] {
       ];
     }
     case 'chevron': {
-      // A tall yellow board with a black chevron pointing right, the way the loop turns.
+      // A tall yellow board with a black chevron pointing left, the way the loop turns.
       const y = 1.9;
       const parts: Part[] = [...signPosts([0], y), ...framedPlate(0.9, 1.2, y, SIGN_BLACK, SIGN_YELLOW, 0.04)];
       for (const up of [1, -1]) {
         // Two bars meeting at the point, each ending inside the other.
-        parts.push(slab(0.6, 0.15, 0, y + up * 0.2, 2, SIGN_BLACK, -up * (Math.PI / 4)));
+        parts.push(slab(0.6, 0.15, 0, y + up * 0.2, 2, SIGN_BLACK, up * (Math.PI / 4)));
       }
       return parts;
     }

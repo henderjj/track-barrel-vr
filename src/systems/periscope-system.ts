@@ -408,11 +408,13 @@ export class PeriscopeSystem extends createSystem({}) {
       gpu?.poll();
       if (gpu && !Number.isNaN(gpu.ms)) s.gpuMs = Number.isNaN(s.gpuMs) ? gpu.ms : s.gpuMs * 0.9 + gpu.ms * 0.1;
       scope.placer.update(this.player.head, 3);
-      // Over the gunsight, whichever window the eyes are nearer has them: the sight (SightSystem, before this) yields
-      // to this one when the eyes are nearer it, and this one stays shut while the sight is open. Only one draws.
-      if (id === 'gunner') sightStats.periscopeEye = scope.placer.eyeDistance(3);
       const was = s.open;
-      const open = !ride.active && !lowered && !(id === 'gunner' && sightStats.open) && scope.placer.eyesAt(3, was);
+      const atWindow = !ride.active && !lowered && scope.placer.eyesAt(3, was);
+      // Over the gunsight, whichever window the eyes are nearer has them: the sight (SightSystem, before this) yields
+      // to this one when the eyes are nearer it and it would open, and this one stays shut while the sight is open.
+      // Only one draws. Would open: eyes nearer this window but looking down into the sight leave the sight to them.
+      if (id === 'gunner') sightStats.periscopeEye = atWindow ? scope.placer.eyeDistance(3) : Infinity;
+      const open = atWindow && !(id === 'gunner' && sightStats.open);
       s.open = open;
       scope.material.uniforms.uOpen.value = open ? 1 : 0;
       if (open !== was) console.info(`[Periscope] ${id}'s ${open ? 'open' : 'closed'}`);

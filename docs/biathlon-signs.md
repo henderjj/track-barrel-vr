@@ -18,7 +18,7 @@ All of them stand beside the track on posts, outside its edge, facing a driver c
 | 12 m before the bypass leaves for the mud, right side | Red caution triangle with **!**, a **MUD** plate under it | Mud ahead; the bypass is coming up on the left |
 | 12 m before the ford's water, right side | Speed limit roundel, red ring with **8**, a **FORD** plate with blue waves | 8 km/h through the water (the drive model's limit, `FORD_SPEED`; the sign reads it from there) |
 | In the mouth of the penalty loop, where it turns off the course, right side | Yellow board, **PENALTY LOOP** and an arrow up and to the right | Turn right here for a penalty loop |
-| Round the outside of the penalty loop's two curves, four in all | Yellow chevron boards pointing right | The loop is driven clockwise |
+| Round the outside of the penalty loop's two curves, four in all | Yellow chevron boards pointing left (right until F5.18) | The loop is driven anticlockwise since F5.18, on the stadium straight's infield side ([biathlon-ground.md](biathlon-ground.md)) |
 
 The yellow is the penalty gate's flag colour. John's notes on the first version (2026-11-15) moved the penalty sign from 15 m short of the turn into its mouth, so it says where to go, and replaced blue arrow roundels before each slalom gate (confusing) with ski slalom's red and blue gates. Where each sign stands is in `src/sim/course-signs.ts` (engine-free), worked out from the course's own numbers, so a sign moves with the obstacle it belongs to. How each looks is `signLocalParts` in `src/scene-assets/course.scene-asset.ts`.
 
@@ -71,8 +71,8 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 1. In the driver's seat: **Practice → Obstacles → Slalom**. Before the first gate, say whether you can read the SLALOM board and its weaving arrow from the slit or the periscope, and whether the red and blue gates make it clear which two posts to drive between next.
 2. **Obstacles → Mud**: say whether the caution triangle and MUD plate are clear in time to choose the bypass on the left.
 3. **Obstacles → Ford**: say whether the 8 roundel and FORD plate read in time to slow down.
-4. Drive up the east side past the firing boxes: say whether PENALTY LOOP, in the mouth of the turn, makes it clear where to go, and whether the chevrons round the loop make its way round obvious.
-5. As gunner, **Biathlon race → Start** (with the crewmate driving, or Ready line 1 alone): traverse right to about 1 o'clock. A yellow flag stands over line 1's left board. Say whether it is plainly the board to aim at, through the sight and with the naked eye.
+4. Drive east along the stadium straight past the firing boxes (F5.18): say whether PENALTY LOOP, in the mouth of the turn, makes it clear where to go, and whether the chevrons round the loop make its way round obvious.
+5. As gunner, **Biathlon race → Start** (with the crewmate driving, or Ready line 1 alone): traverse right to about 3 o'clock (since F5.18). A yellow flag stands over line 1's left board. Say whether it is plainly the board to aim at, through the sight and with the naked eye.
 6. Fire: say whether the flag turning green on a hit, and red for a moment on a miss, is clear in the sight, and whether it moves on to the next board in time to lay on it.
 7. When the line is shot, say whether the red flags over the boards left standing read as the penalty loops owed.
 8. With no race on, **Practice → Biathlon → Line 1**, then **Line 2**: a yellow flag over the line's left board. Fire three rounds: the flags turn green or red as in a race, and about 4 s after the third the boards stand again with the left one yellow.

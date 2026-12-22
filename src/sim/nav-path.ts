@@ -81,7 +81,14 @@ export function pathBlocked(x: number, z: number): boolean {
   const count = nearCount(OBSTACLES, x, z, PATH_CLEAR);
   for (let i = 0; i < count; i++) if (obstacleDistance(NEAR[i], x, z, pathNormal) < PATH_CLEAR) return true;
   if (groundHeight(x, z) < LOW_GROUND || waterDepth(x, z) > 0) return true;
-  if (x > MUD.from - MUD_MARGIN && x < MUD.to + MUD_MARGIN && Math.abs(z - COURSE.south) < MUD.half + MUD_MARGIN) return true;
+  // The course's mud, only where the course is (F5.18: before, the training area kept the old course's mud on its grid).
+  if (
+    map.fixtures.includes('course') &&
+    x > MUD.from - MUD_MARGIN &&
+    x < MUD.to + MUD_MARGIN &&
+    Math.abs(z - COURSE.south) < MUD.half + MUD_MARGIN
+  )
+    return true;
   return false;
 }
 

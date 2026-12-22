@@ -1,41 +1,41 @@
 /**
- * The biathlon ground (F5.13, docs/map-switching.md): the biathlon course
- * (F5.3a to F5.3d) moved off the training area onto a map of its own,
- * unchanged. The course, its field, its hill, ditch and stream, its mud
- * and the walled bypass, its two firing lanes and their boards keep the
- * coordinates they had on the training area (test/biathlon-map.test.ts
- * proves every height, surface, board and drawn vertex of it is what it
- * was), so the race's medal times, the crewmate's runs and the course's
- * tests still hold. Only the world round it is new: no range and no
- * enemies, rolling ground with rocks, walls and a few houses, and a
- * natural edge of rising ground and woods 1.6 km across, with low hills
- * beyond it in the fog.
+ * The biathlon ground (F5.13, redesigned by F5.18, docs/biathlon-ground.md):
+ * the biathlon course on a map of its own, laid out for the room it has
+ * there. A stadium on the south side holds the start and finish, both
+ * firing boxes and the penalty loop, with the boards at 3 o'clock down two
+ * lanes running south over open ground; from it one country loop of about
+ * 1.24 km climbs Long Hill, runs through a woods lane and the slalom, fords
+ * a winding brook, crosses the ditch on the treadway bridge and comes back
+ * through the mud (or its walled bypass) into the stadium. Round it,
+ * rolling ground with rocks, walls and a few houses, and a natural edge of
+ * rising ground and woods 1.6 km across, with low hills beyond it in the
+ * fog.
  *
- * Its own redesign (F5.18) waits for John to play it here.
- *
- * Engine-free. It imports only the map's types, its sums and the mud
- * bypass's walls (which import nothing at run time), so the course and
- * every mode can import its numbers from here without a cycle.
+ * Engine-free. It imports only the map's types, its sums, the woods' and
+ * the mud bypass's builders (which import nothing at run time but the map's
+ * types), so the course and every mode can import its numbers from here
+ * without a cycle.
  */
 
 import { BYPASS_WALLS } from '../mud-bypass.js';
+import { naturalWood, outsideWoods, type WoodWobble, woodStrips } from '../map-woods.js';
 import type { NavPlace } from '../nav-course.js';
-import { laneDirection, linesOffset, outsideRect, reliefHeight } from './map-areas.js';
-import { block, type MapDef, type MapEdge, type Obstacle, type Relief } from './map-def.js';
+import { rng } from '../random.js';
+import { bendAt, laneDirection, linesOffset, outsideRect, reliefHeight } from './map-areas.js';
+import { block, type MapDef, type MapEdge, type MapWood, type Obstacle, type Relief } from './map-def.js';
 import { SUMMER_DAY } from './looks.js';
 
 /** The map's side, m: the course and its lanes with room round them, as 1.6 km square. */
 export const BIATHLON_SIZE = 1600;
 const HALF = BIATHLON_SIZE / 2;
 
-/** Spacing of the height field's samples, m: the training area's, so the course's folds lie where they did. */
+/** Spacing of the height field's samples, m: the training area's. Where the course's ground folds, its numbers are multiples of it. */
 const CELL = 16;
 
 /**
- * The training area's rolling waves at the same wavelengths: there they
- * fitted 3, 2, 5 and 6 times across its 800 m tile, so twice as many fit
- * across this 1.6 km map, and the ground round the course rolls exactly as
- * it did.
+ * The rolling waves the ground has round the course, at the training
+ * area's wavelengths (3, 2, 5 and 6 times across its 800 m tile), twice as
+ * many across this 1.6 km map.
  */
 const WAVES = [
   [1.1, 6, 4],
@@ -44,14 +44,14 @@ const WAVES = [
 ] as const;
 
 /**
- * The biathlon course's ground (F5.3a, docs/biathlon-course.md): a flat
- * field holding the course's loop, its infield where the firing lines'
- * boards stand, and the penalty loop, so the boxes and the boards stand
- * level and no crest hides a board from its firing box. A rectangle
- * (world, m) flat inside, rolling fully `blend` m outside.
- * src/sim/course.ts lays the course inside it; obstacles keep off it.
+ * The biathlon course's ground (F5.18, docs/biathlon-ground.md): a flat
+ * field holding the course's loop (src/sim/course.ts: x -256 to 120, z
+ * -272 to 0), its stadium on the south side where the firing boxes and the
+ * penalty loop are, and its infield. A rectangle (world, m) flat inside,
+ * rolling fully `blend` m outside. The hill, the ditch and the stream are
+ * shaped on top of it (COURSE_RELIEFS); obstacles keep off it.
  */
-export const COURSE_FIELD = { west: 45, east: 370, north: -295, south: -95, blend: 25 } as const;
+export const COURSE_FIELD = { west: -288, east: 152, north: -304, south: 24, blend: 25 } as const;
 
 /** How far (x, z) is outside the course's field, m (0 inside). */
 export function outsideCourseField(x: number, z: number): number {
@@ -59,26 +59,22 @@ export function outsideCourseField(x: number, z: number): number {
 }
 
 /**
- * The biathlon's firing lanes (docs/biathlon-race.md, "Judging the
- * range"): from each firing box on the course's east side (x, z), where
- * the tank halts facing north, out to the right front at about 1 o'clock,
- * `bearing` rad clockwise from north (the hull's heading in the box): line
- * 1's at 23° and line 2's, from the box 18 m further up and 7 m to the
- * left of line 1's, at 20°, so the two fan apart. Each misses the penalty
- * loop's gate posts and signs by 3 m or more, so none stands in the
- * gunner's view of the boards (at 25° to 31° line 1 runs into the gate's
- * post or a chevron). They were laid on the training area, where the
- * ground repeated every 800 m and the enemy tanks' routes ran either side
- * of them; on its own map a later redesign (F5.18) can swing them round
- * to 3 o'clock. Each is `length` m long. The ground along each is flat to
- * `half` m either side of its line, rolling fully `blend` m further out,
- * and no obstacle stands within LANE_CLEAR of its line, so no crest or
- * wall hides a board from its box at any range a race picks
- * (src/sim/course.ts).
+ * The biathlon's firing lanes (docs/biathlon-ground.md, "The stadium"):
+ * from each firing box on the stadium's straight (x, z), where the tank
+ * halts facing east, out to the right at 3 o'clock, `bearing` rad
+ * clockwise from north: line 1's at 182° and line 2's, from the box 18 m
+ * further along, at 178°, so the two fan apart and a shell over one
+ * line's boards never reaches the other's. They run south across open
+ * ground nothing else uses; the course and the penalty loop are all north
+ * of the straight, so no shell flies over a track. Each is `length` m long.
+ * The ground along each is flat to `half` m either side of its line,
+ * rolling fully `blend` m further out, and no obstacle stands within
+ * LANE_CLEAR of its line, so no crest or wall hides a board from its box
+ * at any range a race picks (src/sim/course.ts).
  */
 export const FIRING_LANES: readonly { x: number; z: number; bearing: number; length: number; half: number; blend: number }[] = [
-  { x: 320, z: -152, bearing: (23 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
-  { x: 320, z: -170, bearing: (20 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
+  { x: -36, z: 0, bearing: (182 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
+  { x: -18, z: 0, bearing: (178 * Math.PI) / 180, length: 580, half: 16, blend: 45 },
 ];
 
 export { laneDirection };
@@ -94,49 +90,90 @@ export function firingLaneOffset(x: number, z: number): number {
 }
 
 /**
- * The biathlon course's own ground (the driving challenge, F5.3d,
- * docs/biathlon-driving.md), shaped into the flat field:
+ * The course's own ground, the driving challenge (F5.3d, reshaped by
+ * F5.18), in the order a lap meets it:
  *
- * - HILL: a ridge across the course's north side, `height` m at x =
- *   `crest`, falling to nothing `half` m either side (a raised cosine, so
- *   its middle third is steepest, about 12°: too steep for 3rd gear), full
- *   height for z within `full` of `z` and gone `fade` m further out.
- * - DITCH: a dry ditch across the west side that the treadway bridge spans
- *   (src/sim/course.ts), `depth` m deep at z, its banks `half` m wide, full
- *   depth for x within `from`..`to` and gone `fade` m beyond.
- * - STREAM: the ford's stream across the south side, `depth` m deep at x,
- *   the same way round, its water at WATER_Y (src/sim/course.ts).
+ * - HILL: Long Hill, a ridge across the course's east side (driven
+ *   north), its crest along z = `crest`, `height` m high from x = `west`
+ *   to `east` and rounded off over `fade` m beyond them. Its south slope,
+ *   driven up, is long and even (`behind` m, about 12° at its steepest:
+ *   too steep for 3rd gear); its north slope, driven down, is shorter and
+ *   steeper (`ahead` m, about 18°), so the driver brakes down it into the
+ *   corner at its foot.
+ * - STREAM: a brook winding east across the map's west side from the woods
+ *   at its edge into the infield, where it dies away; the course's west
+ *   side (driven south) fords it. A straight-sided bed `depth` m deep,
+ *   `half` m either side of z = `at` wound by `bends`, from x = `from` to
+ *   `to` and rounded off over `fade` m beyond; its water at WATER_Y
+ *   (src/sim/course.ts). The bends are level where the course crosses (over
+ *   the whole of the ground's 16 m cells there), so the ford is square to
+ *   the track and the track's strip lies on the ground.
+ * - DITCH: a dry ditch across the west side, further south, that the
+ *   treadway bridge spans (src/sim/course.ts), `depth` m deep at z, its
+ *   banks `half` m wide, full depth for x within `from`..`to` and gone
+ *   `fade` m beyond.
  *
- * Every number is a multiple of CELL where the ground folds, so the folds
- * lie on the grid's lines and the course's ribbons can follow them.
+ * The mud and its walled bypass are on the south side (src/sim/mud-bypass.ts).
  */
-export const HILL = { crest: 144, half: 48, height: 7, z: -280, full: 8, fade: 16 } as const;
-export const DITCH = { z: -192, half: 16, depth: 2.5, from: 32, to: 112, fade: 16 } as const;
-export const STREAM = { x: 272, half: 16, depth: 0.9, from: -144, to: -80, fade: 16 } as const;
+export const HILL = { crest: -144, west: 96, east: 144, fade: 48, height: 14, ahead: 64, behind: 96, blend: 32 } as const;
+export const STREAM = {
+  at: -208,
+  half: 16,
+  depth: 0.9,
+  from: -704,
+  to: -160,
+  fade: 32,
+  bends: [
+    [-704, 18],
+    [-600, -14],
+    [-500, 10],
+    [-400, -12],
+    [-320, 4],
+    [-288, 0],
+    [-272, 0],
+    [-240, 0],
+    [-224, 0],
+    [-200, 6],
+    [-160, -4],
+  ],
+} as const;
+export const DITCH = { z: -112, half: 16, depth: 2.5, from: -288, to: -208, fade: 16 } as const;
 
-const COURSE_RELIEFS = [
-  {
-    kind: 'bump',
-    across: 'x',
-    at: HILL.crest,
-    half: HILL.half,
-    height: HILL.height,
-    from: HILL.z - HILL.full,
-    to: HILL.z + HILL.full,
-    fade: HILL.fade,
-  },
-  { kind: 'groove', across: 'z', at: DITCH.z, half: DITCH.half, depth: DITCH.depth, from: DITCH.from, to: DITCH.to, fade: DITCH.fade },
+/** How far the stream's middle line stands off z = STREAM.at at x (its bends), m (+ south). */
+export function streamBend(x: number): number {
+  return bendAt(STREAM.bends, x);
+}
+
+const COURSE_RELIEFS: readonly Relief[] = [
+  { kind: 'ridge', ...HILL, round: true },
   {
     kind: 'groove',
-    across: 'x',
-    at: STREAM.x,
+    across: 'z',
+    at: STREAM.at,
     half: STREAM.half,
     depth: STREAM.depth,
     from: STREAM.from,
     to: STREAM.to,
     fade: STREAM.fade,
+    bends: STREAM.bends,
+    round: true,
   },
-] as const;
+  { kind: 'groove', across: 'z', at: DITCH.z, half: DITCH.half, depth: DITCH.depth, from: DITCH.from, to: DITCH.to, fade: DITCH.fade },
+];
+
+/**
+ * The stream's banks are flattened outside the course's field too, so its
+ * water lies in its bed along its whole length rather than pooling in the
+ * rolling ground's hollows: a strip along it, flat `half` m either side of
+ * its straight line (wide enough for its bends and bed) and rolling again
+ * over `blend` m beyond.
+ */
+const STREAM_BANKS = {
+  kind: 'lines',
+  lines: [{ x: STREAM.from - STREAM.fade, z: STREAM.at, bearing: Math.PI / 2, length: STREAM.to - STREAM.from + 2 * STREAM.fade }],
+  half: 40,
+  blend: 32,
+} as const;
 
 /** The course's hill, ditch and stream at (x, z), m. */
 export function courseRelief(x: number, z: number): number {
@@ -171,19 +208,64 @@ const EDGE_LINE: readonly Obstacle[] = (() => {
   return out;
 })();
 
+/** How much a wood's outline wobbles round its ellipse: a few waves of bumps, a fifth of its size at most. */
+function wobble(seed: number): WoodWobble {
+  const random = rng(seed);
+  return [
+    [2, 0.06 + 0.04 * random(), random() * 2 * Math.PI],
+    [3, 0.06 + 0.04 * random(), random() * 2 * Math.PI],
+    [5, 0.03 + 0.03 * random(), random() * 2 * Math.PI],
+    [8, 0.015 + 0.015 * random(), random() * 2 * Math.PI],
+  ];
+}
+
+/**
+ * The woods lane (F5.18): the course's north side (driven west, along z =
+ * -272) runs through a wood for about 150 m, cut straight along it
+ * WOODS_LANE.clear m either side of its middle line, so the trees close in
+ * on both sides and the slalom opens out beyond them.
+ */
+export const WOODS_LANE = { z: -272, x: -16, clear: 13 } as const;
+
+/**
+ * The map's own woods: the two halves of the woods the lane runs through,
+ * natural shapes the tank stops against and no one sees through, and a
+ * copse on the stream's bank west of the course.
+ */
+export const BIATHLON_WOODS: readonly MapWood[] = [
+  naturalWood('the lane wood', WOODS_LANE.x, WOODS_LANE.z - 62, 84, 54, 0.05, wobble(31), [
+    { x: WOODS_LANE.x, z: WOODS_LANE.z - WOODS_LANE.clear, out: [0, 1] },
+  ]),
+  naturalWood('the lane wood', WOODS_LANE.x - 6, WOODS_LANE.z + 58, 74, 48, -0.08, wobble(32), [
+    { x: WOODS_LANE.x, z: WOODS_LANE.z + WOODS_LANE.clear, out: [0, -1] },
+  ]),
+  naturalWood('copse', -470, -300, 70, 48, 0.3, wobble(33)),
+];
+/** Their strips, the obstacles the tank stops against. */
+const WOOD_STRIPS: readonly Obstacle[] = BIATHLON_WOODS.flatMap(woodStrips);
+
 /** Obstacles keep this far clear of the course's field, m, beyond their own size. */
 const COURSE_CLEAR = 4;
 /** Nothing stands within this of a firing lane's middle line, m: the outer boards stand 6 m off it, so 8 m clear of them. */
 const LANE_CLEAR = 14;
 /** Random obstacles keep this far inside the woods, m. */
 const WOODS_CLEAR = 30;
+/** And this far off the stream's bed, m, beyond their own size. */
+const STREAM_CLEAR = 6;
+
+/** How far (x, z) is from the stream's bed, m (0 in it). */
+function outsideStream(x: number, z: number): number {
+  const along = Math.max(0, STREAM.from - x, x - STREAM.to);
+  const off = Math.max(0, Math.abs(z - STREAM.at - streamBend(x)) - STREAM.half);
+  return Math.hypot(along, off);
+}
 
 /** The places the commander's map names on the course (it has no map-reading course of its own: that is the training area's). */
 const NAV_PLACES: readonly NavPlace[] = [
-  { name: 'the south end of the bridge', x: 60, z: -166 },
-  { name: 'the spot height on the course hill', x: 144, z: -280 },
-  { name: 'the biathlon firing boxes', x: 320, z: -160 },
-  { name: 'the ford', x: 272, z: -70 },
+  { name: 'the south end of the bridge', x: -256, z: -88 },
+  { name: 'the spot height on Long Hill', x: 120, z: -144 },
+  { name: 'the biathlon firing boxes', x: -27, z: 0 },
+  { name: 'the ford', x: -256, z: -208 },
 ];
 
 export const BIATHLON: MapDef = {
@@ -192,8 +274,8 @@ export const BIATHLON: MapDef = {
   size: BIATHLON_SIZE,
   repeats: false,
   edge: BIATHLON_EDGE,
-  // Parked on the course's east side, 10 m short of the start line, facing up it (src/sim/course.ts COURSE_START).
-  start: { x: 320, z: -225, heading: 0 },
+  // Parked in the stadium, 10 m short of the start line, facing along it (east; src/sim/course.ts COURSE_START).
+  start: { x: 37, z: 0, heading: -Math.PI / 2 },
   look: SUMMER_DAY,
   ground: {
     cell: CELL,
@@ -201,6 +283,7 @@ export const BIATHLON: MapDef = {
     flats: [
       { kind: 'rect', ...COURSE_FIELD },
       { kind: 'lines', lines: FIRING_LANES, half: FIRING_LANES[0].half, blend: FIRING_LANES[0].blend },
+      STREAM_BANKS,
     ],
     reliefs: [...COURSE_RELIEFS, RIM],
   },
@@ -214,18 +297,23 @@ export const BIATHLON: MapDef = {
     // Random ones keep inside the woods.
     placeable: (o) => Math.max(Math.abs(o.x), Math.abs(o.z)) + o.r < HALF - BIATHLON_EDGE.barrier - WOODS_CLEAR,
     // Those that would stand on the course's field or its firing lanes are taken out afterwards.
-    keep: (o) => outsideCourseField(o.x, o.z) > o.r + COURSE_CLEAR && firingLaneOffset(o.x, o.z) > o.r + LANE_CLEAR,
-    fixed: [...BYPASS_WALLS, ...EDGE_LINE],
+    keep: (o) =>
+      outsideCourseField(o.x, o.z) > o.r + COURSE_CLEAR &&
+      firingLaneOffset(o.x, o.z) > o.r + LANE_CLEAR &&
+      outsideWoods(BIATHLON_WOODS, o.x, o.z) > o.r + 4 &&
+      outsideStream(o.x, o.z) > o.r + STREAM_CLEAR,
+    fixed: [...BYPASS_WALLS, ...WOOD_STRIPS, ...EDGE_LINE],
   },
   // As the training area's, as thick: 160 an 800 m tile.
   scatter: { seed: 92, count: 640 },
   fixtures: ['course'],
+  woods: BIATHLON_WOODS,
   targets: [],
   enemies: { guns: [], tanks: [], hill: [] },
   commander: {
     // The course and its firing lanes out to the boards.
-    fieldMap: { west: -40, east: 660, north: -720, south: -60 },
-    gridOrigin: { x: -100, z: 0 },
+    fieldMap: { west: -340, east: 220, north: -360, south: 620 },
+    gridOrigin: { x: -400, z: 700 },
     navPlaces: NAV_PLACES,
   },
   crewRoute: 'course',

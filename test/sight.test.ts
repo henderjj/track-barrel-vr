@@ -8,8 +8,14 @@ import {
   LENS_MIN_GAP,
   LENS_RADIUS,
   lensSetback,
+  LOOK_CLOSE_ANGLE,
+  LOOK_CLOSE_DISTANCE,
+  LOOK_OPEN_ANGLE,
+  LOOK_OPEN_DISTANCE,
   MAGNIFICATION,
   OPEN_DISTANCE,
+  SIGHT_SIZE,
+  SIGHT_SIZES,
   rangeMarks,
   SIGHT_STAND,
   sightOpen,
@@ -62,6 +68,34 @@ describe('the gunsight (spike S1)', () => {
     expect(sightOpen(true, 0.02, -0.01)).toBe(true);
   });
 
+  it('opens 4 cm sooner, from 13 cm, for an eye looking into it, and stays open out to 16 cm while it looks', () => {
+    const at = Math.cos(10 * DEG);
+    expect(LOOK_OPEN_DISTANCE - OPEN_DISTANCE).toBeCloseTo(0.04, 9);
+    expect(LOOK_OPEN_DISTANCE).toBeLessThan(LOOK_CLOSE_DISTANCE);
+    expect(LOOK_OPEN_ANGLE).toBeLessThan(LOOK_CLOSE_ANGLE);
+    expect(sightOpen(false, 0.125, 0.12, at)).toBe(true);
+    expect(sightOpen(false, 0.135, 0.13, at)).toBe(false);
+    expect(sightOpen(true, 0.155, 0.15, at)).toBe(true);
+    expect(sightOpen(true, 0.165, 0.16, at)).toBe(false);
+    // Looking well off it, it keeps the old distances.
+    const off = Math.cos(LOOK_CLOSE_ANGLE + 5 * DEG);
+    expect(sightOpen(false, 0.1, 0.1, Math.cos(LOOK_OPEN_ANGLE + 2 * DEG))).toBe(false);
+    expect(sightOpen(true, 0.13, 0.13, off)).toBe(false);
+    expect(sightOpen(false, 0.085, 0.08, off)).toBe(true);
+    expect(sightOpen(true, 0.11, 0.1, off)).toBe(true);
+    // Not looking given (the old callers): the old distances.
+    expect(sightOpen(false, 0.1, 0.1)).toBe(false);
+    // In front of it, however it looks, shut.
+    expect(sightOpen(false, 0.1, -0.04, 1)).toBe(false);
+  });
+
+  it('draws a 1024² picture by default: finer than the Quest 3 shows (about 25 px a degree) over the ±18° the eye sees', () => {
+    expect(SIGHT_SIZE).toBe(1024);
+    expect(SIGHT_SIZES).toContain(SIGHT_SIZE);
+    const perDegree = SIGHT_SIZE / ((2 * apparentHalfField()) / DEG);
+    expect(perDegree).toBeGreaterThan(25);
+  });
+
   it("keeps the lens beyond the headset's 5 cm near plane, however close the eye, and still shows the whole field", () => {
     expect(lensSetback(0.15)).toBe(0);
     expect(lensSetback(LENS_MIN_GAP)).toBe(0);
@@ -110,6 +144,13 @@ describe('the gunsight (spike S1)', () => {
     const nearest = seatToHull(gunner, 0, [gunner.eye[0], gunner.eye[1], gunner.eye[2] - gunner.headBox[2]], [0, 0, 0]);
     expect(nearest[2] - SIGHT_STAND.z).toBeGreaterThan(0);
     expect(nearest[2] - SIGHT_STAND.z).toBeLessThan(OPEN_DISTANCE);
+    // Sat back, each eye is too far for the sight to open even looking straight into it: it takes a lean.
+    for (const side of [-1, 1]) {
+      const at = seatToHull(gunner, 0, [gunner.eye[0] + side * 0.032, gunner.eye[1], gunner.eye[2]], [0, 0, 0]);
+      expect(Math.hypot(SIGHT_STAND.x - at[0], SIGHT_STAND.lensHeight - at[1], SIGHT_STAND.z - at[2])).toBeGreaterThan(
+        LOOK_CLOSE_DISTANCE + 0.02,
+      );
+    }
     expect(MAGNIFICATION).toBe(3);
   });
 
