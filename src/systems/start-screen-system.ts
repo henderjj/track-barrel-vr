@@ -57,7 +57,21 @@ import { PanelUi } from './panel-ui.js';
 import { startRace, startRun } from './range-run-system.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
-import { lessonsDone, shownLesson, startLesson, startNextLesson, stopLesson } from './training-system.js';
+import {
+  chooseTrainingSetting,
+  lessonAfter,
+  lessonEnd,
+  lessonEnds,
+  lessonsDone,
+  restartLesson,
+  shownLesson,
+  skipStep,
+  startLesson,
+  startNextLesson,
+  stopLesson,
+  trainingChoice,
+  trainingWantsCalls,
+} from './training-system.js';
 import {
   ctfSettings,
   ctfShown,
@@ -94,7 +108,12 @@ const PAGE_IDS: Record<HqPage, string> = {
   settings: 'hq-settings-page',
   field: 'hq-field-page',
   calls: 'hq-calls-page',
+  lesson: 'hq-lesson-page',
 };
+/** A lesson ended: its page opens this long after, once its last step's chime and the board's "done" have had a moment, s. */
+const LESSON_PAGE_AFTER = 3.5;
+/** The lesson page's choice buttons. */
+const LESSON_CHOICES = 4;
 const GROUP_BUTTONS: readonly (readonly [id: string, group: HqGroup])[] = [
   ['hq-missions', 'missions'],
   ['hq-battle', 'battle'],
@@ -162,6 +181,8 @@ export const startScreen = {
   onY: (): void => undefined,
   /** B on the right controller with the Dev menu shut: back a page. */
   onB: (): void => undefined,
+  /** The Dev menu is open (the game menu sets it): the lesson page waits rather than open over it. */
+  devMenuOpen: false,
 };
 
 /** What `Last time` remembers: the game and, for those HQ keeps itself, the pick. */
@@ -222,6 +243,10 @@ export class StartScreenSystem extends createSystem({}) {
   private settingsFrom: HqPage = 'home';
   private tab: SettingsTab = 'comfort';
   private refreshAt = 0;
+  /** Lessons ended as last seen, and when the lesson page is due to open (-1 not). */
+  private lessonEndsSeen = 0;
+  private lessonPageAt = -1;
+  private lessonSeen = '';
   private wasConnected = false;
   /** What the seat cards last showed, so they redraw when the host moves this player, a swap is asked or the crew changes. */
   private shownSeats = '';
@@ -457,7 +482,23 @@ export class StartScreenSystem extends createSystem({}) {
     }
     // HQ is picked standing outside the tank (John, 2026-12-13); the field menu, and Settings opened from it, stay in the cabin.
     seating.outside =
-      this.page !== null && this.page !== 'field' && this.page !== 'calls' && !(this.page === 'settings' && this.settingsFrom === 'field');
+      this.page !== null &&
+      this.page !== 'field' &&
+      this.page !== 'calls' &&
+      this.page !== 'lesson' &&
+      !(this.page === 'settings' && this.settingsFrom === 'field');
+    this.lessonPage(time);
+    // The Dev menu opened over it: the lesson page goes (the Dev menu's Training tab has the same).
+    if (this.page === 'lesson' && startScreen.devMenuOpen) this.close();
+    // A lesson started here (a crew drill the crewmate started from their HQ too): into the tank for it.
+    const lesson = shownLesson();
+    if (lesson !== this.lessonSeen) {
+      this.lessonSeen = lesson;
+      if (lesson !== '' && this.page !== null && isShared(this.page)) {
+        stopRide();
+        this.close();
+      }
+    }
     if (this.page === null) {
       return;
     }
@@ -776,12 +817,24 @@ export class StartScreenSystem extends createSystem({}) {
     this.go('settings');
   }
 
+  /** A lesson just ended on this page: its page opens LESSON_PAGE_AFTER s later, unless another page is up by then. */
+  private lessonPage(time: number): void {
+    const ends = lessonEnds();
+    if (ends !== this.lessonEndsSeen) {
+      this.lessonEndsSeen = ends;
+      this.lessonPageAt = time + LESSON_PAGE_AFTER;
+    }
+    if (this.lessonPageAt < 0 || time < this.lessonPageAt) return;
+    this.lessonPageAt = -1;
+    if (this.page === null && !settings.bot && !startScreen.devMenuOpen && lessonEnd() !== null) this.go('lesson');
+  }
+
   private onY(): void {
     if (settings.bot) return;
     const page = this.page;
     if (page === null) {
       this.go('field');
-    } else if (page === 'field' || page === 'calls' || (page === 'settings' && this.settingsFrom === 'field')) {
+    } else if (page === 'field' || page === 'calls' || page === 'lesson' || (page === 'settings' && this.settingsFrom === 'field')) {
       this.close();
     }
   }
@@ -998,6 +1051,40 @@ export class StartScreenSystem extends createSystem({}) {
       seating.reseat();
     });
     ui.on('field-calls', () => this.go('calls'));
+    // A lesson on (docs/training.md): skip the step, start it over, or stop.
+    ui.on('field-skip', () => {
+      skipStep();
+      this.close();
+    });
+    ui.on('field-restart', () => {
+      restartLesson();
+      this.close();
+    });
+    ui.on('field-stop', () => {
+      stopLesson();
+      this.close();
+    });
+    // The lesson page, as a lesson ends.
+    for (let i = 0; i < LESSON_CHOICES; i++) {
+      ui.on(`lesson-choice-${i}`, () => {
+        chooseTrainingSetting(i);
+        this.showLesson();
+      });
+    }
+    ui.on('lesson-next', () => {
+      const next = lessonAfter();
+      this.close();
+      if (next) startLesson(next.id);
+    });
+    ui.on('lesson-again', () => {
+      restartLesson();
+      this.close();
+    });
+    ui.on('lesson-all', () => {
+      stopLesson();
+      this.navTo('training', null, '');
+    });
+    ui.on('lesson-back', () => this.close());
     ui.on('field-mic', () => {
       crewControls.toggleMute();
       this.showField();
@@ -1025,16 +1112,52 @@ export class StartScreenSystem extends createSystem({}) {
     const line = crewLine || (seating.ai ? 'Playing with the AI crewmate.' : 'Playing alone.');
     ui.setText('field-crew', line);
     const last = this.readLast();
-    ui.show('field-again', this.isGuest() || last !== null);
+    // A lesson on: its own buttons, and nothing about the last game.
+    const lesson = shownLesson() !== '';
+    ui.show('field-skip', lesson);
+    ui.show('field-restart', lesson);
+    ui.show('field-stop', lesson);
+    ui.show('field-again', !lesson && (this.isGuest() || last !== null));
     ui.setText('field-again', !this.isGuest() && last !== null ? `Start again: ${last.game.title}` : 'Start again');
     ui.setText(
       'field-swap',
       seating.swap === 'offered' ? 'Swap seats (they asked)' : seating.swap === 'asked' ? 'Swap seats (asked)' : 'Swap seats',
     );
     // Calls go somewhere with a crewmate aboard or the AI crewmate.
-    ui.show('field-calls', (netLink.connected && !settings.bot) || seating.ai);
+    ui.show('field-calls', (netLink.connected && !settings.bot) || seating.ai || trainingWantsCalls());
     ui.show('field-mic', c.micOn && !c.micError);
     ui.setText('field-mic', c.micMuted ? 'My microphone: Muted' : 'My microphone: On');
+  }
+
+  /** The lesson page: the lesson just ended, its time, the setting it offers with what each option means, and what next. */
+  private showLesson(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const end = lessonEnd();
+    if (end === null) {
+      this.close();
+      return;
+    }
+    ui.setText('lesson-title', end.failed ? `${end.lesson.title}: stopped` : `${end.lesson.title}: done!`);
+    ui.setText('lesson-time', end.time || '-');
+    const item = end.failed ? null : trainingChoice();
+    ui.show('lesson-choice', item !== null);
+    if (item !== null) {
+      const now = item.current();
+      ui.setText('lesson-choice-label', `Choose your ${item.label.toLowerCase()}. You can change it later in Settings.`);
+      for (let i = 0; i < LESSON_CHOICES; i++) {
+        const option = item.options[i];
+        ui.show(`lesson-choice-${i}`, option !== undefined);
+        if (option === undefined) continue;
+        ui.setText(`lesson-choice-${i}`, option[1]);
+        this.select(`lesson-choice-${i}`, option[0] === now);
+      }
+      ui.setText('lesson-choice-help', item.help(now) || '-');
+    }
+    const next = lessonAfter();
+    ui.show('lesson-next', next !== null && !end.failed);
+    if (next !== null) ui.setText('lesson-next', `Next: ${next.title}`);
+    ui.setText('lesson-again', end.failed ? 'Try again' : 'Do it again');
   }
 
   private showCalls(): void {
@@ -1081,6 +1204,7 @@ export class StartScreenSystem extends createSystem({}) {
     if (page === 'settings') this.showSettings();
     if (page === 'field') this.showField();
     if (page === 'calls') this.showCalls();
+    if (page === 'lesson') this.showLesson();
     this.showCrew();
     this.shownSeats = '';
     this.showSeats();

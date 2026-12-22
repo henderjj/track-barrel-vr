@@ -2,20 +2,25 @@
 
 John's ask (2026-12-04): "a path to learn all the various mechanics so a player can make an informed choice on settings/difficulty. Try to keep tutorials moving by supplying information in small chunks that are relevant." The plan is the Claude Doc *Training path plan*; John chose **courses by seat** on 2026-12-04 and said the plan looked good. It replaces the concept's five staged missions (§7.1), which leaned on the travel lock and autoloader (F4.1, F4.2, both parked), and takes in F4.7 (the callout words) as part of the Commander course.
 
-The first part (F4.5a) is the lesson runner and the **Driver course**; the second (F4.5b) the **Gunner course**, and the third (F4.5c) the **Commander course** with the callout words, all on the same runner. The crew drills (F4.5d) follow.
+The first part (F4.5a) is the lesson runner and the **Driver course**; the second (F4.5b) the **Gunner course**, the third (F4.5c) the **Commander course** with the callout words, and the fourth (F4.5d) the **crew drills**, both seats at once, all on the same runner.
 
-The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/training.ts), the Gunner course in [`src/sim/training-gunner.ts`](../src/sim/training-gunner.ts) and the Commander course in [`src/sim/training-commander.ts`](../src/sim/training-commander.ts) (apart, so the courses can be built side by side), the arrow in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off and points at the controls.
+**The polish pass (John, 21 December 2026):** "Ensure they all show clearly what the instructions are, what controls to use (both in the tank and on the controller) and give clear feedback on whether the actions are being performed correctly. Create new graphics to guide the user as needed. Check the flow and pacing of each tutorial. Try to remove any other distractions and messages that aren't relevant to the tutorial task." Built with F4.5d in one pull request, since both rework the same runner, board and menus: see [The training board](#the-training-board), [Feedback as you go](#feedback-as-you-go) and [Keeping it quiet](#keeping-it-quiet).
+
+The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/training.ts), the Gunner course in [`src/sim/training-gunner.ts`](../src/sim/training-gunner.ts), the Commander course in [`src/sim/training-commander.ts`](../src/sim/training-commander.ts) and the crew drills in [`src/sim/training-crew.ts`](../src/sim/training-crew.ts) (apart, so the courses can be built side by side), with the helpers they share in [`src/sim/training-kit.ts`](../src/sim/training-kit.ts); the arrow, tag and bar in [`src/scene-assets/training-marker.scene-asset.ts`](../src/scene-assets/training-marker.scene-asset.ts), the controller pictures in [`src/systems/training-pictures.ts`](../src/systems/training-pictures.ts), and [`src/systems/training-system.ts`](../src/systems/training-system.ts) sets each lesson up, ticks its steps off, points at the controls and shares a crew drill. The crew board draws the lesson in its own layout ([`src/systems/crew-board-system.ts`](../src/systems/crew-board-system.ts)).
 
 ## What players experience
 
-- **Game menu → Training.** A new tab under Tank lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range; Commander: Directions, Map case, Orders, Calls), with Next lesson (the first not yet done), Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches, hull in sights, callout card and map orders chosen so far. Pressing a lesson closes the menu and starts it.
+- **HQ → Training**, or the Dev menu's Training tab, lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range; Commander: Directions, Map case, Orders, Calls; Crew drills: Range run, Under fire), with the next one not yet done marked. The Dev menu tab also has Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches, hull in sights, callout card, map orders and enemy accuracy chosen so far. Pressing a lesson starts it.
+- **In a lesson, Y opens the field menu** with *Skip this step*, *Restart the lesson* and *Stop the lesson* (and not *Start again* for the last game, which isn't what the player is doing), and the Calls to the crewmate in the lessons that use them (C4, the crew drills).
+- **Each lesson opens with one line** on the board while it gets ready (*The quick way to start, then the real start-up, step by step*), and the first step shows as NEXT.
+- **At the end, a lesson page** opens in front of the player 3.5 s after the last step's chime: the lesson done and its time; the setting it covers with a button for each option and a line on what the one picked means (*Accurate enemy gunners: get out of sight quickly*); then *Next: the next lesson*, *Do it again* (or *Try again* if the tank was knocked out), *All lessons* and *Back to the tank*. It waits if the Dev menu is open.
 - **It starts where it matters.** The lesson puts the player in its seat, on its map, with the tank at the map's start (facing east along the cross road for Moving, so its fast turn has open fields ahead; short of the biathlon ground's mud for Mud, or halted at its first firing line for At range), the engine off or warm and the parking brake as the lesson needs, and the settings it begins with. A gunner's lesson also turns the turret forward, puts every shell back in the rack with the breech open, and loads the mixed rack (two AP, an HE, a smoke), whose rows the steps name; the player's own rack comes back at the end. Getting there takes a moment; the board says *Getting ready...*.
-- **One small step at a time.** The crew board's OBJECTIVE says *Training: Start the engine (1 of 7)*; its TASKS show the step just done crossed off and the step on now, in ten words or fewer (*Hold the green STARTER button*). An amber arrow bobs just above the control the step is about, with the same words on a tag above it, drawn over the cabin so a housing never hides it. A step done by a trigger or by driving has no arrow.
+- **One small step at a time.** The crew board turns into the lesson's own board ([The training board](#the-training-board)): the step on now in big words (*Hold the green STARTER button*), the control in the tank to use, the controller's buttons and move in words and as a picture, a bar filling as the step gets done, and the step after. An amber arrow bobs just above the control the step is about, with the step's words, the controller picture and its words on a tag above it, and the same bar under the tag, drawn over the cabin so a housing never hides it. A step done by the voice, a look out or driving alone has no arrow.
 - **Each step ticks itself off.** Nothing waits on a button: the game sees the step done (the battery switched on, the gear engaged, the tank turned 30°, out of the mud, the turret swung 30°, a board laid within half a mil, the breech closed, a round fired). The step done stays on the board for 3 s, crossed off with its why, before the next shows and the arrow moves (John's headset try, 4 December 2026: moving on at once was a bit quick). A step done within a second of showing (the player was already doing it, as a shell rammed in one go ticks off the loading steps) moves on without the rest, and so does the hard turn, whose next step says to ease it before a track comes off.
 - **The arrow stays out of the sight.** With an eye at the gunsight the arrow and tag hide, so they never hang in front of it; the board still shows the step.
 - **The reason, briefly.** Through the rest and for 6 s under the new step, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
 - **Help when stuck.** After 20 s on a step, a hint line replaces the why (*The T-handle under the switches: grip it and pull*). Training → Skip step moves on; a skipped step counts on the result.
-- **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start: Menu, Training*, and the Training page shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
+- **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start on the menu*, and the lesson page (and the Dev menu's Training tab) shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
 - **Progress is kept** in the browser: the lessons done show on the status line next time, and Next lesson starts the first one not done.
 
 ## The Driver course
@@ -62,6 +67,50 @@ On the training ground's range unless it says, its boards the 100 m tank, the 25
 
 Each loading step counts the ones after it (a shell in the breech has been taken; a closed breech was rammed), so a shell rammed in one go, or a Practice load, ticks them off one after another. A firing step that misses three times moves on, so a lesson never stalls on aim; its why still says what the round is for. G5 is at the biathlon's line because its round boards are where the commander calls a miss ("Missed! Just high!") and their flags show yellow, green and red; line practice stands the boards again after each go of three, so the steps can always be done.
 
+## The training board
+
+While a lesson is on, both crew boards (1024 × 768 canvas, the board's paper) show the lesson and nothing else: no orders, damage, rack or last calls.
+
+- **Header:** TRAINING, the course (*DRIVER COURSE*, *CREW DRILL*) and the lesson's title; on the left under it *STEP 3 OF 7* and a dot a step, green done, amber now, open to come.
+- **The step** in big handwriting, up to three lines.
+- **IN THE TANK:** the control by its name in the cabin and where it is, in capitals (*CHOKE: the cream T-handle under the switches*).
+- **ON THE CONTROLLER:** the controller's words (*Left grip: squeeze on the handle, pull it out*), and on the right a picture of the controller seen from above (left, right, both or either), the buttons to use lit amber and named (TRIGGER, GRIP, STICK, A, B, X, Y), with a red arrow for the move (push, pull, twist, flick forward or back, wind, turn, press). A fingertip step shows the index finger pressing; a look an eye (leaning in to a sight, an arrow); a call a speech bubble with the Y button for the field menu's Calls.
+- **The bar:** a sheet in front of the paper fills amber as the step gets done (how near the gun is to its mark, the tank's speed towards 5 km/h, a held condition's seconds), and full green while a step done rests. Its frame shows only when the step has a measure. Being a sheet scaled each frame, it moves without the paper being drawn again: drawing the paper sends the whole face to the GPU, which is what made the old clock stutter on Quest (PR #228).
+- **The note** under the bar, coloured by what it is: the last step's why (ink), a hint once stuck (brown, *Hint: ...*), what the player is doing wrong (red), a step done (green, *Done! ...*), or the lesson's opening line.
+- **NEXT:** the step after this one; at the end *THEN* and what to do next.
+- **Crew drills** add YOUR CREWMATE (what the other seat is doing now) under the picture, and Under fire the hits on the tank (*Hits on us: 2, 1 through (5 knock us out)*) in red.
+- A step done shows its words in green with a large green tick in place of the picture; the lesson done a tick and its time, or a red cross if the tank was knocked out.
+
+The paper is drawn again only when what it shows changes (the step, its hint or why, what is wrong, the hits).
+
+## Feedback as you go
+
+- **Done:** a two-note chime (880 then 1320 Hz, short sine notes into the commander's radio chain's output, so they sit with the other voices) and a light buzz of both controllers; the arrow's tag turns green and says *Done!* with the bar full until the next step shows. The lesson done plays a rising three-note chime and a stronger buzz.
+- **Wrong:** each step that can be done wrong says so in a few words: *That turns right: draw the LEFT tiller back*, *The parking brake is still on*, *Too far: flick back down to 2nd*, *It is off to your left: swing left*, *Load first: no shell in the gun*, *The engine stopped: hold the starter to restart it*. It shows red on the board's note and on the tag in place of the controller words, once it has held 0.4 s (so a wobble passing through doesn't flash red), and stays at least 1.5 s; a low note plays with it at most every 5 s.
+- **Progress:** the bars on the board and under the tag; steps with no measure (a switch, a look) have none, and tick at once.
+
+## Keeping it quiet
+
+During a lesson every floating pop-up is hidden except the seat and calibration signs everyone needs (seat, out of seat, map loading, calibration) and those the lesson is about: C2 and C3 the map case's and navigator's, C4 and the crew drills the crewmate's calls, G5 the run's, Under fire the damage and enemy signs (`Lesson.signs`, `signQuiet` in `src/systems/floating-sign.ts`). The commander's voice still keeps quiet about the driver's and turret's own notices (`voiceHush.signs`, since F4.5a), and the crew board shows only the lesson.
+
+## The crew drills
+
+Both seats at once, the board telling each player their own part (`TrainingStep.by` names the seat that does a step; `other` what the other seat does meanwhile, its own words, control, picture and arrow). They leave the seats as they are. With a crewmate aboard the host runs the drill and tells the guest; alone, the AI crewmate takes the other seat for the drill, whatever the AI crewmate setting says (`seating.aiOn`), and goes after.
+
+| Drill | Steps (seat: ticked off by) | Setup | Choice |
+| --- | --- | --- | --- |
+| X1 Range run together | Driver: brake off and drive up the range road (5 km/h); gunner: load while she rolls (loaded); driver: halt, at least 20 m on; gunner: hit the 100 m tank (a hit on it, or three shots); driver: move on 40 m and halt; gunner: hit the 250 m gun; driver: move on and halt; gunner: hit the 500 m tank (the run done, a hit, or three shots) | The range run started (Practice → Range run), engine warm, brake on | |
+| X2 Under fire | Gunner: swing onto the gun's flash (within 6° for 1 s); gunner: smoke on it (a smoke round fired, or out of its sight 2 s); driver: reverse out of its sight (2 s unseen, 3 m back); gunner: load HE; driver: edge forward until the gun shows and halt (seen and halted 0.5 s); gunner: knock it out with HE (gun A out, or three shots) | Gun A met (Combat → Enemy guns → Meet gun A), the tank mended and lasting 5 hits through; the mixed rack | Enemy accuracy |
+
+- **Under fire ends early** if the tank is knocked out: the board says so in red, the lesson page offers *Try again*, and the lesson isn't marked done. Every step passes once gun A is knocked out, so a lucky early shot finishes the drill.
+- **Put away after:** X1 stops the range run; X2 stops the guns, mends the tank and sets the knock-out back to the Battle tab's.
+- **Enemy accuracy** (the Battle tab's tuning, kept by the host) is the drill's choice: Low, Normal, High or Sharp, each said in a line.
+- **The AI crewmate** does its half as it plays any range run or fight: as gunner it loads, lays on the nearest target or the gun that has fired, asks for a halt and fires; as driver it answers the calls and lets the brake off. In a drill it holds its fire except on a firing step (`botDrill.hold`), so the steps go in order. A step for its seat that it can't do (smoke on a call), or that it hasn't done by the hint's 20 s, moves on by itself, uncounted as skipped.
+
+### Sharing a drill
+
+The host runs a crew drill and sends the reliable `training` event to the guest on every change to the run and at least every 2 s, and once more as `idle` when it stops: the lesson, its phase and step, the step just done, the rest left, the steps skipped, why it failed and its time (`TrainingShared`, read back by `readShared`, which takes only a crew drill's id and in-range numbers). The guest's page shows the host's step for its own seat (`TrainingRun.follow`); its own progress bars and *wrong* lines come from its own probe. A guest's Start, Skip and Stop ask the host (`training-ask`), and a lesson started there closes the guest's HQ too. Each page's own lessons (the courses) still go over nothing. Both events are crew events, never dropped on a map change.
+
 ## Numbers
 
 | What | Value | Why |
@@ -79,14 +128,22 @@ Each loading step counts the ones after it (a shell in the breech has been taken
 | On it with the grip (G2) | 8 mils across | two of the reticle's lead marks off (they are 4 mils apart); the crank does the rest, a few clicks |
 | Swing (G1) | 30° right, then 10° left of ahead | past the front, so the player feels the grip reverse |
 | Tries before moving on (G4) | 3 shots | keeps the lesson moving if the aim isn't there yet |
+| Wrong shown | after 0.4 s held, for at least 1.5 s; its low note at most every 5 s | no flashing red on a wobble |
+| Lesson page | 3.5 s after the lesson ends | the chime and the board's tick first |
+| Tag | 22 × 11 cm, 512 × 256 px: the step in 36 px, the picture 190 px wide, its words in 28 px | the step and the controller at a glance from the seat |
+| Board bar | 972 × 30 px, 4 mm in front of the paper | as far proud as the clock (z-fighting rule) |
+| Crew drill bound | 40 m between halts, the first halt after 20 m | short bounds up the 500 m range |
+| On the gun (X2) | 6° | the gun's flash, before the sight |
+| Knock-out in X2 | 5 hits through | long enough to learn with |
+| Crew drill shared | every change, at least every 2 s | a guest joining mid-drill catches up |
 
 ## Sharing
 
-Nothing new goes over the network. Each page runs its own lesson, for its own seat, from the state it already shows: the tank as the host sends it, and its own controls. A gunner's lesson reads the turret and the loading it owns, and the shots as the host decides them (on a guest, once the host's word comes). A lesson's setup uses the Practice shortcuts' own calls (Back to start, Obstacles, Combat's Engine heat, the seat ask, Biathlon → Line 1, Lay the gun → Forward, Load and fire's reset, Combat's Ammunition rack), so a guest's setup asks the host as those do; in a crew of two, a lesson's setup moves the tank for both, as those shortcuts do. The settings a lesson tries are this player's own (the engine start and gearbox are the driver's page's, sent with the driver's controls as always).
+The courses send nothing new over the network (the crew drills do: [Sharing a drill](#sharing-a-drill)). Each page runs its own lesson, for its own seat, from the state it already shows: the tank as the host sends it, and its own controls. A gunner's lesson reads the turret and the loading it owns, and the shots as the host decides them (on a guest, once the host's word comes). A lesson's setup uses the Practice shortcuts' own calls (Back to start, Obstacles, Combat's Engine heat, the seat ask, Biathlon → Line 1, Lay the gun → Forward, Load and fire's reset, Combat's Ammunition rack), so a guest's setup asks the host as those do; in a crew of two, a lesson's setup moves the tank for both, as those shortcuts do. The settings a lesson tries are this player's own (the engine start and gearbox are the driver's page's, sent with the driver's controls as always).
 
 ## The practice crewmate
 
-Nothing to learn for the Driver or Gunner course: the other seat is free or the crewmate sits in it, halted until called. In the Commander course the crewmate driving drives to each map order (C3) and does each call (C4), as it always has; alone, both lessons tick off from the order or call itself. The crew drills (F4.5d) will need more.
+Nothing to learn for the Driver or Gunner course: the other seat is free or the crewmate sits in it, halted until called; the AI crewmate steps out for them. In the Commander course the crewmate driving drives to each map order (C3) and does each call (C4), as it always has; alone, both lessons tick off from the order or call itself. In the crew drills the AI crewmate (or the practice crewmate's page, following the host's drill) takes the other seat: [The crew drills](#the-crew-drills).
 
 ## Test hooks
 
@@ -96,6 +153,12 @@ XR step 6zl (part 1): Training → Load, fire by a ray click seats the gunner wi
 
 XR step 6zm (part 1): Training → Directions by a ray click seats the gunner with the gun ahead and an arrow over the compass; the headset looking at the compass, the gun laid to 090, 9 and 12 o'clock and a look at the card tick C1 off, its last step trying the card off and the setting back after; Training offers Your callout card. Then Training → Orders: the case held, Easy's touch on the 400 m marker, Realistic's fix and the leg to the house, the case let go; Map orders back to the player's own. `state()` also gives `entering` (a step's settings still being applied) and the probe's `commander` part.
 
+XR step 6zn (part 1): alone, Range run together brings the AI crewmate into the other seat with the AI crewmate setting off and starts the range run; the board shows the drill's layout with what the crewmate does; the field menu shows the Calls, Skip this step and Stop the lesson (not Start again); Skip moves on; Stop puts the run away and the AI crewmate out. Under fire meets gun A with *Hits on us: 0* on the board; Stop puts the guns away. 6zk now also checks the arrow stays, saying Done, while a step rests.
+
+`state()` also gives `progress` (the bar, -1 none), `wrong` (as shown), `failed`, `cues` (chimes played) and `sent`/`followed` (`training` events), and the probe's `crew` part.
+
+`test/training-crew.test.ts` checks every step of every lesson names its tank control and controller move, each lesson has its opening line and each choice its help, D2's progress and wrong line on the board, X1 and X2 ticked off from probes (a halt too soon is told to go on; knocked out ends X2 failed; the gun out early passes every step), and a drill shared host to guest and read back (nothing but a crew drill's id and numbers in range taken).
+
 `test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
 
 `test/training-commander.test.ts` runs C1 to C4 from probes: a ray sweeping past a spot or a look that wanders doesn't tick, an order or touch from before the step doesn't count, the wrong square doesn't, a human driver's moves tick C4's calls; and checks the places against the training map's and its grid, the clock hours, the settings tried and the controls pointed at.
@@ -104,10 +167,27 @@ XR step 6zm (part 1): Training → Directions by a ray click seats the gunner wi
 
 - No Practice shortcut: the Training tab is the shortcut.
 - The Gunner course's lessons are in a file of their own beside the runner (the skill puts a feature's logic in one `src/sim` file), so the Commander course can be built at the same time without the two touching the same lines.
-- No net test: nothing new is shared.
+- No net test for the courses: nothing new is shared. The crew drills' `training` event is covered by the unit test's round trip and the guest's follow; a two-page net check of a drill is still to add.
+- The crew drills (F4.5d) and the polish pass went in one pull request, not one per feature: both rework the same runner, board, marker and menus, and splitting them would have meant building the board twice.
+- The field menu shows the Calls in a crew drill alone, as C4 does: they go to the AI crewmate there.
 - The Calls lesson (C4) shows Crew → Calls alone, where the menu otherwise hides them: the calls go nowhere, but the words are practised on the buttons the practice crewmate takes them from.
 
 ## Headset check
+
+### The polish pass and the crew drills (21 December 2026)
+
+1. HQ → Training → Engine. The board should turn into the lesson's board: *TRAINING, DRIVER COURSE, Start the engine*, the step in big writing, IN THE TANK naming the starter and where it is, ON THE CONTROLLER with a picture of the left controller's fingertip pressing. The tag over the starter should show the step, the same picture and its words. Say whether both read from the seat.
+2. Do the step: a chime and a light buzz in both hands, the tag going green with *Done!*, the board's step green with a big tick and *Done!* with the why underneath. Say whether the chime is too loud or too quiet against the engine.
+3. Training → Moving. Before brake off, push the tillers: the board's note and the tag should say in red *The parking brake is still on*. Turn the wrong way on the turn steps: the red line should say which tiller. Say whether any red line came when you were doing it right.
+4. Watch the bar under the tag and along the board fill as you speed up to 5 km/h, and as you lay the gun in Training → Sight. Say whether it helps.
+5. During a lesson no other pop-ups should float (stall causes, notices) unless the lesson is about them. Say if something you'd have wanted was hidden.
+6. Y during a lesson: *Skip this step*, *Restart the lesson* and *Stop the lesson* should be there, *Start again* not.
+7. Finish a lesson with a choice (Gears): the lesson page should open a few seconds later, the time, *Your gearbox* with a line on each option as you pick it, and *Next: Seeing out*. Press Next.
+8. Alone, HQ → Training → Range run (crew drills). The AI crewmate should sit in the other seat. Drive, halt when the board says, and watch the AI load, lay and fire; the run's clock and the three targets go down. Say whether the pace of bounds and halts felt right.
+9. Under fire, alone as driver: the gun fires; the AI swings onto it; the smoke step moves on by itself; reverse out of sight, edge forward, halt; the AI fires HE. Then as gunner (swap seats first): call the driver with Y → Calls. The board should show the hits on us. Let it knock you out once: the board should say so in red and the lesson page offer *Try again*.
+10. With a crewmate: one of you starts Range run from HQ; both should land in the tank with each board showing your own part and what the other is doing.
+
+### The Driver course (4 December 2026)
 
 1. Game menu → Training → Engine. You should land in the driver's seat with the engine off, the board saying *Training: Start the engine (1 of 7)* and *Hold the green STARTER button*, and an amber arrow with a tag over the starter. Say whether the tag reads from the seat and whether the arrow is in the way of your hand.
 2. Do each step. Each should tick off by itself, the next showing at once, with a *Why* line under it for a few seconds. Say whether any step's words were unclear, and whether the pace felt right or too slow.

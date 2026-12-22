@@ -164,6 +164,8 @@ describe('switching maps (F5.13)', () => {
       'seats-please',
       'sight-lay',
       'tank-park',
+      'training',
+      'training-ask',
       'turret-forward',
       'weather',
       'weather-ask',

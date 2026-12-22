@@ -1095,6 +1095,7 @@ export class GameMenuSystem extends createSystem({}) {
     }
     this.open = open;
     gameMenu.open = open;
+    startScreen.devMenuOpen = open;
     if (open) {
       this.render();
       if (this.world.visibilityState.peek() !== VisibilityState.NonImmersive) {
@@ -1314,7 +1315,7 @@ export class GameMenuSystem extends createSystem({}) {
     ui.show('row-trainchoice', item !== null);
     if (item === null) return;
     ui.setText('row-trainchoice-label', `Your ${item.label.toLowerCase()}`);
-    const current = item.current(settings);
+    const current = item.current();
     for (let i = 0; i < MAX_OPTIONS; i++) {
       const option = item.options[i];
       ui.show(`row-trainchoice-${i}`, option !== undefined);

@@ -20,9 +20,10 @@ import { WEATHER, WEATHER_PICKS, type WeatherPick } from './weather.js';
 /**
  * HQ's pages. `crew` and `join` keep the start screen's old names, which the
  * browser tests read. `settings` opens from HQ or from the field menu;
- * `field` (Y in the tank) and `calls` are the field menu's.
+ * `field` (Y in the tank) and `calls` are the field menu's; `lesson` opens
+ * in the tank as a training lesson ends (its time, its choice, what next).
  */
-export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join' | 'settings' | 'field' | 'calls';
+export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join' | 'settings' | 'field' | 'calls' | 'lesson';
 
 /** The pages a crew shares: the host's choice shows on both, and either player's press on them goes through the host. */
 export type SharedPage = 'home' | 'list' | 'brief' | 'training';
@@ -313,6 +314,7 @@ export function hqBack(page: HqPage, game: HqGame | null, settingsFrom: HqPage =
     case 'settings':
       return settingsFrom;
     case 'field':
+    case 'lesson':
       return null;
     default:
       return 'home';
@@ -340,6 +342,8 @@ export function hqTitle(page: HqPage, group: HqGroup | null, game: HqGame | null
       return 'FIELD MENU';
     case 'calls':
       return 'CALLS';
+    case 'lesson':
+      return 'TRAINING';
   }
 }
 
@@ -391,7 +395,7 @@ export function lessonLabel(title: string, done: boolean, next: boolean): string
 /** The Training card's line on the front page. */
 export function trainingLine(done: number, total: number): string {
   if (done === 0) {
-    return 'Driver, gunner and commander courses';
+    return 'Driver, gunner and commander courses, and crew drills';
   }
   return done >= total ? `All ${total} lessons done` : `${done} of ${total} lessons done`;
 }

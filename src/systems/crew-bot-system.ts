@@ -169,6 +169,12 @@ function createHand(): BotHand {
 /** The calls this page has made (sent or, alone, only made), and the last: for the training path's Calls lesson (F4.5c). */
 export const callsMade = { count: 0, last: '' as CrewCall | '' };
 
+/**
+ * A crew drill's word to the crewmate (TrainingSystem, F4.5d): `hold`, its
+ * gun holds fire (it still loads and lays) until a step where the gun fires.
+ */
+export const botDrill = { hold: false };
+
 /** Send a call to the crewmate (the game menu's Calls; the practice crewmate's reports). */
 export function sendCrewCall(call: CrewCall): void {
   callsMade.count++;
@@ -937,7 +943,7 @@ export class CrewBotSystem extends createSystem({}) {
     const halted = Math.abs(tank.speed) < FIRE_SPEED && Math.abs(tank.yawRate) < 0.01;
     this.laidFor = laid && halted ? this.laidFor + dt : 0;
     this.movingFor = laid && !halted ? this.movingFor + dt : 0;
-    const fire = this.fireAtWill && !this.missionHold();
+    const fire = this.fireAtWill && !this.missionHold() && !botDrill.hold;
     if (this.movingFor > HALT_ASK_AFTER && fire && this.time - this.haltAskedAt > HALT_ASK_EVERY) {
       this.haltAskedAt = this.time;
       this.report('halt');

@@ -5040,6 +5040,9 @@ async function partOne() {
 
   // 6zm. The training path's Commander course (F4.5c): Directions, then Orders.
   await theCommanderCourse();
+
+  // 6zn. The crew drills (F4.5d): Range run together and Under fire, alone with the AI crewmate.
+  await theCrewDrills();
 }
 
 /**
@@ -5271,10 +5274,10 @@ async function theTrainingPath() {
   ).catch(() => training());
   const restBoard = evalInApp('window.__crewBoard.text()');
   check(
-    'Done, a step rests on the board crossed off with its why before the next shows, nothing pointed at',
+    'Done, a step rests on the board crossed off with its why before the next shows, the arrow staying with its tag saying Done',
     resting.resting &&
       resting.step === 0 &&
-      !resting.marker.shown &&
+      resting.marker.shown &&
       restBoard.tasks.length === 2 &&
       restBoard.tasks[0].done &&
       restBoard.tasks[1].text.startsWith('Why:'),
@@ -5333,6 +5336,89 @@ async function theTrainingPath() {
     engineSetting() === before && training().phase === 'idle',
     `setting ${engineSetting()}, phase ${training().phase}`,
   );
+}
+
+/**
+ * 6zn. The crew drills (F4.5d, docs/training.md "The crew drills"): alone,
+ * Range run together brings the AI crewmate into the other seat (the AI
+ * crewmate setting off), starts the range run and puts the drill on the
+ * crew board in its training layout, with what the crewmate does; every
+ * pop-up it isn't about is quiet; the field menu offers its Calls and
+ * Skip, Restart and Stop; Stop puts the run away and the AI crewmate out.
+ * Under fire meets gun A with the tank lasting five hits through; stopped,
+ * the guns go and the knock-out is the Battle tab's again.
+ */
+async function theCrewDrills() {
+  const training = () => evalInApp('window.__training.state()');
+  evalInApp('(window.__training.clear(), window.__drive.set(null), window.__training.start("x1"), true)');
+  const on = await waitFor(
+    'Range run together under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    30000,
+  ).catch(() => training());
+  const run = evalInApp('window.__rangeRun.state()');
+  const bot = evalInApp('({ ai: window.__bot?.ai === true, seat: window.__bot?.seat ?? "", aicrew: window.__settings.aicrew })');
+  check(
+    'Crew drills → Range run together: alone, the AI crewmate takes the other seat and the range run starts',
+    on.lesson === 'x1' && on.phase === 'on' && run.phase !== 'idle' && run.mode === 'range' && bot.ai && bot.seat !== on.probe.seat && !bot.aicrew,
+    `lesson ${on.lesson} ${on.phase}, run ${run.phase}/${run.mode}, AI ${bot.ai} in ${bot.seat}, player ${on.probe.seat}, aicrew ${bot.aicrew}`,
+  );
+  check(
+    "The crew board shows the drill's step for this seat, the tank control, the controller and what the crewmate does",
+    on.board?.course === 'Crew drill' &&
+      on.board.state === 'on' &&
+      on.board.now === on.do &&
+      on.board.tank.length > 0 &&
+      on.board.pad !== null &&
+      on.board.crew.startsWith('Your crewmate: '),
+    JSON.stringify({ course: on.board?.course, now: on.board?.now, tank: on.board?.tank, crew: on.board?.crew }),
+  );
+  evalInApp('(window.__startScreen.y(), true)');
+  await sleep(Math.max(600, 3 * slowestFrameMs()));
+  const field = evalInApp(
+    "({ calls: window.__startScreen.shown('field-calls'), skip: window.__startScreen.shown('field-skip'), stop: window.__startScreen.shown('field-stop'), again: window.__startScreen.shown('field-again') })",
+  );
+  check(
+    'Its field menu offers the Calls, Skip this step and Stop the lesson, not the last game',
+    field.calls && field.skip && field.stop && !field.again,
+    JSON.stringify(field),
+  );
+  evalInApp('(window.__startScreen.click("field-skip"), true)');
+  const skipped = await waitFor('the first step skipped', () => training().step >= 1 && training(), 10000).catch(() => training());
+  check('Skip this step moves on to the second', skipped.step === 1 && skipped.skipped === 1, `step ${skipped.step}, skipped ${skipped.skipped}`);
+  evalInApp('(window.__training.stop(), true)');
+  const stopped = await waitFor(
+    'the drill stopped',
+    () => evalInApp('window.__rangeRun.state().phase') === 'idle' && !evalInApp('window.__bot?.ai === true') && true,
+    15000,
+  ).catch(() => false);
+  check(
+    'Stop puts the range run away and the AI crewmate out',
+    stopped && training().phase === 'idle',
+    `run ${evalInApp('window.__rangeRun.state().phase')}, AI ${evalInApp('window.__bot?.ai === true')}`,
+  );
+
+  evalInApp('(window.__training.start("x2"), true)');
+  const fight = await waitFor(
+    'Under fire under way',
+    () => {
+      const t = training();
+      return t.phase === 'on' && t;
+    },
+    30000,
+  ).catch(() => training());
+  check(
+    'Under fire meets gun A, alive and in the drill, on the board with the hits on us',
+    fight.lesson === 'x2' && fight.probe.crew.foeAlive && fight.board?.hits.startsWith('Hits on us: 0'),
+    `lesson ${fight.lesson} ${fight.phase}, gun A ${fight.probe.crew.foeAlive}, hits "${fight.board?.hits}"`,
+  );
+  evalInApp('(window.__training.stop(), true)');
+  const away = await waitFor('the guns gone', () => !evalInApp('window.__enemy.state().on') && true, 15000).catch(() => false);
+  check('Stop puts the enemy guns away', away && training().phase === 'idle', `guns on ${evalInApp('window.__enemy.state().on')}`);
+  evalInApp('(window.__startScreen.b?.(), window.__drive.set(null), true)');
 }
 
 /**

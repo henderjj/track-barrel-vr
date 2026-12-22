@@ -46,7 +46,9 @@ import { navDone, navResult, navTasks } from '../sim/nav-course.js';
 import { shownReport } from './report-points-system.js';
 import { reportNextLine, reportTasks, ROUTES } from '../sim/report-points.js';
 import { frameDelta } from '../sim/frame-clock.js';
-import { trainingBoardV, trainingShown } from './training-system.js';
+import { trainingBar, trainingBoardV, trainingShown } from './training-system.js';
+import { drawPad, PAPER_INK } from './training-pictures.js';
+import type { TrainingBoard } from '../sim/training.js';
 import { ctfBoard, ctfClock } from '../sim/ctf-zone.js';
 import { flagHomes } from '../sim/ctf.js';
 import { activeMap } from '../sim/maps/active-map.js';
@@ -84,6 +86,11 @@ const TASKS_BOTTOM = 452;
 const RED = '#b0261b';
 const OLD = '#4f566e';
 const DONE = '#6d6a5e';
+/** The training layout's (docs/training.md "The training board"): a step done, a hint, and the bar's fill as it goes and once done. */
+const GREEN = '#2f7a2a';
+const HINT = '#7a4a00';
+const BAR_GOING = 0xf0a000;
+const BAR_DONE = 0x3f9a38;
 
 const STENCIL = "'Stardos Stencil', 'Arial Black', sans-serif";
 const TYPE = "'Special Elite', 'Courier New', monospace";
@@ -114,6 +121,11 @@ export class CrewBoardSystem extends createSystem({}) {
   private clockCtx!: CanvasRenderingContext2D;
   private clockTexture!: CanvasTexture;
   private clockSheets: Object3D[] = [];
+  /** Each board's training progress bar fill (scaled from its left end), its material, and the fill as last set. */
+  private barFills: Object3D[] = [];
+  private barFrames: Object3D[] = [];
+  private barMaterial = new MeshBasicMaterial({ color: BAR_GOING, toneMapped: false });
+  private barShown = -2;
   /** The paper's digest without the clock, and the clock, as last drawn. */
   private drawnFace = '';
   private drawnClock: string | null = null;
@@ -148,8 +160,10 @@ export class CrewBoardSystem extends createSystem({}) {
     const clockMaterial = new MeshBasicMaterial({ map: this.clockTexture, transparent: true, depthWrite: false, toneMapped: false });
     for (const seat of SEAT_IDS) {
       const place = BOARDS[seat];
-      const mesh = createCrewBoard(place, material, clockMaterial);
+      const mesh = createCrewBoard(place, material, clockMaterial, this.barMaterial);
       this.clockSheets.push(mesh.getObjectByName('Crew Board Clock')!);
+      this.barFills.push(mesh.getObjectByName('Crew Board Bar')!);
+      this.barFrames.push(mesh.getObjectByName('Crew Board Bar Frame')!);
       mesh.name = `Crew Board ${seat}`;
       const parent: Entity | undefined = this.world.getSceneEntity(place.frame) ?? undefined;
       if (parent === undefined) console.warn(`[CrewBoard] no ${place.frame} in the scene: the ${seat}'s board hangs in the world`);
@@ -161,6 +175,7 @@ export class CrewBoardSystem extends createSystem({}) {
       material.dispose();
       this.clockTexture.dispose();
       clockMaterial.dispose();
+      this.barMaterial.dispose();
       crewLog.now = () => 0;
     });
     crewLog.now = () => this.clock();
@@ -197,6 +212,7 @@ export class CrewBoardSystem extends createSystem({}) {
   update(iwsdkDelta: number, time: number): void {
     const delta = frameDelta(iwsdkDelta, time);
     this.time += Math.min(delta, 0.25);
+    this.updateBar();
     if (this.time < this.lookAt) return;
     this.lookAt = this.time + LOOK_EVERY;
     // A capture the flag match's lines change with the tank's place and the take's countdown: build them and draw only if they differ.
@@ -399,14 +415,37 @@ export class CrewBoardSystem extends createSystem({}) {
     };
   }
 
+  /**
+   * A lesson's progress bar (docs/training.md "The training board"): its
+   * fill a sheet in front of the paper, scaled to how far the step is
+   * towards done each frame, green once done; hidden with no lesson or no
+   * measure. Only a scale and a colour change: the paper isn't drawn again.
+   */
+  private updateBar(): void {
+    const bar = trainingBar();
+    const fill = bar.fill < 0 ? -1 : Math.max(0.002, Math.min(1, bar.fill));
+    const shown = bar.done ? 2 : fill;
+    if (shown === this.barShown) return;
+    this.barShown = shown;
+    this.barMaterial.color.setHex(bar.done ? BAR_DONE : BAR_GOING);
+    for (const sheet of this.barFills) {
+      sheet.visible = bar.done || fill >= 0;
+      sheet.scale.x = bar.done ? 1 : Math.max(fill, 0.002);
+    }
+    for (const frame of this.barFrames) frame.visible = bar.done || fill >= 0;
+  }
+
   private redraw(): void {
     const text = boardText(this.boardInput());
-    const face = boardKey(text, false);
+    // A lesson on (F4.5, docs/training.md): the board is the lesson's, drawn as its own layout.
+    const training = trainingShown();
+    const face = training ? `training|${this.fontsReady}|${JSON.stringify(training)}` : boardKey(text, false);
     const faceChanged = face !== this.drawnFace;
     const clockChanged = text.clock !== this.drawnClock;
     if (faceChanged) {
       this.drawnFace = face;
-      this.draw(text);
+      if (training) this.drawTraining(training);
+      else this.draw(text);
       this.texture.needsUpdate = true;
     }
     if (clockChanged) {
@@ -525,6 +564,121 @@ export class CrewBoardSystem extends createSystem({}) {
       ctx.fillText(text, 26, 624 + i * 52, PX_W - 52);
     });
     if (t.calls.length === 0) hand('None yet', 26, 624, 400, OLD, 32);
+  }
+
+  /**
+   * A lesson's layout (docs/training.md "The training board"): the lesson
+   * and its step dots; the step in big words; IN THE TANK, the control's
+   * name; ON THE CONTROLLER, the controller's words with its picture beside
+   * them; in a crew drill what the crewmate does; the progress bar's frame;
+   * a note (the last step's why, a hint, what is wrong, done) in its colour;
+   * and what comes next. Nothing else on the board shows meanwhile.
+   */
+  private drawTraining(t: TrainingBoard): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, PX_W, PX_H);
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = RULE;
+    ctx.fillRect(0, 72, PX_W, 3);
+    ctx.fillRect(0, 540, PX_W, 3);
+    ctx.fillRect(620, 75, 3, 465);
+    const label = (text: string, x: number, y: number) => {
+      ctx.textAlign = 'left';
+      ctx.fillStyle = LABEL;
+      ctx.font = `25px ${TYPE}`;
+      ctx.fillText(text, x, y);
+    };
+    const lines = (text: string, x: number, y: number, width: number, size: number, gap: number, most: number, colour: string): number => {
+      const parts = wrap(ctx, text, width, `700 ${size}px ${HAND}`).slice(0, most);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = colour;
+      parts.forEach((line, i) => ctx.fillText(line, x, y + i * gap, width));
+      return parts.length;
+    };
+
+    // Header: TRAINING, the course and the lesson.
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#222';
+    ctx.font = `700 46px ${STENCIL}`;
+    ctx.fillText('TRAINING', 26, 56);
+    label(t.course.toUpperCase(), 300, 30);
+    lines(t.title, 300, 62, 440, 34, 0, 1, INK);
+
+    // The step and its dots: done green, now amber, to come open.
+    label(t.state === 'setup' ? 'GETTING READY' : t.state === 'done' ? 'LESSON' : `STEP ${t.step} OF ${t.steps}`, 26, 108);
+    for (let i = 0; i < t.steps; i++) {
+      const x = 300 + i * 34;
+      ctx.beginPath();
+      ctx.arc(x, 99, 11, 0, Math.PI * 2);
+      const done = i < t.doneSteps;
+      const now = !done && i === t.step - 1 && t.state === 'on';
+      ctx.fillStyle = done ? GREEN : now ? '#f0a000' : PAPER;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = done ? GREEN : RULE;
+      ctx.stroke();
+    }
+
+    // The step in big words: green with a tick once done, red if the lesson failed.
+    const failed = t.state === 'done' && t.note?.kind === 'wrong';
+    const ticked = t.state === 'rest' || (t.state === 'done' && !failed);
+    const nowColour = failed ? RED : ticked ? GREEN : INK;
+    const nowLines = lines(t.now, 26, 164, 570, 48, 52, 3, nowColour);
+    let y = 164 + nowLines * 52 + 18;
+    if (t.state === 'on') {
+      label('IN THE TANK', 26, y);
+      y += 40;
+      y += lines(t.tank, 26, y, 570, 34, 38, 2, INK) * 38 + 8;
+      if (t.pad && y < 500) {
+        label('ON THE CONTROLLER', 26, y);
+        y += 38;
+        lines(t.pad.words, 26, y, 570, 32, 36, 2, INK);
+      }
+    }
+
+    // The right: the controller's picture, or a big tick (done) or cross (failed).
+    if (t.state === 'on' && t.pad) {
+      drawPad(ctx, t.pad, 640, 84, 368, t.crew || t.hits ? 330 : 440, PAPER_INK);
+    } else if (t.state === 'rest' || t.state === 'done') {
+      ctx.lineWidth = 22;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = failed ? RED : GREEN;
+      ctx.beginPath();
+      if (failed) {
+        ctx.moveTo(740, 190);
+        ctx.lineTo(900, 350);
+        ctx.moveTo(900, 190);
+        ctx.lineTo(740, 350);
+      } else {
+        ctx.moveTo(730, 280);
+        ctx.lineTo(790, 345);
+        ctx.lineTo(910, 190);
+      }
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+    // A crew drill: what the crewmate does, and the hits on the tank.
+    let right = 440;
+    if (t.crew) {
+      label('YOUR CREWMATE', 640, right);
+      right += 38;
+      right += lines(t.crew.replace('Your crewmate: ', ''), 640, right, 360, 30, 34, 2, INK) * 34;
+    }
+    if (t.hits) lines(t.hits, 640, Math.max(right + 4, 520), 360, 30, 0, 1, RED);
+
+    // The progress bar (BAR_PX) is sheets in front of the paper, set each frame: nothing drawn here.
+
+    // The note in its colour, then what comes next.
+    if (t.note) {
+      const colour = { why: INK, hint: HINT, wrong: RED, done: GREEN, intro: INK, next: INK }[t.note.kind];
+      const text = t.note.kind === 'hint' ? `Hint: ${t.note.text}` : t.note.text;
+      lines(text, 26, 630, 972, 36, 42, 2, colour);
+    }
+    if (t.next) {
+      label(t.state === 'done' ? 'THEN' : 'NEXT', 26, 736);
+      lines(t.next, 110, 738, 888, 32, 0, 1, OLD);
+    }
   }
 
   /** The tank seen from above, front up: tracks, hull, turret and gun, the engine bay behind a dashed line; damaged parts hatched red. */
