@@ -479,9 +479,10 @@ class Ticker {
   }
 }
 
-/** Felt once on reaching a limit, again only once it has come back off it. */
+/** Felt once on reaching a limit, again only once it has come back `rearm` off it (radians). */
 class LimitBump {
   private at = false;
+  rearm = REARM;
 
   step(angle: number, min: number, max: number): boolean {
     const at = angle >= max - 1e-6 || angle <= min + 1e-6;
@@ -489,7 +490,7 @@ class LimitBump {
       this.at = true;
       return true;
     }
-    if (this.at && angle < max - REARM && angle > min + REARM) {
+    if (this.at && angle < max - this.rearm && angle > min + this.rearm) {
       this.at = false;
     }
     return false;
@@ -525,6 +526,11 @@ export abstract class Mechanism {
   readonly strain: [number, number] = [0, 0];
   /** A fist within this of a handle takes hold of it, m. */
   reachRadius = REACH;
+
+  /** Whether a hand pushing on past where it can go feels a light buzz for it (MechanismSystem); a lever with a `firmStop` doesn't. */
+  get strainFelt(): boolean {
+    return true;
+  }
 
   /** Held by either hand. */
   get anyHeld(): boolean {
@@ -593,6 +599,15 @@ export interface LeverSpec {
    * front (the side it leans to), so the index finger rests on the latch.
    */
   latch?: { fist: number };
+  /**
+   * A firm stop at each limit, radians: one jolt on reaching it and then
+   * nothing while the hand holds the lever there, however hard it pushes on,
+   * until the lever has come back this far off it (the driver's tillers, held
+   * fully forwards: John's headset test, 22 December 2026). Without it a hand
+   * pushing past a limit feels a light strain buzz, and the jolt comes again
+   * `REARM` off.
+   */
+  firmStop?: number;
 }
 
 /**
@@ -650,6 +665,11 @@ export class Lever extends Mechanism {
   constructor(readonly spec: LeverSpec) {
     super();
     this.angle = spec.rest;
+    if (spec.firmStop !== undefined) this.bump.rearm = spec.firmStop;
+  }
+
+  get strainFelt(): boolean {
+    return this.spec.firmStop === undefined;
   }
 
   reach(side: HandIndex, hand: HandInput): number {

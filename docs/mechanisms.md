@@ -50,11 +50,11 @@ Shared by all of them:
 | From 0.3 of the radius, a hand going round in circles follows the axle when it has lately gone round it at least this share as far as round its own circles | half | `ROUND_SHARE` |
 | Hand filter, controllers | one-euro, 8 Hz at rest, β 0.5 | `CONTROLLER_FILTER` |
 | Hand filter, tracked hands | one-euro, 1.5 Hz at rest, β 4 | `TRACKED_HAND_FILTER` |
-| A limit or tick is felt again after backing off | 1° | `REARM` |
+| A limit or tick is felt again after backing off | 1° (a lever's `firmStop`: its own, the driver's tillers 3°) | `REARM`, `LeverSpec.firmStop` |
 | Trigger fires above / lets go below | 0.6 / 0.4 | `TRIGGER_ON`, `TRIGGER_OFF` |
 | Button presses at / comes back out at | 70% / 30% of its travel | `BUTTON_IN`, `BUTTON_OUT` |
 | A fingertip presses while the index finger is curled less than | 0.6 | `POINTING`, MechanismSystem |
-| Haptics | take hold 0.4 × 20 ms; limit 0.8 × 35 ms; detent or tick 0.3 × 15 ms; press 0.5 × 20 ms; past a limit 0.15–0.6 × 40 ms every 0.1 s | MechanismSystem |
+| Haptics | take hold 0.4 × 20 ms; limit 0.8 × 35 ms; detent or tick 0.3 × 15 ms; press 0.5 × 20 ms; past a limit 0.15–0.6 × 40 ms every 0.1 s, except a lever with a `firmStop` (`Mechanism.strainFelt`), which only jolts on reaching the stop | MechanismSystem |
 
 The bench's controls (sizes for trying the kit, not the stations' final numbers):
 
