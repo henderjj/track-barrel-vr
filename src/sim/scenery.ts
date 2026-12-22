@@ -560,15 +560,23 @@ interface FieldBox {
   south: number;
 }
 
-const boxes = new WeakMap<MapScenery, FieldBox[]>();
+/** Each field's box filed in squares of FIELD_SQUARE m, so a point tests only the few fields round it (the ground asks for every vertex). */
+const FIELD_SQUARE = 64;
+const boxes = new WeakMap<MapScenery, Map<number, FieldBox[]>>();
+
+/** The key of the square holding (x, z). */
+function fieldSquare(x: number, z: number): number {
+  return (Math.floor(x / FIELD_SQUARE) + 512) * 1024 + Math.floor(z / FIELD_SQUARE) + 512;
+}
 
 /** The field (x, z) is in on `map`, or null in grass. */
 export function fieldAt(map: MapDef, x: number, z: number): SceneryField | null {
   const s = map.scenery;
   if (!s || s.fields.length === 0) return null;
-  let list = boxes.get(s);
-  if (!list) {
-    list = s.fields.map((field) => {
+  let squares = boxes.get(s);
+  if (!squares) {
+    squares = new Map();
+    for (const field of s.fields) {
       let west = Infinity;
       let east = -Infinity;
       let north = Infinity;
@@ -579,10 +587,20 @@ export function fieldAt(map: MapDef, x: number, z: number): SceneryField | null 
         north = Math.min(north, pz);
         south = Math.max(south, pz);
       }
-      return { field, west, east, north, south };
-    });
-    boxes.set(s, list);
+      const box = { field, west, east, north, south };
+      for (let qx = Math.floor(west / FIELD_SQUARE); qx <= Math.floor(east / FIELD_SQUARE); qx++)
+        for (let qz = Math.floor(north / FIELD_SQUARE); qz <= Math.floor(south / FIELD_SQUARE); qz++) {
+          const key = fieldSquare(qx * FIELD_SQUARE, qz * FIELD_SQUARE);
+          const list = squares.get(key);
+          if (list) list.push(box);
+          else squares.set(key, [box]);
+        }
+    }
+    boxes.set(s, squares);
   }
+  // In the order the map lists its fields, as before the squares.
+  const list = squares.get(fieldSquare(x, z));
+  if (!list) return null;
   for (const b of list) {
     if (x < b.west || x > b.east || z < b.north || z > b.south) continue;
     if (inOutline(b.field.outline, x, z)) return b.field;

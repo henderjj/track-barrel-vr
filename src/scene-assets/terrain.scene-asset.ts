@@ -91,6 +91,32 @@ function patch(x: number, z: number): number {
   return 0.84 + 0.24 * (h - Math.floor(h));
 }
 
+/** Each of the map's woods with the box round its outline, so a point far from it skips the outline test. */
+const woodBoxes = new WeakMap<readonly MapWood[], { wood: MapWood; west: number; east: number; north: number; south: number }[]>();
+
+/** Whether (x, z) is inside one of the active map's woods. */
+function underWood(x: number, z: number): boolean {
+  let list = woodBoxes.get(MAP_WOODS);
+  if (!list) {
+    list = MAP_WOODS.map((wood) => {
+      let west = Infinity;
+      let east = -Infinity;
+      let north = Infinity;
+      let south = -Infinity;
+      for (const [px, pz] of wood.outline) {
+        west = Math.min(west, px);
+        east = Math.max(east, px);
+        north = Math.min(north, pz);
+        south = Math.max(south, pz);
+      }
+      return { wood, west, east, north, south };
+    });
+    woodBoxes.set(MAP_WOODS, list);
+  }
+  for (const b of list) if (x >= b.west && x <= b.east && z >= b.north && z <= b.south && inWood(b.wood, x, z)) return true;
+  return false;
+}
+
 /**
  * The ground's colour at a triangle's middle (x, z): the map's grass in
  * shades cell by cell, or its field's crop (F6.6), a little more even, a
@@ -99,7 +125,7 @@ function patch(x: number, z: number): number {
 function groundColour(map: MapDef, palette: GroundPalette, x: number, z: number): number {
   const field = fieldAt(map, wrapTile(x), wrapTile(z));
   // Grass under a wood (its edge shows between the first trees), not a crop.
-  if (field == null || MAP_WOODS.some((w) => inWood(w, x, z))) return shade(palette.grass, patch(x, z));
+  if (field == null || underWood(x, z)) return shade(palette.grass, patch(x, z));
   const [colour, vary] = CROP_COLOUR[field.crop];
   const k = 1 + vary * ((patch(x, z) - 0.96) / 0.12);
   if (field.crop === 'plough') return shade(colour, k * (Math.floor(wrapTile(x) / CELL) % 2 === 0 ? 0.93 : 1.04));
