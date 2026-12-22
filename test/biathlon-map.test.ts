@@ -71,16 +71,16 @@ function points(): [number, number][] {
 
 /** Each part's hash as F5.18 laid the ground out. */
 const BEFORE: Readonly<Record<string, string>> = {
-  HEIGHTS: '151df5e4af9201',
-  DECK: '1d8fedeb763ae',
+  HEIGHTS: 'b75af2c61d8b9',
+  DECK: '15f95e210fa39a',
   GOING: '1df5c318af2d34',
   LAYOUT: '12581769860c0e',
   FACES: 'd4f52398b29b3',
   WALLS: '13202867af59c5',
   ROUTES: '4593bf5ca3646',
   SIGHT: '15f87b7fd7c5b7',
-  TRACK: 'c47bfcdbaa778',
-  FIXTURES: '2417bc6246698',
+  TRACK: '3db299f7bd5bf',
+  FIXTURES: '7cb9a382ec402',
 };
 
 const now: Record<string, string> = {};

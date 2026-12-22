@@ -170,6 +170,8 @@ The running record of where the game is and what comes next, so anyone (or any C
 - A plain hedge falls over in front of the tank (John's push-through look, 2026-12-22): the piece the nose presses into goes over away from it at once, rather than seeming to pass through the hull, and stands up again if the tank backs off before breaking it ([hedge-gaps.md](hedge-gaps.md)).
 - A tank going into a plain hedge at an angle scrapes past the hedge's trees rather than sticking on them (John, 2026-12-22, [hedge-gaps.md](hedge-gaps.md)): a trunk off to a side of the bow slides the hull aside; one dead ahead still stops it.
 
+- Long Hill climbable in 3rd (John, 2026-12-22: only 2nd got up, slowly; [biathlon-driving.md](biathlon-driving.md)): the biathlon's hill is now a long climb 3rd holds its speed up with a short steep brow (11.75°) just below the crest. Flat out in 3rd the tank carries over the brow on its momentum; slower, it changes down to 2nd near the top. Up in 3rd takes about 31 s against 46 s in 2nd. A tank driven flat out up a slope too steep for its gear now slows only by what the slope pulls beyond its gear (it also slowed as if out of gear before, so momentum counted for almost nothing), on every map. The crewmate's clean race went from 17:29 to 17:19; the medal times stay.
+
 ## Next
 
 - Finish Phase 1: the periscopes for both crew (#62, replacing F1.6), the seated avatars' headset check (F1.1b), and trying the practice crewmate (F1.13) and a range run's stats and CSV (F1.14).
@@ -179,6 +181,7 @@ The running record of where the game is and what comes next, so anyone (or any C
 
 ## Waiting on a headset check
 
+- Long Hill in 3rd: step 2 in [biathlon-driving.md](biathlon-driving.md#headset-check): Obstacles → Hill, a run-up and 3rd flat out carrying over the brow, 3rd at part throttle stopping on the brow unless you change down to 2nd near the top.
 - Spent casings in their bin: as the gunner fire seven or more shots (Practice → Load and fire) and look down at the bin by your left leg: each casing should drop straight in, with nothing poking through the bin's sides or ends, and lie in a neat pile of three, two and one; the seventh empties the bin and lands on its floor.
 - F6.6 scenery for each map: the steps in [scenery.md](scenery.md#headset-check): each map's look and country, the ways still clear (the range, the course and lanes, the hill's march, the convoy's road and bridge, the ambush's killing ground), the AI on Two Farms, a hedge and a tree close up, and the frame rate on the convoy road and Two Farms.
 - F6.6c the old houses in the new style: the steps in [old-houses.md](old-houses.md#headset-check): the training area's farm, the convoy village and farm, Two Farms' farmyard, church and mill, flicker close up, and the frame rate in the convoy village and by the Two Farms bridge.

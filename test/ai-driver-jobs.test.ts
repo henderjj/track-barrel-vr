@@ -180,8 +180,9 @@ describe('map orders and jobs on Two Farms go by the road graph', () => {
 describe('headless: the real tank driven by its jobs on Two Farms (docs/ai-driver-jobs.md)', () => {
   it('alone on its side, it goes for their flag, takes it in the yard and brings it home to score', () => {
     const c = new CaptureTheFlag(new AiFight());
-    c.start(TWO_FARMS, { ...defaultCtfSettings(), size: 3 }, { crew: true, seed: 11 });
-    // Nobody in the way: every AI tank of both sides out (no reinforcements), so the crew's moves alone count.
+    c.start(TWO_FARMS, { ...defaultCtfSettings(), size: 3, reinforce: false }, { crew: true, seed: 11 });
+    // Nobody in the way: every AI tank of both sides out (no reinforcements: with them on, an ally's replacement drove
+    // out after 90 s and could reach their flag first), so the crew's moves alone count.
     for (let i = 1; i < MAX_FIGHT; i++) c.fight.kill(i, -1);
     const u = c.fight.units[0];
     const tank = createTankDrive(u.x, u.z, u.heading);

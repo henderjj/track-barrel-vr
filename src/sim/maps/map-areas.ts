@@ -9,7 +9,7 @@
  * the same (test/map-hash.test.ts).
  */
 
-import { block, type Bends, type EdgeWiggle, type FlatArea, type MapLine, type Obstacle, type Relief } from './map-def.js';
+import { block, type Bends, type EdgeWiggle, type FlatArea, type MapLine, type Obstacle, type Relief, type SlopeShape } from './map-def.js';
 
 /** A coordinate less whole tiles, in [-tile/2, tile/2]; unchanged on a finite map (tile null). */
 export function wrapBy(v: number, tile: number | null): number {
@@ -335,6 +335,19 @@ export function rimRise(r: Extract<Relief, { kind: 'rim' }>, x: number, z: numbe
   return smooth(past / r.inset);
 }
 
+/** The share of a ridge's height `d` m down a slope drawn to `shape` (straight lines between its points). */
+export function shapeAt(shape: SlopeShape, d: number): number {
+  if (d <= shape[0][0]) return shape[0][1];
+  for (let i = 1; i < shape.length; i++) {
+    const [d1, h1] = shape[i];
+    if (d <= d1) {
+      const [d0, h0] = shape[i - 1];
+      return h0 + ((h1 - h0) * (d - d0)) / (d1 - d0);
+    }
+  }
+  return shape[shape.length - 1][1];
+}
+
 /** How high relief `r` stands at (x, z), m (negative for a groove). */
 export function reliefHeight(r: Relief, x: number, z: number, tile: number | null): number {
   if (r.kind === 'rim') {
@@ -358,7 +371,8 @@ export function reliefHeight(r: Relief, x: number, z: number, tile: number | nul
     if (along <= 0) return 0;
     const t = 1 - u;
     const swell = r.swell ? bendAt(r.swell, wx) : 1;
-    return r.height * swell * t * t * (3 - 2 * t) * along;
+    const share = dz >= 0 && r.behindShape ? shapeAt(r.behindShape, u * r.behind) : t * t * (3 - 2 * t);
+    return r.height * swell * share * along;
   }
   if (r.kind === 'channel') {
     if (r.swell) {

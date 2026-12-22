@@ -22,7 +22,7 @@ import { naturalWood, outsideWoods, type WoodWobble, woodStrips } from '../map-w
 import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
 import { bendAt, laneDirection, linesOffset, outsideRect, reliefHeight } from './map-areas.js';
-import { block, type MapDef, type MapEdge, type MapWood, type Obstacle, type Relief } from './map-def.js';
+import { block, type MapDef, type MapEdge, type MapWood, type Obstacle, type Relief, type SlopeShape } from './map-def.js';
 import { AUTUMN_DAY } from './looks.js';
 import { type MapScenery, NORTHERN_AUTUMN, patchwork, stand } from '../scenery.js';
 
@@ -97,10 +97,13 @@ export function firingLaneOffset(x: number, z: number): number {
  * - HILL: Long Hill, a ridge across the course's east side (driven
  *   north), its crest along z = `crest`, `height` m high from x = `west`
  *   to `east` and rounded off over `fade` m beyond them. Its south slope,
- *   driven up, is long and even (`behind` m, about 12° at its steepest:
- *   too steep for 3rd gear); its north slope, driven down, is shorter and
- *   steeper (`ahead` m, about 18°), so the driver brakes down it into the
- *   corner at its foot.
+ *   driven up (`behind` m), climbs to LONG_HILL_GRADES: 3rd gear holds its
+ *   speed up the long lower part and only the brow just below the crest is
+ *   too steep for it, so a tank in 3rd flat out carries over on its
+ *   momentum and a slower one changes down to 2nd near the top (John,
+ *   22 December 2026; before, the whole middle was 12° and only 2nd went
+ *   up). Its north slope, driven down, is shorter and steeper (`ahead` m,
+ *   about 16°), so the driver brakes down it into the corner at its foot.
  * - STREAM: a brook winding east across the map's west side from the woods
  *   at its edge into the infield, where it dies away; the course's west
  *   side (driven south) fords it. A straight-sided bed `depth` m deep,
@@ -116,7 +119,45 @@ export function firingLaneOffset(x: number, z: number): number {
  *
  * The mud and its walled bypass are on the south side (src/sim/mud-bypass.ts).
  */
-export const HILL = { crest: -144, west: 96, east: 144, fade: 48, height: 14, ahead: 64, behind: 96, blend: 32 } as const;
+/**
+ * Long Hill's south slope, crest to foot: the slope of each of the ground's
+ * 16 m cells, degrees (GEAR_GRADE, src/sim/going.ts: 2nd climbs 15°, 3rd 9°,
+ * 4th 5.5°). The brow's 11.75° slows 3rd by about 0.4 m/s² beyond what it
+ * can push: arriving flat out at 3rd's top speed (14 km/h) it comes over at
+ * about 6 km/h; arriving under about 12.5 km/h, or not flat out, it stops
+ * on the brow unless the driver changes down to 2nd. The 8° cells below
+ * hold 3rd at its top speed and slow 4th, so a tank rushed at the hill in
+ * 4th changes down to 3rd partway up. Up in 3rd takes about 31 s, 3rd and
+ * a change down near the top about 33 s, 2nd all the way about 46 s.
+ */
+export const LONG_HILL_GRADES: readonly number[] = [6, 11.75, 8, 8, 6.75, 3.25];
+const LONG_HILL_CELL = CELL;
+
+/** How high a slope of `grades` (one per cell, crest to foot, degrees) rises, m. */
+function rise(grades: readonly number[]): number {
+  return grades.reduce((sum, g) => sum + Math.tan((g * Math.PI) / 180) * LONG_HILL_CELL, 0);
+}
+
+/** A ridge's behindShape for a slope of `grades`: its height's share at each cell line from the crest down. */
+function slopeShape(grades: readonly number[]): SlopeShape {
+  const height = rise(grades);
+  const points: [number, number][] = [[0, 1]];
+  for (let i = 0; i < grades.length; i++) points.push([(i + 1) * LONG_HILL_CELL, 1 - rise(grades.slice(0, i + 1)) / height]);
+  points[points.length - 1][1] = 0;
+  return points;
+}
+
+export const HILL = {
+  crest: -144,
+  west: 96,
+  east: 144,
+  fade: 48,
+  height: rise(LONG_HILL_GRADES),
+  ahead: 64,
+  behind: LONG_HILL_GRADES.length * LONG_HILL_CELL,
+  blend: 32,
+  behindShape: slopeShape(LONG_HILL_GRADES),
+} as const;
 export const STREAM = {
   at: -208,
   half: 16,
