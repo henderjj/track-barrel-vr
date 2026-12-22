@@ -125,11 +125,14 @@ const of = (v: unknown) => hash(text(v));
  * and so everything else, are unchanged.
  * Then every tree's trunk was run up into its crown, where a crown's lumps
  * had left it floating over a shorter one (DRAWN; John, convoy road).
+ * Then the plain hedges' trees were marked as such (`hedgerow`), so a tank
+ * pushing through scrapes past one beside its way (OBSTACLES; the same
+ * places and sizes).
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
   BETWEEN: '8e47b92c0cf02',
-  OBSTACLES: '14a5944579295',
+  OBSTACLES: '1f7b3bc4d708b1',
   NEAREST: '133a726090a1e',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',

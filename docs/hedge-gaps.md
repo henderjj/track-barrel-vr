@@ -13,7 +13,7 @@ John picked option 2 of three: **plain hedges can be pushed through slowly, in a
 - Slower, it **pushes in**. The hedge drags at the hull about as hard as a steep hill (2 m/s²): **2nd gear carries it, 3rd and above don't**, so in 3rd or 4th the tank stops half in it until the driver changes down (the automatic box changes down itself). Past 8 km/h (2nd gear's top) it pushes back harder still, so the tank goes through at a brisk walking pace, about 8 km/h.
 - Once the hull's middle is through the hedge's line (within 1 m of it), **that 10 m piece breaks**: it is drawn flattened to a low trampled mound, and it no longer stops a tank or hides one. A tank crossing near a piece's end can break both pieces.
 - Nosing in and backing out leaves the hedge standing.
-- The trees standing in a plain hedge are **trunks** the tank stops against (a Sherman doesn't push over a grown oak); it pushes through beside them, and they stand on in the gap.
+- The trees standing in a plain hedge are **trunks** the tank stops against when it meets one with the middle of its bow (a Sherman doesn't push over a grown oak). One the hull meets towards a side it **scrapes past**: the bow slides aside round it, as if its corners were cut back at 45° (`TRUNK_GLANCE`, `scrapePast` in `src/sim/tank-drive.ts`). John found going in at an angle got the tank stuck (2026-12-22); every time it was a hedgerow oak caught by a front corner, often after the piece itself had broken. Driving flat out at the training area's hedges, 71% went through at 60° off square before, and all of them now; nearly along a hedge (80°) half still stick.
 - The gaps last until the map changes (or the page reloads). Both players see the same gaps.
 - AI tanks still go round hedges, as before; once a gap is open their way-finding sees it as open ground.
 
@@ -61,5 +61,5 @@ After the deploy, clear the cache (Ctrl+Shift+R).
 5. Once you are through, look back (or reverse): the piece you went through is now a **low flattened mound**, and the pieces either side still stand. Report whether the gap looks right, and whether any odd faces show at the cut ends of the standing pieces.
 6. With a crewmate: the gunner sees the same gap at the same place.
 7. Drive at a hedge flat out on the automatic box: it slows to a crawl at the face and goes through, changing down by itself.
-8. Try to push through beside one of the hedge's trees: the trunk stops you; through the hedge beside it is fine.
+8. Try to push through right at one of the hedge's trees: the trunk stops you. Then go in so it passes your bow's left or right corner: the tank slides aside round it and goes on. Go in at about 45° to a hedge: you get through, trees or not. Nearly along it, you may still stick.
 9. Practice → Map → **Farms** (bocage): drive slowly at a hedge there. It stops you like a wall and you can't push in.

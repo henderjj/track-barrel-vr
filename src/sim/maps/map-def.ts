@@ -68,6 +68,12 @@ export interface Obstacle {
    */
   soft?: boolean;
   /**
+   * A tree standing in a plain hedge (docs/hedge-gaps.md): pushing through
+   * beside it, a tank scrapes past its trunk; only one across the middle
+   * of the hull's way stops it (TRUNK_GLANCE in src/sim/tank-drive.ts).
+   */
+  hedgerow?: boolean;
+  /**
    * What a map's own 'house' is drawn as, when not a dwelling: a barn, a
    * church or a mill tower (src/scene-assets/scenery.scene-asset.ts
    * houseParts). Only its look: it stops and hides a tank as any house.
