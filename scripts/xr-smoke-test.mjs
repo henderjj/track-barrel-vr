@@ -3684,6 +3684,16 @@ async function thePeriscopes() {
       open.open && spread > 20 && !sightOpen,
       `open ${open.open}, ${open.renders - rendersBefore} frames, picture spread ${spread}, ${open.calls} calls, ${Math.round(open.triangles / 1000)}k triangles, gunsight ${sightOpen ? 'open' : 'shut'}`,
     );
+    if (id === 'driver') {
+      // The cabin's insides left out of the lens pictures (docs/gunsight.md "Less for the GPU"), the hatches shut.
+      const cull = evalInApp('window.__sight.lensCull()');
+      const lids = evalInApp('window.__hatches.state().lids');
+      check(
+        "The lenses draw the hull's and turret's outsides only, with the hatches shut",
+        cull.length === 2 && cull.every((m) => m.drawn > 0 && m.drawn < m.triangles) && lids.driver === 0 && lids.gunner === 0,
+        `${cull.map((m) => `${m.name} ${m.drawn} of ${m.triangles}`).join(', ')}; lids ${JSON.stringify(lids)}`,
+      );
+    }
 
     // The right hand on the crank's knob, turned anticlockwise (as the player sees it) a full turn for the driver's, half for the gunner's.
     const turns = id === 'driver' ? 1 : 0.5;
