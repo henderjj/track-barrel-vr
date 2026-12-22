@@ -43,6 +43,7 @@ import {
   periscopesLine,
   type PeriscopeSpec,
   PICTURE_HEIGHT,
+  PICTURE_SAMPLES,
   PICTURE_WIDTH,
   PITCH,
 } from '../sim/periscope.js';
@@ -62,7 +63,8 @@ import { frameDelta } from '../sim/frame-clock.js';
 const DEG = Math.PI / 180;
 /** The camera's near and far planes, m: the head it sits in is hidden while it renders. Near enough not to cut away the roof in the bottom of the view or the hatch lid behind the driver's (John, 2026-11-07: 0.3 m let the view clip through the tank). */
 const NEAR = 0.05;
-const FAR = 1500;
+/** As far as the headset's own view draws (iwsdk.config.json `far`): what the eyes would see out of a hatch. Past it all is fog anyway (looks.ts: gone by 780 m). On the convoy road, 1500 drew up to 21k more triangles. */
+const FAR = 1200;
 /** How far behind the window "Go to it" puts the head, m: lean in 6 cm and it opens. */
 const APPROACH = 0.15;
 /** Packets a second from the owning page. */
@@ -108,7 +110,7 @@ export function periscopeSummary(now: number): string | null {
   const s = periscopeStats[id];
   if (now - s.lastRender > 1000) return null;
   const gpu = Number.isNaN(s.gpuMs) ? '-' : `${s.gpuMs.toFixed(2)}`;
-  return `${id === 'driver' ? 'periscope' : 'g.periscope'} ${PICTURE_WIDTH}×${PICTURE_HEIGHT} cpu ${s.cpuMs.toFixed(2)} gpu ${gpu} ms ${s.calls} calls ${(s.triangles / 1000).toFixed(0)}k`;
+  return `${id === 'driver' ? 'periscope' : 'g.periscope'} ${PICTURE_WIDTH}×${PICTURE_HEIGHT} ${PICTURE_SAMPLES}× cpu ${s.cpuMs.toFixed(2)} gpu ${gpu} ms ${s.calls} calls ${(s.triangles / 1000).toFixed(0)}k`;
 }
 
 let active: PeriscopeSystem | null = null;
@@ -210,7 +212,7 @@ class Scope {
     this.crankMount.add(this.crankPart);
     this.mount.add(this.crankMount);
 
-    this.target = createScopeTarget(PICTURE_WIDTH, PICTURE_HEIGHT);
+    this.target = createScopeTarget(PICTURE_WIDTH, PICTURE_HEIGHT, PICTURE_SAMPLES);
     const field = { magnification: PERISCOPE_POWER, halfFieldX: HALF_FIELD_X, halfFieldY: HALF_FIELD_Y, stop: 'rectangle' } as const;
     // The gunner's shows the hull direction mark (F2.4) in its lower left, as the gunsight does: HullDirectionSystem turns it.
     this.marked = spec.id === 'gunner';
