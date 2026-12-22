@@ -164,7 +164,8 @@ export type FlatArea =
  *   order: a river shoals where it is forded.
  * - ridge: a ridge along z = `crest`, full height `height` m from x = `west`
  *   to `east` and gone `fade` m beyond each; its slope falls to the north
- *   over `ahead` m and to the south over `behind` m (smoothsteps). The waves
+ *   over `ahead` m and to the south over `behind` m (smoothsteps, or the
+ *   south slope to its own `behindShape`). The waves
  *   are smoothed away over it and `blend` m round it, so its crest is one
  *   clean line.
  *
@@ -226,7 +227,17 @@ export type Relief =
       bends?: Bends;
       swell?: Bends;
       round?: boolean;
+      behindShape?: SlopeShape;
     };
+
+/**
+ * A ridge's south slope drawn to a shape of its own instead of a smoothstep
+ * (the biathlon's Long Hill, so a stretch near its top is steeper than the
+ * rest): points [m down from the crest, share of the ridge's height], from
+ * [0, 1] at the crest to [`behind`, 0] at its foot, joined by straight lines.
+ * Put the points on the map's cell lines so each cell has one even slope.
+ */
+export type SlopeShape = readonly (readonly [number, number])[];
 
 /**
  * A smooth curve along a relief's line (F5.14), as points [along, value]
