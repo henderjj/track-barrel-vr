@@ -1652,7 +1652,8 @@ async function escortChecks(host, guest, label) {
     window.__drive.place(p.x, p.z, p.heading);
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
-  // more than 15 s to close up, so the wait allows 40.
+  // more than 15 s to close up. It took 21 to 37 s of the 40 s it had on CI's runners on 2026-12-22 and failed past it
+  // twice (the convoy's clock at 4.8 and 6.4 s), so the wait allows 90.
   const together = await waitFor(
     'the trucks following on both pages',
     async () => {
@@ -1660,7 +1661,7 @@ async function escortChecks(host, guest, label) {
       const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
       return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
     },
-    40000,
+    90000,
   ).catch(() => null);
   check(
     `The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`,
@@ -3151,7 +3152,8 @@ async function courseChecks(host, guest, label) {
       const t = await guest.page.evaluate(() => ({ ...window.__drive.state(), sign: window.__drive.sign }));
       return t.thrown === 1 && t.refit > 30 && /Left track thrown/.test(t.sign) ? t : null;
     },
-    8000,
+    // 8 s was passed on slow CI runners (2026-12-22, twice); the refit counts down in game time, so a longer wait still sees it over 30 s.
+    30000,
   ).catch(() => null);
   check(
     `A track thrown on the host's tank reaches the guest with its refit, and the guest's sign says so (${label})`,
