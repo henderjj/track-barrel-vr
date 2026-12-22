@@ -168,6 +168,7 @@ The running record of where the game is and what comes next, so anyone (or any C
 
 - The biathlon score board and end screen (F5.3e, [biathlon-results.md](biathlon-results.md)): John asked for a score board with an end screen to go again or exit, and the tank stopping by itself once the race is over (2026-12-22). At the finish the host brakes the tank to a halt within the comfort cap whoever drives, then parks it where it stands as a game starts (engine off and cold, neutral, the parking brake, switches off, turret forward, shells in the rack). The score board then opens in the cabin: the time and medal, each lap's time, the shooting, what the penalties were for, the medal times and how far off the next, and each player's five best races kept on their headset; Race again, Leave to HQ or Back to the tank. The practice and AI crewmates sit out after the finish until a call. Dev menu → Practice → Biathlon race → Finish ends a race at once to try it.
 - A plain hedge falls over in front of the tank (John's push-through look, 2026-12-22): the piece the nose presses into goes over away from it at once, rather than seeming to pass through the hull, and stands up again if the tank backs off before breaking it ([hedge-gaps.md](hedge-gaps.md)).
+- A tank going into a plain hedge at an angle scrapes past the hedge's trees rather than sticking on them (John, 2026-12-22, [hedge-gaps.md](hedge-gaps.md)): a trunk off to a side of the bow slides the hull aside; one dead ahead still stops it.
 
 ## Next
 

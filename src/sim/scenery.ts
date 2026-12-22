@@ -391,7 +391,7 @@ function hedgerowTrees(run: HedgeRun, style: TreeStyle, out: SceneryLayout): voi
   let n = 0;
   for (let at = random() * run.trees * 0.8; at < length; at += run.trees * (0.6 + random() * 0.8)) {
     const [x, z] = alongRun(run.points, at);
-    out.obstacles.push(block('tree', x, z, t, t, 0, TREE_HEIGHT[style]));
+    out.obstacles.push({ ...block('tree', x, z, t, t, 0, TREE_HEIGHT[style]), hedgerow: true });
     out.trees.push({ style, x, z, seed: run.seed * 31 + n++, hedgerow: true });
   }
   run.trees = 0;

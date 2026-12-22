@@ -26,8 +26,8 @@ import { BIATHLON } from '../src/sim/maps/biathlon.js';
 import { block, type Obstacle } from '../src/sim/maps/map-def.js';
 import { DEFAULT_MAP, MAPS } from '../src/sim/maps/map-list.js';
 import { TRAINING } from '../src/sim/maps/training.js';
-import { HEDGE_HALF } from '../src/sim/scenery.js';
-import { createControls, createTankDrive, FOOTPRINT, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
+import { HEDGE_HALF, TRUNK } from '../src/sim/scenery.js';
+import { createControls, createTankDrive, FOOTPRINT, stepDrive, TRUNK_GLANCE, type TankDrive } from '../src/sim/tank-drive.js';
 import { groundHeight, obstacleDistance, OBSTACLES, SCENERY } from '../src/sim/terrain.js';
 
 /**
@@ -171,6 +171,67 @@ describe('the drive against a plain hedge (src/sim/tank-drive.ts, src/sim/going.
     expect(r.through).toBe(Infinity);
     // In it, not through it.
     expect(r.t.z - 3).toBeLessThan(FACE);
+  });
+
+  it("scrapes past a hedgerow tree's trunk beside its way, and stops at one across its middle", () => {
+    const tree = (x: number, hedgerow: boolean): Obstacle => ({
+      ...block('tree', x, -25, TRUNK.oak, TRUNK.oak, 0, 12),
+      ...(hedgerow ? { hedgerow } : {}),
+    });
+    // Its middle 1.6 m off the hull's: the trunk overlaps the hull's side by more than half a metre.
+    const beside = 1.6;
+    expect(beside - TRUNK.oak).toBeLessThan(FOOTPRINT.halfWidth - 0.5);
+    expect(beside).toBeGreaterThan(TRUNK_GLANCE * FOOTPRINT.halfWidth);
+    const scraped = run([...hedgeAhead(true), tree(beside, true)], 1);
+    expect(scraped.through).toBeLessThan(40);
+    // Pushed aside round it, a little.
+    expect(Math.abs(scraped.t.x)).toBeGreaterThan(0.3);
+    expect(Math.abs(scraped.t.x)).toBeLessThan(1.5);
+    // Any other tree stops it there; a hedgerow one across the middle of its way does too.
+    expect(run([...hedgeAhead(true), tree(beside, false)], 1, 0, 30).through).toBe(Infinity);
+    expect(run([...hedgeAhead(true), tree(0.3, true)], 1, 0, 30).through).toBe(Infinity);
+  });
+
+  it("goes through the training area's hedges at a slant, though not always nearly along one", () => {
+    useMap(TRAINING);
+    const n: [number, number] = [0, 0];
+    const soft = SCENERY.obstacles.filter((o) => o.soft);
+    const through = (deg: number): number => {
+      let ok = 0;
+      let tries = 0;
+      for (let p = 0; p < soft.length; p += Math.max(1, Math.floor(soft.length / 30))) {
+        const piece = soft[p];
+        for (const turn of [deg, -deg]) {
+          mendGaps();
+          const h = piece.yaw + (turn * Math.PI) / 180;
+          const x0 = piece.x + Math.sin(h) * 12;
+          const z0 = piece.z + Math.cos(h) * 12;
+          if (OBSTACLES.some((o) => obstacleDistance(o, x0, z0, n) < 4)) continue;
+          tries++;
+          const t = createTankDrive(x0, z0, h);
+          const c = createControls();
+          c.left = c.right = 1;
+          const found: number[] = [];
+          for (let i = 0; i < 45 * 30; i++) {
+            stepDrive(t, c, DT);
+            const k = gapsAt(t.x, t.z, found);
+            if (k) openGaps(found, k);
+            if (Math.hypot(t.x - x0, t.z - z0) > 24) {
+              ok++;
+              break;
+            }
+          }
+        }
+      }
+      mendGaps();
+      return ok / tries;
+    };
+    // Square on, nearly all (a trunk dead ahead, or a wall beyond); up to 60° off, all of these (before, 71% at 60°: the
+    // bow's corner met a hedgerow oak); nearly along it, often not.
+    expect(through(0)).toBeGreaterThan(0.9);
+    expect(through(35)).toBeGreaterThan(0.95);
+    expect(through(60)).toBeGreaterThan(0.95);
+    expect(through(80)).toBeLessThan(0.8);
   });
 
   it('stops at a bocage bank as at a wall', () => {

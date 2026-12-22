@@ -763,6 +763,39 @@ const OUTLINE_REACH = Math.max(...OUTLINE.map(([x, z]) => Math.hypot(x, z)));
 const OUTLINE_X = Float64Array.from(OUTLINE, (p) => p[0]);
 const OUTLINE_Z = Float64Array.from(OUTLINE, (p) => p[1]);
 
+/**
+ * A plain hedge's tree whose trunk's near side is more than this share of
+ * the hull's half width off the middle of its way is scraped past
+ * (docs/hedge-gaps.md): the hull's ends are taken as cut back at 45° from
+ * there, so the bow (or the tail, backing) slides round it.
+ */
+export const TRUNK_GLANCE = 0.3;
+
+/** Whether the hull scrapes past `o`, a plain hedge's tree, dx, dz off its middle (c, sn: its heading's cos and sin). */
+function glancing(o: Obstacle, dx: number, dz: number, c: number, sn: number): boolean {
+  return o.hedgerow === true && Math.abs(dx * c - dz * sn) - Math.min(o.hx, o.hz) > TRUNK_GLANCE * FOOTPRINT.halfWidth;
+}
+
+/** Slide the hull aside off a hedgerow trunk it scrapes past, dx, dz off its middle (as in `glancing`). */
+function scrapePast(s: TankDrive, o: Obstacle, dx: number, dz: number, c: number, sn: number): void {
+  const { halfWidth: w, front, rear } = FOOTPRINT;
+  const half = Math.min(o.hx, o.hz);
+  // The trunk in hull space: across, and along (the bow towards -z).
+  const across = dx * c - dz * sn;
+  const along = dx * sn + dz * c;
+  // How far its far side is past the nearer end of the hull: none, and it is ahead or behind.
+  const into = Math.min(along + half - front, rear - (along - half));
+  if (into <= 0) return;
+  // The hull's half width there, its ends cut back at 45°, and how far the trunk is in it.
+  const width = Math.min(w, TRUNK_GLANCE * w + into);
+  const push = width + half - Math.abs(across);
+  if (push <= 0) return;
+  // Away from the trunk, across the hull (its +x is (c, -sn) in the world).
+  const side = across < 0 ? -1 : 1;
+  s.x -= side * push * c;
+  s.z += side * push * sn;
+}
+
 const normal: [number, number] = [0, 0];
 const slowed = { factor: 1, touching: false, closing: 0 };
 
@@ -791,6 +824,11 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
     if (o.soft && (Math.abs(speed) <= HEDGE_WALL_SPEED || s.hedge > 0)) continue;
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
+    // A plain hedge's tree whose trunk stands out towards a side of the hull's way is scraped past, not stopped at: the
+    // hull slides round it (pushOut). One across the middle of its way still stops it (John, 2026-12-22: going in at an
+    // angle got the tank stuck, every time on a hedgerow oak the slanting hull met with a front corner, often once the
+    // piece it was in had broken).
+    if (glancing(o, dx, dz, c, sn)) continue;
     // Squared, not Math.hypot: this runs for every obstacle in the world each step.
     const far = reach + o.r;
     if (dx * dx + dz * dz > far * far) continue;
@@ -986,6 +1024,11 @@ function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
     const dz = wrapTile(o.z - s.z);
     const far = OUTLINE_REACH + o.r + 0.5;
     if (dx * dx + dz * dz > far * far) continue;
+    // A trunk scraped past: the hull slides aside round it.
+    if (glancing(o, dx, dz, c, sn)) {
+      scrapePast(s, o, dx, dz, c, sn);
+      continue;
+    }
     // As in obstacleFactor: when the hull's middle is OUTLINE_REACH or more off it, no outline point is in it.
     if (obstacleDistance(o, s.x, s.z, normal) >= OUTLINE_REACH) continue;
     let deepest = 0;
