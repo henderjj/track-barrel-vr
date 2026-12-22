@@ -26,7 +26,8 @@ const DEG = Math.PI / 180;
  * swings 20° each way (S3's went 25°), so full forwards stays within a seated arm's reach
  * (John's headset check, docs/interior.md).
  */
-export const DRIVER_TILLER: LeverSpec = { ...TILLER, min: -20 * DEG, max: 20 * DEG };
+/** Held fully forwards (or back) a tiller jolts once at the stop, then stays still in the hand until pulled 3° off it (John, 22 December 2026). */
+export const DRIVER_TILLER: LeverSpec = { ...TILLER, min: -20 * DEG, max: 20 * DEG, firmStop: 3 * DEG };
 
 /** How far apart the gear lever's notches are. */
 export const GEAR_STEP = 8 * DEG;

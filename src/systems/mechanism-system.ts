@@ -77,8 +77,8 @@ interface Entry {
   off: [number, number];
   /** How long each holding hand's grip has read as let go, s (a blind control). */
   loose: [number, number];
-  /** How many limits, detents, presses, drift buzzes and touch taps it has felt, for the test hook. */
-  counts: { limits: number; detents: number; presses: number; drifts: number; taps: number };
+  /** How many limits, detents, presses, strain buzzes, drift buzzes and touch taps it has felt, for the test hook. */
+  counts: { limits: number; detents: number; presses: number; strains: number; drifts: number; taps: number };
 }
 
 const entries: Entry[] = [];
@@ -121,7 +121,7 @@ export function addControl(control: Control): () => void {
     touching: [false, false],
     off: [Infinity, Infinity],
     loose: [0, 0],
-    counts: { limits: 0, detents: 0, presses: 0, drifts: 0, taps: 0 },
+    counts: { limits: 0, detents: 0, presses: 0, strains: 0, drifts: 0, taps: 0 },
   };
   entries.push(entry);
   controlHoldKinds.set(control.name, control.kind);
@@ -411,11 +411,12 @@ export class MechanismSystem extends createSystem({}) {
         if (events & MechEvent.Press) {
           this.pulse(side, 0.5, 20);
         }
-        // Pushing on past where it can go: a light buzz, stronger the further the hand goes.
+        // Pushing on past where it can go: a light buzz, stronger the further the hand goes (not at a firm stop, which jolted once).
         const strain = mech.strain[i];
         entry.strainClock[i] += dt;
-        if (strain > 2 * DEG && entry.strainClock[i] >= STRAIN_BUZZ_EVERY) {
+        if (mech.strainFelt && strain > 2 * DEG && entry.strainClock[i] >= STRAIN_BUZZ_EVERY) {
           entry.strainClock[i] = 0;
+          entry.counts.strains++;
           this.pulse(side, Math.min(0.6, 0.15 + strain / (20 * DEG)), 40);
         }
       }

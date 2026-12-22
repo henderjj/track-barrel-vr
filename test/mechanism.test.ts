@@ -20,6 +20,7 @@ import {
   Yoke,
 } from '../src/sim/mechanism.js';
 import { TILLER } from '../src/sim/lever.js';
+import { DRIVER_TILLER } from '../src/sim/driver-station.js';
 import { CRANK_TRAVERSE_PER_TURN, ELEVATION_WHEEL, elevationForWheel, MIL, TRAVERSE_CRANK } from '../src/sim/turret.js';
 import { PERISCOPE_CRANK } from '../src/sim/periscope.js';
 import { BENCH, BUTTON, CRANK, HANDWHEEL, MOUNTS, mountToBench, NOTCHED_LEVER, SWITCH, TWIST, YOKE } from '../src/sim/mechanism-bench.js';
@@ -82,6 +83,32 @@ describe('the lever', () => {
     for (let i = 0; i < 90; i++) lever.update(DT, right(leverHand(-40)));
     expect(lever.angle).toBeCloseTo(TILLER.min);
     expect(lever.overshoot).toBeLessThan(0);
+  });
+
+  it('at a firm stop jolts once, then stays quiet held there until pulled back off it (the driver’s tillers)', () => {
+    expect(DRIVER_TILLER.firmStop).toBeGreaterThan(1 * DEG);
+    const lever = new Lever(DRIVER_TILLER);
+    expect(lever.strainFelt).toBe(false);
+    expect(new Lever(TILLER).strainFelt).toBe(true);
+    const top = DRIVER_TILLER.max / DEG;
+    lever.grab(1, leverHand(0));
+    let limits = 0;
+    const step = (deg: number) => {
+      if (lever.update(DT, right(leverHand(deg))) & MechEvent.Limit) limits++;
+    };
+    for (let i = 0; i <= 60; i++) step(i * 0.5);
+    expect(lever.angle).toBeCloseTo(DRIVER_TILLER.max);
+    expect(limits).toBe(1);
+    // Held there, pushing harder and easing off: a shaky hand comes up to 2° off the stop. Nothing more.
+    for (let i = 0; i < 300; i++) step(top - 2 + 12 * Math.abs(Math.sin(i / 7)));
+    expect(limits).toBe(1);
+    // Pulled back past the firm stop's 3° and pushed forwards again: one more jolt.
+    for (let i = 0; i < 60; i++) step(top - 6);
+    for (let i = 0; i < 60; i++) step(top + 10);
+    expect(limits).toBe(2);
+    // Fully back is a firm stop too.
+    for (let i = 0; i < 120; i++) step(-top - 10);
+    expect(limits).toBe(3);
   });
 
   it('ignores the hand’s sideways position and distance from the pivot', () => {
