@@ -50,12 +50,14 @@ import { startEscort } from './escort-system.js';
 import { startHill } from './hill-system.js';
 import { goToMap, mapShown, stopModesNow } from './map-system.js';
 import { listenForTankPark, parkTank, tankParks } from './tank-park.js';
-import { engineAsSetUp } from './drive-system.js';
+import { engineAsSetUp, tankState } from './drive-system.js';
 import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
 import { PanelUi } from './panel-ui.js';
-import { closeReplay, replayOpen } from './replay-system.js';
-import { startRace, startRun } from './range-run-system.js';
+import { closeReplay, hasRaceReplay, openReplay, replayOpen } from './replay-system.js';
+import { bestRaces, lastRacePlace, shownRun, startRace, startRun } from './range-run-system.js';
+import { formatRunTime } from '../sim/range-run.js';
+import { BEST_RACES, boardLine, placeNote, raceCard } from '../sim/race-results.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
 import {
@@ -110,7 +112,17 @@ const PAGE_IDS: Record<HqPage, string> = {
   field: 'hq-field-page',
   calls: 'hq-calls-page',
   lesson: 'hq-lesson-page',
+  race: 'hq-race-page',
 };
+/**
+ * A race over: its score board opens once the tank has stopped and the
+ * finish has had RACE_PAGE_AFTER s on the sign, or RACE_PAGE_LATEST s after
+ * the finish whatever (docs/biathlon-results.md), s; the tank counts as
+ * stopped below RACE_PAGE_STILL m/s.
+ */
+const RACE_PAGE_AFTER = 3;
+const RACE_PAGE_LATEST = 12;
+const RACE_PAGE_STILL = 0.3;
 /** A lesson ended: its page opens this long after, once its last step's chime and the board's "done" have had a moment, s. */
 const LESSON_PAGE_AFTER = 3.5;
 /** The lesson page's choice buttons. */
@@ -248,6 +260,12 @@ export class StartScreenSystem extends createSystem({}) {
   private lessonEndsSeen = 0;
   private lessonPageAt = -1;
   private lessonSeen = '';
+  /** The race whose finish this page saw (and when, s), and the last whose score board it opened. */
+  private raceDoneId = -1;
+  private raceDoneAt = 0;
+  private raceShownId = -1;
+  /** The replay was opened from the race's score board, which comes back when it shuts. */
+  private backToRace = false;
   private wasConnected = false;
   /** What the seat cards last showed, so they redraw when the host moves this player, a swap is asked or the crew changes. */
   private shownSeats = '';
@@ -487,12 +505,13 @@ export class StartScreenSystem extends createSystem({}) {
       this.page !== 'field' &&
       this.page !== 'calls' &&
       this.page !== 'lesson' &&
+      this.page !== 'race' &&
       !(this.page === 'settings' && this.settingsFrom === 'field');
     this.lessonPage(time);
-    // The biathlon replay opened (docs/biathlon-replay.md): its screen and panel take the place of any page.
-    if (this.page !== null && replayOpen()) this.close();
+    this.racePage(time);
+    this.replayPage();
     // The Dev menu opened over it: the lesson page goes (the Dev menu's Training tab has the same).
-    if (this.page === 'lesson' && startScreen.devMenuOpen) this.close();
+    if ((this.page === 'lesson' || this.page === 'race') && startScreen.devMenuOpen) this.close();
     // A lesson started here (a crew drill the crewmate started from their HQ too): into the tank for it.
     const lesson = shownLesson();
     if (lesson !== this.lessonSeen) {
@@ -832,6 +851,53 @@ export class StartScreenSystem extends createSystem({}) {
     if (this.page === null && !settings.bot && !startScreen.devMenuOpen && lessonEnd() !== null) this.go('lesson');
   }
 
+  /**
+   * A race just finished (docs/biathlon-results.md): its score board opens
+   * once the tank has stopped, unless another page is up (it opens when that
+   * shuts). It shuts once the race is started again or stopped, and follows
+   * the crew to HQ when the host leaves for it.
+   */
+  private racePage(time: number): void {
+    const s = shownRun();
+    const over = s.mode === 'biathlon' && s.phase === 'done';
+    if (this.page === 'race') {
+      if (this.sharedPage !== null) this.go(this.sharedPage);
+      else if (!over || s.id !== this.raceShownId) this.close();
+      return;
+    }
+    if (!over) return;
+    if (s.id !== this.raceDoneId) {
+      this.raceDoneId = s.id;
+      this.raceDoneAt = time;
+    }
+    if (s.id === this.raceShownId || this.page !== null || settings.bot || startScreen.devMenuOpen || replayOpen()) return;
+    const doneFor = time - this.raceDoneAt;
+    const still = Math.abs(tankState().speed) < RACE_PAGE_STILL;
+    if ((doneFor >= RACE_PAGE_AFTER && still) || doneFor >= RACE_PAGE_LATEST) {
+      this.raceShownId = s.id;
+      this.go('race');
+    }
+  }
+
+  /**
+   * The biathlon replay (docs/biathlon-replay.md) takes the place of any
+   * page while it is open; once shut, the race's score board comes back if
+   * the replay was watched from there.
+   */
+  private replayPage(): void {
+    if (replayOpen()) {
+      if (this.page !== null) {
+        this.backToRace = this.page === 'race';
+        this.close();
+      }
+      return;
+    }
+    if (!this.backToRace) return;
+    this.backToRace = false;
+    const s = shownRun();
+    if (this.page === null && s.mode === 'biathlon' && s.phase === 'done' && s.id === this.raceShownId) this.go('race');
+  }
+
   private onY(): void {
     if (settings.bot) return;
     // Y shuts the replay, as it shuts the field menu.
@@ -842,7 +908,13 @@ export class StartScreenSystem extends createSystem({}) {
     const page = this.page;
     if (page === null) {
       this.go('field');
-    } else if (page === 'field' || page === 'calls' || page === 'lesson' || (page === 'settings' && this.settingsFrom === 'field')) {
+    } else if (
+      page === 'field' ||
+      page === 'calls' ||
+      page === 'lesson' ||
+      page === 'race' ||
+      (page === 'settings' && this.settingsFrom === 'field')
+    ) {
       this.close();
     }
   }
@@ -1093,6 +1165,15 @@ export class StartScreenSystem extends createSystem({}) {
       this.navTo('training', null, '');
     });
     ui.on('lesson-back', () => this.close());
+    // The race's score board, as a race ends (docs/biathlon-results.md): again for both, back to HQ for both, or stay.
+    ui.on('race-again', () => {
+      const race = gameById('race');
+      if (race !== null) this.launchIntent(race);
+      this.close();
+    });
+    ui.on('race-hq', () => this.leaveToHq());
+    ui.on('race-back', () => this.close());
+    ui.on('race-replay', () => openReplay('last'));
     ui.on('field-mic', () => {
       crewControls.toggleMute();
       this.showField();
@@ -1168,6 +1249,34 @@ export class StartScreenSystem extends createSystem({}) {
     ui.setText('lesson-again', end.failed ? 'Try again' : 'Do it again');
   }
 
+  /** The race's score board: its time and medal, each lap, the shooting and penalties, the medal times and this player's best races. */
+  private showRace(): void {
+    const ui = this.ui;
+    if (ui == null) return;
+    const s = shownRun();
+    const card = raceCard(s, formatRunTime);
+    ui.setText('race-title', card.title);
+    ui.setText('race-time', card.time);
+    const board = bestRaces();
+    const last = lastRacePlace();
+    const place = last.id === s.id ? last.place : -1;
+    ui.setText('race-place', settings.bot ? '-' : placeNote(place, s.assisted, board.length));
+    card.laps.forEach((line, i) => ui.setText(`race-lap-${i}`, line));
+    ui.setText('race-sum', card.sum);
+    ui.setText('race-shooting', card.shooting);
+    ui.setText('race-penalties', card.penalties);
+    ui.setText('race-medals', card.medals);
+    ui.show('race-replay', hasRaceReplay());
+    ui.show('race-best-none', board.length === 0);
+    for (let i = 0; i < BEST_RACES; i++) {
+      const e = board[i];
+      ui.show(`race-best-${i}`, e !== undefined);
+      if (e === undefined) continue;
+      ui.setText(`race-best-${i}`, boardLine(e, i, formatRunTime));
+      this.select(`race-best-${i}`, i === place);
+    }
+  }
+
   private showCalls(): void {
     const ui = this.ui;
     if (ui == null) return;
@@ -1213,6 +1322,7 @@ export class StartScreenSystem extends createSystem({}) {
     if (page === 'field') this.showField();
     if (page === 'calls') this.showCalls();
     if (page === 'lesson') this.showLesson();
+    if (page === 'race') this.showRace();
     this.showCrew();
     this.shownSeats = '';
     this.showSeats();

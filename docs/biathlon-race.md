@@ -4,6 +4,8 @@ The timed tank biathlon on F5.3a's course ([biathlon-course.md](biathlon-course.
 
 **Laid out afresh (F5.18, 2026-12-21).** On its own ground the course is now one country loop of 1,244 m north of a stadium straight driven east, the boards at 3 o'clock down lanes to the south, a 10-gate lap and new medal times (gold 17:00, silver 18:00, bronze 20:15). The layout and its numbers are in [biathlon-ground.md](biathlon-ground.md); the numbers below are the old loop's where they differ, kept as its history, and the rules are unchanged.
 
+**The finish (F5.3e, 2026-12-22).** Since John's ask for a score board, the tank stops itself at the finish and is parked with its controls as at the start, and a score board opens with Race again and Leave to HQ: [biathlon-results.md](biathlon-results.md).
+
 The rules and their numbers live in [`src/sim/biathlon.ts`](../src/sim/biathlon.ts) and the run's race mode in [`src/sim/range-run.ts`](../src/sim/range-run.ts); [`src/systems/range-run-system.ts`](../src/systems/range-run-system.ts) shares the race, covers the fallen boards and gives the gunner's rack its rounds; the limited rack is [`src/sim/loading.ts`](../src/sim/loading.ts)'s.
 
 ## What players experience

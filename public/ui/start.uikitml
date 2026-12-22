@@ -22,6 +22,10 @@
     the volume steppers, the coat swatches, eye height, Calibrate).
   - field: the field menu, Y in the tank (field-<action>).
   - calls: calls to the crewmate in the other seat (hq-call-<call>).
+  - lesson: as a training lesson ends, its time, its choice and what next.
+  - race: as a biathlon race ends, its score board (race-<part>, the best
+    races race-best-<i>) and Race again, Watch replay (docs/biathlon-replay.md),
+    Leave to HQ, Back to the tank (docs/biathlon-results.md).
 
   Every choice is a whole card or button, at least 50 px tall; nothing uses
   hover, which sticks under an XR ray. The picked choice is filled dark by
@@ -500,6 +504,58 @@
     font-size: 19px;
     cursor: pointer;
   }
+  .race-time {
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 46px;
+    letter-spacing: 2px;
+  }
+
+  .race-head {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .race-title {
+    font-family: stencil;
+    font-weight: 700;
+    font-size: 26px;
+  }
+
+  .race-box {
+    flex-grow: 1;
+    flex-basis: 0;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 8px;
+    padding-bottom: 10px;
+    padding-left: 12px;
+    padding-right: 12px;
+    background-color: #f3ead2;
+    border-width: 1px;
+    border-color: #8c7a52;
+    min-height: 236px;
+  }
+
+  .race-line {
+    font-family: typewriter;
+    font-size: 19px;
+  }
+
+  .race-best {
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    font-family: typewriter;
+    font-size: 16px;
+    background-color: #f3ead2;
+    border-width: 0px;
+    border-color: #f3ead2;
+    color: #2b2618;
+  }
 </style>
 <div id="start-root" class="root">
   <div class="head">
@@ -946,6 +1002,43 @@
       <div id="lesson-again" class="field">Try again</div>
       <div id="lesson-all" class="field">All lessons</div>
       <div id="lesson-back" class="field">Back to the tank</div>
+    </div>
+  </div>
+
+  <div id="hq-race-page" class="page" style="display: none">
+    <div class="row" style="align-items: center; gap: 18px">
+      <div id="race-time" class="race-time">-</div>
+      <div class="race-head">
+        <div id="race-title" class="race-title">-</div>
+        <div id="race-place" class="hint">-</div>
+      </div>
+    </div>
+    <div class="row" style="gap: 12px">
+      <div class="race-box">
+        <div class="choice-label">This race</div>
+        <div id="race-lap-0" class="race-line">-</div>
+        <div id="race-lap-1" class="race-line">-</div>
+        <div id="race-lap-2" class="race-line">-</div>
+        <div id="race-sum" class="hint">-</div>
+        <div id="race-shooting" class="hint">-</div>
+        <div id="race-penalties" class="hint">-</div>
+      </div>
+      <div class="race-box">
+        <div class="choice-label">Your best races</div>
+        <div id="race-best-none" class="hint">None yet. A race finished without a Dev menu shortcut goes on here.</div>
+        <div id="race-best-0" class="race-best">-</div>
+        <div id="race-best-1" class="race-best">-</div>
+        <div id="race-best-2" class="race-best">-</div>
+        <div id="race-best-3" class="race-best">-</div>
+        <div id="race-best-4" class="race-best">-</div>
+      </div>
+    </div>
+    <div id="race-medals" class="hint">-</div>
+    <div class="row">
+      <div id="race-again" class="call" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">Race again</div>
+      <div id="race-replay" class="call">Watch replay</div>
+      <div id="race-hq" class="call">Leave to HQ</div>
+      <div id="race-back" class="call">Back to the tank</div>
     </div>
   </div>
 

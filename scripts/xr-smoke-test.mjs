@@ -5114,6 +5114,8 @@ async function partOne() {
   // 6r. The biathlon race (F5.3b).
   await toMap('biathlon');
   await theBiathlonRace();
+  // 6r'. The race's finish and score board (docs/biathlon-results.md).
+  await theRaceScoreBoard();
   await toMap('training');
 
   // 6s. Ammunition types (F3.1).
@@ -6811,6 +6813,123 @@ async function theBiathlonRace() {
   );
   await menuButtonPress();
   evalInApp("(window.__rangeRun.pickRanges(false), window.__drive.reset(), window.__turret.forward(), window.__seats.ask('driver'), true)");
+  iwsdk(['xr', 'set-device-state'], {});
+}
+
+/**
+ * 6r'. The race's finish and score board (docs/biathlon-results.md): a race
+ *     started, the tank driven on, and the Dev menu's Finish ends it. The
+ *     host holds the tank, braked to a stop though the driver still pushes,
+ *     then parks it where it stands: engine off, neutral, the parking brake
+ *     as a game starts. The score board opens in the tank with the race's
+ *     time, its laps and its place (assisted: not on the best races)
+ *     (screenshot from the driver's eyes); Race again starts a new race at
+ *     the start line and shuts it.
+ */
+async function theRaceScoreBoard() {
+  const run = () => evalInApp('window.__rangeRun.state()');
+  const tank = () => evalInApp('window.__drive.state()');
+  const ui = () =>
+    evalInApp(
+      "(() => { const t = (id) => window.__startScreen.text(id); return { page: window.__startScreen.page, title: t('race-title'), time: t('race-time'), lap: t('race-lap-0'), place: t('race-place'), shooting: t('race-shooting'), best: window.__startScreen.shown('race-best-none') }; })()",
+    );
+  evalInApp("(window.__seats.ask('driver'), window.__rangeRun.race(), true)");
+  const started = await waitFor('a race past its countdown', () => {
+    const s = run();
+    return s.mode === 'biathlon' && s.phase === 'running' && s.clock >= 0.2 && s;
+  }).catch(() => run());
+  // Driven on up the straight, the brake off, pushing hard.
+  evalInApp("(window.__drive.engine('start'), window.__drive.set({ mode: 'auto', left: 0.8, right: 0.8, parkingBrake: false }), true)");
+  const moving = await waitFor(
+    'the tank moving',
+    () => {
+      const t = tank();
+      return t.speed > 2 && t;
+    },
+    30000,
+  ).catch(() => tank());
+  evalInApp('(window.__rangeRun.finish(), true)');
+  const held = await waitFor(
+    'the race over and the tank held',
+    () => {
+      const s = run();
+      return s.phase === 'done' && evalInApp('window.__drive.held') === 'hold' && s;
+    },
+    10000,
+  ).catch(() => run());
+  const parked = await waitFor(
+    'the tank stopped and parked',
+    () => {
+      const t = tank();
+      return Math.abs(t.speed) < 0.05 && !t.running && t;
+    },
+    40000,
+  ).catch(() => tank());
+  // Let go of the sticks: the driver's own controls, as the park left them.
+  evalInApp('(window.__drive.set(null), true)');
+  const brake = evalInApp('window.__settings.brake');
+  const controls = await waitFor(
+    'the hold let go and the controls as a game starts',
+    () => {
+      const c = evalInApp('window.__drive.controls()');
+      return evalInApp('window.__drive.held') === 'off' && c.gear === 0 && c.parkingBrake === brake && !c.battery && !c.ignition && c;
+    },
+    15000,
+  ).catch(() => evalInApp('window.__drive.controls()'));
+  check(
+    "The race's finish brakes the tank to a stop though the driver pushes on, then parks it there: engine off, neutral, switches off, brake as at the start",
+    started.phase === 'running' &&
+      moving.speed > 2 &&
+      held.phase === 'done' &&
+      held.assisted &&
+      Math.abs(parked.speed) < 0.05 &&
+      !parked.running &&
+      controls.gear === 0 &&
+      controls.parkingBrake === brake &&
+      !controls.battery,
+    `moving ${moving.speed?.toFixed(1)} m/s, ${held.phase}${held.assisted ? ' (assisted)' : ''}, then ${parked.speed?.toFixed(2)} m/s engine ${parked.running ? 'on' : 'off'}, gear ${controls.gear}, brake ${controls.parkingBrake}, held ${evalInApp('window.__drive.held')}`,
+  );
+  const board = await waitFor(
+    'the score board',
+    () => {
+      const u = ui();
+      return u.page === 'race' && u;
+    },
+    20000,
+  ).catch(() => ui());
+  const s = run();
+  check(
+    "The race's score board opens in the tank: its time, each lap, the shooting, and why an assisted race isn't on the best races",
+    board.page === 'race' &&
+      board.title === 'Finished (assisted)' &&
+      board.time === s.line.match(/Finished in ([0-9:.]+)/)?.[1] &&
+      /^Lap 1 {3}\d+:\d\d\.\d$/.test(board.lap) &&
+      board.shooting === 'Shooting: line 1 0/3, line 2 0/3, no misses' &&
+      board.place === 'Assisted: not on your best races.',
+    `${board.page}: "${board.title}" ${board.time}, "${board.lap}", "${board.shooting}", "${board.place}"`,
+  );
+  const eye = evalInApp('window.__seats.eye("driver")');
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
+  await sleep(500);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-race-score-board.png'], {});
+  evalInApp("(window.__startScreen.click('race-again'), true)");
+  const again = await waitFor(
+    'a new race at the start line',
+    () => {
+      const r = run();
+      const t = tank();
+      return r.id > s.id && r.phase === 'running' && Math.abs(t.x - 37) < 0.5 && Math.abs(t.z) < 0.5 && r;
+    },
+    15000,
+  ).catch(() => run());
+  check(
+    'Race again on the score board starts a new race at the start line and shuts the board',
+    again.id > s.id && again.phase === 'running' && evalInApp('window.__startScreen.page') === null,
+    `race ${s.id} -> ${again.id} ${again.phase}, page ${evalInApp('window.__startScreen.page')}`,
+  );
+  evalInApp('(window.__rangeRun.stop(), true)');
+  await waitFor('the race stopped', () => run().phase === 'idle', 8000).catch(() => null);
+  evalInApp("(window.__drive.reset(), window.__turret.forward(), window.__seats.ask('driver'), true)");
   iwsdk(['xr', 'set-device-state'], {});
 }
 
