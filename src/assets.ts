@@ -18,4 +18,9 @@ export default defineAssets({
     type: AssetType.UIKitML,
     name: 'Game Menu',
   },
+  'replay-panel': {
+    url: publicAssetUrl('ui/replay.uikitml'),
+    type: AssetType.UIKitML,
+    name: 'Replay',
+  },
 });

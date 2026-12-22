@@ -24,8 +24,8 @@
   - calls: calls to the crewmate in the other seat (hq-call-<call>).
   - lesson: as a training lesson ends, its time, its choice and what next.
   - race: as a biathlon race ends, its score board (race-<part>, the best
-    races race-best-<i>) and Race again, Leave to HQ, Back to the tank
-    (docs/biathlon-results.md).
+    races race-best-<i>) and Race again, Watch replay (docs/biathlon-replay.md),
+    Leave to HQ, Back to the tank (docs/biathlon-results.md).
 
   Every choice is a whole card or button, at least 50 px tall; nothing uses
   hover, which sticks under an XR ray. The picked choice is filled dark by
@@ -1036,6 +1036,7 @@
     <div id="race-medals" class="hint">-</div>
     <div class="row">
       <div id="race-again" class="call" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">Race again</div>
+      <div id="race-replay" class="call">Watch replay</div>
       <div id="race-hq" class="call">Leave to HQ</div>
       <div id="race-back" class="call">Back to the tank</div>
     </div>
