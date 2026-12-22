@@ -91,6 +91,7 @@ import { ammoRack, ammoStatus, loadingStatus, setAmmoRack, startLoading } from '
 import { audioStatus, playEachSound, playSoundTour } from './tank-audio-system.js';
 import { hideLeverTest, showLeverTest } from './lever-system.js';
 import { hideMechanismBench, showMechanismBench } from './mechanism-bench-system.js';
+import { openReplay } from './replay-system.js';
 import { startScreen } from './start-screen-system.js';
 import { goToMap, mapShown, mapStatus, mapSwitching, stopModesNow } from './map-system.js';
 import { DEFAULT_MAP, MAPS } from '../sim/maps/map-list.js';
@@ -556,6 +557,15 @@ export class GameMenuSystem extends createSystem({}) {
     ui.on('menu-race-stop', () => {
       stopRun();
       this.render();
+    });
+    // The biathlon replay (docs/biathlon-replay.md): the last race this page recorded, or the crewmate's sample race.
+    ui.on('menu-replay-last', () => {
+      this.setOpen(false);
+      openReplay('last');
+    });
+    ui.on('menu-replay-sample', () => {
+      this.setOpen(false);
+      openReplay('sample');
     });
     for (let k = 0; k < 2; k++) {
       ui.on(`menu-race-ready-${k}`, () => {

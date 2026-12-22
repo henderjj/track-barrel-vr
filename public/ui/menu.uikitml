@@ -36,7 +36,8 @@
     loaded; go to the biathlon course's start line or either firing line
     (F5.3a); park short of one of its driving obstacles (F5.3d); start or
     stop a biathlon race, or be ready to fire at either of its lines
-    (F5.3b). Its status lines sit at the foot of the page and show only
+    (F5.3b); watch the last race's replay or a sample race's
+    (docs/biathlon-replay.md). Its status lines sit at the foot of the page and show only
     with news (practiceStatusShown in src/game-flow.ts), so the page fits
     the pages' height. Test rigs also holds the tank's sounds, played one
     by one or run through. Combat (Phase 3): fill the ammunition
@@ -866,6 +867,13 @@
               <Button id="menu-race-stop" class="choice" size="sm" variant="secondary">Stop</Button>
               <Button id="menu-race-ready-0" class="choice" size="sm" variant="secondary">Ready line 1</Button>
               <Button id="menu-race-ready-1" class="choice" size="sm" variant="secondary">Ready line 2</Button>
+            </div>
+          </div>
+          <div class="setting">
+            <div class="label">Replay</div>
+            <div class="choices">
+              <Button id="menu-replay-last" class="choice" size="sm" variant="secondary">Last race</Button>
+              <Button id="menu-replay-sample" class="choice" size="sm" variant="secondary">Sample race</Button>
             </div>
           </div>
           <div class="setting">

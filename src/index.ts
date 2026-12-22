@@ -62,6 +62,7 @@ import { StartScreenSystem } from './systems/start-screen-system.js';
 import { TurretDialSystem } from './systems/turret-dial-system.js';
 import { CompassSystem } from './systems/compass-system.js';
 import { MapCaseSystem } from './systems/map-case-system.js';
+import { ReplaySystem } from './systems/replay-system.js';
 import { MapMarksSystem } from './systems/map-marks-system.js';
 import { NavCourseSystem } from './systems/nav-course-system.js';
 import { NavigatorSystem } from './systems/navigator-system.js';
@@ -200,6 +201,8 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   world.registerSystem(HullDirectionSystem);
   // Enemies seen, pencilled on the map (F2.11): looks through the gunsight and periscopes as they are open this frame.
   world.registerSystem(MapMarksSystem);
+  // The biathlon replay (docs/biathlon-replay.md): records the race as drawn this frame, and films its screen once everything else has moved.
+  world.registerSystem(ReplaySystem);
   // After NetSystem, which may have joined a crew from the page's link.
   world.registerSystem(StartScreenSystem);
   world.registerSystem(GameMenuSystem);

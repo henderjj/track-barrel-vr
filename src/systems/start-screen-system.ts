@@ -54,6 +54,7 @@ import { engineAsSetUp } from './drive-system.js';
 import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
 import { PanelUi } from './panel-ui.js';
+import { closeReplay, replayOpen } from './replay-system.js';
 import { startRace, startRun } from './range-run-system.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
@@ -488,6 +489,8 @@ export class StartScreenSystem extends createSystem({}) {
       this.page !== 'lesson' &&
       !(this.page === 'settings' && this.settingsFrom === 'field');
     this.lessonPage(time);
+    // The biathlon replay opened (docs/biathlon-replay.md): its screen and panel take the place of any page.
+    if (this.page !== null && replayOpen()) this.close();
     // The Dev menu opened over it: the lesson page goes (the Dev menu's Training tab has the same).
     if (this.page === 'lesson' && startScreen.devMenuOpen) this.close();
     // A lesson started here (a crew drill the crewmate started from their HQ too): into the tank for it.
@@ -831,6 +834,11 @@ export class StartScreenSystem extends createSystem({}) {
 
   private onY(): void {
     if (settings.bot) return;
+    // Y shuts the replay, as it shuts the field menu.
+    if (replayOpen()) {
+      closeReplay();
+      return;
+    }
     const page = this.page;
     if (page === null) {
       this.go('field');
