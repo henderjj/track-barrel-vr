@@ -2739,9 +2739,22 @@ async function enemyTankChecks(host, guest, label) {
       const g = await enemy(guest);
       return !g.present[A] && !g.present[B] && !g.guns[A].drawn && !g.guns[B].drawn && g.faceOff[B] ? g : null;
     },
-    8000,
+    // A runner's page can draw no frame for 10 s and more (SwiftShader's shared GPU process): wait as the march does.
+    30000,
   ).catch(() => null);
-  check(`Stop takes the enemy tanks away on both pages (${label})`, stopped !== null);
+  const left = stopped ?? (await enemy(guest));
+  check(
+    `Stop takes the enemy tanks away on both pages (${label})`,
+    stopped !== null,
+    stopped
+      ? ''
+      : JSON.stringify({
+          present: left.present,
+          drawn: [left.guns[A]?.drawn, left.guns[B]?.drawn],
+          faceOff: left.faceOff,
+          host: (await enemy(host)).present,
+        }),
+  );
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
 }
@@ -3324,6 +3337,73 @@ async function raceChecks(host, guest, label) {
     `The host's Ready line 1 has the guest gunner lay and load; the guest's round brings the board down (its flag green, the next yellow) and spends a round on both pages (${label})`,
     laid && down !== null && down.h.shots === 1,
     down ? `host "${down.h.line}"` : `laid ${laid}; ${JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host) })}`,
+  );
+
+  // The race's finish and score board (docs/biathlon-results.md): the guest's Finish ends it on both pages; the host
+  // stops and parks the tank, the guest gunner's share parked too; both pages open the score board; the host's Race again
+  // starts a new race for both and shuts both boards.
+  const parksBefore = await guest.page.evaluate(() => window.__startScreen.parks);
+  await guest.page.evaluate(() => window.__rangeRun.finish());
+  const board = (p) =>
+    p.page.evaluate(() => ({
+      page: window.__startScreen.page,
+      time: window.__startScreen.text('race-time'),
+      title: window.__startScreen.text('race-title'),
+    }));
+  const finished = await waitFor(
+    'the race over, the tank parked and the score board up on both pages',
+    async () => {
+      const [h, g, t, parks, hb, gb] = await Promise.all([
+        run(host),
+        run(guest),
+        host.page.evaluate(() => window.__drive.state()),
+        guest.page.evaluate(() => window.__startScreen.parks),
+        board(host),
+        board(guest),
+      ]);
+      return h.phase === 'done' &&
+        g.phase === 'done' &&
+        !t.running &&
+        Math.abs(t.speed) < 0.05 &&
+        parks > parksBefore &&
+        hb.page === 'race' &&
+        gb.page === 'race'
+        ? { h, g, hb, gb }
+        : null;
+    },
+    25000,
+  ).catch(() => null);
+  check(
+    `The guest's Finish ends the race on both pages: the host parks the tank (engine off) and the guest its share, and both open the score board with the same time (${label})`,
+    finished !== null && finished.h.assisted && finished.hb.time === finished.gb.time && finished.gb.title === 'Finished (assisted)',
+    finished
+      ? `${finished.hb.time} on both, "${finished.gb.title}"`
+      : JSON.stringify({
+          h: await run(host),
+          g: await run(guest),
+          hb: await board(host),
+          gb: await board(guest),
+          parks: await guest.page.evaluate(() => window.__startScreen.parks),
+        }),
+  );
+  const doneId = (await run(host)).id;
+  await host.page.evaluate(() => window.__startScreen.click('race-again'));
+  const again = await waitFor(
+    'a new race on both pages, both boards shut',
+    async () => {
+      const [h, g, hb, gb] = await Promise.all([run(host), run(guest), board(host), board(guest)]);
+      return h.id > doneId && h.phase === 'running' && g.id === h.id && g.phase === 'running' && hb.page === null && gb.page === null
+        ? { h, g }
+        : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The host's Race again on the score board starts a new race on both pages and shuts both boards (${label})`,
+    again !== null,
+    again
+      ? `race ${again.h.id}`
+      : JSON.stringify({ h: await run(host), g: await run(guest), hb: await board(host), gb: await board(guest) }),
   );
 
   await guest.page.evaluate(() => window.__rangeRun.stop());

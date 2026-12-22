@@ -220,6 +220,32 @@ export function startEngine(): void {
   active?.warmStart();
 }
 
+/**
+ * The race's finish (docs/biathlon-results.md): 'hold' brakes the tank to
+ * a stop whoever drives, as the parking brake would, the tillers and
+ * accelerator let go and the gearbox in neutral; 'release' lets go once the
+ * driver's own controls have the parking brake on (TankPark has reset them)
+ * or after RELEASE_SECONDS; 'off' lets go at once.
+ */
+export type TankHold = 'hold' | 'release' | 'off';
+/** Released, the hold lasts at most this long waiting for the driver's parking brake, s (their reset comes over the network). */
+const RELEASE_SECONDS = 3;
+
+/** Host only: hold the tank still (see TankHold). */
+export function holdTank(hold: TankHold): void {
+  if (netLink.isHost) active?.hold(hold);
+}
+
+/** Whether the host holds the tank still now (TankHold), as this page knows it: false on a guest. */
+export function tankHeld(): boolean {
+  return active?.held !== undefined && active.held !== 'off';
+}
+
+/** Host only: the engine stopped and run down, cold, where the tank stands (the race's finish, docs/biathlon-results.md). */
+export function stopEngineCold(): void {
+  if (netLink.isHost) active?.stopEngineHere();
+}
+
 /** Combat → Engine heat (F3.7): the coolant set hot (overheating, knocking) or back to a warm idle's. */
 export type EngineHeat = 'hot' | 'normal';
 /** Where Engine heat → Hot puts the coolant, °C: past knocking, short of stalling. */
@@ -402,6 +428,8 @@ interface DriveDebug {
   drawnAt(x: number, y: number, z: number): number[];
   /** How many other tanks, trucks, guns and wrecks the tank met as solid on its last step (docs/tank-collisions.md). */
   solids(): number;
+  /** The race's finish holding the tank still (holdTank): 'hold', 'release' or 'off'; always 'off' on a guest. */
+  readonly held: TankHold;
   readonly vignetteAlpha: number;
   /** The bumps the tank rides on, and the crewmate's ask (null alone or before it is heard). */
   readonly bumps: Bumps;
@@ -464,6 +492,10 @@ export class DriveSystem extends createSystem({}) {
   private remoteGap = 0;
   private remoteSeq = -1;
   private override: Partial<DriverControls> | null = null;
+  /** The race's finish (holdTank): held still, letting go, or not, and until when a release waits for the driver's brake (this.time). */
+  held: TankHold = 'off';
+  private releaseUntil = 0;
+  private heldControls = createControls();
   /** The clutch pedal as it was when the menu or the start screen came up: it stays there until they go. */
   private heldClutch = 0;
   private spare = createTankDrive();
@@ -629,6 +661,9 @@ export class DriveSystem extends createSystem({}) {
         copyTankDrive(self.sim, self.shown);
       },
       drawnAt: (x, y, z) => (self.ground ? self.ground.localToWorld(new Vector3(x, y, z)).toArray() : []),
+      get held() {
+        return self.held;
+      },
       get vignetteAlpha() {
         return self.vignette.material.uniforms.uAlpha.value as number;
       },
@@ -720,6 +755,21 @@ export class DriveSystem extends createSystem({}) {
     this.sim.lastStart = was.lastStart;
     copyTankDrive(this.sim, this.shown);
     console.info('[Drive] parked at the start: neutral, engine off and cold');
+  }
+
+  /** Host only: see holdTank. */
+  hold(hold: TankHold): void {
+    if (!netLink.isHost || (hold === 'release' && this.held === 'off')) return;
+    this.held = hold;
+    this.releaseUntil = this.time + RELEASE_SECONDS;
+  }
+
+  /** Host only: see stopEngineCold. */
+  stopEngineHere(): void {
+    if (!netLink.isHost) return;
+    this.stopCold(this.sim);
+    copyTankDrive(this.sim, this.shown);
+    console.info('[Drive] engine stopped where the tank stands');
   }
 
   /** Host only: see engineAsSetUp. */
@@ -957,6 +1007,22 @@ export class DriveSystem extends createSystem({}) {
       source.mode = 'auto';
       source.starter = false;
       source.siren = false;
+    }
+    if (this.held === 'release' && (source.parkingBrake || this.time >= this.releaseUntil)) this.held = 'off';
+    if (this.held !== 'off') {
+      // The race is over (docs/biathlon-results.md): braked to a stop out of gear, whoever drives, until their controls are reset.
+      copyControls(source, this.heldControls);
+      const h = this.heldControls;
+      h.left = 0;
+      h.right = 0;
+      h.accel = 0;
+      h.clutch = 0;
+      h.throttle = 0;
+      h.gear = NEUTRAL;
+      h.parkingBrake = true;
+      h.starter = false;
+      h.siren = false;
+      source = h;
     }
     if (crewPresence.paused) {
       // The crew is on hold (its sign says why): the tank rolls to a stop.
