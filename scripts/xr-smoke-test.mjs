@@ -6912,6 +6912,40 @@ async function theRaceScoreBoard() {
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
   await sleep(500);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-race-score-board.png'], {});
+  // Watch replay (docs/biathlon-replay.md): the race just run, from its start, in place of the board, which comes back as it shuts.
+  const replay = () =>
+    evalInApp(
+      '(() => { const r = window.__replay.state(); return { open: r.open, key: r.key, screen: r.screen, samples: r.raceSamples, first: r.chapters[0]?.kind, page: window.__startScreen.page }; })()',
+    );
+  const watchShown = evalInApp("window.__startScreen.shown('race-replay')");
+  evalInApp("(window.__startScreen.click('race-replay'), true)");
+  const watching = await waitFor(
+    'the race’s replay open',
+    () => {
+      const r = replay();
+      return r.open && r.screen && r.page === null && r;
+    },
+    10000,
+  ).catch(() => replay());
+  evalInApp('(window.__replay.close(), true)');
+  const boardBack = await waitFor(
+    'the score board back',
+    () => {
+      const r = replay();
+      return !r.open && r.page === 'race' && r;
+    },
+    10000,
+  ).catch(() => replay());
+  check(
+    'Watch replay on the score board plays the race just run in place of the board, which comes back as the replay shuts',
+    watchShown &&
+      watching.open &&
+      watching.key === s.id &&
+      watching.samples > 50 &&
+      watching.first === 'start' &&
+      boardBack.page === 'race',
+    `shown ${watchShown}; race ${watching.key} (this race ${s.id}), ${watching.samples} samples, first chapter ${watching.first}, page ${watching.page}; then ${boardBack.open ? 'still open' : 'shut'}, page ${boardBack.page}`,
+  );
   evalInApp("(window.__startScreen.click('race-again'), true)");
   const again = await waitFor(
     'a new race at the start line',
@@ -8671,6 +8705,8 @@ async function partSix() {
   // 6q. The biathlon course (F5.3a).
   await toMap('biathlon');
   await theBiathlonCourse();
+  // 6q'. The biathlon replay of the sample race (docs/biathlon-replay.md).
+  await theSampleReplay();
   await toMap('training');
 
   // 6zb. Escort a convoy (F5.8) on its own map, the convoy road (F5.16).
@@ -9448,6 +9484,114 @@ async function theMissions() {
   // Back to the training area for the steps after.
   await toMap('training');
   evalInApp('(window.__damage.repair(), window.__turret.aim(0, 0), window.__drive.place(0, 0, 0), true)');
+}
+
+/**
+ * 6q'. The biathlon replay (docs/biathlon-replay.md): Practice → Replay →
+ *      Sample race makes the crewmate's race and opens its replay: a
+ *      screen over a panel of each lap's obstacles, the mistakes made on
+ *      purpose marked (box 1 on lap 1, the slalom on lap 2). Mistake >
+ *      skips to the miss in box 1, where the crew's eye looks through the
+ *      gunsight; a ray press on lap 2's Slalom skips there; each view films
+ *      from its own place (screenshots of the screen); Y shuts it.
+ */
+async function theSampleReplay() {
+  const state = () => evalInApp('window.__replay.state()');
+  iwsdk(['xr', 'set-device-state'], {});
+  const eye = evalInApp('window.__seats.eye(window.__seats.mine)');
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
+  await menuButtonPress();
+  await menuClick('menu-replay-sample');
+  const opened = await waitFor(
+    'the sample race made and its replay open',
+    () => {
+      const r = state();
+      return r.open && r.screen && r.panel && r.sampleSamples > 0 && r.frames > 2 && r;
+    },
+    180000,
+  ).catch(() => state());
+  const laps = [1, 2, 3].map((lap) =>
+    (opened.chapters ?? [])
+      .filter((c) => c.lap === lap)
+      .map((c) => c.label)
+      .join(' '),
+  );
+  check(
+    "Practice → Replay → Sample race opens the crewmate's race on a screen over a panel of each lap's obstacles, its mistakes marked",
+    opened.open &&
+      opened.screen &&
+      laps[0] === 'Start Hill Woods Slalom Ford Bridge Mud Box 1 ! Loop' &&
+      laps[1] === 'Hill Woods Slalom !2 Ford Bridge Mud Box 2' &&
+      laps[2] === 'Hill Woods Slalom Ford Bridge Mud Finish',
+    laps.join(' | '),
+  );
+  evalInApp("(window.__replay.press('replay-mistake'), window.__replay.view('crew'), true)");
+  const box = await waitFor(
+    'box 1, through the gunsight',
+    () => {
+      const r = state();
+      const c = r.chapters[r.chapter];
+      return c?.kind === 'box1' && r.sighting && r;
+    },
+    15000,
+  ).catch(() => state());
+  // Through the gunsight once the tank stands in the box.
+  if (!box.sighting) evalInApp(`window.__replay.seek(${(box.chapters.find((c) => c.kind === 'box1')?.enter ?? 0) + 8})`);
+  await sleep(Math.max(1500, 4 * slowestFrameMs()));
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-replay-gunsight.png'], {});
+  const slalom = box.chapters.findIndex((c) => c.kind === 'slalom' && c.lap === 2);
+  const button = box.chapters.filter((c) => c.lap === 2).findIndex((c) => c.kind === 'slalom');
+  await rayClick(elementPosition('replay-panel', `replay-chap-1-${button}`), panelYaw('replay-panel'));
+  const there = await waitFor(
+    "lap 2's slalom",
+    () => {
+      const r = state();
+      return r.chapter === slalom && r;
+    },
+    10000,
+  ).catch(() => state());
+  check(
+    "Mistake > skips to the miss in box 1, where the crew's eye looks through the gunsight; a ray press on lap 2's Slalom skips there",
+    box.chapters[box.chapter]?.kind === 'box1' && box.sighting && there.chapter === slalom && /^Lap 2 - Slalom - /.test(there.clock),
+    `${box.chapters[box.chapter]?.label} (sight ${box.sighting}), then "${there.clock}"`,
+  );
+  const cameras = {};
+  for (const view of ['chase', 'overhead', 'trackside', 'crew']) {
+    evalInApp(`(window.__replay.view('${view}'), true)`);
+    const frames = state().frames;
+    await waitFor(`the ${view} view filmed`, () => state().frames > frames + 2, 15000).catch(() => null);
+    cameras[view] = evalInApp('window.__replay.camera()');
+    iwsdk(['browser', 'screenshot', '--output-file', `artifacts/xr-replay-${view}.png`], {});
+  }
+  // Each view's camera from the tank (the shot's place against where it looks), m.
+  const above = (c) => c[4] - c[7];
+  const away = (c) => Math.hypot(c[3] - c[6], c[5] - c[8]);
+  check(
+    'Each replay view films from its own place: chase behind and above, overhead straight down, trackside beside the track, the crew’s eye from the tank',
+    above(cameras.chase) > 2 &&
+      away(cameras.chase) > 10 &&
+      above(cameras.overhead) > 40 &&
+      away(cameras.overhead) < 0.01 &&
+      away(cameras.trackside) > 5,
+    Object.entries(cameras)
+      .map(([v, c]) => `${v} ${above(c).toFixed(1)} up ${away(c).toFixed(1)} out`)
+      .join(', '),
+  );
+  evalInApp('(window.__startScreen.y(), true)');
+  const shut = await waitFor(
+    'the replay shut',
+    () => {
+      const r = state();
+      return !r.open && !r.panel && !r.screen && r;
+    },
+    8000,
+  ).catch(() => state());
+  check(
+    'Y shuts the replay',
+    !shut.open && !shut.panel && !shut.screen,
+    JSON.stringify({ open: shut.open, panel: shut.panel, screen: shut.screen }),
+  );
+  evalInApp("(window.__replay.view('chase'), true)");
 }
 
 /**

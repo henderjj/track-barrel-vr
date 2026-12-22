@@ -16,18 +16,7 @@
  */
 
 import { HULL, SEATS } from './cabin.js';
-import {
-  BOX_X,
-  BRIDGE,
-  BYPASS,
-  COURSE,
-  FIRING_BOX,
-  GATES,
-  JOIN,
-  PENALTY,
-  SLALOM,
-  throughGate,
-} from './course.js';
+import { BOX_X, BRIDGE, BYPASS, COURSE, FIRING_BOX, GATES, JOIN, PENALTY, SLALOM, throughGate } from './course.js';
 import { HILL, STREAM, streamBend, WOODS_LANE } from './maps/biathlon.js';
 import { RACE } from './biathlon.js';
 
@@ -290,7 +279,19 @@ function faultText(note: string): string {
 // ---------------------------------------------------------------- Chapters
 
 /** What a chapter shows: an obstacle, a halt in a firing box, a penalty loop, or the start and the finish. */
-export type ChapterKind = 'start' | 'hill' | 'woods' | 'slalom' | 'ford' | 'bridge' | 'mud' | 'bypass' | 'box1' | 'box2' | 'loop' | 'finish';
+export type ChapterKind =
+  | 'start'
+  | 'hill'
+  | 'woods'
+  | 'slalom'
+  | 'ford'
+  | 'bridge'
+  | 'mud'
+  | 'bypass'
+  | 'box1'
+  | 'box2'
+  | 'loop'
+  | 'finish';
 
 export const CHAPTER_NAMES: Readonly<Record<ChapterKind, string>> = {
   start: 'Start',
@@ -354,7 +355,13 @@ export const ZONES: readonly Zone[] = [
     north: COURSE.south - FIRING_BOX.width / 2 - 2,
     south: COURSE.south + FIRING_BOX.width / 2 + 2,
   })),
-  { kind: 'loop', west: JOIN.back - 4, east: JOIN.leave + PENALTY.radius, north: PENALTY_NORTH, south: COURSE.south - COURSE.halfWidth - 1 },
+  {
+    kind: 'loop',
+    west: JOIN.back - 4,
+    east: JOIN.leave + PENALTY.radius,
+    north: PENALTY_NORTH,
+    south: COURSE.south - COURSE.halfWidth - 1,
+  },
 ];
 
 /** The obstacle area (x, z) is in, or null between them. */
@@ -446,7 +453,15 @@ export function findChapters(tape: ReplayTape): Chapter[] {
   }
   close();
   if (finishAt >= 0) {
-    chapters.push({ kind: 'finish', lap: RACE.laps, from: Math.max(tape.start, finishAt - FINISH_LEAD), enter: finishAt, leave: tape.end, events: [], mistakes: 0 });
+    chapters.push({
+      kind: 'finish',
+      lap: RACE.laps,
+      from: Math.max(tape.start, finishAt - FINISH_LEAD),
+      enter: finishAt,
+      leave: tape.end,
+      events: [],
+      mistakes: 0,
+    });
   }
   for (const e of tape.events) {
     for (let k = chapters.length - 1; k >= 0; k--) {

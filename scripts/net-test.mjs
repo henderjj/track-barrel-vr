@@ -3228,6 +3228,81 @@ async function courseChecks(host, guest, label) {
  * guest's trigger brings the board down on both pages and spends a round
  * on both; the guest's Stop ends the race on both, the rack full again.
  */
+/**
+ * The biathlon replay (docs/biathlon-replay.md), from the race's score board
+ * on both pages: the guest's Watch replay opens it on both, each page
+ * playing its own recording of the same race; the guest's pause and the
+ * host's seek hold on both; each player's view is their own; the host's
+ * Close shuts it on both and gives both score boards back.
+ */
+async function replayChecks(host, guest, label) {
+  const rp = (p) => p.page.evaluate(() => ({ ...window.__replay.state(), chapters: undefined, page: window.__startScreen.page }));
+  await guest.page.evaluate(() => window.__startScreen.click('race-replay'));
+  const opened = await waitFor(
+    'the replay open on both pages, the same race',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return h.open && g.open && h.key === g.key && h.screen && g.screen && h.page === null && g.page === null && g.raceSamples > 0
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The guest's Watch replay on the score board opens the replay of the race on both pages, each from its own recording (${label})`,
+    opened !== null,
+    opened
+      ? `race ${opened.h.key}: ${opened.h.raceSamples} samples on the host's page, ${opened.g.raceSamples} on the guest's`
+      : JSON.stringify({ h: await rp(host), g: await rp(guest) }),
+  );
+  await guest.page.evaluate(() => window.__replay.press('replay-play'));
+  const paused = await waitFor(
+    'the replay paused on both pages',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return !h.playing && !g.playing && Math.abs(h.at - g.at) < 0.5 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  const start = (await host.page.evaluate(() => window.__replay.state().chapters[0]?.from)) ?? 0;
+  await host.page.evaluate((t) => window.__replay.seek(t), start + 1);
+  const sought = await waitFor(
+    "the host's seek on both pages",
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return Math.abs(h.at - (start + 1)) < 0.15 && Math.abs(g.at - (start + 1)) < 0.15 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  await guest.page.evaluate(() => window.__replay.view('overhead'));
+  await new Promise((r) => setTimeout(r, 500));
+  const views = await Promise.all([rp(host), rp(guest)]);
+  check(
+    `The replay's playhead is shared: the guest's pause and the host's seek hold on both pages, while each player picks their own view (${label})`,
+    paused !== null && sought !== null && views[0].view === 'chase' && views[1].view === 'overhead',
+    JSON.stringify({
+      paused: paused && [paused.h.at, paused.g.at],
+      sought: sought && [sought.h.at, sought.g.at],
+      views: views.map((v) => v.view),
+    }),
+  );
+  await host.page.evaluate(() => window.__replay.close());
+  const closed = await waitFor(
+    'the replay shut on both pages, the score boards back',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return !h.open && !g.open && !h.panel && !g.panel && h.page === 'race' && g.page === 'race' ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The host's Close shuts the replay on both pages and gives both their score boards back (${label})`,
+    closed !== null,
+    closed ? '' : JSON.stringify({ h: await rp(host), g: await rp(guest) }),
+  );
+  await guest.page.evaluate(() => window.__replay.view('chase'));
+}
+
 async function raceChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   const places = (p) => p.page.evaluate(() => window.__loading.state().shells.map((s) => s.place));
@@ -3386,6 +3461,7 @@ async function raceChecks(host, guest, label) {
           parks: await guest.page.evaluate(() => window.__startScreen.parks),
         }),
   );
+  await replayChecks(host, guest, label);
   const doneId = (await run(host)).id;
   await host.page.evaluate(() => window.__startScreen.click('race-again'));
   const again = await waitFor(

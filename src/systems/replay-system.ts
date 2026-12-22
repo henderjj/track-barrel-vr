@@ -60,6 +60,7 @@ import { settings } from '../settings.js';
 import { shownCourse } from './course-system.js';
 import { tankState } from './drive-system.js';
 import { lastShotLine } from './firing-system.js';
+import { hideInsideHull } from './hull-clip.js';
 import { needMap } from './map-need.js';
 import { netLink } from './net-system.js';
 import { panels, PanelUi, PANEL_RENDER_ORDER } from './panel-ui.js';
@@ -252,7 +253,6 @@ export class ReplaySystem extends createSystem({}) {
   private readonly ring = new Matrix4();
   private readonly tankMatrix = new Matrix4();
   private readonly turretMatrix = new Matrix4();
-  private readonly one = new Vector3(1, 1, 1);
   private readonly headPos = new Vector3();
   private readonly headQuat = new Quaternion();
   private readonly forward = new Vector3();
@@ -353,6 +353,8 @@ export class ReplaySystem extends createSystem({}) {
       mesh.count = 1;
       mesh.visible = false;
       mesh.name = `Replay ${mesh.name}`;
+      // Like everything on the ground, cut away inside the crew's hull (src/systems/hull-clip.ts).
+      hideInsideHull(mesh);
       this.world.createTransformEntity(mesh, { parent: ground });
     }
     this.tankHull = hulls;
@@ -365,6 +367,7 @@ export class ReplaySystem extends createSystem({}) {
     trail.frustumCulled = false;
     trail.visible = false;
     this.trail = trail;
+    hideInsideHull(trail);
     this.world.createTransformEntity(trail, { parent: ground });
   }
 
@@ -579,7 +582,11 @@ export class ReplaySystem extends createSystem({}) {
     this.sampleTape = job.tape;
     console.info(`[Replay] sample race made: ${replayClock(job.tape.end)}, ${job.tape.events.length} moments`);
     if (this.openWhenMade && (netLink.isHost || !netLink.connected)) this.openKey(SAMPLE_KEY);
-    else if (this.openWhenMade) this.apply({ ...this.playState, open: true, key: SAMPLE_KEY, at: job.tape.start, stamp: performance.now(), playing: true, speed: 1 }, true);
+    else if (this.openWhenMade)
+      this.apply(
+        { ...this.playState, open: true, key: SAMPLE_KEY, at: job.tape.start, stamp: performance.now(), playing: true, speed: 1 },
+        true,
+      );
     this.openWhenMade = false;
   }
 
@@ -589,6 +596,10 @@ export class ReplaySystem extends createSystem({}) {
     if (this.raceTape.count > 0) return `Last race recorded: ${replayClock(this.raceTape.end)}`;
     return 'No race recorded yet';
   }
+
+  private readonly stopAtEnd = (p: ReplayPlay): void => {
+    p.playing = false;
+  };
 
   /** This player's own camera view. */
   private setView(view: ReplayView): void {
@@ -630,9 +641,7 @@ export class ReplaySystem extends createSystem({}) {
     const at = playhead(this.playState, now, tape.start, tape.end);
     // Played to the end: it stops there.
     if (this.playState.playing && at >= tape.end && (netLink.isHost || !netLink.connected)) {
-      this.change((p) => {
-        p.playing = false;
-      });
+      this.change(this.stopAtEnd);
     }
     this.cutChapters(tape);
     this.showPanel(tape, at);
@@ -713,7 +722,9 @@ export class ReplaySystem extends createSystem({}) {
       ui.setText('replay-clock', text);
       const e = eventNear(tape, at, EVENT_SHOWN);
       ui.setText('replay-event', e === null ? ' ' : `${replayClock(e.t)}  ${e.text}`);
-      ui.asset.getElementById('replay-event')?.setProperties({ color: e?.tone === 'bad' ? '#9c2b1f' : e?.tone === 'good' ? '#3f4a26' : '#5b4f36' } as never);
+      ui.asset
+        .getElementById('replay-event')
+        ?.setProperties({ color: e?.tone === 'bad' ? '#9c2b1f' : e?.tone === 'good' ? '#3f4a26' : '#5b4f36' } as never);
       ui.setText('replay-play', this.playState.playing ? 'Pause' : 'Play');
       ui.setText('replay-speed', `Speed ${this.playState.speed === 0.5 ? '1/2' : this.playState.speed}x`);
     }

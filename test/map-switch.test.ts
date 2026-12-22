@@ -157,6 +157,8 @@ describe('switching maps (F5.13)', () => {
       'platform',
       'presence',
       'rack',
+      'replay',
+      'replay-ask',
       'run-stats',
       'seat-ask',
       'seat-offer',
