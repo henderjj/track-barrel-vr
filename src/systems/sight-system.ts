@@ -55,10 +55,16 @@ import {
   drawWithFrame,
   LensPlacer,
   renderScope,
+  drawOutsideOnly,
+  lensCull,
+  showLensCull,
   warmLensShaders,
   watchLensView,
 } from './scope-lens.js';
 import { seating } from './seating.js';
+import { lidsOpen } from './hatch-system.js';
+import { bakedMeshIn } from '../scene-assets/baked-mesh.js';
+import { insideHull, insideTurret } from '../sim/lens-cull.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 
@@ -182,6 +188,10 @@ export const SIGHT_BUTTONS: readonly PracticeButton[] = [
   },
 ];
 
+/** The hatches' lids shut: the cabin's insides are out of every lens's sight (`drawOutsideOnly`). */
+const driverLidShut = (): boolean => lidsOpen.driver === 0;
+const gunnerLidShut = (): boolean => lidsOpen.gunner === 0;
+
 interface SightDebug {
   state(): typeof sightStats & { aim: SightAim; status: string };
   goTo(): void;
@@ -200,6 +210,10 @@ interface SightDebug {
   view(): { at: number[]; looking: number[] };
   /** Spread of the rendered picture's brightness in a few texels (0 for a blank picture). */
   pictureSpread(): number;
+  /** The tank's meshes the lenses draw only the outsides of: their triangles and how many the lenses draw. */
+  lensCull(): { name: string; triangles: number; drawn: number }[];
+  /** Draw those meshes as the lenses do in every view (true), or as they were (false), to compare pictures. */
+  showLensCull(shown: boolean): void;
   /** The crank drill: start it (or stop it if running), and how it stands (the board's error now, mils, and the last result). */
   drill: {
     toggle(): void;
@@ -349,6 +363,8 @@ export class SightSystem extends createSystem({}) {
           looking: this.camera3.getWorldDirection(new Vector3()).toArray(),
         };
       },
+      lensCull: () => lensCull(),
+      showLensCull: (shown) => showLensCull(shown),
       pictureSpread: () => this.pictureSpread(),
       drill: {
         toggle: () => this.toggleDrill(),
@@ -380,6 +396,11 @@ export class SightSystem extends createSystem({}) {
     const ground = groundGeneration();
     if (ground !== this.warmedGround) {
       this.warmedGround = ground;
+      // The cabin's insides left out of every lens's picture (src/sim/lens-cull.ts).
+      const hull = bakedMeshIn(this.world.getSceneEntity('hull')?.object3D, 'hull');
+      const turret = bakedMeshIn(this.world.getSceneEntity('turret')?.object3D, 'turret');
+      if (hull) drawOutsideOnly(hull, insideHull, driverLidShut);
+      if (turret) drawOutsideOnly(turret, insideTurret, gunnerLidShut);
       warmLensShaders(this.renderer, this.world.scene, this.camera3, this.target);
     }
 

@@ -103,6 +103,10 @@ John's HUD with the driver's periscope open on the convoy road read `cpu 0.97`, 
 
 The HUD's `periscope` line now shows the multisampling (`1536×593 2×`).
 
+John then saw the triangles were the cost: driving where there is less scenery, the line read 50k and the fps stayed at 90. A third cut, for every lens:
+
+- **The cabin's insides are left out of the lens pictures** (src/sim/lens-cull.ts, `drawOutsideOnly` in scope-lens.ts). The hull's and turret's meshes hold the whole cabin, and every lens camera looks out from above the hull roof or past the mantlet, so the walls hide it all; but the GPU still shaded every one of its vertices before the depth test threw the pixels away. Each lens now draws those two meshes with only their triangles not wholly inside (hull 9.7k of 35.8k, turret 13.7k of 19.9k), through a second index over the same buffers. On the convoy road that is 26k to 33k fewer triangles in every view (the gunner's periscope 143k to 111k, the driver's 122k to 95k), and the pictures are pixel for pixel the same, checked headless from both periscopes at six bearings and the sight at four turret bearings. The turret's insides are a cylinder 85 cm round, not a box, as the cast turret narrows to the ring at its foot. While a hatch's lid is open its mesh is drawn whole: the driver's periscope looking back sees down through the open hatch into the hull. The test hook `__sight.lensCull()` gives the counts.
+
 ### Headset check (cheaper to draw)
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD on with X.
@@ -111,7 +115,7 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD
 2. Do the same with **Sights → Periscopes → Driver's** and the `periscope` line.
 3. Look through the sight while the turret traverses and while the tank drives: the picture moves smoothly with no lag or jump against the reticle.
 4. After a map change (or a reload), look through the driver's periscope for the first time: the picture is there at once, with no pause.
-5. On the convoy road, look through the driver's periscope and turn it slowly round with its crank. The fps stays at 90 (it dipped to 85 before). Hedges, trees and the road's edges look as smooth as before, with no new shimmer as the view turns. The `periscope` line reads `1536×593 2×`.
+5. On the convoy road, with the hatches shut, look through the driver's periscope and turn it slowly round with its crank. The fps stays at 90 (it dipped to 85 before) and the line's triangles are about a quarter fewer (121k before). Hedges, trees and the road's edges look as smooth as before, with no new shimmer as the view turns. The `periscope` line reads `1536×593 2×`.
 
 ## Headset check
 

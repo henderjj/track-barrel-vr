@@ -1,4 +1,6 @@
 import {
+  BufferAttribute,
+  BufferGeometry,
   type Camera,
   LinearFilter,
   type Material,
@@ -17,6 +19,7 @@ import {
 } from '@iwsdk/core';
 import type { GpuTimer } from '../perf/gpu-timer.js';
 import { MARK_LAYERS, type MarkPlace } from '../sim/hull-direction.js';
+import { type InsideTest, outsideTriangles } from '../sim/lens-cull.js';
 import { HALF_IPD, lensSetback, sightOpen } from '../sim/sight.js';
 
 /**
@@ -210,8 +213,19 @@ export function drawWithFrame(scene: Scene, draw: () => void): void {
   if (hooked !== scene) hookFrame(scene);
   // Still waiting from the last update: no frame was drawn since (IWSDK's on-demand render mode, as the headless
   // test runtime runs, updates the systems without drawing). Draw it now, as it was before, so the picture keeps up.
-  if (waiting.has(draw)) draw();
+  if (waiting.has(draw)) drawAlone(draw);
   else waiting.add(draw);
+}
+
+/** Draw a picture outside a frame, so the render of it doesn't draw the waiting ones (itself too) inside it. */
+function drawAlone(draw: () => void): void {
+  const was = drawing;
+  drawing = true;
+  try {
+    draw();
+  } finally {
+    drawing = was;
+  }
 }
 
 function hookFrame(scene: Scene): void {
@@ -298,6 +312,7 @@ function directsOf(renderer: WebGLRenderer): { own: DrawDirect; twin: DrawDirect
  * which made 33 shaders where a look through the sight needs 8.
  */
 export function warmLensShaders(renderer: WebGLRenderer, scene: Scene, camera: Camera, target: WebGLRenderTarget): void {
+  readyLensGeometries();
   scene.traverseVisible(collectShown);
   const xrEnabled = renderer.xr.enabled;
   const previous = renderer.getRenderTarget();
@@ -326,6 +341,85 @@ shownMeshes.traverse = (callback: (object: Object3D) => void): void => {
 };
 shownMeshes.traverseVisible = (): void => {};
 
+/** A mesh the lens pictures draw with only its triangles not wholly `inside` (`drawOutsideOnly`), and the geometry it had before a picture. */
+interface OutsideOnly {
+  mesh: Mesh;
+  inside: InsideTest;
+  /** Whether its insides are out of every lens's sight now (not while a hatch above them is open). */
+  hidden: () => boolean;
+  drawn: BufferGeometry | null;
+  /** The picture whose render swapped in the lens's geometry, which puts it back. */
+  swappedBy: WebGLRenderTarget | null;
+  /** The geometry it had while `showLensCull` shows the lens's in the main view too, else null. */
+  held: BufferGeometry | null;
+}
+const outsideOnly: OutsideOnly[] = [];
+/** Each drawn geometry's copy for the lenses: the same attributes (the same GPU buffers), an index of only the triangles a lens can see. */
+const lensGeometries = new WeakMap<BufferGeometry, BufferGeometry>();
+
+/**
+ * Draw `mesh` in the lens pictures with only its triangles not wholly
+ * `inside` (src/sim/lens-cull.ts): the cabin's insides, which no lens sees
+ * but the GPU would still shade (docs/gunsight.md "Less for the GPU"),
+ * while `hidden()` says so: with the driver's hatch open, the driver's
+ * periscope looking back sees down through it into the hull.
+ */
+export function drawOutsideOnly(mesh: Mesh, inside: InsideTest, hidden: () => boolean): void {
+  if (!outsideOnly.some((o) => o.mesh === mesh)) outsideOnly.push({ mesh, inside, hidden, drawn: null, swappedBy: null, held: null });
+}
+
+/**
+ * The geometry the lenses draw `mesh` with, made the first time for each
+ * geometry it has (the cabin bake swaps in its own once loaded): its
+ * attributes and only the triangles not wholly `inside`.
+ */
+export function lensGeometryOf(mesh: Mesh, inside: InsideTest): BufferGeometry {
+  const source = mesh.geometry;
+  let lens = lensGeometries.get(source);
+  if (lens) return lens;
+  const position = source.getAttribute('position');
+  if (!(position instanceof BufferAttribute) || position.itemSize !== 3) return source;
+  const made = new BufferGeometry();
+  for (const name of Object.keys(source.attributes)) made.setAttribute(name, source.getAttribute(name));
+  made.setIndex(new BufferAttribute(outsideTriangles(position.array, source.index?.array ?? null, inside), 1));
+  if (!source.boundingSphere) source.computeBoundingSphere();
+  if (!source.boundingBox) source.computeBoundingBox();
+  made.boundingSphere = source.boundingSphere;
+  made.boundingBox = source.boundingBox;
+  // Its attributes are the source's, so it goes only with it.
+  source.addEventListener('dispose', () => made.dispose());
+  lensGeometries.set(source, made);
+  lens = made;
+  return lens;
+}
+
+/** Each `drawOutsideOnly` mesh: its name, its triangles and how many of them the lenses draw (the test hook, `__sight.lensCull()`). */
+export function lensCull(): { name: string; triangles: number; drawn: number }[] {
+  return outsideOnly.map((o) => {
+    const g = o.mesh.geometry;
+    const triangles = (g.index ? g.index.count : g.getAttribute('position').count) / 3;
+    return { name: o.mesh.name, triangles, drawn: (lensGeometryOf(o.mesh, o.inside).index?.count ?? 3 * triangles) / 3 };
+  });
+}
+
+/** Draw the `drawOutsideOnly` meshes as the lenses would now in every view (`shown`), or as they were (the test hook, to compare pictures). */
+export function showLensCull(shown: boolean): void {
+  for (const o of outsideOnly) {
+    if (shown && !o.held && o.hidden()) {
+      o.held = o.mesh.geometry;
+      o.mesh.geometry = lensGeometryOf(o.mesh, o.inside);
+    } else if (!shown && o.held) {
+      o.mesh.geometry = o.held;
+      o.held = null;
+    }
+  }
+}
+
+/** Ready each `drawOutsideOnly` mesh's lens geometry ahead of a picture (with `warmLensShaders`). */
+function readyLensGeometries(): void {
+  for (const o of outsideOnly) lensGeometryOf(o.mesh, o.inside);
+}
+
 /**
  * Render `camera`'s view of `scene` into `target`, with `hidden` left out
  * (the lens itself, and whatever the camera sits inside), and put the
@@ -349,10 +443,23 @@ export function renderScope(
   renderer.renderBufferDirect = direct.twin;
   const start = performance.now();
   gpu?.begin();
+  for (const o of outsideOnly) {
+    // Not twice: a picture drawn inside another's render would put back the lens's geometry as the mesh's own.
+    if (o.drawn || !o.hidden()) continue;
+    o.drawn = o.mesh.geometry;
+    o.mesh.geometry = lensGeometryOf(o.mesh, o.inside);
+    o.swappedBy = target;
+  }
   try {
     renderer.render(scene, camera);
   } finally {
     renderer.renderBufferDirect = direct.own;
+    for (const o of outsideOnly) {
+      if (o.swappedBy !== target || !o.drawn) continue;
+      o.mesh.geometry = o.drawn;
+      o.drawn = null;
+      o.swappedBy = null;
+    }
   }
   gpu?.end();
   const cpu = performance.now() - start;
