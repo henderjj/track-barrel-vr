@@ -1307,11 +1307,11 @@ async function sightStep() {
 
   // 12 cm out, 3 cm further than it opens for an eye looking anywhere: looking
   // away it stays dark, looking into it it opens (John, 2026-12-21: sooner).
+  // Away is up, not sideways: turned sideways one eye would come 3 cm nearer.
+  const lookUp = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(0.12).map((v, i) => v + (i === 1 ? 20 : 0))) });
+  lookUp();
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.12)) });
-  iwsdk(['xr', 'look-at'], {
-    device: 'headset',
-    target: toRig([lens.at[0] + lens.facing[2] * 20, lens.at[1], lens.at[2] - lens.facing[0] * 20]),
-  });
+  lookUp();
   await sleep(Math.max(800, 3 * slowestFrameMs()));
   const lookingAway = evalInApp('window.__sight.state()');
   lookDown();
