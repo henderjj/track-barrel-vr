@@ -16,9 +16,11 @@ import { AiFight, type FightCrew, type FightShot, MAX_FIGHT } from '../src/sim/t
 import { JOB_WORDS, JobDriver, tripLegs } from '../src/sim/ai-driver-jobs.js';
 import { BotDriver, createDriveWish, GOTO_KMH, GOTO_PASSED, JOB_KMH_MAX } from '../src/sim/crew-bot.js';
 import { createTrip, RoadPlanner } from '../src/sim/road-graph.js';
-import { allyBlocked } from '../src/sim/units.js';
+import { allyBlocked, squeezeBlocked } from '../src/sim/units.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
+import { waterDepth } from '../src/sim/course.js';
+import { onBridgeWay } from '../src/sim/map-bridges.js';
 import { noJob, takesJobs } from '../src/sim/team-ai.js';
 import { MAX_SPEED } from '../src/sim/comfort.js';
 
@@ -221,6 +223,84 @@ describe('a spot touched on the map: it stays facing the way it was going (John 
     expect(lastTurn(early)).toBeLessThan(Math.PI / 3);
     expect(early[early.length - 1]).toEqual([26, -505]);
   });
+});
+
+describe('map orders on Two Farms arrive: no nose against a wall for good (docs/ai-driver-jobs.md, "Keeping to the way")', () => {
+  /** Whether a tank's middle can drive the line from a to b, looked at every 0.5 m, as `blocked` has it. */
+  const drivable = (ax: number, az: number, bx: number, bz: number, blocked: (x: number, z: number) => boolean): boolean => {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5);
+    for (let k = 1; k < n; k++) if (blocked(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n)) return false;
+    return true;
+  };
+  const tripOf = (planner: RoadPlanner, fx: number, fz: number, tx: number, tz: number): [number, number][] => {
+    const trip = createTrip();
+    planner.plan(fx, fz, tx, tz, trip);
+    return [[fx, fz], ...Array.from({ length: trip.count }, (_, k): [number, number] => [trip.x[k], trip.z[k]])];
+  };
+  const crewPlanner = (): RoadPlanner => {
+    const planner = new RoadPlanner(TWO_FARMS_GRAPH, allyBlocked);
+    planner.leaveEarly = true;
+    planner.squeeze = squeezeBlocked;
+    return planner;
+  };
+
+  it('from a field fenced off from the roads it plans round the fence, where the straight line went through it', () => {
+    // West of the bridge, in the field whose fence runs north from the river to the yard wall at z -168.
+    const [fx, fz, tx, tz] = [-164, -75, -86, 28];
+    const old = tripOf(new RoadPlanner(TWO_FARMS_GRAPH, allyBlocked), fx, fz, tx, tz);
+    expect(drivable(old[0][0], old[0][1], old[1][0], old[1][1], squeezeBlocked)).toBe(false);
+    const way = tripOf(crewPlanner(), fx, fz, tx, tz);
+    for (let k = 1; k < way.length; k++) expect(drivable(way[k - 1][0], way[k - 1][1], way[k][0], way[k][1], squeezeBlocked)).toBe(true);
+    // Round the fence's north end.
+    expect(Math.min(...way.map(([, z]) => z))).toBeLessThan(-168);
+    expect(way[way.length - 1]).toEqual([tx, tz]);
+  });
+
+  it('the real tank reaches every one of 60 random map orders, through the bridge villages and the farm gateways', () => {
+    const planner = crewPlanner();
+    const trip = createTrip();
+    let seed = 3;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // Where a tank can't be: in a wall's margin, in the water, inside a walled yard no tank gets into, across the bridge's deck.
+    const out = (x: number, z: number) => allyBlocked(x, z) || waterDepth(x, z) > 0 || onBridgeWay(x, z, 0) || !planner.joinsGraph(x, z);
+    const missed: string[] = [];
+    const path: [number, number][] = [];
+    const kmh: number[] = [];
+    const wish = createDriveWish();
+    const controls = createControls();
+    let orders = 0;
+    let stuck = 0;
+    while (orders < 60) {
+      const sx = (random() - 0.5) * 600;
+      const sz = (random() - 0.5) * 1000;
+      const gx = sx + (random() - 0.5) * 400;
+      const gz = sz + (random() - 0.5) * 400;
+      const heading = random() * 2 * Math.PI;
+      if (out(sx, sz) || out(gx, gz)) continue;
+      orders++;
+      const tank = createTankDrive(sx, sz, heading);
+      planner.plan(sx, sz, gx, gz, trip);
+      tripLegs(trip, gx, gz, GOTO_KMH, path, kmh);
+      const bot = new BotDriver();
+      bot.goTo(path, 'there', tank, kmh);
+      for (let t = 0; t < 300 && !bot.there; t += 0.05) {
+        bot.update(0.05, tank, wish);
+        controls.left = wish.left;
+        controls.right = wish.right;
+        stepDrive(tank, controls, 0.05, OBSTACLES);
+      }
+      stuck += bot.stuckCount;
+      // Its engine still running too: not drowned in a ford or the river taken too fast.
+      if (!bot.there || !tank.running)
+        missed.push(
+          `${sx.toFixed(0)},${sz.toFixed(0)} to ${gx.toFixed(0)},${gz.toFixed(0)}: at ${tank.x.toFixed(0)},${tank.z.toFixed(0)}, engine ${tank.running ? 'running' : 'stopped'}`,
+        );
+    }
+    // Before (2026-12-22, headless) about a third of them never got there.
+    expect(missed).toEqual([]);
+    // Getting clear (backing, turning on the spot) is a last resort, not how it drives.
+    expect(stuck).toBeLessThan(orders / 2);
+  }, 60_000);
 });
 
 describe('headless: the real tank driven by its jobs on Two Farms (docs/ai-driver-jobs.md)', () => {
