@@ -1367,6 +1367,31 @@ function paintFeature(
       ctx.restore();
       break;
     }
+    case 'hedge': {
+      // A hedgerow (F6.6): a row of little tufts along its line, in the woods' green.
+      ctx.save();
+      ctx.translate(px(f.x), py(f.z));
+      ctx.rotate(-f.yaw);
+      ctx.strokeStyle = '#4f7a3a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const half = f.hx * scale;
+      for (let t = -half; t < half; t += 5) {
+        ctx.moveTo(t + 2, 0);
+        ctx.arc(t, 0, 2, 0, Math.PI * 2);
+      }
+      ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'tree': {
+      ctx.strokeStyle = '#4f7a3a';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px(f.x), py(f.z), 3, 0, Math.PI * 2);
+      ctx.stroke();
+      break;
+    }
     case 'fence': {
       ctx.save();
       ctx.translate(px(f.x), py(f.z));

@@ -108,23 +108,29 @@ const of = (v: unknown) => hash(text(v));
  * course and race routes) moved on purpose, and PATHS moved when the
  * crewmate's way-finding stopped keeping the old course's mud as a no-go
  * patch on the training area, where no mud has been since F5.13.
+ * F6.6 (docs/scenery.md) gave the training area its scenery: hedges, trees,
+ * an orchard and a farm beyond 150 m of the start and off the lanes stand
+ * as obstacles (OBSTACLES, NEAREST, LINES, FIELD_MAP, PATHS), and the ground
+ * is drawn in its fields' colours with them on it (DRAWN). The heights,
+ * targets, enemies, range, course, crewmate's routes and surfaces are
+ * unchanged.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
   BETWEEN: '8e47b92c0cf02',
-  OBSTACLES: '1160f1d429e75',
-  NEAREST: '1d053751747001',
+  OBSTACLES: '89a394d287e0b',
+  NEAREST: '133a726090a1e',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
   COURSE: '55e3529ce6db6',
   ENEMIES: '18604798039c30',
-  LINES: '1b1a9ccb5aac51',
-  FIELD_MAP: 'dc8c403b5a6d1',
+  LINES: '7a62513ee0eef',
+  FIELD_MAP: '1dee7d8ca0ed92',
   COMMANDER: 'e61f475d1235e',
   CREWMATE: '4ba4f407782be',
-  PATHS: '1a8b514ba9fd04',
+  PATHS: 'f374fa98daf10',
   SURFACES: '737424e138cec',
-  DRAWN: '620c4f833d727',
+  DRAWN: 'd7d76ba196d75',
 };
 
 function check(part: string, now: string): void {

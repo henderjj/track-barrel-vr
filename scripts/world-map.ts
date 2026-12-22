@@ -49,7 +49,8 @@ import { COURSE_SIGNS } from '../src/sim/course-signs.js';
 import { ENEMY_GUNS } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
 import { SCENARIO } from '../src/sim/combat.js';
-import { groundHeight, OBSTACLES, TILE } from '../src/sim/terrain.js';
+import { groundHeight, OBSTACLES, TILE, wrapTile } from '../src/sim/terrain.js';
+import { CROP_COLOUR, fieldAt } from '../src/sim/scenery.js';
 import { activeMap, useMap } from '../src/sim/maps/active-map.js';
 import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
 import { FIRING_LANES, HILL, laneDirection, STREAM, WOODS_LANE } from '../src/sim/maps/biathlon.js';
@@ -113,20 +114,25 @@ function label(
 }
 
 /** The ground's height every STEP m over the window, rows north to south. */
-function relief(): { cols: number; rows: number; heights: number[]; water: number[] } {
+function relief(): { cols: number; rows: number; heights: number[]; water: number[]; tint: number[]; grass: number } {
   const cols = Math.round(W / STEP) + 1;
   const rows = Math.round(H / STEP) + 1;
   const heights: number[] = [];
   const water: number[] = [];
+  // Each sample's field colour (F6.6), or -1 for the map's grass.
+  const tint: number[] = [];
+  const map = activeMap();
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const x = WIN.west + c * STEP;
       const z = WIN.north + r * STEP;
       heights.push(Math.round(groundHeight(x, z) * 100) / 100);
       water.push(waterDepth(x, z) > 0.02 ? 1 : 0);
+      const field = fieldAt(map, wrapTile(x), wrapTile(z));
+      tint.push(field ? CROP_COLOUR[field.crop][0] : -1);
     }
   }
-  return { cols, rows, heights, water };
+  return { cols, rows, heights, water, tint, grass: map.scenery?.palette.grass ?? 0x96b070 };
 }
 
 /** A tank seen from above at (x, z), facing north. */
@@ -314,7 +320,14 @@ function overlay(): string {
     for (const [x, z, own] of copies(o.x, o.z)) {
       // A map's woods are drawn from their outlines, below.
       if (o.kind === 'wood') continue;
-      if (o.kind === 'fence') {
+      if (o.kind === 'hedge') {
+        const deg = (-o.yaw * 180) / Math.PI;
+        out.push(
+          `<rect x="${f1(-o.hx - 0.3)}" y="${f1(-o.hz)}" width="${f1(2 * o.hx + 0.6)}" height="${f1(2 * o.hz)}" fill="#3e6a2f" transform="translate(${f1(x)} ${f1(z)}) rotate(${f1(deg)})"${faded(own)}/>`,
+        );
+      } else if (o.kind === 'tree') {
+        out.push(`<circle cx="${f1(x)}" cy="${f1(z)}" r="2.6" fill="#3e6a2f" stroke="#24401b" stroke-width="0.5"${faded(own)}/>`);
+      } else if (o.kind === 'fence') {
         const deg = (-o.yaw * 180) / Math.PI;
         out.push(
           `<rect x="${f1(-o.hx)}" y="-0.7" width="${f1(2 * o.hx)}" height="1.4" fill="#f6eed6" stroke="#7a4a16" stroke-width="0.9" stroke-dasharray="2.6 1.1" transform="translate(${f1(x)} ${f1(z)}) rotate(${f1(deg)})"${faded(own)}/>`,
@@ -591,7 +604,7 @@ function legend(): string {
   const all: [
     string,
     string,
-    'range' | 'course' | 'hill' | 'tile' | 'edge' | 'roads' | 'water' | 'woods' | 'enemy' | 'teams' | 'fences' | '',
+    'range' | 'course' | 'hill' | 'tile' | 'edge' | 'roads' | 'water' | 'woods' | 'enemy' | 'teams' | 'fences' | 'scenery' | '',
   ][] = [
     ['<rect x="0" y="-5" width="18" height="8" fill="#c9b48a"/>', 'Dirt roads', 'range'],
     ['<rect x="0" y="-5" width="18" height="8" fill="#a49a86"/>', 'Course track, penalty loop and bypass', 'course'],
@@ -648,6 +661,13 @@ function legend(): string {
       'fences',
     ],
     ['<rect x="4" y="-6" width="10" height="9" fill="#a0583a"/>', 'Houses', ''],
+    ['<rect x="0" y="-3" width="18" height="4" fill="#3e6a2f"/>', 'Hedgerows (stop a tank, hide a hull)', 'scenery'],
+    ['<circle cx="9" cy="-1" r="3" fill="#3e6a2f" stroke="#24401b" stroke-width="0.5"/>', 'Trees (stop a tank, hide nothing)', 'scenery'],
+    [
+      '<rect x="0" y="-6" width="18" height="10" fill="#c4a752" opacity="0.8"/>',
+      'Fields: wheat, barley, hay, plough (driven over)',
+      'scenery',
+    ],
     ['<rect x="4" y="-6" width="10" height="9" fill="#3f86c7"/>', 'Water (the ford)', 'course'],
     [
       '<rect x="0" y="-6" width="18" height="10" fill="none" stroke="#2a3140" stroke-dasharray="5 3"/>',
@@ -676,6 +696,7 @@ function legend(): string {
       (on === 'tile' && map.repeats) ||
       (on === 'edge' && map.edge != null) ||
       (on === 'teams' && map.teams != null) ||
+      (on === 'scenery' && map.scenery != null) ||
       ((on === 'roads' || on === 'water' || on === 'woods' || on === 'enemy' || on === 'fences') && has[on]),
   );
   const body = rows
@@ -738,9 +759,15 @@ function page(): string {
       const k = 1 + 0.18 * shade + 0.035 * h;
       const i = (r * g.cols + c) * 4;
       const wet = g.water[r * g.cols + c];
-      img.data[i] = wet ? 63 : Math.min(255, 150 * k);
-      img.data[i + 1] = wet ? 134 : Math.min(255, 176 * k);
-      img.data[i + 2] = wet ? 199 : Math.min(255, 112 * k);
+      // The map's own grass (F6.6), lightened as a printed map's, or its field's crop.
+      const t = g.tint[r * g.cols + c];
+      const base = t >= 0 ? t : g.grass;
+      const tr = 0.55 * ((base >> 16) & 255) + 0.45 * 200;
+      const tg = 0.55 * ((base >> 8) & 255) + 0.45 * 210;
+      const tb = 0.55 * (base & 255) + 0.45 * 150;
+      img.data[i] = wet ? 63 : Math.min(255, tr * k);
+      img.data[i + 1] = wet ? 134 : Math.min(255, tg * k);
+      img.data[i + 2] = wet ? 199 : Math.min(255, tb * k);
       img.data[i + 3] = 255;
     }
   }

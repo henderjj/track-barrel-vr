@@ -25,6 +25,7 @@ import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
+import type { MapScenery } from '../scenery.js';
 import type { SunLook } from '../sun.js';
 
 /**
@@ -36,9 +37,12 @@ import type { SunLook } from '../sun.js';
  * its first trunks and no one sees through, drawn as its trees; or a
  * post-and-rail fence, which stops a tank like a wall but hides nothing and
  * covers nothing (a field's fence with open gates, steering tanks to its
- * gates and the road without giving cover).
+ * gates and the road without giving cover); or a map's scenery (F6.6,
+ * src/sim/scenery.ts): a hedge, which stops a tank and hides what is
+ * behind it up to its height like a wall, or a tree's trunk, which stops a
+ * tank but hides nothing (sight lines pass under its crown).
  */
-export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge' | 'wood' | 'fence';
+export type ObstacleKind = 'rock' | 'wall' | 'house' | 'edge' | 'wood' | 'fence' | 'hedge' | 'tree';
 
 /**
  * Something the tank can't drive through. A rock collides as a circle of
@@ -498,6 +502,8 @@ export interface MapDef {
   positions?: readonly MapPosition[];
   /** The ways AI tanks plan their trips by (F5.21 onwards); none if left out. */
   roadGraph?: MapRoadGraph;
+  /** Its scenery (F6.6, docs/scenery.md): its palette, fields, hedges, trees and buildings; bare grass if left out. */
+  scenery?: MapScenery;
   /** The practice crewmate's route when it drives on its own (F1.13): on the training area up the range and back; 'course' round the biathlon course (its course route, src/sim/crew-bot.ts). */
   crewRoute: readonly RouteLeg[] | 'course';
 }
@@ -506,7 +512,11 @@ export interface MapDef {
  * Most triangles a map's whole drawn ground may hold (docs/maps-plan.md,
  * "Risks"): about what the headset draws of the ground in view and keeps
  * 90 Hz with the cabin, the crew and the sights. The training area's nine
- * copies of its tile hold about 126,000; a finite map, drawn once, spends
+ * copies of its tile hold about 93,000; a finite map, drawn once, spends
  * its budget on one copy. test/maps.test.ts fails a map over it.
+ * Raised from 130,000 for F6.6's scenery (docs/scenery.md): on Quest 3
+ * the Flag benchmark drew 169,000 triangles at 88.5 fps with no more
+ * dropped frames than Battle's 73,000, so triangles are not what costs
+ * frames there.
  */
-export const GROUND_TRIANGLE_BUDGET = 130_000;
+export const GROUND_TRIANGLE_BUDGET = 150_000;

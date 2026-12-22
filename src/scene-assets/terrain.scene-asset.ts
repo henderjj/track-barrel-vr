@@ -3,7 +3,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   ConeGeometry,
-  CylinderGeometry,
   DodecahedronGeometry,
   Group,
   Mesh,
@@ -14,14 +13,16 @@ import { goingAt, inDitch, onCourse } from '../sim/course.js';
 import { edgeInset, onSide, pastEdgeLine } from '../sim/maps/map-areas.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import { onMapRoad } from '../sim/map-roads.js';
-import { MAP_WOODS } from '../sim/map-woods.js';
+import { inWood, MAP_WOODS } from '../sim/map-woods.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef, MapWood } from '../sim/maps/map-def.js';
-import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, TILE, wrapTile } from '../sim/terrain.js';
+import { CROP_COLOUR, fieldAt, type GroundPalette, type HedgeRun } from '../sim/scenery.js';
+import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, SCENERY, TILE, wrapTile } from '../sim/terrain.js';
 import { jitter, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
+import { buildingParts, coniferParts, hedgeParts, treeParts, woodTreeParts } from './scenery.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
 
 /**
@@ -49,18 +50,21 @@ import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.j
  * inverse of the tank's pose.
  */
 
-const GRASS = 0x6f9a4a;
+/** The grass and woods of a map without scenery of its own (F6.6): the summer green every map had before. */
+const PLAIN: GroundPalette = {
+  grass: 0x6f9a4a,
+  hills: 0x4c6a3c,
+  leaves: 0x3f6b35,
+  woods: 'conifer',
+  canopy: 0x2f5230,
+  hedge: 0x3f6b35,
+};
 const ROCK = 0x8a8478;
 const STONE = 0x9a958a;
-const LEAVES = 0x3f6b35;
 const WALL = 0x8c8170;
 const PLASTER = 0xd8cdb4;
 const ROOF = 0x8a4b36;
 const FENCE = 0x86705a;
-const PINE = 0x2f5230;
-const TRUNK = 0x5a4632;
-/** The wooded hills beyond a finite map's edge. */
-const HILLS = 0x4c6a3c;
 /** The far squares of hills are drawn on this coarser grid, m: the edge's woods hide their join with the ground. */
 const HILL_CELL = 50;
 /** How many obstacles, and how many scattered stones, the map system's build takes before it yields (F5.13): each a fraction of a millisecond. */
@@ -85,6 +89,47 @@ function patch(x: number, z: number): number {
   const iz = Math.floor(wrapTile(z) / CELL);
   const h = Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453;
   return 0.84 + 0.24 * (h - Math.floor(h));
+}
+
+/** Each of the map's woods with the box round its outline, so a point far from it skips the outline test. */
+const woodBoxes = new WeakMap<readonly MapWood[], { wood: MapWood; west: number; east: number; north: number; south: number }[]>();
+
+/** Whether (x, z) is inside one of the active map's woods. */
+function underWood(x: number, z: number): boolean {
+  let list = woodBoxes.get(MAP_WOODS);
+  if (!list) {
+    list = MAP_WOODS.map((wood) => {
+      let west = Infinity;
+      let east = -Infinity;
+      let north = Infinity;
+      let south = -Infinity;
+      for (const [px, pz] of wood.outline) {
+        west = Math.min(west, px);
+        east = Math.max(east, px);
+        north = Math.min(north, pz);
+        south = Math.max(south, pz);
+      }
+      return { wood, west, east, north, south };
+    });
+    woodBoxes.set(MAP_WOODS, list);
+  }
+  for (const b of list) if (x >= b.west && x <= b.east && z >= b.north && z <= b.south && inWood(b.wood, x, z)) return true;
+  return false;
+}
+
+/**
+ * The ground's colour at a triangle's middle (x, z): the map's grass in
+ * shades cell by cell, or its field's crop (F6.6), a little more even, a
+ * ploughed field in furrows a cell wide.
+ */
+function groundColour(map: MapDef, palette: GroundPalette, x: number, z: number): number {
+  const field = fieldAt(map, wrapTile(x), wrapTile(z));
+  // Grass under a wood (its edge shows between the first trees), not a crop.
+  if (field == null || underWood(x, z)) return shade(palette.grass, patch(x, z));
+  const [colour, vary] = CROP_COLOUR[field.crop];
+  const k = 1 + vary * ((patch(x, z) - 0.96) / 0.12);
+  if (field.crop === 'plough') return shade(colour, k * (Math.floor(wrapTile(x) / CELL) % 2 === 0 ? 0.93 : 1.04));
+  return shade(colour, k);
 }
 
 /**
@@ -191,14 +236,62 @@ function fenceParts(o: Obstacle, x: number, z: number): Part[] {
   return out;
 }
 
+/** The active map's scenery's buildings' obstacles, drawn as their buildings rather than as plain houses (set as the ground is built). */
+let sceneryHouses: ReadonlySet<Obstacle> = new Set();
+
+/**
+ * `run` cut where it crosses the side of a `chunk` m square of a ground
+ * whose west and north sides are at `-edge`: the pieces end on the side,
+ * so each lies in one square.
+ */
+function cutAtSquares(run: HedgeRun, chunk: number, edge: number): HedgeRun[] {
+  const square = (v: number) => Math.floor((v + edge) / chunk);
+  const out: HedgeRun[] = [];
+  let points: [number, number][] = [[run.points[0][0], run.points[0][1]]];
+  const close = (at: [number, number]) => {
+    points.push(at);
+    if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length });
+    points = [at];
+  };
+  for (let k = 1; k < run.points.length; k++) {
+    const [ax, az] = run.points[k - 1];
+    const [bx, bz] = run.points[k];
+    // Where the step crosses each side between its ends, in order along it.
+    const cuts: number[] = [];
+    for (const [a, b] of [
+      [ax, bx],
+      [az, bz],
+    ]) {
+      const from = square(a);
+      const to = square(b);
+      for (let q = Math.min(from, to) + 1; q <= Math.max(from, to); q++) cuts.push((q * chunk - edge - a) / (b - a));
+    }
+    cuts.sort((p, q) => p - q);
+    for (const t of cuts) close([ax + (bx - ax) * t, az + (bz - az) * t]);
+    points.push([bx, bz]);
+  }
+  if (out.length === 0) return [run];
+  if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length });
+  return out;
+}
+/** Parts moved by (dx, dz): a copy of them in another tile. */
+function shifted(parts: Part[], dx: number, dz: number): Part[] {
+  if (dx === 0 && dz === 0) return parts;
+  return parts.map((p) => {
+    const [x, y, z] = p.position ?? [0, 0, 0];
+    return { ...p, position: [x + dx, y, z + dz] };
+  });
+}
+
 /** One obstacle's parts, standing at (x, z) (a copy of it in some tile). */
 function obstacleParts(o: Obstacle, x: number, z: number, random: () => number): Part[] {
   if (o.kind === 'fence') return fenceParts(o, x, z);
   const ground = groundHeight(x, z);
   // A finite map's edge is drawn as its woods (edgeParts), not by itself.
   if (o.kind === 'edge') return [];
-  // A map's woods are drawn from their outlines (woodParts), not strip by strip.
-  if (o.kind === 'wood') return [];
+  // A map's woods are drawn from their outlines (woodParts), not strip by strip;
+  // its scenery's hedges, trees and buildings from their runs and plans (F6.6, below).
+  if (o.kind === 'wood' || o.kind === 'hedge' || o.kind === 'tree' || sceneryHouses.has(o)) return [];
   if (o.kind === 'rock') {
     const geometry = jitter(new DodecahedronGeometry(o.r, 0), o.r * 0.25, random);
     return [
@@ -230,29 +323,14 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
 }
 
 /**
- * A conifer, its foot on the ground at (x, ground, z): a trunk and two
- * cones, `height` m tall overall.
+ * A wood's tree, its foot on the ground at (x, ground, z), `height` m tall:
+ * a conifer of two cones, or on a map with broadleaf woods (F6.6) a trunk
+ * and a round crown, in the map's canopy colour.
  */
-function treeParts(x: number, ground: number, z: number, height: number, random: () => number): Part[] {
-  const r = height * 0.24;
-  const leaves = shade(PINE, 0.85 + random() * 0.3);
-  const lower = new ConeGeometry(r, height * 0.55, 6, 1, true);
-  const upper = new ConeGeometry(r * 0.7, height * 0.45, 6, 1, true);
-  const turn = random() * Math.PI;
-  return [
-    {
-      geometry: new CylinderGeometry(height * 0.025, height * 0.035, height * 0.3, 4, 1, true),
-      color: TRUNK,
-      position: [x, ground + height * 0.12, z],
-    },
-    { geometry: lower, color: leaves, position: [x, ground + height * 0.2 + height * 0.275, z], rotation: [0, turn, 0] },
-    {
-      geometry: upper,
-      color: shade(leaves, 1.08),
-      position: [x, ground + height * 0.55 + height * 0.225, z],
-      rotation: [0, turn + 0.4, 0],
-    },
-  ];
+function woodTree(palette: GroundPalette, x: number, ground: number, z: number, height: number, random: () => number): Part[] {
+  return palette.woods === 'broadleaf'
+    ? woodTreeParts(x, ground, z, height, random, palette.canopy)
+    : coniferParts(x, ground, z, height, random, palette.canopy);
 }
 
 /** A wood's canopy starts this far inside its outline, where its first trees' crowns meet it, m; its rings are about this far apart. */
@@ -271,7 +349,7 @@ const TREE_STEP = 6.5;
  * ring every point of which its middle sees, so each ring is the outline
  * drawn in towards the middle.
  */
-function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<void, void, void> {
+function* woodParts(w: MapWood, palette: GroundPalette, random: () => number, parts: Part[]): Generator<void, void, void> {
   let trees = 0;
   const pts = w.outline;
   const n = pts.length;
@@ -293,7 +371,7 @@ function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<
     for (let t = carry; t < length; t += TREE_STEP) {
       const tx = ax + ((bx - ax) * t) / length + (random() - 0.5) * 1.5;
       const tz = az + ((bz - az) * t) / length + (random() - 0.5) * 1.5;
-      parts.push(...treeParts(tx, groundHeight(tx, tz), tz, 9 + random() * 4, random));
+      parts.push(...woodTree(palette, tx, groundHeight(tx, tz), tz, 9 + random() * 4, random));
       carry = t + TREE_STEP - length;
       if (++trees % TREES_A_STEP === 0) yield;
     }
@@ -364,7 +442,7 @@ function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setIndex(index);
-  parts.push({ geometry, color: (_, p) => shade(PINE, 0.7 + 0.2 * patch(p.x * 7, p.z * 7) - 0.15) });
+  parts.push({ geometry, color: (_, p) => shade(palette.canopy, 0.7 + 0.2 * patch(p.x * 7, p.z * 7) - 0.15) });
 }
 
 /**
@@ -375,6 +453,7 @@ function* woodParts(w: MapWood, random: () => number, parts: Part[]): Generator<
 function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => void): Generator<void, void, void> {
   const edge = map.edge;
   if (edge == null) return;
+  const palette = map.scenery?.palette ?? PLAIN;
   const half = map.size / 2;
   const random = rng(map.scatter.seed + 7);
   const line = half - edge.barrier;
@@ -385,7 +464,9 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
   let trees = 0;
   for (let side = 0; side < 4; side++) {
     // The rows of trees, the first 3 m behind the line (so the tank's nose stops short of their crowns), the second 5 m further and half a step along.
-    for (let row = 0; row < 2; row++) {
+    // Broadleaf crowns are wider: one row fills the line (F6.6).
+    const rows = palette.woods === 'broadleaf' ? 1 : 2;
+    for (let row = 0; row < rows; row++) {
       const step = 6.5;
       for (let along = -reach + row * step * 0.5; along < reach; along += step) {
         const back = 3 + row * 5 + random() * 1.5;
@@ -394,7 +475,7 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
         const height = 9 + random() * 4;
         // A road of the map's own runs on into the woods between the trees, and round a winding edge's corner a side's rows stop once deep in the next side's woods (F5.15).
         if (onMapRoad(x, z, 3) || (wiggle !== undefined && pastEdgeLine(half, edge.barrier, wiggle, x, z, -20))) continue;
-        push(x, z, treeParts(x, groundHeight(x, z), z, height, random));
+        push(x, z, woodTree(palette, x, groundHeight(x, z), z, height, random));
         if (++trees % TREES_A_STEP === 0) yield;
       }
     }
@@ -429,7 +510,7 @@ function* edgeParts(map: MapDef, push: (x: number, z: number, parts: Part[]) => 
       // The face towards the map (0 1 4 3) and the top (1 2 5 4), each as two triangles facing in and up.
       geometry.setIndex([0, 4, 1, 0, 3, 4, 1, 5, 2, 1, 4, 5]);
       const [mx, mz] = onSide(side, (from0 + from1) / 2, along + step / 2);
-      push(mx, mz, [{ geometry, color: shade(PINE, 0.75 + random() * 0.2) }]);
+      push(mx, mz, [{ geometry, color: shade(palette.canopy, 0.75 + random() * 0.2) }]);
     }
     yield;
   }
@@ -519,6 +600,7 @@ export function createTerrain(): Group {
  */
 export function* terrainSteps(): Generator<void, Group, void> {
   const map = activeMap();
+  const palette = map.scenery?.palette ?? PLAIN;
   const range = map.fixtures.includes('range');
   const course = map.fixtures.includes('course');
   /** How many cells the drawn ground spans each way from its middle: three tiles across, or the finite map's square. */
@@ -534,7 +616,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
     for (let r = 0; r < chunks; r++) {
       const ix0 = -halfCells + r * chunkCells;
       const iz0 = -halfCells + c * chunkCells;
-      parts.push([{ geometry: groundGeometry(ix0, iz0, chunkCells), color: (_, p) => shade(GRASS, patch(p.x, p.z)) }]);
+      parts.push([{ geometry: groundGeometry(ix0, iz0, chunkCells), color: (_, p) => groundColour(map, palette, p.x, p.z) }]);
       yield;
     }
   }
@@ -556,7 +638,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
   const woodRandom = rng(map.scatter.seed + 11);
   for (const w of MAP_WOODS) {
     const wood: Part[] = [];
-    yield* woodParts(w, woodRandom, wood);
+    yield* woodParts(w, palette, woodRandom, wood);
     chunkAt(w.x, w.z).push(...wood);
     yield;
   }
@@ -567,6 +649,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
     scatter.push([(random() - 0.5) * TILE, (random() - 0.5) * TILE, stone ? 0.12 + random() * 0.2 : 0.25 + random() * 0.2, stone]);
   }
   const near = TILE / 2 + SCATTER_MARGIN;
+  sceneryHouses = new Set(SCENERY.obstacles.filter((o) => o.kind === 'house'));
   for (let tx = -copies; tx <= copies; tx++) {
     for (let tz = -copies; tz <= copies; tz++) {
       for (let k = 0; k < OBSTACLES.length; k++) {
@@ -595,7 +678,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
         const z = sz + tz * TILE;
         // Random numbers are drawn for every copy, so the near ones look the same whatever the margin.
         const geometry = jitter(new OctahedronGeometry(size, 0), size * 0.4, random);
-        const color = stone ? shade(STONE, 0.8 + random() * 0.3) : shade(LEAVES, 0.85 + random() * 0.3);
+        const color = stone ? shade(STONE, 0.8 + random() * 0.3) : shade(palette.leaves, 0.85 + random() * 0.3);
         if (Math.abs(x) > near || Math.abs(z) > near) continue;
         // A road or the course's track is swept: nothing scattered on its surface, nor in the ford's water or the ditch.
         if ((range && onRoad(x, z)) || onMapRoad(x, z) || (course && (onCourse(x, z) || goingAt(x, z) === 2 || inDitch(x, z)))) continue;
@@ -606,6 +689,28 @@ export function* terrainSteps(): Generator<void, Group, void> {
           scale: [1, stone ? 0.55 : 0.8, 1],
         });
       }
+      yield;
+    }
+  }
+  // The map's scenery (F6.6): its hedgerows, trees and buildings, a copy per tile like the obstacles.
+  let drawn = 0;
+  for (let tx = -copies; tx <= copies; tx++) {
+    for (let tz = -copies; tz <= copies; tz++) {
+      const dx = tx * TILE;
+      const dz = tz * TILE;
+      for (const run of SCENERY.hedges) {
+        // Cut where it crosses a square's side, so each square draws only its own ground's hedges (test/maps.test.ts).
+        for (const piece of cutAtSquares(run, chunk, edge)) {
+          const [mx, mz] = piece.points[Math.floor(piece.points.length / 2)];
+          chunkAt(mx + dx, mz + dz).push(...shifted(hedgeParts(piece, palette), dx, dz));
+        }
+        if (++drawn % 8 === 0) yield;
+      }
+      for (const t of SCENERY.trees) {
+        chunkAt(t.x + dx, t.z + dz).push(...shifted(treeParts(t.style, t.x, t.z, t.seed, palette), dx, dz));
+        if (++drawn % TREES_A_STEP === 0) yield;
+      }
+      for (const b of SCENERY.buildings) chunkAt(b.x + dx, b.z + dz).push(...shifted(buildingParts(b), dx, dz));
       yield;
     }
   }
@@ -624,7 +729,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
   yield;
   for (let k = 0; k < hills.length; k++) {
     const mesh = new Mesh(
-      yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(HILLS, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]),
+      yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(palette.hills, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]),
       material,
     );
     mesh.name = `Ground hills ${k}`;

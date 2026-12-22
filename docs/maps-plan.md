@@ -175,6 +175,8 @@ With the missions gone, the training area holds the range, the range run, free d
 
 The variety John asked for: each map's own look (grass and earth colours, sky, fog, the sun), and scenery standing on it: woods, hedgerows, orchards, villages, a church tower to navigate by. Low-poly and merged into the ground's chunks like the houses, inside each map's budget. Done map by map, whenever wanted.
 
+Built (2026-12-22) for every map at once, solid but kept off the mission ways, with the ground's budget raised to 150,000 triangles: [scenery.md](scenery.md).
+
 ### F5.18 Biathlon redesign (M, later)
 
 Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop, terrain chosen for the driving challenge. Only once John has played the moved course and says what he wants.
@@ -204,7 +206,7 @@ Built (2026-12-21) after John picked layout A of three, one country loop: [biath
 - **The framework's reach.** F5.12 touches 31 importers of `terrain.ts` and the fixed index tables. Mitigation: no behaviour changes in it, and the hash test above; the move of each mode comes after, one at a time.
 - **Both pages building the same ground.** The map's version goes in the `map` event; a mismatch stops the session with a message rather than drifting. The hash test keeps a map from changing by accident.
 - **A long frame or a hitch on Quest 3** while the ground builds or old meshes are freed. Mitigation: build a few chunks a frame behind the fade, dispose rather than leave it to garbage collection, and measure in F5.13's headset check. A switch only happens between modes, never mid-fight.
-- **Frame rate on Quest 3.** Each map gets the same budget as today's whole world (about 130,000 ground triangles, 36 chunks, the frustum culling most of them; the sights draw the scene a second time while shown). A finite map drawn once has far more to spend; F6.6's scenery must still fit. The world map script reports each map's triangles, and a unit test fails a map over budget.
+- **Frame rate on Quest 3.** Each map gets the same budget as today's whole world (about 130,000 ground triangles, 36 chunks, the frustum culling most of them; the sights draw the scene a second time while shown). A finite map drawn once has far more to spend; F6.6's scenery must still fit (F6.6 raised the budget to 150,000 on John's Quest 3 benchmarks, [scenery.md](scenery.md#numbers)). The world map script reports each map's triangles, and a unit test fails a map over budget.
 - **Load time at start.** Only the default map is built at page load, so the start is no slower than today. A cold switch costs the build (to be measured).
 - **CI time.** The XR test already runs in six parts of 10 to 15 minutes. Tests start on the map they need with `?map=` and only F5.13's own steps switch; each map's steps go in the shortest part. Unit tests loop over every map (seconds). Every map is added to the z-fighting test by the loop, not by hand.
 - **Tests that park on fixed spots.** Parking brake slopes, Up the range, the Meets and the Practice shortcuts use today's coordinates. They stay on `training` (F5.12 changes nothing) and each mode's move takes its tests with it.

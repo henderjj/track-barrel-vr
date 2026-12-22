@@ -2,6 +2,8 @@
 
 The game has six maps: the training area, the biathlon ground (F5.13, [map-switching.md](map-switching.md)), the hill ridge (F5.14, [hill-map.md](hill-map.md)), the convoy road (F5.16, [escort-map.md](escort-map.md)), the ambush ground (F5.15, [ambush-map.md](ambush-map.md)) and Two Farms (F5.21, [two-farms-map.md](two-farms-map.md)). Each is drawn here from above, north up, one map pixel a metre, from the game's own numbers (each map's module in `src/sim/maps/`, built by `src/sim/terrain.ts`, `range.ts`, `course.ts`, `course-signs.ts`, `enemy-guns.ts`, `enemy-tanks.ts`, `combat.ts`), so it shows what the game builds, not a sketch of it.
 
+Since F6.6 ([scenery.md](scenery.md)) each map also shows its scenery: fields tinted by crop, hedgerows as dark green lines and trees as dots (both stop the tank; a hedge hides a hull, a tree hides nothing), and its farms' and villages' buildings with the houses.
+
 ## The training area
 
 ![Top-down map of the training area: the range road and its targets up the middle, the cross road at the start, the enemy guns and tank routes, and the obstacles](images/world-map.png)

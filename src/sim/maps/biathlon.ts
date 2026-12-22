@@ -23,7 +23,8 @@ import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
 import { bendAt, laneDirection, linesOffset, outsideRect, reliefHeight } from './map-areas.js';
 import { block, type MapDef, type MapEdge, type MapWood, type Obstacle, type Relief } from './map-def.js';
-import { SUMMER_DAY } from './looks.js';
+import { AUTUMN_DAY } from './looks.js';
+import { type MapScenery, NORTHERN_AUTUMN, patchwork, stand } from '../scenery.js';
 
 /** The map's side, m: the course and its lanes with room round them, as 1.6 km square. */
 export const BIATHLON_SIZE = 1600;
@@ -268,6 +269,57 @@ const NAV_PLACES: readonly NavPlace[] = [
   { name: 'the ford', x: -256, z: -208 },
 ];
 
+/**
+ * The biathlon ground's scenery (F6.6, docs/scenery.md): a northern
+ * sports ground in autumn. Tawny grass, stubble, ploughland and heather
+ * round the course, a few low hedges with birches in them, stands of gold
+ * birch and dark spruce, and a farm and a chapel out east and west to know
+ * the ground by. The course's field and the firing lanes stay grass and
+ * keep clear, as the map keeps every obstacle off them.
+ */
+const BIATHLON_SCENERY: MapScenery = (() => {
+  const inside = HALF - BIATHLON_EDGE.barrier - 20;
+  const fields = patchwork(
+    { west: -inside, east: inside, north: -inside, south: inside },
+    150,
+    0.35,
+    [
+      ['stubble', 4],
+      ['pasture', 3],
+      ['plough', 2],
+      ['heath', 2],
+      ['barley', 1],
+    ],
+    0.35,
+    61,
+    // Grass on the course's field and down the firing lanes, so the track and the boards read against it.
+    (x, z) => outsideCourseField(x, z) < 40 || outsideFiringLanes(x, z) < 40,
+    45,
+  );
+  return {
+    palette: NORTHERN_AUTUMN,
+    fields: fields.fields,
+    hedges: fields.hedges.map((h) => ({ ...h, height: 1.8 })),
+    trees: [
+      stand('birch', 260, -120, 60, 12, 9, 61),
+      stand('birch', -420, 140, 70, 14, 9, 62),
+      stand('birch', 220, 300, 50, 9, 9, 63),
+      stand('spruce', -470, -420, 60, 12, 9, 64),
+      stand('spruce', 420, -430, 50, 10, 9, 65),
+      stand('birch', -120, 380, 45, 7, 9, 66),
+      stand('birch', 120, 520, 45, 6, 9, 67),
+      stand('spruce', -330, 480, 50, 9, 9, 68),
+    ],
+    buildings: [
+      { style: 'barn', x: 470, z: 90, yaw: 0.1 },
+      { style: 'cottage', x: 445, z: 130, yaw: 1.65 },
+      { style: 'barn', x: 498, z: 140, yaw: 1.6 },
+      { style: 'church', x: -520, z: -40, yaw: 0.25 },
+    ],
+    clear: [],
+  };
+})();
+
 export const BIATHLON: MapDef = {
   id: 'biathlon',
   name: 'Biathlon ground',
@@ -276,7 +328,7 @@ export const BIATHLON: MapDef = {
   edge: BIATHLON_EDGE,
   // Parked in the stadium, 10 m short of the start line, facing along it (east; src/sim/course.ts COURSE_START).
   start: { x: 37, z: 0, heading: -Math.PI / 2 },
-  look: SUMMER_DAY,
+  look: AUTUMN_DAY,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -316,5 +368,6 @@ export const BIATHLON: MapDef = {
     gridOrigin: { x: -400, z: 700 },
     navPlaces: NAV_PLACES,
   },
+  scenery: BIATHLON_SCENERY,
   crewRoute: 'course',
 };

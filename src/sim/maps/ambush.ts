@@ -27,7 +27,8 @@ import type { RouteLeg } from '../crew-bot.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import { roadFlat, roadOffset } from '../map-roads.js';
 import type { NavPlace } from '../nav-course.js';
-import { SUMMER_DAY } from './looks.js';
+import { HIGH_SUMMER } from './looks.js';
+import { type MapScenery, NORMANDY, orchard, patchwork, stand, treeLine } from '../scenery.js';
 import { linesOffset, outsideRect, pastEdgeLine, windingEdgeLine } from './map-areas.js';
 import { block, type EdgeWiggle, type MapDef, type MapEdge, type MapLine, type MapRoad, type Obstacle, type Relief } from './map-def.js';
 
@@ -196,6 +197,108 @@ const CREW_ROUTE: readonly RouteLeg[] = [
   { x: AMBUSH_SP.x, z: AMBUSH_SP.z - 20, kmh: 25, halt: 5 },
 ];
 
+/** Whether a random obstacle may stay here (the map's `keep`). */
+function keepsClear(o: Obstacle): boolean {
+  return (
+    roadOffset(AMBUSH_ROADS, o.x, o.z) > CORRIDOR_HALF + 4 + o.r &&
+    outsideRect(KILLING_GROUND, o.x, o.z, null) > o.r + 8 &&
+    linesOffset(MARCH_LINES, o.x, o.z, null) > o.r + 12 &&
+    Math.hypot(o.x - (FARM_X - 40), o.z - ROAD_Z) > o.r + 60 &&
+    Math.hypot(o.x - AMBUSH_SP.x, o.z - AMBUSH_SP.z) > o.r + 75
+  );
+}
+
+/**
+ * The ambush ground's scenery (F6.6, docs/scenery.md): Normandy at
+ * midsummer noon. Ripe wheat and barley over the field before the wall
+ * (driven over; it hides nothing, so the crew still sees the road), a row
+ * of poplars along the road's north side, as a French road has (far
+ * enough off it, 24 m, to leave the column its passing room), and
+ * hedged fields north of the road and south of the wall line, with
+ * orchards by the farm and a hamlet with its church north of the road, a
+ * backdrop to the column's way. No hedge or building between the road and
+ * the wall line, east or west of the field, so the column comes into the
+ * crew's sight where it always did; trees there hide nothing.
+ */
+const AMBUSH_SCENERY: MapScenery = (() => {
+  const inside = HALF - AMBUSH_EDGE.barrier - 40;
+  /** The band between the road and the wall line, the whole map across: nothing there hides the column. */
+  const band = (z: number) => z > ROAD_Z - 12 && z < SPOT.z + 40;
+  const fields = patchwork(
+    { west: -inside, east: inside, north: -inside, south: inside },
+    130,
+    0.3,
+    [
+      ['wheat', 4],
+      ['pasture', 4],
+      ['barley', 2],
+      ['hay', 2],
+      ['beet', 1],
+    ],
+    0.75,
+    51,
+    () => false,
+    36,
+  );
+  // Over the killing ground itself: one wheat field and one of barley, split at the wall line's middle.
+  const ground = [
+    {
+      crop: 'wheat' as const,
+      outline: [
+        [-416, ROAD_Z + 16],
+        [0, ROAD_Z + 16],
+        [0, SPOT.z - 16],
+        [-416, SPOT.z - 16],
+      ] as const,
+    },
+    {
+      crop: 'barley' as const,
+      outline: [
+        [0, ROAD_Z + 16],
+        [416, ROAD_Z + 16],
+        [416, SPOT.z - 16],
+        [0, SPOT.z - 16],
+      ] as const,
+    },
+  ];
+  return {
+    palette: NORMANDY,
+    fields: [...ground, ...fields.fields],
+    hedges: fields.hedges.filter((h) => h.points.every(([, z]) => !band(z))),
+    trees: [
+      treeLine('poplar', [-560, ROAD_Z - 24], [-420, ROAD_Z - 24], 14, 51),
+      treeLine('poplar', [-300, ROAD_Z - 24], [560, ROAD_Z - 24], 14, 52),
+      orchard('apple', FARM_X + 70, ROAD_Z - 70, 6, 5, 8, 0, 53),
+      orchard('apple', FARM_X - 80, ROAD_Z - 90, 5, 4, 8, 0.1, 54),
+      stand('oak', SPUR.at, (SPUR.from + SPUR.to) / 2, 40, 4, 14, 55),
+      stand('oak', -300, 200, 80, 4, 30, 56),
+      stand('oak', 320, 260, 80, 4, 30, 57),
+      stand('willow', 420, -150, 30, 3, 10, 58),
+    ],
+    buildings: [
+      { style: 'church', x: 120, z: ROAD_Z - 120, yaw: Math.PI / 2 },
+      { style: 'cottage', x: 80, z: ROAD_Z - 90, yaw: 0 },
+      { style: 'cottage', x: 160, z: ROAD_Z - 88, yaw: 0.05 },
+      { style: 'cottage', x: 186, z: ROAD_Z - 140, yaw: 1.6 },
+      { style: 'barn', x: 60, z: ROAD_Z - 150, yaw: 1.5 },
+    ],
+    clear: [],
+    // Trees may stand nearer the road than a random rock may (a row along it, leaving the column 14 m of passing room); hedges and buildings keep the map's own rules, and out of the band between the road and the wall line.
+    stands: (o) => {
+      if (pastEdgeLine(HALF, AMBUSH_EDGE.barrier, AMBUSH_WIGGLE, o.x, o.z, WOODS_CLEAR + o.r)) return false;
+      if (o.kind === 'tree') {
+        return (
+          roadOffset(AMBUSH_ROADS, o.x, o.z) > 14 + o.r &&
+          outsideRect(KILLING_GROUND, o.x, o.z, null) > o.r + 8 &&
+          linesOffset(MARCH_LINES, o.x, o.z, null) > o.r + 12 &&
+          Math.hypot(o.x - AMBUSH_SP.x, o.z - AMBUSH_SP.z) > o.r + 75
+        );
+      }
+      return keepsClear(o) && !band(o.z);
+    },
+  };
+})();
+
 export const AMBUSH_GROUND: MapDef = {
   id: 'ambush',
   name: 'Ambush ground',
@@ -203,7 +306,7 @@ export const AMBUSH_GROUND: MapDef = {
   repeats: false,
   edge: AMBUSH_EDGE,
   start: AMBUSH_SP,
-  look: SUMMER_DAY,
+  look: HIGH_SUMMER,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -224,12 +327,7 @@ export const AMBUSH_GROUND: MapDef = {
     // Random ones keep inside the woods' winding line.
     placeable: (o) => !pastEdgeLine(HALF, AMBUSH_EDGE.barrier, AMBUSH_WIGGLE, o.x, o.z, WOODS_CLEAR + o.r),
     // Taken out afterwards: any on the roads' corridors, the field before the wall, the march's way, by the farm or SP.
-    keep: (o) =>
-      roadOffset(AMBUSH_ROADS, o.x, o.z) > CORRIDOR_HALF + 4 + o.r &&
-      outsideRect(KILLING_GROUND, o.x, o.z, null) > o.r + 8 &&
-      linesOffset(MARCH_LINES, o.x, o.z, null) > o.r + 12 &&
-      Math.hypot(o.x - (FARM_X - 40), o.z - ROAD_Z) > o.r + 60 &&
-      Math.hypot(o.x - AMBUSH_SP.x, o.z - AMBUSH_SP.z) > o.r + 75,
+    keep: keepsClear,
     fixed: [AMBUSH_WALL, ...FIELD_WALLS, ...FARM, ...windingEdgeLine(AMBUSH_SIZE, AMBUSH_EDGE.barrier, AMBUSH_WIGGLE)],
   },
   // As thick as the training area's: 160 an 800 m tile.
@@ -244,5 +342,6 @@ export const AMBUSH_GROUND: MapDef = {
     gridOrigin: { x: -600, z: 600 },
     navPlaces: NAV_PLACES,
   },
+  scenery: AMBUSH_SCENERY,
   crewRoute: CREW_ROUTE,
 };
