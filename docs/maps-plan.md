@@ -177,6 +177,8 @@ The variety John asked for: each map's own look (grass and earth colours, sky, f
 
 Free of the range, the course can grow: firing lanes at 3 o'clock, a longer loop, terrain chosen for the driving challenge. Only once John has played the moved course and says what he wants.
 
+Built (2026-12-21) after John picked layout A of three, one country loop: [biathlon-ground.md](biathlon-ground.md).
+
 ## Avoiding clashes
 
 **Numbers.** No new PacketType or HoldKind. New events: `map`, `map-ready`, `map-ask` (F5.13). Mode events gain nothing; the generation is checked in one place.

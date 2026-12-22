@@ -16,12 +16,12 @@ What it shows:
 
 ## The biathlon ground
 
-![Top-down map of the biathlon ground: a 1.6 km square with woods round its edge, the biathlon course in the middle with its firing boxes, the firing lanes running north-east to the boards, and scattered obstacles](images/world-map-biathlon.png)
+![Top-down map of the biathlon ground: a 1.6 km square with woods round its edge, the biathlon course's loop north of a stadium straight with its firing boxes, the firing lanes running south to the boards, a winding brook to the west, and scattered obstacles](images/world-map-biathlon.png)
 
-**The biathlon ground is finite**: a 1.6 km square (dashed) with woods round its edge; the tank stops at the solid line inside them. The course and its lanes stand where they stood on the training area, unchanged, so the race, its medal times and the crewmate's runs hold.
+**The biathlon ground is finite**: a 1.6 km square (dashed) with woods round its edge; the tank stops at the solid line inside them. Since F5.18 the course is laid out for this ground ([biathlon-ground.md](biathlon-ground.md)): one country loop north of a stadium straight, the lanes running south from it.
 
-- **The biathlon course** ([biathlon-course.md](biathlon-course.md), [biathlon-driving.md](biathlon-driving.md)): the loop driven anticlockwise, with the finish line, gates, slalom, hill, bridge, mud and bypass, ford, and the penalty loop by the firing boxes on the east side. Small squares are its road signs ([biathlon-signs.md](biathlon-signs.md)).
-- **The firing lanes** ([biathlon-race.md](biathlon-race.md#lanes-at-1-oclock)): from each firing box to the right front at about 1 o'clock, flat and kept clear of obstacles, with the stretch where a race stands that line's boards and the boards where they stand before any race (400 and 500 m). The dashed line is the line of fire out to 700 m, where a shell over the boards goes.
+- **The biathlon course** ([biathlon-course.md](biathlon-course.md), [biathlon-driving.md](biathlon-driving.md)): the loop driven anticlockwise: from the stadium straight on the south side (mud and bypass, firing boxes, penalty loop, finish) up Long Hill on the east side, west through the woods lane and the slalom, and south over the ford and the bridge. The brook winds away west from the ford, a copse on its bank; the long walls from the mud stop a tank cutting round it. Small squares are its road signs ([biathlon-signs.md](biathlon-signs.md)).
+- **The firing lanes** ([biathlon-race.md](biathlon-race.md#lanes-at-1-oclock), [biathlon-ground.md](biathlon-ground.md)): from each firing box to the right at 3 o'clock, south, flat and kept clear of obstacles, with the stretch where a race stands that line's boards and the boards where they stand before any race (400 and 500 m). The dashed line is the line of fire out to 700 m, where a shell over the boards goes.
 - **No range and no enemies**: only the course, the rolling ground and its scattered rocks, walls and houses.
 
 ## The hill ridge

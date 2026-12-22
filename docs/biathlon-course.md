@@ -2,6 +2,8 @@
 
 A tank biathlon course on the range tile, east of the range's targets: an 808 m loop of gravel track marked with flagged gates, two firing boxes on its home straight, each with three boards of its own down a firing lane behind it, and a 153 m penalty loop beside them. The host follows the tank round it and counts laps; a lap that misses a gate doesn't count. This is the course only: the timed race (3 laps, shooting at each line, a penalty loop per board left standing, medal times) is F5.3b ([phase-2-plan.md](phase-2-plan.md)), which builds on it.
 
+**Laid out afresh (F5.18, 2026-12-21).** On its own ground the course is now one country loop of 1,244 m north of a stadium straight driven east, the boards at 3 o'clock down lanes to the south, a 10-gate lap and new medal times (gold 17:00, silver 18:00, bronze 20:15). The layout and its numbers are in [biathlon-ground.md](biathlon-ground.md); the numbers below are the old loop's where they differ, kept as its history, and the rules are unchanged.
+
 Since the driving challenge (F5.3d, [biathlon-driving.md](biathlon-driving.md)) the loop is 817 m with tighter 20 m corners on its west side, 7 gates (one on the hill's crest, one just past the bridge), and the field is no longer flat: a hill, a ditch under a treadway bridge, mud with a bypass, a ford and a slalom.
 
 The numbers and the lap rules live in [`src/sim/course.ts`](../src/sim/course.ts); the track, gates, boxes and boards are drawn into the ground's model by [`src/scene-assets/course.scene-asset.ts`](../src/scene-assets/course.scene-asset.ts); [`src/systems/course-system.ts`](../src/systems/course-system.ts) keeps and shares the crew's progress and shows its notes.
@@ -71,6 +73,6 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated.
 3. Cut inside a gate on purpose: a sign says it was missed and the lap won't count. Finish the lap: "Lap not counted".
 4. Drive a clean lap: at the finish, "Lap 2 in m:ss.s". Open the menu: the Biathlon row shows the lap, gates and best lap.
 5. On the home straight, drive into box 1 (one blue band on its posts) and stop: "Halted in firing box 1". Then go round the penalty loop beside the boxes: "Penalty loop 1".
-6. Menu → **Line 1**: you are the gunner, halted in box 1. Traverse right to about 1 o'clock: the three boards (400 m before any race) read as white squares with black discs. Fire at one: a hit says "Hit: the line 1 … board". Repeat with **Line 2** (500 m, two blue blocks).
+6. Menu → **Line 1**: you are the gunner, halted in box 1. Traverse right to about 3 o'clock (1 o'clock before F5.18): the three boards (400 m before any race) read as white squares with black discs. Fire at one: a hit says "Hit: the line 1 … board". Repeat with **Line 2** (500 m, two blue blocks).
 7. With the crewmate (`?bot=1` on a PC page, you as gunner), Calls → **Course**: it drives two laps, halting in each box, and takes the penalty loop once.
 8. With the performance HUD on, drive past the course and the range: say whether the frame time stays as before.
