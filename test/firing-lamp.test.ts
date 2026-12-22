@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EYE_CLEARANCE, GLACIS, HULL, SEATS, SIGHT_EYEPIECE, TURRET, VISION_SLIT } from '../src/sim/cabin.js';
-import { createDriveWish, BotDriver } from '../src/sim/crew-bot.js';
+import { createDriveWish, BotDriver, GunLaidWatch, STEADY_AFTER, STEADY_DRIFT } from '../src/sim/crew-bot.js';
 import {
   FiringLamp,
   FIRING_LAMP,
@@ -223,5 +223,70 @@ describe('practice crewmate: holding steady for the gun (F2.5)', () => {
     for (let t = 0; t < 2.1; t += DT) bot.update(DT, tank, wish, false);
     expect(bot.halting).toBe(0);
     expect(bot.leg).toBe(1);
+  });
+});
+
+describe('the crewmate driver holds steady only once the gun is laid (John 2026-12-22)', () => {
+  const DEG = Math.PI / 180;
+
+  it('drives on while the gunner turns the turret, grip in hand and the gun loaded', () => {
+    const watch = new GunLaidWatch();
+    let yaw = 0;
+    // Turning at the power traverse's idle 6°/s for 5 s, the lamp lit all the while.
+    for (let t = 0; t < 5; t += DT) {
+      yaw += 6 * DEG * DT;
+      expect(watch.update(DT, true, yaw)).toBe(false);
+    }
+  });
+
+  it('holds once the turret has stood still STEADY_AFTER with the lamp lit, and through fine laying', () => {
+    const watch = new GunLaidWatch();
+    let t = 0;
+    for (; t < STEADY_AFTER - 0.1; t += DT) expect(watch.update(DT, true, 0.3)).toBe(false);
+    for (; t < STEADY_AFTER + 0.1; t += DT) watch.update(DT, true, 0.3);
+    expect(watch.holding).toBe(true);
+    // A small correction keeps it holding.
+    expect(watch.update(DT, true, 0.3 + STEADY_DRIFT * 0.8)).toBe(true);
+  });
+
+  it('drives on again when the gunner swings to a new target, and holds once the turret settles there', () => {
+    const watch = new GunLaidWatch();
+    for (let t = 0; t < 1.5; t += DT) watch.update(DT, true, 0);
+    expect(watch.holding).toBe(true);
+    let yaw = 0;
+    let released = -1;
+    for (let t = 0; t < 2; t += DT) {
+      yaw += 20 * DEG * DT;
+      if (!watch.update(DT, true, yaw) && released < 0) released = yaw;
+    }
+    expect(released).toBeGreaterThan(STEADY_DRIFT);
+    expect(released).toBeLessThan(STEADY_DRIFT + 1 * DEG);
+    for (let t = 0; t < STEADY_AFTER + 0.1; t += DT) watch.update(DT, true, yaw);
+    expect(watch.holding).toBe(true);
+  });
+
+  it('lets go the moment the lamp goes out (fired, or the hand off the grip)', () => {
+    const watch = new GunLaidWatch();
+    for (let t = 0; t < 1.5; t += DT) watch.update(DT, true, 0);
+    expect(watch.update(DT, false, 0)).toBe(false);
+    // Lit again: it waits for the turret to stand still again first.
+    expect(watch.update(DT, true, 0)).toBe(false);
+  });
+
+  it('with the bot driver: advancing, it carries on while the turret turns and halts once it is laid', () => {
+    const bot = new BotDriver();
+    const watch = new GunLaidWatch();
+    const tank = createTankDrive();
+    const wish = createDriveWish();
+    bot.call('advance', tank.heading);
+    let yaw = 0;
+    for (let t = 0; t < 3; t += DT) {
+      yaw += 10 * DEG * DT;
+      bot.update(DT, tank, wish, watch.update(DT, true, yaw));
+      expect(wish.left).toBeGreaterThan(0.2);
+    }
+    for (let t = 0; t < STEADY_AFTER + 0.1; t += DT) bot.update(DT, tank, wish, watch.update(DT, true, yaw));
+    expect(wish).toEqual({ left: 0, right: 0 });
+    expect(bot.describe()).toMatch(/holding steady/);
   });
 });

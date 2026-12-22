@@ -292,6 +292,8 @@ export class NavigatorSystem extends createSystem({}) {
     if (graph) {
       if (this.plannerFor !== graph) {
         this.planner = new RoadPlanner(graph, allyBlocked);
+        // Off the road where the spot is beside it, rather than on past it and back (docs/ai-driver-jobs.md).
+        this.planner.leaveEarly = true;
         this.plannerFor = graph;
       }
       (this.planner as RoadPlanner).plan(mx, mz, ex, ez, this.trip);
