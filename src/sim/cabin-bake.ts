@@ -73,6 +73,16 @@ export const BAKE = {
    */
   edge: 0.22,
   /**
+   * A face whose middle is outside the cabin is still split if it lies in
+   * one plane with a split neighbour and the edge they share reaches into
+   * the cabin: left whole, the cuts' corners along that edge would leave
+   * T-junctions there, a dotted line of sky specks (John's 2026-12-22 note:
+   * the roof's long faces fanning out from the driver's hatch to the
+   * sponsons, up and left of the hatch). Edges are looked at every this
+   * far, m.
+   */
+  touchStep: 0.02,
+  /**
    * A point at least this share of whose rays start inside something (they
    * hit a face from behind) is buried: under a fitting standing on the
    * wall. It can't be seen, but its darkness would bleed out along the faces
@@ -249,6 +259,86 @@ export function subdivide(soup: TriangleSoup, split: (corners: Corners) => boole
       return { name: a.name, itemSize: a.itemSize, array };
     }),
   };
+}
+
+/**
+ * Which of `soup`'s faces to split, in order (for `subdivide`): those whose
+ * middle `inside` takes in, then, again and again, any face in one plane
+ * with a picked face whose shared edge `inside` takes in somewhere (looked
+ * for every BAKE.touchStep along it), so no T-junction is left inside.
+ * `inside` is given points in the soup's own space.
+ */
+export function pickFaces(soup: TriangleSoup, inside: (x: number, y: number, z: number) => boolean): boolean[] {
+  const p = soup.attributes.find((a) => a.name === 'position')!.array;
+  const faces = p.length / 9;
+  const picked: boolean[] = [];
+  const normal = new Float64Array(faces * 3);
+  for (let f = 0; f < faces; f++) {
+    const i = f * 9;
+    picked.push(inside((p[i] + p[i + 3] + p[i + 6]) / 3, (p[i + 1] + p[i + 4] + p[i + 7]) / 3, (p[i + 2] + p[i + 5] + p[i + 8]) / 3));
+    const ux = p[i + 3] - p[i];
+    const uy = p[i + 4] - p[i + 1];
+    const uz = p[i + 5] - p[i + 2];
+    const vx = p[i + 6] - p[i];
+    const vy = p[i + 7] - p[i + 1];
+    const vz = p[i + 8] - p[i + 2];
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    normal[f * 3] = nx / l;
+    normal[f * 3 + 1] = ny / l;
+    normal[f * 3 + 2] = nz / l;
+  }
+  // The faces round each edge, by its two corners (either way round).
+  const corner = (v: number) => `${p[v]},${p[v + 1]},${p[v + 2]}`;
+  const edgeKey = (a: number, b: number) => {
+    const ka = corner(a);
+    const kb = corner(b);
+    return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+  };
+  const round = new Map<string, number[]>();
+  for (let f = 0; f < faces; f++) {
+    for (let k = 0; k < 3; k++) {
+      const key = edgeKey(f * 9 + k * 3, f * 9 + ((k + 1) % 3) * 3);
+      let list = round.get(key);
+      if (!list) round.set(key, (list = []));
+      list.push(f);
+    }
+  }
+  const reaches = (a: number, b: number): boolean => {
+    const n = Math.max(1, Math.ceil(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]) / BAKE.touchStep));
+    for (let s = 0; s <= n; s++) {
+      const t = s / n;
+      if (inside(p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t, p[a + 2] + (p[b + 2] - p[a + 2]) * t)) return true;
+    }
+    return false;
+  };
+  const queue: number[] = [];
+  for (let f = 0; f < faces; f++) if (picked[f]) queue.push(f);
+  while (queue.length > 0) {
+    const f = queue.pop()!;
+    for (let k = 0; k < 3; k++) {
+      const a = f * 9 + k * 3;
+      const b = f * 9 + ((k + 1) % 3) * 3;
+      const others = round.get(edgeKey(a, b))!;
+      let checked = false;
+      let reachesIn = false;
+      for (const g of others) {
+        if (picked[g]) continue;
+        const facing = normal[f * 3] * normal[g * 3] + normal[f * 3 + 1] * normal[g * 3 + 1] + normal[f * 3 + 2] * normal[g * 3 + 2];
+        if (facing < 0.99) continue;
+        if (!checked) {
+          reachesIn = reaches(a, b);
+          checked = true;
+        }
+        if (!reachesIn) break;
+        picked[g] = true;
+        queue.push(g);
+      }
+    }
+  }
+  return picked;
 }
 
 /** Records split answers as bits, in the order they were asked. */
