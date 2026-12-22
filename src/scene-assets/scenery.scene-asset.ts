@@ -1,4 +1,12 @@
-import { BufferAttribute, BufferGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, IcosahedronGeometry } from '@iwsdk/core';
+import {
+  BufferAttribute,
+  BufferGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  DodecahedronGeometry,
+  IcosahedronGeometry,
+  type Vector3,
+} from '@iwsdk/core';
 import { BUILDING_PARTS, type GroundPalette, type HedgeRun, type SceneryBuilding, type TreeStyle } from '../sim/scenery.js';
 import { groundHeight } from '../sim/terrain.js';
 import { jitter, type Part, rng, shade } from './lowpoly.js';
@@ -91,16 +99,18 @@ const HEDGE_TOP = 0.75;
  */
 export function hedgeParts(run: HedgeRun, palette: GroundPalette): Part[] {
   const random = rng(run.seed * 7919 + 13);
-  const m = new Mesher();
-  // Samples along the run: each corner, and every HEDGE_STEP between.
+  // Samples along the run: each corner, and every HEDGE_STEP between; `first[k]` is the sample its point k is.
   const samples: [number, number][] = [];
+  const first: number[] = [0];
   for (let k = 1; k < run.points.length; k++) {
     const [ax, az] = run.points[k - 1];
     const [bx, bz] = run.points[k];
     const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / HEDGE_STEP));
     for (let i = k === 1 ? 0 : 1; i <= n; i++) samples.push([ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n]);
+    first.push(samples.length - 1);
   }
-  const rows: [number, number, number, number, number][] = [];
+  // Each sample's cross-section: foot, side, ridge, side, foot.
+  const rows: (readonly [number, number, number])[][] = [];
   for (let i = 0; i < samples.length; i++) {
     const [x, z] = samples[i];
     const [px, pz] = samples[Math.max(0, i - 1)];
@@ -115,39 +125,51 @@ export function hedgeParts(run: HedgeRun, palette: GroundPalette): Part[] {
     const bulge = HEDGE_TOP * (0.85 + random() * 0.4);
     const ridge = top + 0.25 + random() * 0.35;
     rows.push([
-      m.vertex(x + lx * HEDGE_FOOT, g - 0.3, z + lz * HEDGE_FOOT),
-      m.vertex(x + lx * bulge, top, z + lz * bulge),
-      m.vertex(x + (random() - 0.5) * 0.4, ridge, z + (random() - 0.5) * 0.4),
-      m.vertex(x - lx * bulge, top, z - lz * bulge),
-      m.vertex(x - lx * HEDGE_FOOT, g - 0.3, z - lz * HEDGE_FOOT),
+      [x + lx * HEDGE_FOOT, g - 0.3, z + lz * HEDGE_FOOT],
+      [x + lx * bulge, top, z + lz * bulge],
+      [x + (random() - 0.5) * 0.4, ridge, z + (random() - 0.5) * 0.4],
+      [x - lx * bulge, top, z - lz * bulge],
+      [x - lx * HEDGE_FOOT, g - 0.3, z - lz * HEDGE_FOOT],
     ]);
   }
-  for (let i = 1; i < rows.length; i++) {
-    const a = rows[i - 1];
-    const b = rows[i];
-    const [x0, z0] = samples[i - 1];
-    const [x1, z1] = samples[i];
-    const tl = Math.hypot(x1 - x0, z1 - z0) || 1;
-    const lx = -(z1 - z0) / tl;
-    const lz = (x1 - x0) / tl;
-    m.quad(a[0], b[0], b[1], a[1], lx, 0.2, lz);
-    m.quad(a[1], b[1], b[2], a[2], lx * 0.6, 1, lz * 0.6);
-    m.quad(a[2], b[2], b[3], a[3], -lx * 0.6, 1, -lz * 0.6);
-    m.quad(a[3], b[3], b[4], a[4], -lx, 0.2, -lz);
-  }
-  // The two ends, closed.
-  for (const [r, from, to] of [
-    [rows[0], samples[1], samples[0]],
-    [rows[rows.length - 1], samples[samples.length - 2], samples[samples.length - 1]],
-  ] as const) {
-    const ox = to[0] - from[0];
-    const oz = to[1] - from[1];
-    m.tri(r[0], r[1], r[2], ox, 0, oz);
-    m.tri(r[0], r[2], r[4], ox, 0, oz);
-    m.tri(r[2], r[3], r[4], ox, 0, oz);
-  }
   const leaves = palette.hedge;
-  const parts: Part[] = [{ geometry: m.geometry(), color: (_, c) => shade(leaves, 0.78 + 0.32 * hash(c.x, c.y, c.z)) }];
+  const color = (_: number, c: Vector3) => shade(leaves, 0.78 + 0.32 * hash(c.x, c.y, c.z));
+  // A plain hedge (docs/hedge-gaps.md) is drawn a piece at a time, each closed at both ends and tagged with its piece, so a
+  // gap pushed through one can be drawn by flattening its vertices; one inside another's end is hidden in it till then.
+  const spans: [from: number, to: number, piece: number | undefined][] = run.pieces
+    ? run.pieces.map((piece, k) => [first[k], first[k + 1], piece])
+    : [[0, samples.length - 1, undefined]];
+  const parts: Part[] = [];
+  for (const [from, to, piece] of spans) {
+    const m = new Mesher();
+    const at: number[][] = [];
+    for (let i = from; i <= to; i++) at.push(rows[i].map(([x, y, z]) => m.vertex(x, y, z)));
+    for (let i = from + 1; i <= to; i++) {
+      const a = at[i - 1 - from];
+      const b = at[i - from];
+      const [x0, z0] = samples[i - 1];
+      const [x1, z1] = samples[i];
+      const tl = Math.hypot(x1 - x0, z1 - z0) || 1;
+      const lx = -(z1 - z0) / tl;
+      const lz = (x1 - x0) / tl;
+      m.quad(a[0], b[0], b[1], a[1], lx, 0.2, lz);
+      m.quad(a[1], b[1], b[2], a[2], lx * 0.6, 1, lz * 0.6);
+      m.quad(a[2], b[2], b[3], a[3], -lx * 0.6, 1, -lz * 0.6);
+      m.quad(a[3], b[3], b[4], a[4], -lx, 0.2, -lz);
+    }
+    // The two ends, closed.
+    for (const [r, away, end] of [
+      [at[0], samples[from + 1], samples[from]],
+      [at[at.length - 1], samples[to - 1], samples[to]],
+    ] as const) {
+      const ox = end[0] - away[0];
+      const oz = end[1] - away[1];
+      m.tri(r[0], r[1], r[2], ox, 0, oz);
+      m.tri(r[0], r[2], r[4], ox, 0, oz);
+      m.tri(r[2], r[3], r[4], ox, 0, oz);
+    }
+    parts.push({ geometry: m.geometry(), color, ...(piece === undefined ? {} : { tag: piece }) });
+  }
   // Hedgerow trees, standing out of it.
   if (run.trees > 0) {
     const total = samples.length;

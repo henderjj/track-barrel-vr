@@ -300,6 +300,8 @@ const BIATHLON_SCENERY: MapScenery = (() => {
     palette: NORTHERN_AUTUMN,
     fields: fields.fields,
     hedges: fields.hedges.map((h) => ({ ...h, height: 1.8 })),
+    // Low field hedges a tank pushes through (docs/hedge-gaps.md).
+    plainHedges: true,
     trees: [
       stand('birch', 260, -120, 60, 12, 9, 61),
       stand('birch', -420, 140, 70, 14, 9, 62),

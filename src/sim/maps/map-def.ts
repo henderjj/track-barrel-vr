@@ -60,6 +60,13 @@ export interface Obstacle {
   hz: number;
   yaw: number;
   height: number;
+  /**
+   * A plain field hedge's piece (docs/hedge-gaps.md): a tank pushes
+   * through it slowly, in a low gear at walking pace, and leaves a gap; it
+   * stops a faster one like a wall. Left out, it stops every tank (a
+   * Normandy bocage bank, or anything that isn't a hedge).
+   */
+  soft?: boolean;
 }
 
 export function rock(x: number, z: number, r: number): Obstacle {

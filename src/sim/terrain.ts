@@ -192,8 +192,14 @@ function placeObstacles(map: MapDef): Obstacle[] {
   return [...own, ...SCENERY.obstacles];
 }
 
-/** The active map's obstacles: see placeObstacles. Lookups near a point go through src/sim/obstacle-grid.ts. */
+/**
+ * The active map's obstacles: see placeObstacles, less any plain hedge's
+ * pieces a tank has pushed through (leaveOut). Lookups near a point go
+ * through src/sim/obstacle-grid.ts.
+ */
 export let OBSTACLES: readonly Obstacle[] = [];
+/** Every obstacle placeObstacles placed for the active map, the gaps' pieces too. */
+let PLACED: readonly Obstacle[] = [];
 /** Where the active map's scenery stands (F6.6, src/sim/scenery.ts): its obstacles (the last of OBSTACLES) and what the model draws. */
 export let SCENERY: SceneryLayout = { obstacles: [], hedges: [], trees: [], buildings: [] };
 
@@ -212,7 +218,26 @@ function build(map: MapDef): void {
   cacheHalf = Math.ceil(((map.repeats ? 2.5 : 0.75) * map.size) / map.ground.cell);
   cacheSide = 2 * cacheHalf + 1;
   cache = new Float64Array(cacheSide * cacheSide).fill(NaN);
-  OBSTACLES = placeObstacles(map);
+  OBSTACLES = PLACED = placeObstacles(map);
+}
+
+/**
+ * The active map's obstacles less the scenery's pieces `gone` (indices in
+ * SCENERY.obstacles): gaps tanks pushed through plain hedges
+ * (docs/hedge-gaps.md, src/sim/hedge-gaps.ts). A new list, so the
+ * obstacle grid indexes it afresh; a map change puts them all back.
+ */
+export function leaveOut(gone: ReadonlySet<number>): void {
+  if (gone.size === 0) {
+    OBSTACLES = PLACED;
+    return;
+  }
+  const dropped = new Set<Obstacle>();
+  for (const i of gone) {
+    const o = SCENERY.obstacles[i];
+    if (o) dropped.add(o);
+  }
+  OBSTACLES = PLACED.filter((o) => !dropped.has(o));
 }
 
 build(activeMap());

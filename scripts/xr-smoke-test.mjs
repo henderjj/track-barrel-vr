@@ -7186,6 +7186,8 @@ async function partFour() {
   await toMap('biathlon');
   await theDrivingChallenge();
   await toMap('training');
+  // 6x'. Plain hedges a tank pushes through (docs/hedge-gaps.md).
+  await thePlainHedges();
 
   // 6zf. The map case (F2.10).
   await theMapCase();
@@ -8180,6 +8182,90 @@ async function theCombatScenario() {
   check('Battle → Stop takes the enemy away', !stopped.on && combat().phase === 'off', `on ${stopped.on}, phase ${combat().phase}`);
   await menuButtonPress();
   evalInApp('(window.__damage.repair(), window.__drive.place(0, 0, 0), true)');
+}
+
+/**
+ * 6x'. Plain hedges (docs/hedge-gaps.md): Practice → Tank → Push a hedge
+ *      parks the tank short of a plain hedge on the training area, square
+ *      to it, the engine running. Driven at it flat out with the automatic
+ *      box, it goes in at walking pace in a low gear and through, and the
+ *      piece its middle went through breaks: gone from the obstacles and
+ *      drawn flattened (screenshot from the driver's seat backing away).
+ *      Mended, it stands again.
+ */
+async function thePlainHedges() {
+  const hedges = () => evalInApp('window.__hedges.state()');
+  const tank = () => evalInApp('window.__drive.state()');
+  const before = hedges();
+  const spot = evalInApp('window.__hedges.spot()');
+  check(
+    'The training area has plain hedges, none broken, and a Practice spot short of one',
+    before.plain && before.pieces > 10 && before.gaps.length === 0 && spot != null,
+    `${before.pieces} pieces, gaps ${JSON.stringify(before.gaps)}, spot ${JSON.stringify(spot)}`,
+  );
+  await menuButtonPress();
+  await menuClick('menu-hedge');
+  const parked = await waitFor(
+    'the tank parked short of a plain hedge',
+    () => {
+      const t = tank();
+      return Math.hypot(t.x - spot.x, t.z - spot.z) < 0.5 && t.running && t;
+    },
+    20000,
+    300,
+  ).catch(() => tank());
+  check(
+    'Practice → Push a hedge parks the tank short of a plain hedge, square to it, the engine running',
+    Math.hypot(parked.x - spot.x, parked.z - spot.z) < 0.5 && Math.abs(parked.heading - spot.heading) < 0.01 && parked.running,
+    `tank at (${parked.x.toFixed(1)}, ${parked.z.toFixed(1)}) heading ${parked.heading.toFixed(2)}, engine ${parked.running ? 'running' : 'off'}`,
+  );
+  evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
+  let fastestIn = 0;
+  let topGearIn = 0;
+  const gap = await waitFor(
+    'a gap pushed through the hedge',
+    () => {
+      const t = tank();
+      if (t.hedge > 0) {
+        fastestIn = Math.max(fastestIn, Math.abs(t.speed));
+        topGearIn = Math.max(topGearIn, t.gear === 6 ? 0 : t.gear);
+      }
+      const h = hedges();
+      return h.gaps.includes(spot.piece) && h.flattened > 0 && h;
+    },
+    60000,
+    200,
+  ).catch(() => hedges());
+  check(
+    'Driven at it flat out, the tank pushes in at walking pace and the piece its middle goes through breaks: out of the obstacles, drawn flattened',
+    gap.gaps.includes(spot.piece) &&
+      gap.obstacles === before.obstacles - gap.gaps.length &&
+      gap.flattened >= gap.gaps.length &&
+      fastestIn * 3.6 < 11,
+    `gaps ${JSON.stringify(gap.gaps)}, obstacles ${before.obstacles} → ${gap.obstacles}, ${gap.flattened} flattened; fastest in the hedge ${(fastestIn * 3.6).toFixed(1)} km/h, top gear ${topGearIn}`,
+  );
+  // Back out through the gap and look at it.
+  evalInApp('(window.__drive.set({ left: -1, right: -1 }), true)');
+  await sleep(4000);
+  evalInApp('(window.__drive.set({ left: 0, right: 0 }), true)');
+  await sleep(600);
+  iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hedge-gap.png'], {});
+  evalInApp('(window.__drive.set(null), window.__hedges.mend(), true)');
+  const mended = await waitFor(
+    'the hedge mended',
+    () => {
+      const h = hedges();
+      return h.gaps.length === 0 && h.flattened === 0 && h;
+    },
+    5000,
+    200,
+  ).catch(() => hedges());
+  check(
+    'Mended, the piece stands again: back in the obstacles and drawn as it was',
+    mended.gaps.length === 0 && mended.flattened === 0 && mended.obstacles === before.obstacles,
+    `gaps ${JSON.stringify(mended.gaps)}, ${mended.flattened} flattened, obstacles ${mended.obstacles}`,
+  );
+  evalInApp('(window.__drive.place(0, 0, 0), true)');
 }
 
 /**

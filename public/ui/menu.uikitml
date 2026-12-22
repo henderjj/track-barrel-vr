@@ -814,6 +814,7 @@
             <div class="label">Tank</div>
             <div class="choices">
               <Button id="menu-drive-reset" class="choice" size="sm" variant="secondary">Back to start</Button>
+              <Button id="menu-hedge" class="choice" size="sm" variant="secondary">Push a hedge</Button>
             </div>
           </div>
           <div class="setting">

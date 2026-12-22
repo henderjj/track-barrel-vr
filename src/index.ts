@@ -11,6 +11,7 @@ import { WeatherSystem } from './systems/weather-system.js';
 import { BodyHeightSystem } from './systems/body-height-system.js';
 import { CabinBakeSystem } from './systems/cabin-bake-system.js';
 import { CabinLightSystem } from './systems/cabin-light-system.js';
+import { HedgeGapSystem } from './systems/hedge-gap-system.js';
 import { HatchSystem } from './systems/hatch-system.js';
 import { CalloutCardSystem } from './systems/callout-card-system.js';
 import { CommanderVoiceSystem } from './systems/commander-voice-system.js';
@@ -158,6 +159,8 @@ void World.create(document.getElementById('scene-container') as HTMLDivElement, 
   world.registerSystem(FiringLampSystem);
   // The biathlon course (F5.3a): after DriveSystem has moved the tank, it follows it round the course's gates.
   world.registerSystem(CourseSystem);
+  // Gaps pushed through plain hedges (docs/hedge-gaps.md): after DriveSystem has moved the tank through one, and MapSystem has swapped any new ground in.
+  world.registerSystem(HedgeGapSystem);
   // The map-reading course (F2.12): after DriveSystem has moved the tank, it calls each checkpoint reached; before the crew board shows them (the map shows them next frame).
   world.registerSystem(NavCourseSystem);
   // The commander navigating (F2.13): hears touches on the map (MapCaseSystem, earlier in the frame) and gives the map course's headings from NavCourseSystem's run.

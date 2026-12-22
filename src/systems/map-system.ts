@@ -73,6 +73,17 @@ export function mapShown(): string {
   return (active?.sw.busy ? active.sw.target : null)?.id ?? activeMap().id;
 }
 
+/** The active map's ground chunks as drawn, or none while the ground drawn is still another map's (docs/hedge-gaps.md). */
+export function groundChunks(): Mesh[] {
+  return active?.chunksOf(activeMap().id) ?? [];
+}
+
+/** Goes up each time a map's ground is swapped in: its chunks are new meshes. */
+export function groundGeneration(): number {
+  return groundSwaps;
+}
+let groundSwaps = 0;
+
 /** Whether a switch is under way (the view black or fading): modes wait for it. */
 /** Host: whatever mode is on stops, as a map switch stops it (HQ's Leave to HQ, docs/game-menu.md). */
 export function stopModesNow(): void {
@@ -428,6 +439,11 @@ export class MapSystem extends createSystem({}) {
     return found ?? (this.ground?.name === 'Ground' ? this.ground : null);
   }
 
+  /** The ground's chunks if they are map `id`'s. */
+  chunksOf(id: string): Mesh[] {
+    return this.drawn === id ? this.groundMeshes() : [];
+  }
+
   private groundMeshes(): Mesh[] {
     const group = this.groundGroup();
     return group ? (group.children.filter((c) => c instanceof Mesh && c.name.startsWith('Ground ')) as Mesh[]) : [];
@@ -446,6 +462,7 @@ export class MapSystem extends createSystem({}) {
     // oxlint-disable-next-line unicorn/no-useless-spread
     for (const mesh of [...next.children]) group.add(mesh);
     group.userData.map = next.userData.map;
+    groundSwaps++;
   }
 
   /** The map's sky and the light it casts (the level root's DomeGradient and IBLGradient, with _needsUpdate: AGENTS.md). */

@@ -825,6 +825,47 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
 }
 
 /**
+ * Plain hedges (docs/hedge-gaps.md): the host decides the gaps. A piece the host breaks (as its tank pushing through
+ * one does) is a gap on the guest's page too, gone from its obstacles so it stops and hides nothing there either; the
+ * guest can't break one itself; mended, every piece stands on both pages again.
+ */
+async function hedgeChecks(host, guest, label) {
+  const state = (p) => p.page.evaluate(() => window.__hedges.state());
+  const [h0, g0] = await Promise.all([state(host), state(guest)]);
+  const piece = await host.page.evaluate(() => window.__hedges.spot()?.piece ?? -1);
+  const guestTried = await guest.page.evaluate((k) => window.__hedges.open(k), piece);
+  const opened = await host.page.evaluate((k) => window.__hedges.open(k), piece);
+  const seen = await waitFor(
+    "the gap on the guest's page",
+    async () => {
+      // Drawn flattened as on the host's page too (none drawn on a page without its ground).
+      const [h, g] = await Promise.all([state(host), state(guest)]);
+      return g.gaps.includes(piece) && g.obstacles === g0.obstacles - 1 && g.flattened === h.flattened ? g : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `A plain hedge piece the host breaks is a gap on the guest's page too, gone from its obstacles; the guest can't break one (${label})`,
+    h0.plain && g0.plain && h0.obstacles === g0.obstacles && piece >= 0 && !guestTried && opened && seen !== null,
+    `piece ${piece}, host ${JSON.stringify(await state(host))}, guest ${JSON.stringify(seen ?? (await state(guest)))}, guest tried ${guestTried}`,
+  );
+  await host.page.evaluate(() => window.__hedges.mend());
+  const mended = await waitFor(
+    'every hedge standing on both pages',
+    async () => {
+      const all = await Promise.all([state(host), state(guest)]);
+      return all.every((s, i) => s.gaps.length === 0 && s.flattened === 0 && s.obstacles === [h0, g0][i].obstacles) ? all : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `Mended, every plain hedge piece stands on both pages again (${label})`,
+    mended !== null,
+    JSON.stringify(mended ?? (await state(guest))),
+  );
+}
+
+/**
  * The tank drive (F1.4): the host runs the tank whichever seat it sits in.
  * The guest takes the driver's seat (the host agreeing to the swap) and drives with both tillers forwards;
  * the host's tank pulls away and the guest draws it moving smoothly close
@@ -4539,6 +4580,7 @@ async function main() {
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
       const quickLag =
         process.env.ONLY_SEATS === 'lag' ||
+        process.env.ONLY_HEDGES === 'lag' ||
         process.env.ONLY_DRIVE === 'lag' ||
         process.env.ONLY_TURRET === 'lag' ||
         process.env.ONLY_FIRING === 'lag' ||
@@ -4608,6 +4650,11 @@ async function main() {
       if (process.env.ONLY_SEATS) {
         // Quick loop for F1.1: just the seats.
         await seatChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
+      if (process.env.ONLY_HEDGES) {
+        // Quick loop for plain hedges' gaps (docs/hedge-gaps.md; ONLY_HEDGES=lag at about 150 ms RTT).
+        await hedgeChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_DRIVE) {
@@ -4837,6 +4884,7 @@ async function main() {
 
         await seatChecks(a, b, 'local network');
         await driveChecks(a, b, 'local network');
+        await hedgeChecks(a, b, 'local network');
         await turretChecks(a, b, 'local network');
         await firingChecks(a, b, 'local network');
       }
@@ -4972,6 +5020,7 @@ async function main() {
 
       await seatChecks(d, e, '150 ms RTT');
       await driveChecks(d, e, '150 ms RTT');
+      await hedgeChecks(d, e, '150 ms RTT');
       await turretChecks(d, e, '150 ms RTT');
       if (EXTRAS) {
         // The same code as on the clean link; at 150 ms nightly only.

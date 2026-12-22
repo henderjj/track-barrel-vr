@@ -256,6 +256,8 @@ const TRAINING_SCENERY: MapScenery = (() => {
       { style: 'cottage', x: 276, z: 156, yaw: 1.75 },
     ],
     clear,
+    // Chalk downland's field hedges: a tank pushes through them (docs/hedge-gaps.md).
+    plainHedges: true,
     // Solid scenery only in a band south of the cross road, behind the start: its copy a tile north stands past the Battle's ground.
     // And none within 150 m of the start, which stays as it was.
     stands: (o) => o.z > 60 && o.z < 200 && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.hypot(o.x, o.z) > 150 + o.r,

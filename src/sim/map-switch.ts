@@ -181,6 +181,7 @@ export const MAP_EVENTS: ReadonlySet<string> = new Set([
   'enemy-shot',
   'escort',
   'escort-ask',
+  'hedge-gaps',
   'hill',
   'hill-ask',
   'mark-seen',
