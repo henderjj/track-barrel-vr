@@ -18,6 +18,8 @@ interface CommanderDebug {
   context: () => string;
   /** Ask for a call as a note would. */
   say: (lines: string[]) => boolean;
+  /** How many training cues have been asked for (played if the voice's sound is running). */
+  cues: () => number;
   /** Forget what was said lately, so the next call isn't taken for a repeat. */
   reset: () => void;
   /** RMS of what the voice puts out now, 0 to 1 (a meter added on first use). */
@@ -26,6 +28,22 @@ interface CommanderDebug {
 
 /** The voice's level under the setting's 1, linear: its peaks about as loud as the tank's under the duck. */
 const LEVEL = 0.7;
+
+/** The cue a training step's tick sounds (docs/training.md): a step done, the lesson done, or something wrong. */
+export type TrainingCue = 'step' | 'lesson' | 'wrong';
+
+let cueSystem: CommanderVoiceSystem | null = null;
+
+/**
+ * A short chime for a training step (F4.5 polish, John 21 December 2026:
+ * "clear feedback on whether the actions are being performed correctly"):
+ * two rising notes for a step done, three for the lesson, one low note for
+ * something wrong. Played dry (not through the intercom) at the Commander
+ * setting's level, from this page only.
+ */
+export function playTrainingCue(cue: TrainingCue): void {
+  cueSystem?.cue(cue);
+}
 /** Its drive into the amplifier's clip is set for clips whose filtered peak is about this. */
 const FILTERED_PEAK = 0.5;
 /** Seconds of looped hiss and crackle. */
@@ -60,8 +78,12 @@ export class CommanderVoiceSystem extends createSystem({}) {
   private meter: AnalyserNode | null = null;
   private meterData: Float32Array<ArrayBuffer> | null = null;
 
+  /** Cues played (tests). */
+  private cues = 0;
+
   init(): void {
     const self = this;
+    cueSystem = this;
     (window as unknown as { __commander: CommanderDebug }).__commander = {
       said: () => commander.said.map((s) => s.lines),
       asked: () => commander.asked,
@@ -72,10 +94,12 @@ export class CommanderVoiceSystem extends createSystem({}) {
       say: (lines: string[]) => commander.ask(lines),
       reset: () => commander.clear(),
       outputLevel: () => self.outputLevel(),
+      cues: () => self.cues,
     };
     this.cleanupFuncs.push(() => {
       commander.clear();
       commanderSpeaking.now = false;
+      if (cueSystem === this) cueSystem = null;
     });
     if (settings.bot || typeof AudioContext === 'undefined') return;
     try {
@@ -273,6 +297,27 @@ export class CommanderVoiceSystem extends createSystem({}) {
       this.resume();
     }
     console.info(`[Commander] voice ${commanderHeard(settings) ? volumeText(settings.commander) : 'off'}`);
+  }
+
+  /** A training cue: soft sine notes with a quick attack and a bell's decay. */
+  cue(cue: TrainingCue): void {
+    this.cues++;
+    const ctx = this.ctx;
+    if (!ctx || !this.out || ctx.state !== 'running') return;
+    const notes = cue === 'wrong' ? [220] : cue === 'lesson' ? [660, 880, 1320] : [880, 1320];
+    const t0 = ctx.currentTime + 0.01;
+    notes.forEach((hz, i) => {
+      const at = t0 + i * 0.11;
+      const osc = new OscillatorNode(ctx, { type: cue === 'wrong' ? 'triangle' : 'sine', frequency: hz });
+      const gain = new GainNode(ctx, { gain: 0 });
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(cue === 'wrong' ? 0.18 : 0.22, at + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + (cue === 'wrong' ? 0.25 : 0.45));
+      osc.connect(gain);
+      gain.connect(this.out!);
+      osc.start(at);
+      osc.stop(at + 0.5);
+    });
   }
 
   private outputLevel(): number {

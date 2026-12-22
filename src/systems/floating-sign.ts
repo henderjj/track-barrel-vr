@@ -11,6 +11,22 @@ import { settings } from '../settings.js';
 export type SignKind = 'game' | 'setup';
 
 /**
+ * The signs that float even while a training lesson keeps the rest hidden
+ * (docs/training.md "Keeping it quiet"): taking a seat, the out-of-seat
+ * black, a map loading and calibration. A crew's pause is CrewStatusSystem's
+ * own and is never hidden.
+ */
+export const ALWAYS_SIGNS: ReadonlySet<string> = new Set(['Seat Sign', 'Out of Seat Sign', 'Map Sign', 'Calibration Sign']);
+
+/**
+ * While `on` (a training lesson, TrainingSystem sets it), only the signs in
+ * ALWAYS_SIGNS and `allow` (the lesson's own, by name) float: John (21
+ * December 2026) asked to remove distractions and messages that aren't
+ * relevant to the lesson's task.
+ */
+export const signQuiet: { on: boolean; allow: ReadonlySet<string> } = { on: false, allow: new Set() };
+
+/**
  * A canvas sign that floats in front of the player and follows their heading
  * slowly, so it stays readable without being stuck to their face. Drawn over
  * the scene so the scenery never hides it. The owner draws on `ctx` and calls
@@ -83,7 +99,9 @@ export class FloatingSign {
 
   /** Float it or not, as shown and as the Pop-ups setting allows. */
   private place(): void {
-    const floats = this.shown && (this.kind === 'setup' || settings.popups);
+    const name = this.mesh.name;
+    const quiet = signQuiet.on && !ALWAYS_SIGNS.has(name) && !signQuiet.allow.has(name);
+    const floats = this.shown && !quiet && (this.kind === 'setup' || settings.popups);
     if (floats !== this.mesh.visible) {
       this.mesh.visible = floats;
       this.placed = false;

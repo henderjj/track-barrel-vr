@@ -19,6 +19,8 @@ export const seating = {
   ai: false,
   /** Something on this page wants the other seat empty for now, the AI crewmate out of it: a training lesson (TrainingSystem). */
   aiOff: false,
+  /** A crew drill is on alone (TrainingSystem, F4.5d): the AI crewmate takes the other seat whatever the AI crewmate setting says. */
+  aiOn: false,
   /** HQ's pages are up and the crew isn't in the tank yet (StartScreenSystem sets it): the AI crewmate waits until MOUNT UP. */
   atHq: false,
   /** Someone sits in `crew`: a crewmate joined, or the AI crewmate (NetSystem sets it with `ai`). */

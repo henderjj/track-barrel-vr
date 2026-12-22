@@ -197,7 +197,7 @@ describe('HQ menu', () => {
   it('marks lessons done and the next one', () => {
     expect(lessonLabel('Gears', true, false)).toBe('Gears (done)');
     expect(lessonLabel('Gears', false, true)).toBe('Next: Gears');
-    expect(trainingLine(0, 14)).toBe('Driver, gunner and commander courses');
+    expect(trainingLine(0, 14)).toBe('Driver, gunner and commander courses, and crew drills');
     expect(trainingLine(3, 14)).toContain('3 of 14');
     expect(trainingLine(14, 14)).toBe('All 14 lessons done');
   });
