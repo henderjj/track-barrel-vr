@@ -48,7 +48,7 @@ import { tankState } from './drive-system.js';
 import { buzz } from './haptics.js';
 import { acquireMarkTexture, hullToHour, markLens, releaseMarkTexture } from './hull-direction-system.js';
 import { netLink } from './net-system.js';
-import { createLensMaterial, createScopeTarget, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
+import { createLensMaterial, createScopeTarget, drawWithFrame, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
 import { seating } from './seating.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
@@ -231,6 +231,7 @@ export class SightSystem extends createSystem({}) {
   private reticle!: CanvasTexture;
   private gpu: GpuTimer | null = null;
   private lastLog = 0;
+  private readonly drawSight = (): void => this.renderSight();
   private head = new Vector3();
   private headQuat = new Quaternion();
   private lensAt = new Vector3();
@@ -379,7 +380,8 @@ export class SightSystem extends createSystem({}) {
       console.info(`[Sight] ${open ? 'open' : 'closed'}`);
     }
     if (open) {
-      this.renderSight();
+      // Drawn as the frame's render begins, with every object's place already up to date.
+      drawWithFrame(this.world.scene, this.drawSight);
     }
   }
 

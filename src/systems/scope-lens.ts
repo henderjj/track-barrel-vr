@@ -1,6 +1,7 @@
 import {
   type Camera,
   LinearFilter,
+  type Material,
   Matrix4,
   type Mesh,
   type Object3D,
@@ -192,6 +193,97 @@ export class LensPlacer {
 }
 
 /**
+ * Lens pictures waiting to be drawn this frame. A lens's system asks with
+ * `drawWithFrame` in its update; the pictures are drawn at the start of the
+ * frame's own render, once three.js has brought every object's place up to
+ * date, so drawing them doesn't work the whole scene's matrices out again
+ * (a third of a picture's main-thread time before, 2026-12-22) and they show
+ * everything where this frame puts it.
+ */
+const waiting = new Set<() => void>();
+let hooked: Scene | null = null;
+let drawing = false;
+const drawOne = (draw: () => void): void => draw();
+
+/** Draw a lens picture (`draw` calls `renderScope`) at the start of this frame's render of `scene`. Pass the same function each frame. */
+export function drawWithFrame(scene: Scene, draw: () => void): void {
+  if (hooked !== scene) hookFrame(scene);
+  // Still waiting from the last update: no frame was drawn since (IWSDK's on-demand render mode, as the headless
+  // test runtime runs, updates the systems without drawing). Draw it now, as it was before, so the picture keeps up.
+  if (waiting.has(draw)) draw();
+  else waiting.add(draw);
+}
+
+function hookFrame(scene: Scene): void {
+  hooked = scene;
+  const before = scene.onBeforeRender;
+  scene.onBeforeRender = function (...args) {
+    before.apply(this, args);
+    // A lens picture is itself a render of the scene: it comes through here too and must not draw the others.
+    if (drawing || waiting.size === 0) return;
+    drawing = true;
+    // render() has just updated the scene's matrices (unless the app turned that off): the pictures needn't.
+    const update = scene.matrixWorldAutoUpdate;
+    scene.matrixWorldAutoUpdate = false;
+    try {
+      waiting.forEach(drawOne);
+    } finally {
+      waiting.clear();
+      scene.matrixWorldAutoUpdate = update;
+      drawing = false;
+    }
+  };
+}
+
+/**
+ * The lens pictures' own copies of the scene's materials. three.js keeps
+ * one compiled shader per material at a time, and a lens picture needs other
+ * ones than the headset's view (no multiview, no tone mapping, its own colour
+ * space), so drawing both with one material swapped every material's shader
+ * twice a frame, working out its settings and re-sending its uniforms each
+ * time: a third of a picture's main-thread time (2026-12-22). A copy is a
+ * Proxy: it reads everything from the material, so it always matches it, but
+ * three.js files it as a material of its own, with its own compiled shader
+ * that stays put.
+ */
+const twins = new WeakMap<Material, Material>();
+const handler: ProxyHandler<Material> = {};
+
+function twinOf(material: Material): Material {
+  let twin = twins.get(material);
+  if (twin === undefined) {
+    const made = new Proxy(material, handler);
+    twin = made;
+    twins.set(material, made);
+    // Disposing the material lets three.js free the copy's shader too: its dispose listeners are the material's.
+    const onDispose = (event: { target: unknown }): void => {
+      if (event.target !== material) return;
+      material.removeEventListener('dispose', onDispose);
+      twins.delete(material);
+      made.dispatchEvent({ type: 'dispose' });
+    };
+    material.addEventListener('dispose', onDispose);
+  }
+  return twin;
+}
+
+/** The renderer's own draw call, and the same with each material's copy, swapped in while a lens picture draws. */
+type DrawDirect = WebGLRenderer['renderBufferDirect'];
+const directs = new WeakMap<WebGLRenderer, { own: DrawDirect; twin: DrawDirect }>();
+
+function directsOf(renderer: WebGLRenderer): { own: DrawDirect; twin: DrawDirect } {
+  let d = directs.get(renderer);
+  if (d === undefined) {
+    const own = renderer.renderBufferDirect;
+    const twin: DrawDirect = (camera, scene, geometry, material, object, group) =>
+      own.call(renderer, camera, scene, geometry, twinOf(material), object, group);
+    d = { own, twin };
+    directs.set(renderer, d);
+  }
+  return d;
+}
+
+/**
  * Render `camera`'s view of `scene` into `target`, with `hidden` left out
  * (the lens itself, and whatever the camera sits inside), and put the
  * renderer back as it was. Returns the render call's main-thread time, ms.
@@ -210,9 +302,15 @@ export function renderScope(
   renderer.xr.enabled = false;
   for (const o of hidden) if (o) o.visible = false;
   renderer.setRenderTarget(target);
+  const direct = directsOf(renderer);
+  renderer.renderBufferDirect = direct.twin;
   const start = performance.now();
   gpu?.begin();
-  renderer.render(scene, camera);
+  try {
+    renderer.render(scene, camera);
+  } finally {
+    renderer.renderBufferDirect = direct.own;
+  }
   gpu?.end();
   const cpu = performance.now() - start;
   renderer.setRenderTarget(previous);
