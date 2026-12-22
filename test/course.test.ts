@@ -22,11 +22,12 @@ import {
 } from '../src/sim/ballistics.js';
 import {
   ALL_GATES,
-  BOX_Z,
+  BOX_X,
   BRIDGE,
   BRIDGE_GATE,
   BRIDGE_SPAN,
   BYPASS,
+  BYPASS_PATH,
   SLALOM_GATES,
   southSideAt,
   boxAt,
@@ -41,7 +42,8 @@ import {
   CourseProgress,
   createCourseSnapshot,
   eastSideAt,
-  FINISH_Z,
+  FINISH_X,
+  STREAM_GATE,
   FIRING_BOX,
   firstMissing,
   GATES,
@@ -66,7 +68,7 @@ import {
   throughGate,
 } from '../src/sim/course.js';
 import { RANGE_TARGETS, sightLimit, targetFoot } from '../src/sim/range.js';
-import { SIGHT_STAND, TRUE_HALF_FIELD } from '../src/sim/sight.js';
+import { TRUE_HALF_FIELD } from '../src/sim/sight.js';
 import { MAX_YAW_RATE } from '../src/sim/comfort.js';
 import { createTankDrive, FOOTPRINT } from '../src/sim/tank-drive.js';
 import { CELL, groundHeight, obstacleDistance, OBSTACLES, roughness, wrapTile } from '../src/sim/terrain.js';
@@ -79,9 +81,9 @@ import {
   laneDirection,
   HILL,
   outsideCourseField,
+  STREAM,
   outsideFiringLanes,
 } from '../src/sim/maps/biathlon.js';
-import { CROSS_HALF, LANE_HALF } from '../src/sim/maps/training.js';
 import { barrelDirection, muzzlePoint } from '../src/sim/turret.js';
 
 const DEG = Math.PI / 180;
@@ -103,31 +105,34 @@ function driveAlong(progress: CourseProgress, points: readonly PathPoint[], spee
 const along = (from: number, to: number) => samplePath(COURSE_PATH, from, to, 2);
 
 describe('biathlon course (F5.3a)', () => {
-  it('is a loop of about 800 m that closes on itself, with a penalty loop of about 150 m', () => {
-    expect(COURSE_PATH.length).toBeGreaterThan(780);
-    expect(COURSE_PATH.length).toBeLessThan(830);
+  it('is one country loop of about 1.2 km that closes on itself, with a penalty loop of about 150 m (F5.18)', () => {
+    expect(COURSE_PATH.length).toBeGreaterThan(1150);
+    expect(COURSE_PATH.length).toBeLessThan(1300);
     const start = COURSE_PATH.at(0);
     const end = COURSE_PATH.at(COURSE_PATH.length - 1e-9);
     expect(end.x).toBeCloseTo(start.x, 6);
     expect(end.z).toBeCloseTo(start.z, 6);
-    expect(start.z).toBe(FINISH_Z);
+    expect([start.x, start.z]).toEqual([FINISH_X, COURSE.south]);
     expect(PENALTY_PATH.length).toBeGreaterThan(140);
     expect(PENALTY_PATH.length).toBeLessThan(170);
-    // The penalty loop leaves the course and comes back onto it on the east side, north of the boxes.
+    // The penalty loop leaves the stadium's straight and comes back onto it east of the boxes, short of the finish.
     const leave = PENALTY_PATH.at(0);
     const back = PENALTY_PATH.at(PENALTY_OWN);
-    expect([leave.x, leave.z]).toEqual([COURSE.east, JOIN.leave]);
-    expect(back.x).toBeCloseTo(COURSE.east, 6);
-    expect(back.z).toBeCloseTo(JOIN.back, 6);
-    expect(JOIN.back).toBeLessThan(Math.min(...BOX_Z) - FIRING_BOX.length / 2);
-    expect(FINISH_Z).toBeLessThan(JOIN.leave);
+    expect([leave.x, leave.z]).toEqual([JOIN.leave, COURSE.south]);
+    expect(back.x).toBeCloseTo(JOIN.back, 6);
+    expect(back.z).toBeCloseTo(COURSE.south, 6);
+    expect(JOIN.back).toBeGreaterThan(Math.max(...BOX_X) + FIRING_BOX.length / 2);
+    expect(FINISH_X).toBeGreaterThan(JOIN.leave);
+    // It lies on the infield side of the straight (north), away from the firing lanes.
+    for (const p of samplePath(PENALTY_PATH, 0, PENALTY_PATH.length, 2)) expect(p.z).toBeLessThan(COURSE.south + 1e-6);
     // A tank can take its curves at the crewmate's speeds inside the comfort cap on turning.
     expect(20 / 3.6 / COURSE.radius).toBeLessThan(MAX_YAW_RATE);
     expect(16 / 3.6 / COURSE.tight).toBeLessThan(MAX_YAW_RATE);
     expect(12 / 3.6 / PENALTY.radius).toBeLessThan(MAX_YAW_RATE);
   });
 
-  it("lies on flat, clear ground of its own east of the range, off the roads and out of the range's line of fire", () => {
+  it('lies on flat, clear ground of its own, inside the map and never in a firing lane but where the stadium straight meets the boxes', () => {
+    const half = BIATHLON.size / 2 - BIATHLON.edge.barrier;
     for (const p of [...along(0, COURSE_PATH.length), ...samplePath(PENALTY_PATH, 0, PENALTY_OWN, 2)]) {
       // Flat but for the driving challenge's hill, ditch and stream (F5.3d), where they are shaped into the ground's corners.
       const cx = Math.floor(p.x / CELL) * CELL;
@@ -140,75 +145,82 @@ describe('biathlon course (F5.3a)', () => {
       ].some(([dx, dz]) => courseRelief(cx + dx, cz + dz) !== 0);
       if (!shaped) expect(groundHeight(p.x, p.z)).toBe(0);
       expect(outsideCourseField(p.x, p.z)).toBe(0);
-      // Off the range's lane and its cross road, and clear of every obstacle.
-      expect(p.x).toBeGreaterThan(LANE_HALF + 30);
-      expect(p.z).toBeLessThan(-60);
+      // Well inside the map's edge, and clear of every obstacle (the woods lane's trees included).
+      expect(Math.max(Math.abs(p.x), Math.abs(p.z))).toBeLessThan(half - 100);
       const n: [number, number] = [0, 0];
       for (const o of OBSTACLES) expect(obstacleDistance(o, p.x, p.z, n)).toBeGreaterThan(COURSE.halfWidth + FOOTPRINT.halfWidth);
       expect(onCourse(p.x, p.z)).toBe(true);
-      // From the range's start the gunsight, looking up the range, never sees it.
-      expect(Math.abs(Math.atan2(p.x - SIGHT_STAND.x, SIGHT_STAND.z - p.z))).toBeGreaterThan(TRUE_HALF_FIELD * 1.5);
+      // No track runs south of the stadium's straight, where the lanes are: no shell flies over one.
+      expect(p.z).toBeLessThan(COURSE.south + 1e-6);
     }
-    expect(onCourse(0, -100)).toBe(false);
+    for (const p of samplePath(BYPASS_PATH, 0, BYPASS_PATH.length, 2)) expect(p.z).toBeLessThan(COURSE.south + 1e-6);
+    expect(onCourse(-60, -140)).toBe(false);
     expect(onCourse(200, -190)).toBe(false);
     // The field is flat inside and rolls again outside it.
-    expect(roughness(200, -200)).toBe(0);
-    // (South of the boxes: north of them the firing lanes cross the field's edge.)
-    expect(roughness(COURSE_FIELD.east + COURSE_FIELD.blend + 5, -110)).toBeGreaterThan(0.9);
+    expect(roughness(-60, -140)).toBe(0);
+    expect(roughness(COURSE_FIELD.west - COURSE_FIELD.blend - 5, -40)).toBeGreaterThan(0.9);
   });
 
-  it('has a gate about every 80 m round to the south side, the finish line first, one on the hill and one past the bridge, and one on the penalty loop', () => {
-    expect(GATES.length).toBe(7);
+  it('has a gate every 80 to 170 m round the loop, the finish line first, one on the hill, one past the ford and one past the bridge, and one on the penalty loop', () => {
+    expect(GATES.length).toBe(10);
     expect(GATES[0].s).toBe(0);
-    expect(GATES[0].z).toBe(FINISH_Z);
-    for (let i = 1; i < GATES.length; i++) {
-      expect(GATES[i].s - GATES[i - 1].s).toBeGreaterThan(60);
-      expect(GATES[i].s - GATES[i - 1].s).toBeLessThan(170);
+    expect(GATES[0].x).toBe(FINISH_X);
+    for (let i = 1; i <= GATES.length; i++) {
+      const gap = (i < GATES.length ? GATES[i].s : COURSE_PATH.length) - GATES[i - 1].s;
+      expect(gap).toBeGreaterThan(60);
+      expect(gap).toBeLessThan(170);
     }
     // None among the firing boxes, so a halt there never stands in a gate.
-    for (const g of GATES.slice(1)) expect(g.s).toBeLessThan(eastSideAt(COURSE.south - COURSE.radius));
+    for (const g of GATES.slice(1)) expect(g.s).toBeLessThan(southSideAt(Math.min(...BOX_X) - FIRING_BOX.length / 2));
     // None in the slalom, on the bridge or where the bypass leaves the course, so a lap can take the mud or the bypass.
     for (const g of GATES) {
       expect(g.s < SLALOM_GATES[0].s - 10 || g.s > SLALOM_GATES[SLALOM_GATES.length - 1].s + 10).toBe(true);
       expect(g.s < BRIDGE_SPAN[0] || g.s > BRIDGE_SPAN[1]).toBe(true);
       expect(g.s < southSideAt(BYPASS.from) || g.s > southSideAt(BYPASS.to)).toBe(true);
     }
-    // One on the hill's crest, and one just past the bridge, as narrow as the bridge.
-    expect(GATES.some((g) => Math.abs(g.x - HILL.crest) < 1e-6 && Math.abs(g.z - COURSE.north) < 1e-6)).toBe(true);
+    // One on the hill's crest, one past the ford, and one just past the bridge, as narrow as the bridge.
+    expect(GATES.some((g) => Math.abs(g.z - HILL.crest) < 1e-6 && Math.abs(g.x - COURSE.east) < 1e-6)).toBe(true);
+    const ford = GATES[STREAM_GATE];
+    expect(ford.x).toBeCloseTo(COURSE.west, 6);
+    expect(ford.z - (STREAM.at + STREAM.half)).toBeGreaterThan(10);
+    expect(ford.z).toBeLessThan(BRIDGE.z - BRIDGE.length / 2 - 10);
     const bridge = GATES[BRIDGE_GATE];
     expect(bridge.s - BRIDGE_SPAN[1]).toBeGreaterThan(0);
     expect(bridge.s - BRIDGE_SPAN[1]).toBeLessThan(5);
     expect(bridge.half).toBeGreaterThan(BRIDGE.gauge + BRIDGE.tread / 2);
     expect(bridge.half).toBeLessThan(3);
-    expect(ALL_GATES).toBe(0b1111110);
-    expect(PENALTY_GATE.x).toBeCloseTo(COURSE.east + 2 * PENALTY.radius, 6);
-    expect(Math.abs(Math.cos(PENALTY_GATE.heading) + 1)).toBeLessThan(1e-9);
+    expect(ALL_GATES).toBe(0b1111111110);
+    // The penalty loop's across its far straight, on the infield side, passed heading west.
+    expect(PENALTY_GATE.z).toBeCloseTo(COURSE.south - 2 * PENALTY.radius, 6);
+    expect(Math.abs(Math.sin(PENALTY_GATE.heading) - 1)).toBeLessThan(1e-9);
   });
 
   it('tells a pass through a gate forwards from one backwards or round it', () => {
+    // The finish line, crossed heading east (F5.18).
     const g = GATES[0];
-    expect(throughGate(g, g.x, g.z + 1, g.x, g.z - 1)).toBe(1);
-    expect(throughGate(g, g.x + 3, g.z - 1, g.x + 3, g.z + 1)).toBe(-1);
-    expect(throughGate(g, g.x + g.half + 1, g.z + 1, g.x + g.half + 1, g.z - 1)).toBe(0);
-    expect(throughGate(g, g.x, g.z + 3, g.x, g.z + 1)).toBe(0);
+    expect(throughGate(g, g.x - 1, g.z, g.x + 1, g.z)).toBe(1);
+    expect(throughGate(g, g.x + 1, g.z + 3, g.x - 1, g.z + 3)).toBe(-1);
+    expect(throughGate(g, g.x - 1, g.z + g.half + 1, g.x + 1, g.z + g.half + 1)).toBe(0);
+    expect(throughGate(g, g.x - 3, g.z, g.x - 1, g.z)).toBe(0);
     // The biathlon ground doesn't repeat (F5.13): 800 m away is nowhere near the gate.
-    expect(throughGate(g, g.x + 800, g.z - 799, g.x + 800, g.z - 801)).toBe(0);
+    expect(throughGate(g, g.x + 799, g.z - 800, g.x + 801, g.z - 800)).toBe(0);
   });
 
-  it("marks out two firing boxes on the east side, the tank's middle inside one counting as in it", () => {
-    expect(BOX_Z.length).toBe(2);
-    BOX_Z.forEach((z, k) => {
-      const [x, bz, heading] = boxSpot(k);
-      expect([x, bz, heading]).toEqual([COURSE.east, z, 0]);
+  it("marks out two firing boxes on the stadium's straight, facing east, the tank's middle inside one counting as in it", () => {
+    expect(BOX_X.length).toBe(2);
+    BOX_X.forEach((x, k) => {
+      const [bx, z, heading] = boxSpot(k);
+      expect([bx, z, heading]).toEqual([x, COURSE.south, -Math.PI / 2]);
       expect(boxAt(x, z)).toBe(k);
-      expect(boxAt(x + FIRING_BOX.width / 2 + 0.1, z)).toBe(-1);
-      expect(boxAt(x, z + FIRING_BOX.length / 2 + 0.1)).toBe(-1);
-      // On the straight, clear of the corner and the penalty loop.
-      expect(z).toBeLessThan(COURSE.south - COURSE.radius - FIRING_BOX.length / 2);
+      expect(boxAt(x, z + FIRING_BOX.width / 2 + 0.1)).toBe(-1);
+      expect(boxAt(x + FIRING_BOX.length / 2 + 0.1, z)).toBe(-1);
+      // On the straight, clear of the corner, the mud's bypass and the penalty loop.
+      expect(x - FIRING_BOX.length / 2).toBeGreaterThan(Math.max(COURSE.west + COURSE.tight, BYPASS.to) + 20);
+      expect(x + FIRING_BOX.length / 2).toBeLessThan(JOIN.back);
       // The tank fits in it.
       expect(FIRING_BOX.length).toBeGreaterThan(FOOTPRINT.rear - FOOTPRINT.front);
     });
-    expect(Math.abs(BOX_Z[0] - BOX_Z[1])).toBeGreaterThanOrEqual(FIRING_BOX.length + 4);
+    expect(Math.abs(BOX_X[0] - BOX_X[1])).toBeGreaterThanOrEqual(FIRING_BOX.length + 4);
   });
 
   /** Every pair of ranges a race can pick: each line's span in its steps. */
@@ -217,7 +229,7 @@ describe('biathlon course (F5.3a)', () => {
     for (let b = LINE_RANGE_SPAN[1][0]; b <= LINE_RANGE_SPAN[1][1]; b += 50) RANGE_PAIRS.push([a, b]);
   }
 
-  it("stands three boards per firing line down its lane to the box's right front, square to it, all three in the sight at once, at every range a race picks", () => {
+  it("stands three boards per firing line down its lane to the box's right, at 3 o'clock, square to it, all three in the sight at once, at every range a race picks", () => {
     expect(COURSE_TARGETS.length).toBe(6);
     expect(lineRanges()).toEqual(LINE_RANGES);
     for (const ranges of [...RANGE_PAIRS, LINE_RANGES]) {
@@ -227,13 +239,11 @@ describe('biathlon course (F5.3a)', () => {
         expect(t.range).toBe(ranges[t.line]);
         expect(Math.hypot(t.x - bx, t.z - bz)).toBeGreaterThanOrEqual(t.range - 0.01);
         expect(Math.hypot(t.x - bx, t.z - bz)).toBeLessThan(t.range + 1);
-        // To the box's right front, at 1 o'clock: off the course's field and the range's roads (any copy), on the flat lane, clear of obstacles.
-        const clock = Math.atan2(t.x - bx, -(t.z - bz)) / DEG;
-        expect(clock).toBeGreaterThan(15);
-        expect(clock).toBeLessThan(40);
-        expect(outsideCourseField(t.x, t.z)).toBeGreaterThan(100);
-        expect(Math.abs(wrapTile(t.x))).toBeGreaterThan(LANE_HALF + 100);
-        expect(Math.abs(wrapTile(t.z))).toBeGreaterThan(CROSS_HALF + 50);
+        // To the box's right, at 3 o'clock (the hull faces east, so south): off the course's field, inside the map, on the flat lane, clear of obstacles.
+        const clock = (((Math.atan2(t.x - bx, -(t.z - bz)) / DEG - 90) % 360) + 360) % 360;
+        expect(Math.abs(clock - 90)).toBeLessThan(8);
+        expect(outsideCourseField(t.x, t.z)).toBeGreaterThan(300);
+        expect(Math.max(Math.abs(t.x), Math.abs(t.z))).toBeLessThan(BIATHLON.size / 2 - BIATHLON.edge.barrier - 50);
         expect(outsideFiringLanes(t.x, t.z)).toBe(0);
         expect(Math.abs(groundHeight(t.x, t.z))).toBeLessThan(0.02);
         const n: [number, number] = [0, 0];
@@ -306,7 +316,7 @@ describe('biathlon course (F5.3a)', () => {
       const fz = -Math.cos(g.heading);
       tall.push([g.x - fz * g.half, g.z + fx * g.half], [g.x + fz * g.half, g.z - fx * g.half]);
     }
-    BOX_Z.forEach((_, k) => {
+    BOX_X.forEach((_, k) => {
       const [bx, bz] = boxSpot(k);
       const d = laneDirection(FIRING_LANES[k], [0, 0]);
       for (const [x, z] of tall) {
@@ -371,9 +381,9 @@ describe('biathlon course (F5.3a)', () => {
           return { yaw, origin, d, result: flyShell(origin, d, faces, createShotResult()) };
         };
         const { yaw, origin, d, result } = fire(faces[i]);
-        // The lane is to the right front of the box: the turret turns right, to about 1 o'clock (turned right is negative).
-        expect(-yaw).toBeGreaterThan(15 * DEG);
-        expect(-yaw).toBeLessThan(40 * DEG);
+        // The lane is to the box's right: the turret turns right, to about 3 o'clock (turned right is negative).
+        expect(-yaw).toBeGreaterThan(82 * DEG);
+        expect(-yaw).toBeLessThan(98 * DEG);
         expect(result.kind, t.name).toBe('target');
         expect(result.target).toBe(i);
         expect(describeShot(result, origin, d, faces, TARGET_NAMES)).toBe(`Hit: ${t.name}`);
@@ -493,7 +503,7 @@ describe('biathlon course (F5.3a)', () => {
     expect(progress.s.note).toBe('Lap 1: go!');
     driveAlong(progress, along(5, 390));
     expect(progress.s.passed).toBe(0b1110);
-    expect(courseLine(progress.s)).toMatch(/^Lap 1 \d:\d\d\.\d: gates 3 of 6\. Laps done 0\./);
+    expect(courseLine(progress.s)).toMatch(/^Lap 1 \d:\d\d\.\d: gates 3 of 9\. Laps done 0\./);
     driveAlong(progress, along(390, COURSE_PATH.length + 5));
     expect(progress.s.laps).toBe(1);
     expect(progress.s.missed).toBe(0);
@@ -524,17 +534,17 @@ describe('biathlon course (F5.3a)', () => {
 
   it('counts each penalty loop, and the box the tank halts in', () => {
     const progress = new CourseProgress();
-    const box = COURSE_PATH.at(eastSideAt(BOX_Z[1]));
-    progress.step(0, box.x, box.z + 8, 3);
-    driveAlong(progress, [COURSE_PATH.at(eastSideAt(BOX_Z[1] + 8)), box], 3);
+    const box = COURSE_PATH.at(southSideAt(BOX_X[1]));
+    progress.step(0, box.x - 8, box.z, 3);
+    driveAlong(progress, [COURSE_PATH.at(southSideAt(BOX_X[1] - 8)), box], 3);
     expect(progress.s.box).toBe(1);
     expect(progress.s.halted).toBe(false);
     progress.step(0.1, box.x, box.z, 0);
     expect(progress.s.halted).toBe(true);
-    expect(progress.s.note).toBe("Halted in firing box 2: boards at 1 o'clock");
+    expect(progress.s.note).toBe("Halted in firing box 2: boards at 3 o'clock");
     expect(courseLine(progress.s)).toContain('In firing box 2, halted.');
     // Up to the penalty loop, twice round it, and on to the finish.
-    driveAlong(progress, along(eastSideAt(BOX_Z[1]), eastSideAt(JOIN.leave)));
+    driveAlong(progress, along(southSideAt(BOX_X[1]), southSideAt(JOIN.leave)));
     for (let k = 0; k < 2; k++) driveAlong(progress, samplePath(PENALTY_PATH, 0, PENALTY_PATH.length, 2));
     expect(progress.s.penalties).toBe(2);
     expect(progress.s.box).toBe(-1);
@@ -546,13 +556,14 @@ describe('biathlon course (F5.3a)', () => {
     driveAlong(progress, along(-10, COURSE_PATH.length + 5));
     expect(progress.s.laps).toBe(1);
     const best = progress.s.bestLap;
-    progress.step(0, COURSE_START.x, COURSE_START.z + 100, 0);
+    progress.step(0, COURSE_START.x - 100, COURSE_START.z, 0);
     expect(progress.s.laps).toBe(0);
     expect(progress.s.started).toBe(false);
     expect(progress.s.bestLap).toBe(best);
     // Practice parks the tank short of the start line, facing it.
-    expect(COURSE_START.z).toBeGreaterThan(FINISH_Z);
-    expect(COURSE_START.z).toBeLessThan(JOIN.leave);
+    expect(COURSE_START.x).toBeLessThan(FINISH_X);
+    expect(COURSE_START.x).toBeGreaterThan(JOIN.leave);
+    expect(COURSE_START.z).toBe(COURSE.south);
   });
 
   it("sends the host's progress as a `course` event the guest reads back, and ignores a bad one", () => {

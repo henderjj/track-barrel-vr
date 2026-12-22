@@ -21,7 +21,7 @@ import { FARM_X, ROAD_Z, SPUR } from '../src/sim/maps/ambush.js';
 import { ROUTES } from '../src/sim/report-points.js';
 import { RANGE_TARGETS, targetFoot, MARKER_RANGES, markerFoot, ROAD } from '../src/sim/range.js';
 import {
-  BOX_Z,
+  BOX_X,
   boxSpot,
   BRIDGE,
   BYPASS,
@@ -32,6 +32,7 @@ import {
   COURSE_TARGETS,
   FIRING_BOX,
   GATES,
+  JOIN,
   LINE_RANGE_SPAN,
   LINE_RANGES,
   MUD,
@@ -40,6 +41,7 @@ import {
   PENALTY_PATH,
   samplePath,
   setLineRanges,
+  SLALOM,
   SLALOM_POSTS,
   waterDepth,
 } from '../src/sim/course.js';
@@ -50,7 +52,7 @@ import { SCENARIO } from '../src/sim/combat.js';
 import { groundHeight, OBSTACLES, TILE } from '../src/sim/terrain.js';
 import { activeMap, useMap } from '../src/sim/maps/active-map.js';
 import { pastEdgeLine } from '../src/sim/maps/map-areas.js';
-import { FIRING_LANES, HILL, laneDirection } from '../src/sim/maps/biathlon.js';
+import { FIRING_LANES, HILL, laneDirection, STREAM, WOODS_LANE } from '../src/sim/maps/biathlon.js';
 import type { MapDef } from '../src/sim/maps/map-def.js';
 export { MAPS } from '../src/sim/maps/map-list.js';
 import { crestAt, FAR_RIDGE, farCrestAt, FOLD, foldAt, GULLY, gullyAt, HILL_MAP, RIDGE } from '../src/sim/maps/hill.js';
@@ -296,9 +298,10 @@ function overlay(): string {
         `<rect x="${f1(s.x + cx - 1.2)}" y="${f1(s.z + cz - 1.2)}" width="2.4" height="2.4" fill="${s.kind === 'chevron' ? '#e6b800' : '#f7f7f2'}" stroke="#222" stroke-width="0.5"/>`,
       );
     // The firing boxes.
-    BOX_Z.forEach((bz) => {
+    BOX_X.forEach((bx) => {
+      // Along the stadium's straight (east-west).
       out.push(
-        `<rect x="${COURSE.east - FIRING_BOX.width / 2 + cx}" y="${bz - FIRING_BOX.length / 2 + cz}" width="${FIRING_BOX.width}" height="${FIRING_BOX.length}" fill="none" stroke="#2c62c9" stroke-width="1.4"/>`,
+        `<rect x="${bx - FIRING_BOX.length / 2 + cx}" y="${COURSE.south - FIRING_BOX.width / 2 + cz}" width="${FIRING_BOX.length}" height="${FIRING_BOX.width}" fill="none" stroke="#2c62c9" stroke-width="1.4"/>`,
       );
     });
     out.push('</g>');
@@ -354,7 +357,7 @@ function overlay(): string {
   // The firing lines: each line of fire out to 700 m, the span a race picks its boards in, and the boards where they stand before any race.
   setLineRanges(LINE_RANGES);
   if (course)
-    BOX_Z.forEach((_, k) => {
+    BOX_X.forEach((_, k) => {
       const [bx, bz] = boxSpot(k);
       laneDirection(FIRING_LANES[k], d);
       const [lo, hi] = LINE_RANGE_SPAN[k];
@@ -568,13 +571,14 @@ function overlay(): string {
   out.push(
     label((COURSE.west + COURSE.east) / 2, (COURSE.north + COURSE.south) / 2 + 4, 'Biathlon course', { anchor: 'middle', size: 13 }),
   );
-  out.push(label(COURSE.east + 8, BOX_Z[1] + 2, 'Firing boxes', { size: 9, color: '#173f8f' }));
-  out.push(label(COURSE.east + 46, -205, 'Penalty loop', { size: 9 }));
-  out.push(label(HILL.crest, COURSE.north - 12, 'Hill', { anchor: 'middle', size: 9 }));
+  out.push(label(BOX_X[0] - 10, COURSE.south + 16, 'Stadium: firing boxes', { size: 9, color: '#173f8f', anchor: 'end' }));
+  out.push(label(JOIN.leave + 4, COURSE.south - 44, 'Penalty loop', { size: 9, anchor: 'middle' }));
+  out.push(label(COURSE.east + 10, HILL.crest + 3, 'Long Hill', { size: 9 }));
   out.push(label(BRIDGE.x - 8, BRIDGE.z + 3, 'Bridge', { anchor: 'end', size: 9 }));
   out.push(label((MUD.from + MUD.to) / 2, COURSE.south + 24, 'Mud', { anchor: 'middle', size: 9 }));
-  out.push(label(286, -60, 'Ford', { size: 9 }));
-  out.push(label(214, COURSE.north - 12, 'Slalom', { anchor: 'middle', size: 9 }));
+  out.push(label(COURSE.west - 10, STREAM.at - 18, 'Ford', { anchor: 'end', size: 9 }));
+  out.push(label((SLALOM.xs[0] + SLALOM.xs[3]) / 2, COURSE.north - 12, 'Slalom', { anchor: 'middle', size: 9 }));
+  out.push(label(WOODS_LANE.x, COURSE.north + 4, 'Woods lane', { anchor: 'middle', size: 9, color: '#e9f0dc' }));
   return out.join('\n');
 }
 

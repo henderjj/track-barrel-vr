@@ -8,10 +8,10 @@
  * - The mud: a red caution triangle with a MUD plate, before the bypass
  *   leaves, so the driver can still choose.
  * - The penalty loop: a yellow PENALTY LOOP board with an arrow to the
- *   right at the loop's mouth, where it turns off the course (John,
+ *   left at the loop's mouth, where it turns off the course (John,
  *   2026-11-15: 15 m short of it, it didn't say where to go), and yellow
  *   chevron boards round the outside of its two curves, pointing the way it
- *   is driven (clockwise).
+ *   is driven (anticlockwise, on the stadium's infield side since F5.18).
  * - The slalom: a SLALOM board with a weaving arrow before it. Its gates
  *   alternate red and blue, as a ski slalom's do (the posts' own colours,
  *   course.scene-asset.ts's slalomPostParts), in place of the blue arrow
@@ -26,7 +26,6 @@ import {
   BYPASS,
   COURSE,
   COURSE_PATH,
-  eastSideAt,
   JOIN,
   leftOf,
   northSideAt,
@@ -36,6 +35,7 @@ import {
   SLALOM,
   southSideAt,
   type Vec2,
+  westSideAt,
 } from './course.js';
 import { FORD_SPEED } from './going.js';
 import { STREAM } from './maps/biathlon.js';
@@ -96,14 +96,15 @@ export const COURSE_SIGNS: readonly CourseSign[] = (() => {
   const list: CourseSign[] = [];
   // The slalom (driven west along the north side): its board on the right.
   list.push(beside('slalom', COURSE_PATH, northSideAt(SLALOM.xs[0] + BEFORE.slalom), SIGN_OFFSET));
-  // The south side is driven east: the mud's caution before the bypass leaves, the ford's limit before its water. Both on the right, outside the loop.
+  // The west side is driven south: the ford's limit before its water, on the right, outside the loop.
+  list.push(beside('ford', COURSE_PATH, westSideAt(STREAM.at - STREAM.half - BEFORE.ford), SIGN_OFFSET));
+  // The south side is driven east: the mud's caution before the bypass leaves, on the right, outside the loop.
   list.push(beside('mud', COURSE_PATH, southSideAt(BYPASS.from - BEFORE.mud), SIGN_OFFSET));
-  list.push(beside('ford', COURSE_PATH, southSideAt(STREAM.x - STREAM.half - BEFORE.ford), SIGN_OFFSET));
-  // Up the east side to the finish: the penalty loop turns off to the right, and its sign stands in the mouth of the turn.
-  list.push(beside('penalty', COURSE_PATH, eastSideAt(JOIN.leave + BEFORE.penalty), SIGN_OFFSET));
-  // Round the penalty loop's curves (each a half turn of PENALTY.radius), on the left: the outside of its right-hand turns.
+  // Along the stadium's straight to the finish: the penalty loop turns off to the left, and its sign stands in the mouth of the turn.
+  list.push(beside('penalty', COURSE_PATH, southSideAt(JOIN.leave - BEFORE.penalty), -SIGN_OFFSET));
+  // Round the penalty loop's curves (each a half turn of PENALTY.radius), on the right: the outside of its left-hand turns.
   const half = PENALTY.radius * Math.PI;
-  const curveStart = [0, half + (JOIN.back - JOIN.leave)];
-  for (const c of CHEVRONS) list.push(beside('chevron', PENALTY_PATH, curveStart[c.curve] + half * c.at, -(PENALTY.halfWidth + 2.5)));
+  const curveStart = [0, half + (JOIN.leave - JOIN.back)];
+  for (const c of CHEVRONS) list.push(beside('chevron', PENALTY_PATH, curveStart[c.curve] + half * c.at, PENALTY.halfWidth + 2.5));
   return list;
 })();

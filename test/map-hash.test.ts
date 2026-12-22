@@ -25,7 +25,7 @@ import {
   type Vec3,
 } from '../src/sim/ballistics.js';
 import { COLUMN_ROUTE } from '../src/sim/column.js';
-import { BOX_Z, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
+import { BOX_X, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
 import { COURSE_ROUTE, RACE_ROUTE, ROUTE } from '../src/sim/crew-bot.js';
 import { ENEMY_COUNT, ENEMY_GUNS, FIRST_COLUMN, FIRST_HILL, FIRST_TANK, groundBlocks, obstaclesBlock } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
@@ -162,7 +162,7 @@ describe('the training map is the world as it was', () => {
       of([own(targetFaces()), own(softTargets()), own(armouredTargets()), own(TARGET_NAMES), COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]),
     );
     check('RANGE', of([RANGE_TARGETS, MARKER_RANGES, ROAD, FOG]));
-    check('COURSE', of([COURSE_TARGETS, BOX_Z, COURSE_START, OBSTACLE_SPOTS]));
+    check('COURSE', of([COURSE_TARGETS, BOX_X, COURSE_START, OBSTACLE_SPOTS]));
   });
 
   it('has the same enemies', () => {

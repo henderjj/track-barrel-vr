@@ -1,5 +1,6 @@
 /**
- * The mud on the biathlon course's south side and the walled bypass round
+ * The mud on the biathlon course's south side (the stadium's straight, on
+ * the way into it) and the walled bypass round
  * it (F5.3d, docs/biathlon-driving.md). John's notes: the mud should be the
  * quicker way when it is driven well (2026-11-14), and the bypass's
  * S-bends could be straight-lined, so they didn't slow the tank
@@ -23,12 +24,12 @@
 import type { Obstacle } from './maps/map-def.js';
 
 /** The middle line of the course's south side, z: COURSE.south in src/sim/course.ts (test/going.test.ts checks they agree). */
-export const SOUTH_Z = -110;
+export const SOUTH_Z = 0;
 /** The course's half width there, m: COURSE.halfWidth. */
 const ROAD_HALF = 5;
 
 /** The mud: 24 m of the south side (x), `half` m either side of the middle line. */
-export const MUD = { from: 168, to: 192, half: 9 } as const;
+export const MUD = { from: -158, to: -134, half: 9 } as const;
 
 /**
  * The bypass: it leaves the course at x `from` and joins it again at `to`,
@@ -36,7 +37,7 @@ export const MUD = { from: 168, to: 192, half: 9 } as const;
  * turned at `radius` m along its middle line, `halfWidth` m of gravel each
  * side, `lift` m above the ground.
  */
-export const BYPASS = { from: 130, to: 230, radius: 8, depth: 56, halfWidth: 4, lift: 0.02 } as const;
+export const BYPASS = { from: -196, to: -96, radius: 8, depth: 56, halfWidth: 4, lift: 0.02 } as const;
 
 /** The bypass's middle line as moves for src/sim/course.ts's Path, driven east from (BYPASS.from, SOUTH_Z). */
 export type BypassMove = { kind: 'straight'; length: number } | { kind: 'turn'; radius: number; angle: number };
@@ -59,11 +60,12 @@ export const BYPASS_MOVES: readonly BypassMove[] = [
 export const BYPASS_WALL = { half: 0.35, height: 1.5, clear: 0.5, road: ROAD_HALF + 2.2 } as const;
 /**
  * The walls across the field stand at the mud's middle (x), from its edges
- * out to these z: north well past the bypass, and south nearly to the
- * range's cross road, where a wall along the field (`fromX` to `toX`) caps
- * it, so going round the south end is a long way too.
+ * out to these z: north well past the bypass, and south 88 m out from the
+ * stadium's straight, where a wall along the field (`fromX` to `toX`)
+ * caps it, so going round the south end is a long way too. The cap stops
+ * well short of the firing lanes (src/sim/maps/biathlon.ts).
  */
-export const BARRIER = { x: (MUD.from + MUD.to) / 2, north: -230, south: -22, fromX: 100, toX: 260 } as const;
+export const BARRIER = { x: (MUD.from + MUD.to) / 2, north: -120, south: 88, fromX: -226, toX: -90 } as const;
 
 /** How long each wall piece along the bypass is, m: short enough to follow its corners. */
 const PIECE = 3;

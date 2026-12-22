@@ -19,7 +19,7 @@ import { courseFixtureParts, trackParts } from '../src/scene-assets/course.scene
 import { mergeParts } from '../src/scene-assets/lowpoly.js';
 import { courseFaces } from '../src/sim/ballistics.js';
 import {
-  BOX_Z,
+  BOX_X,
   BRIDGE,
   COURSE_PATH,
   COURSE_START,
@@ -97,7 +97,7 @@ describe('the biathlon course, as it was on the training area', () => {
       'LAYOUT',
       of([
         COURSE_TARGETS,
-        BOX_Z,
+        BOX_X,
         COURSE_START,
         OBSTACLE_SPOTS,
         GATES,
@@ -118,7 +118,7 @@ describe('the biathlon course, as it was on the training area', () => {
     for (const t of COURSE_TARGETS) {
       const box = OBSTACLE_SPOTS.slalom; // a fixed spot off the lanes, for a line that crosses the field
       for (const [x, z] of [
-        [320, BOX_Z[t.line]],
+        [320, BOX_X[t.line]],
         [box.x, box.z],
       ]) {
         const from = [x, groundHeight(x, z) + 2.4, z] as const;

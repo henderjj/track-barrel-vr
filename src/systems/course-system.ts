@@ -2,7 +2,7 @@ import { createSystem, type Mesh, VisibilityState } from '@iwsdk/core';
 import { crewPresence } from '../net/crew-presence.js';
 import { createSlalomPost, SLALOM_FOOT } from '../scene-assets/course.scene-asset.js';
 import {
-  BOX_Z,
+  BOX_X,
   boxSpot,
   BRIDGE,
   copyCourseSnapshot,
@@ -57,12 +57,12 @@ export function goToCourse(): void {
 /**
  * Practice → Biathlon → Line 1 or Line 2: the tank parked in firing box
  * `k` with its engine running for the power traverse, the line's three
- * boards down its lane to the right front, at 1 o'clock. Alone, the player takes the
+ * boards down its lane to the right, at 3 o'clock. Alone, the player takes the
  * gunner's seat; in a crew the seats stay.
  */
 export function goToFiringLine(k: number): void {
   needMap(BIATHLON.id, () => {
-    if (!(k >= 0 && k < BOX_Z.length)) return;
+    if (!(k >= 0 && k < BOX_X.length)) return;
     if (!netLink.connected) seating.ask('gunner');
     const [x, z, heading] = boxSpot(k);
     placeTank(x, z, heading);
@@ -194,7 +194,7 @@ export class CourseSystem extends createSystem({}) {
         length: COURSE_PATH.length,
         penalty: PENALTY_PATH.length,
         gates: GATES.map((g) => ({ x: g.x, z: g.z, heading: g.heading })),
-        boxes: BOX_Z.map((_, k) => boxSpot(k)),
+        boxes: BOX_X.map((_, k) => boxSpot(k)),
         boards: COURSE_TARGETS.map((t) => ({ x: t.x, z: t.z, name: t.name })),
         posts: SLALOM_POSTS.map(([x, z]) => [x, z]),
         bridge: { x: BRIDGE.x, z: BRIDGE.z, length: BRIDGE.length, gauge: BRIDGE.gauge, tread: BRIDGE.tread },

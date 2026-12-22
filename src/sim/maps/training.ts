@@ -27,7 +27,6 @@ import type { EnemyGunSpot } from '../enemy-guns.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
-import { COURSE_FIELD, FIRING_LANES } from './biathlon.js';
 import { SUMMER_DAY } from './looks.js';
 import { linesOffset, outsideRect, outsideRidge } from './map-areas.js';
 import { block, type MapDef, type Obstacle, rock } from './map-def.js';
@@ -104,6 +103,17 @@ const NEAR_START: readonly Obstacle[] = [
  * every other one keeps its place.
  */
 const COURSE_CLEAR = 4;
+/**
+ * Where the biathlon course's field and its firing lanes stood on the
+ * training area before they moved to the biathlon ground (F5.13; the
+ * course was redrawn there in F5.18): the obstacles that would have stood
+ * on them stay taken out, so every other one keeps its place.
+ */
+const COURSE_FIELD = { west: 45, east: 370, north: -295, south: -95, blend: 25 } as const;
+const FIRING_LANES = [
+  { x: 320, z: -152, bearing: (23 * Math.PI) / 180, length: 580 },
+  { x: 320, z: -170, bearing: (20 * Math.PI) / 180, length: 580 },
+] as const;
 /** Obstacles keep this far clear of where the hold hill's slopes were (F5.9; its own map since F5.14), m, beyond their own size. */
 const HILL_CLEAR = 4;
 /** Nothing stands within this of a firing lane's middle line, m: the outer boards stand 6 m off it, so 8 m clear of them. */

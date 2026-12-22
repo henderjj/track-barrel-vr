@@ -34,7 +34,7 @@ import {
   lineFor,
 } from '../sim/biathlon.js';
 import {
-  BOX_Z,
+  BOX_X,
   boxSpot,
   COURSE_START,
   COURSE_TARGETS,
@@ -153,7 +153,7 @@ export function readyAtLine(k: number): void {
  */
 export function practiseLine(k: number): void {
   needMap(BIATHLON.id, () => {
-    if (!(k >= 0 && k < BOX_Z.length)) return;
+    if (!(k >= 0 && k < BOX_X.length)) return;
     goToFiringLine(k);
     if (!raceOn()) active?.ask('start', 'line', k);
   });
@@ -302,7 +302,7 @@ export class RangeRunSystem extends createSystem({}) {
   private boardFlags: Mesh[] = [];
   private boardFlagShown: BoardFlag[] = [];
   /** Each firing lane's middle (x, z): the boards are drawn at its copy nearest the tank. */
-  private laneMiddles = BOX_Z.map((_, k) => laneMiddle(k, [0, 0]));
+  private laneMiddles = BOX_X.map((_, k) => laneMiddle(k, [0, 0]));
   /** The boards' version (src/sim/course.ts boardsVersion) the faces and spots were last brought to. */
   private boardsSeen = -1;
   /** The race's rounds last given to the loading (the run's id and rounds then). */
@@ -397,7 +397,7 @@ export class RangeRunSystem extends createSystem({}) {
       const target = Number(e.target);
       // A firing line's box (F5.3b), or the range's start.
       const line = Number(e.line);
-      const [x, z] = Number.isInteger(line) && line >= 0 && line < BOX_Z.length ? boxSpot(line) : [this.start.x, this.start.z];
+      const [x, z] = Number.isInteger(line) && line >= 0 && line < BOX_X.length ? boxSpot(line) : [this.start.x, this.start.z];
       // A round asked for (F3.1), or null for the rack's first.
       const ammo = e.k == null ? null : parseAmmo(e.k);
       if (Number.isInteger(target) && target >= 0 && target < this.faces.length && ownsGun()) this.pend(target, x, z, ammo);
@@ -508,7 +508,7 @@ export class RangeRunSystem extends createSystem({}) {
 
   /** Ready at line `k` (F5.3b): parked halted in its box, engine running, laid on its first board still standing and loaded. */
   readyLine(k: number): void {
-    if (!(k >= 0 && k < BOX_Z.length)) return;
+    if (!(k >= 0 && k < BOX_X.length)) return;
     goToFiringLine(k);
     // In a race it is a shortcut (assisted); with none on, line practice there, its flags over the boards.
     if (raceOn()) this.ask('assist');
