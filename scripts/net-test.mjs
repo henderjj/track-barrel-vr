@@ -1841,9 +1841,14 @@ async function hillChecks(host, guest, label) {
       const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
       return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
     },
-    8000,
+    // It took 6 to 7 s of the 8 s it had on CI runners on a good afternoon (2026-12-22), and failed past it on slow ones.
+    30000,
   ).catch(() => null);
-  check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
+  check(
+    `The host's first wave reaches the guest's page, both tanks drawn there (${label})`,
+    first !== null,
+    first ? '' : JSON.stringify(await Promise.all([hill(host), hill(guest), attackers(host), attackers(guest)])),
+  );
 
   for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
   await waitFor('the second wave', async () => (await hill(host)).wave === 2, 8000).catch(() => null);
