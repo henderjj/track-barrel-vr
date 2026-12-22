@@ -9500,7 +9500,8 @@ async function theSampleReplay() {
   iwsdk(['xr', 'set-device-state'], {});
   const eye = evalInApp('window.__seats.eye(window.__seats.mine)');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });
-  await menuButtonPress();
+  // The step before can leave the menu open: a press would shut it.
+  if (!evalInApp('window.__gameMenu.open')) await menuButtonPress();
   await menuClick('menu-replay-sample');
   const opened = await waitFor(
     'the sample race made and its replay open',
