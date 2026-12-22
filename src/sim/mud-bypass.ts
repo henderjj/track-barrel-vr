@@ -65,7 +65,7 @@ export const BYPASS_WALL = { half: 0.35, height: 1.5, clear: 0.5, road: ROAD_HAL
  * caps it, so going round the south end is a long way too. The cap stops
  * well short of the firing lanes (src/sim/maps/biathlon.ts).
  */
-export const BARRIER = { x: (MUD.from + MUD.to) / 2, north: -120, south: 88, fromX: -226, toX: -90 } as const;
+export const BARRIER = { x: (MUD.from + MUD.to) / 2, north: -160, south: 88, fromX: -226, toX: -90 } as const;
 
 /** How long each wall piece along the bypass is, m: short enough to follow its corners. */
 const PIECE = 3;

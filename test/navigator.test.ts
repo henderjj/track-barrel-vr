@@ -151,8 +151,9 @@ describe("the crewmate driver's way across country (F2.13)", () => {
   it('goes round the ditch rather than through it, on clear legs', () => {
     // On the biathlon ground (F5.13): from south of the ditch to north of it, straight across its middle.
     useMap(BIATHLON);
-    const from: [number, number] = [70, -150];
-    const to: [number, number] = [70, -240];
+    // Since F5.18 the ditch runs east-west across the course's west side, the bridge at its west end: crossed east of the bridge.
+    const from: [number, number] = [-232, -60];
+    const to: [number, number] = [-232, -170];
     expect(lineClear(from[0], from[1], to[0], to[1])).toBe(false);
     const path = planPath(from[0], from[1], to[0], to[1]);
     expect(path.length).toBeGreaterThan(1);

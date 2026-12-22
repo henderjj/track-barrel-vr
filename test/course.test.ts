@@ -41,7 +41,6 @@ import {
   courseLine,
   CourseProgress,
   createCourseSnapshot,
-  eastSideAt,
   FINISH_X,
   STREAM_GATE,
   FIRING_BOX,

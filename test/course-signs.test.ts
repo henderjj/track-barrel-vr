@@ -73,11 +73,11 @@ describe('biathlon course signs', () => {
     }
   });
 
-  it("stands the penalty loop's sign in the mouth of the turn, right of the course, a driver's last word before it", () => {
+  it("stands the penalty loop's sign in the mouth of the turn, left of the course (the infield), a driver's last word before it", () => {
     const sign = COURSE_SIGNS.find((s) => s.kind === 'penalty')!;
-    // Within a couple of metres of where the loop leaves (JOIN.leave), on the loop's side.
-    expect(Math.abs(sign.z - JOIN.leave)).toBeLessThan(2);
-    expect(sign.x).toBeGreaterThan(COURSE.east + COURSE.halfWidth);
+    // Within a couple of metres of where the loop leaves (JOIN.leave), on the loop's side: north of the stadium's straight, driven east (F5.18).
+    expect(Math.abs(sign.x - JOIN.leave)).toBeLessThan(2);
+    expect(sign.z).toBeLessThan(COURSE.south - COURSE.halfWidth);
   });
 
   it("gives every sign's words a place in the labels' canvas, inside it and apart, over the sign's face", async () => {

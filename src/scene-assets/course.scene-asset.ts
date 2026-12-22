@@ -425,8 +425,12 @@ function waterSheet(x: number, y: number, z: number, w: number, d: number, color
   return { geometry, color, position: [x, y, z] };
 }
 
-/** The stream's water is drawn in pieces about this long (x), m, each filed in the chunk of ground its middle stands in, and its bends followed in steps this long. */
-const STREAM_PIECE = 64;
+/**
+ * The stream's water is drawn in pieces this long (x), m, each filed in the
+ * square of ground its middle stands in (400 m, a whole number of them),
+ * and its bends followed in steps this long.
+ */
+const STREAM_PIECE = 50;
 const STREAM_STEP = 8;
 
 /**
@@ -458,15 +462,18 @@ export function waterParts(dx = 0, dz = 0): { part: Part; x: number; z: number }
   const out: { part: Part; x: number; z: number }[] = [];
   const from = STREAM.from - STREAM.fade;
   const to = STREAM.to + STREAM.fade;
-  const pieces = Math.max(1, Math.round((to - from) / STREAM_PIECE));
-  for (let k = 0; k < pieces; k++) {
-    const a = from + ((to - from) * k) / pieces;
-    const b = from + ((to - from) * (k + 1)) / pieces;
+  // Pieces cut on STREAM_PIECE m lines, so none reaches across the ground's 400 m squares, which file each part by its middle.
+  for (let a = from; a < to;) {
+    const b = Math.min(to, (Math.floor(a / STREAM_PIECE) + 1) * STREAM_PIECE);
     const mid = (a + b) / 2;
     out.push({ part: { geometry: streamSheet(a, b, dx, dz), color: WATER }, x: mid + dx, z: STREAM.at + streamBend(mid) + dz });
+    a = b;
   }
   const ditch = { x: (DITCH.from + DITCH.to) / 2 + dx, z: DITCH.z + dz };
-  out.push({ part: waterSheet(ditch.x, DITCH_WATER_Y, ditch.z, DITCH.to - DITCH.from + 2 * DITCH.fade, 2 * DITCH.half, DITCH_WATER), ...ditch });
+  out.push({
+    part: waterSheet(ditch.x, DITCH_WATER_Y, ditch.z, DITCH.to - DITCH.from + 2 * DITCH.fade, 2 * DITCH.half, DITCH_WATER),
+    ...ditch,
+  });
   return out;
 }
 

@@ -105,8 +105,9 @@ export function firingLaneOffset(x: number, z: number): number {
  *   side (driven south) fords it. A straight-sided bed `depth` m deep,
  *   `half` m either side of z = `at` wound by `bends`, from x = `from` to
  *   `to` and rounded off over `fade` m beyond; its water at WATER_Y
- *   (src/sim/course.ts). The bends are level where the course crosses, so
- *   the ford is square to the track.
+ *   (src/sim/course.ts). The bends are level where the course crosses (over
+ *   the whole of the ground's 16 m cells there), so the ford is square to
+ *   the track and the track's strip lies on the ground.
  * - DITCH: a dry ditch across the west side, further south, that the
  *   treadway bridge spans (src/sim/course.ts), `depth` m deep at z, its
  *   banks `half` m wide, full depth for x within `from`..`to` and gone
@@ -128,8 +129,10 @@ export const STREAM = {
     [-500, 10],
     [-400, -12],
     [-320, 4],
-    [-280, 0],
-    [-232, 0],
+    [-288, 0],
+    [-272, 0],
+    [-240, 0],
+    [-224, 0],
     [-200, 6],
     [-160, -4],
   ],

@@ -274,10 +274,31 @@ describe('switching the active map', () => {
     expect(squares).toHaveLength(16);
     expect(hills).toHaveLength(12);
     const half = BIATHLON.size / 2;
+    const chunk = BIATHLON.size / 4;
     for (const m of squares) {
       m.geometry.computeBoundingBox();
       const box = m.geometry.boundingBox!;
-      expect(box.max.x - box.min.x).toBeLessThan(420);
+      // Its own 400 m square, and any of the map's woods whose middle is in it, which it draws whole (F5.18's lane wood reaches across a square's side).
+      const [r, c] = m.name.replace('Ground ', '').split(',').map(Number);
+      const reach = {
+        west: -half + r * chunk - 10,
+        east: -half + (r + 1) * chunk + 10,
+        north: -half + c * chunk - 10,
+        south: -half + (c + 1) * chunk + 10,
+      };
+      for (const w of BIATHLON.woods ?? []) {
+        if (Math.floor((w.x + half) / chunk) !== r || Math.floor((w.z + half) / chunk) !== c) continue;
+        for (const [x, z] of w.outline) {
+          reach.west = Math.min(reach.west, x - 6);
+          reach.east = Math.max(reach.east, x + 6);
+          reach.north = Math.min(reach.north, z - 6);
+          reach.south = Math.max(reach.south, z + 6);
+        }
+      }
+      expect(box.min.x).toBeGreaterThanOrEqual(reach.west);
+      expect(box.max.x).toBeLessThanOrEqual(reach.east);
+      expect(box.min.z).toBeGreaterThanOrEqual(reach.north);
+      expect(box.max.z).toBeLessThanOrEqual(reach.south);
       expect(Math.max(-box.min.x, box.max.x, -box.min.z, box.max.z)).toBeLessThanOrEqual(half + 6);
     }
     for (const m of hills) {

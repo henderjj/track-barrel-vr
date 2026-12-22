@@ -88,9 +88,8 @@ const of = (v: unknown) => hash(text(v));
  * place, the hill's report points; again when the hill's layout moved
  * south, John's second look), PATHS and DRAWN moved again. COMMANDER
  * moved again in F5.16, when the escort's report points (one of the
- * mission routes it hashes) moved to the convoy road. RANGE, COURSE
- * (its numbers), CREWMATE and SURFACES are still the hashes from
- * 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
+ * mission routes it hashes) moved to the convoy road. RANGE and SURFACES
+ * are still the hashes from 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
  * the ambush's column (its road, the battery's numbering and the shells'
  * targets after it), its red pencil on the field map and its march off
  * onto the ambush ground, and renamed the map course's "ambush wall"
@@ -98,6 +97,11 @@ const of = (v: unknown) => hash(text(v));
  * DRAWN moved again when Two Farms' fences came in (docs/two-farms-map.md,
  * "The way to the bridge"): walls and houses no longer draw their bottom
  * faces, which are in the ground, to keep that map in its triangle budget.
+ * F5.18 (docs/biathlon-ground.md) laid the course out afresh on its own
+ * ground: COURSE (boxes, boards, start, obstacle spots) and CREWMATE (the
+ * course and race routes) moved on purpose, and PATHS moved when the
+ * crewmate's way-finding stopped keeping the old course's mud as a no-go
+ * patch on the training area, where no mud has been since F5.13.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -106,13 +110,13 @@ const BEFORE: Readonly<Record<string, string>> = {
   NEAREST: 'e23d3b430d964',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
-  COURSE: '19d78355500c59',
+  COURSE: '55e3529ce6db6',
   ENEMIES: '18604798039c30',
   LINES: '5bf1e910a12e5',
   FIELD_MAP: '1c31a35b7882c6',
   COMMANDER: '1df122f50d377e',
-  CREWMATE: '1021d4cd72580',
-  PATHS: '12b9864cd2bc2b',
+  CREWMATE: '4ba4f407782be',
+  PATHS: '130f840e8f2fc3',
   SURFACES: '737424e138cec',
   DRAWN: 'fdb4456b1f776',
 };

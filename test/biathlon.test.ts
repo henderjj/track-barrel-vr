@@ -462,7 +462,7 @@ describe('practice crewmate: the biathlon race (F5.3b)', () => {
     let widest = 0;
     let fired = 0;
     let thrown = false;
-    for (let t = 0; t < 1200 && run.s.phase === 'running'; t += DT) {
+    for (let t = 0; t < 1800 && run.s.phase === 'running'; t += DT) {
       const s = run.s;
       const o = bot.orders;
       o.on = true;
@@ -510,12 +510,12 @@ describe('practice crewmate: the biathlon race (F5.3b)', () => {
     expect(progress.s.falls).toBe(0);
     expect(thrown).toBe(false);
     expect(tank.stalls).toBe(0);
-    // The plan's "about 8 to 10 minutes", longer for the driving challenge, and the medal times set from it: gold is a little under the crewmate's clean run.
+    // The plan's "about 8 to 10 minutes", longer for the driving challenge and longer again for the 1.24 km loop (F5.18), and the medal times set from it: gold is a little under the crewmate's clean run.
     console.info(`[biathlon] the crewmate's clean race: ${formatRunTime(run.s.time)}`);
     expect(run.s.time).toBeGreaterThan(MEDAL_TIMES.gold);
     expect(run.s.time).toBeLessThan(MEDAL_TIMES.silver);
-    expect(run.s.time).toBeGreaterThan(10 * 60);
-    expect(run.s.time).toBeLessThan(14 * 60);
+    expect(run.s.time).toBeGreaterThan(15 * 60);
+    expect(run.s.time).toBeLessThan(19 * 60);
   }, 30_000);
 
   it('goes round the penalty loop once for each board left standing, before the finish', () => {

@@ -50,9 +50,11 @@ export type Medal = 'gold' | 'silver' | 'bronze' | '';
  * crewmate's clean run is silver, and bronze allows about three loops.
  * Retuned for the driving challenge (F5.3d), whose slalom, hill, bridge
  * and ford the crewmate takes carefully: 13:00 clean, 15:20 with three
- * loops.
+ * loops. Retuned again for the course laid out afresh on its own ground
+ * (F5.18, docs/biathlon-ground.md), one country loop of about 1.24 km:
+ * 17:29 clean, 19:49 with three loops.
  */
-export const MEDAL_TIMES = { gold: 12 * 60 + 30, silver: 13 * 60 + 30, bronze: 15 * 60 + 45 } as const;
+export const MEDAL_TIMES = { gold: 17 * 60, silver: 18 * 60, bronze: 20 * 60 + 15 } as const;
 
 /** The medal a race time earns, or '' for none. */
 export function medalFor(time: number): Medal {
