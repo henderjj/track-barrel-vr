@@ -491,10 +491,17 @@ export function stepDrive(
   const rise = speeding
     ? pullRate(s, c, enginePull) * (driving ? spareShare(against, push) : 1) * governorShare(s.gear, s.speed, speedTarget)
     : 0;
+  // Driving flat out up a slope its gear can't answer, the engine still pulls with all it has: the speed only falls by
+  // what the slope pulls beyond that (groundPull, below), so a tank carries its momentum some way up a hill too steep
+  // for its gear (John, 22 December 2026: 3rd with momentum). It used to run down as if out of gear as well. Mud,
+  // water and hedges (drag the gear can't answer by itself) still slow it their own way, as tuned (MUD_DECEL).
+  const flatOut = speeding && driving && !coasting && push > 0 && against >= push && drag < push;
   let speed =
     rise > 0
       ? approach(s.speed, speedTarget, rise * dt)
-      : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
+      : flatOut
+        ? s.speed
+        : approach(s.speed + (coasting ? rollPull(slope, s.speed) * dt : 0), speeding || coasting ? 0 : speedTarget, slowRate(s, c) * dt);
   pullIn.gravity = gravity;
   pullIn.drag = drag;
   pullIn.speed = s.speed;

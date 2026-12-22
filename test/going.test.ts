@@ -30,6 +30,7 @@ import {
   DROWN_SECONDS,
   GEAR_GRADE,
   GEAR_PUSH,
+  GRAVITY,
   groundPull,
   loadStrain,
   MUD_DRAG,
@@ -44,13 +45,13 @@ import {
   THROW_SECONDS,
 } from '../src/sim/going.js';
 import { MAX_SPEED } from '../src/sim/comfort.js';
-import { wheelRpm } from '../src/sim/gearbox.js';
+import { type Gear, GEARS, wheelRpm } from '../src/sim/gearbox.js';
 import { headingTo, steer } from '../src/sim/crew-bot.js';
 import { BARRIER, BYPASS_WALLS, SOUTH_Z } from '../src/sim/mud-bypass.js';
 import { type CourseFeed, formatRunTime, RangeRun, readRunEvent, runEvent, createRunSnapshot } from '../src/sim/range-run.js';
 import { coolantTarget, createControls, createTankDrive, FALL_BACK, settle, stepDrive, type TankDrive } from '../src/sim/tank-drive.js';
 import { groundHeight, obstacleDistance, OBSTACLES } from '../src/sim/terrain.js';
-import { BIATHLON, courseRelief, HILL, STREAM } from '../src/sim/maps/biathlon.js';
+import { BIATHLON, courseRelief, HILL, LONG_HILL_GRADES, STREAM } from '../src/sim/maps/biathlon.js';
 import { fastestLine } from './support/fastest-line.js';
 
 // The course is the biathlon ground's (F5.13).
@@ -91,15 +92,20 @@ function drive(
 }
 
 describe('the going (src/sim/going.ts)', () => {
-  it('lets each lower gear climb a steeper slope: the hill wants 2nd, not 3rd', () => {
+  it('lets each lower gear climb a steeper slope: 3rd holds its speed up the hill but for the brow, which 2nd climbs', () => {
     for (let g = 1; g < 5; g++) expect(GEAR_GRADE[g]).toBeGreaterThan(GEAR_GRADE[g + 1]);
-    // The hill's steepest up its south slope, the way a lap climbs it (north up the course's east side, F5.18), along the middle line, cell to cell as the ground joins its corners.
-    let steepest = 0;
+    // The hill's slopes up its south slope, the way a lap climbs it (north up the course's east side, F5.18), along the middle line, cell to cell as the ground joins its corners.
+    const slopes: number[] = [];
     for (let z = HILL.crest; z < HILL.crest + HILL.behind; z += 16) {
-      steepest = Math.max(steepest, Math.atan(Math.abs(groundHeight(COURSE.east, z + 16) - groundHeight(COURSE.east, z)) / 16));
+      slopes.push(Math.atan(Math.abs(groundHeight(COURSE.east, z + 16) - groundHeight(COURSE.east, z)) / 16));
     }
-    expect(steepest).toBeLessThan(GEAR_GRADE[2]);
-    expect(steepest).toBeGreaterThan(GEAR_GRADE[3]);
+    slopes.forEach((a, i) => expect(a * (180 / Math.PI)).toBeCloseTo(LONG_HILL_GRADES[i], 6));
+    // Only the brow, one cell just below the crest, is too steep for 3rd; 2nd climbs it.
+    expect(slopes.filter((a) => a > GEAR_GRADE[3]).length).toBe(1);
+    expect(slopes[1]).toBeGreaterThan(GEAR_GRADE[3]);
+    expect(Math.max(...slopes)).toBeLessThan(GEAR_GRADE[2]);
+    // The cells below it slow 4th.
+    expect(slopes[2]).toBeGreaterThan(GEAR_GRADE[4]);
     expect(courseRelief(COURSE.east, HILL.crest)).toBeCloseTo(HILL.height, 5);
   });
 
@@ -218,6 +224,78 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     });
     expect(t.z).toBeGreaterThan(HILL.crest);
     expect(slowest < 1 || !t.running).toBe(true);
+  });
+
+  describe('up Long Hill with the stick (John, 22 December 2026: 3rd with momentum, or 3rd and change down near the top)', () => {
+    /** A tank coming out of the south-east corner at `gear`'s top speed with the accelerator at `accel`; it changes down to `down` once its speed is under `down`'s top (if given). */
+    const climb = (gear: Gear, accel: number, down?: Gear) => {
+      const t = createTankDrive(COURSE.east, -20, 0);
+      const c = createControls();
+      c.mode = 'stick';
+      c.gear = t.gear = gear;
+      c.accel = accel;
+      t.speed = GEARS[gear].top;
+      let slowest = Infinity;
+      const took = drive(
+        t,
+        c,
+        90,
+        (s) => s.z < HILL.crest - 10 || s.speed < -0.5,
+        (s) => {
+          if (s.z < HILL.crest + HILL.behind && s.z > HILL.crest) slowest = Math.min(slowest, s.speed);
+          if (down !== undefined && c.gear === gear && s.z < HILL.crest + HILL.behind && s.speed < GEARS[down].top) c.gear = down;
+        },
+      );
+      return { t, took, slowest, over: t.z < HILL.crest - 10 };
+    };
+
+    it('carries over the brow in 3rd flat out on its momentum, slowing but not stopping', () => {
+      const r = climb(3, 1);
+      expect(r.over).toBe(true);
+      expect(r.t.gear).toBe(3);
+      expect(r.slowest * 3.6).toBeGreaterThan(3);
+      expect(r.slowest).toBeLessThan(GEARS[3].top * 0.75);
+      expect(r.t.running).toBe(true);
+    });
+
+    it('stops on the brow in 3rd short of full throttle, unless the driver changes down to 2nd near the top', () => {
+      expect(climb(3, 0.8).over).toBe(false);
+      const changed = climb(3, 0.8, 2);
+      expect(changed.over).toBe(true);
+      expect(changed.t.gear).toBe(2);
+    });
+
+    it('is quickest up in 3rd, then 3rd and a change down, then 2nd all the way', () => {
+      const third = climb(3, 1).took;
+      const changed = climb(3, 0.8, 2).took;
+      const second = climb(2, 1).took;
+      expect(third).toBeLessThan(changed);
+      expect(changed).toBeLessThan(second);
+      // 2nd all the way gives away a good ten seconds.
+      expect(second - third).toBeGreaterThan(10);
+    });
+
+    it('takes a 4th-gear run at it partway up, changing down to 3rd', () => {
+      expect(climb(4, 1).over).toBe(false);
+      expect(climb(4, 1, 3).over).toBe(true);
+    });
+  });
+
+  it('slows a gear flat out up a slope too steep for it only by what the slope pulls beyond its push', () => {
+    // On the brow in 3rd at its top speed, flat out: the slowing is gravity's pull past 3rd's push, not more.
+    const t = createTankDrive(COURSE.east, HILL.crest + 24, 0);
+    settle(t);
+    const c = createControls();
+    c.mode = 'stick';
+    c.gear = t.gear = 3;
+    c.accel = 1;
+    t.speed = GEARS[3].top * 0.9;
+    const before = t.speed;
+    for (let i = 0; i < 9; i++) stepDrive(t, c, DT, OBSTACLES);
+    const slowing = (before - t.speed) / (9 * DT);
+    const beyond = GRAVITY * Math.sin(Math.abs(t.pitch)) - GEAR_PUSH[3];
+    expect(slowing).toBeGreaterThan(0);
+    expect(slowing).toBeLessThan(beyond + 0.1);
   });
 
   it('bogs in the mud at full throttle, but crosses gently', () => {
