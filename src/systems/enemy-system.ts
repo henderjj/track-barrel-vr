@@ -67,6 +67,8 @@ import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL, TRUCK_HULL } from '../sim/tank-contact.js';
 import { hideInsideHull } from './hull-clip.js';
 import { castsBlob } from './sun-system.js';
+import { effectsGunFired, effectsShellStruck, effectsTrackDust, ENEMY_TRAILS } from './effects-system.js';
+import type { TrackFootprint } from '../sim/effects.js';
 import { settings } from '../settings.js';
 import { comingFrom } from '../sim/hill.js';
 
@@ -79,6 +81,8 @@ const TRACER_FULL_SIZE = 40;
 const FLASH = { seconds: 0.12, scale: 1.6, dust: 2.6, grow: 0.15, fade: 1.4 } as const;
 /** Where a shell strikes: the dirt or the bright hit, m, and how it dies away, s. */
 const STRIKE = { dirt: 1.8, hit: 1.4, grow: 0.12, fade: 0.8 } as const;
+/** An enemy tank's (or truck's) tracks for its dust (F6.2): their middles either side and their ends behind and ahead of its middle, m. */
+const ENEMY_TRACKS: TrackFootprint = { gauge: 1.2, rear: 2.5, front: 2.5 };
 /** A burst stays at least this big as seen, per this many metres away (as FiringSystem's). */
 const FULL_SIZE = 250;
 /** A gun turns its barrel towards the tank this far either side of where it was dug in to point, rad. */
@@ -478,6 +482,7 @@ export class EnemySystem extends createSystem({}) {
   private turrets: (Mesh | null)[] = [];
   private wrecks: Mesh[] = [];
   private flashes: Mesh[] = [];
+  private readonly shotDir: Vec3 = [0, 0, 0];
   private dusts: Mesh[] = [];
   firedAt: number[] = Array.from({ length: ENEMY_COUNT }, () => -100);
   /** Where each enemy's gun is turned instead of on the crew's tank, and until when (F5.19), and who knocked each out ('' the crew). */
@@ -970,6 +975,15 @@ export class EnemySystem extends createSystem({}) {
     // It fired at the crew: its gun is back on the crew's tank, not an ally (F5.19).
     this.aimUntil[shot.gun] = -1;
     for (const listener of enemyShotListeners) listener(shot.gun);
+    // Its smoke and the dust its blast raises (F6.2, docs/effects.md); its flash is the muzzle's own mesh.
+    const dx = shot.to[0] - shot.from[0];
+    const dy = shot.to[1] - shot.from[1];
+    const dz = shot.to[2] - shot.from[2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    this.shotDir[0] = dx / d;
+    this.shotDir[1] = dy / d;
+    this.shotDir[2] = dz / d;
+    effectsGunFired(shot.from, this.shotDir, isTank(shot.gun) ? 'tank' : 'gun');
     const first = !this.revealed[shot.gun];
     this.revealed[shot.gun] = true;
     this.seen.push(shot);
@@ -1162,6 +1176,8 @@ export class EnemySystem extends createSystem({}) {
       const rear = groundHeight(x - fx * PITCH_SPAN, z - fz * PITCH_SPAN);
       mesh.position.set(x - offX, y, z - offZ);
       mesh.rotation.set(Math.atan2(rear - front, 2 * PITCH_SPAN), hullYaw, 0);
+      // Its tracks' or wheels' dust (F6.2), from how it moves as drawn.
+      if (alive) effectsTrackDust(ENEMY_TRAILS + i, x, z, this.pose.heading, ENEMY_TRACKS);
       const turret = this.turrets[i];
       if (alive && turret) {
         const want = this.moving(i) && !aimed ? 0 : Math.atan2(Math.sin(toTank - hullYaw), Math.cos(toTank - hullYaw));
@@ -1241,6 +1257,7 @@ export class EnemySystem extends createSystem({}) {
     slot.tracer.visible = false;
     if (!slot.struck) {
       slot.struck = true;
+      effectsShellStruck(shot.to, shot.hit ? 'armour' : 'ground');
       if (shot.hit && shot.truck !== undefined) {
         for (const listener of truckStruckListeners) listener(shot.truck, shot.gun);
       } else if (shot.hit) {

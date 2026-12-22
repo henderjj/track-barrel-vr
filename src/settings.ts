@@ -6,6 +6,7 @@ import { type GearboxMode, parseGearbox } from './sim/gearbox.js';
 import { type OpenHatches, parseHatches } from './sim/interior.js';
 import { DEFAULT_MAP, mapById } from './sim/maps/map-list.js';
 import { MAP_NAVS, type MapNav } from './sim/navigator.js';
+import { DEFAULT_TONE, parseTone, type Tone } from './sim/tone.js';
 import { parseWeatherPick, type WeatherPick } from './sim/weather.js';
 
 /**
@@ -160,6 +161,10 @@ export interface Settings {
   sun: boolean;
   /** Soft blob shadows under the tanks, trucks and guns (docs/sun.md). On by default. */
   blobs: boolean;
+  /** The tone mapper (F6.2, docs/effects.md#tone-mapping, src/sim/tone.ts): `neutral` by default; `off` draws as before F6.2. */
+  tone: Tone;
+  /** The battle effects (F6.2, docs/effects.md): dust, gun smoke, what shells throw up. On by default. */
+  effects: boolean;
   /**
    * How the commander's map orders are measured (docs/navigator.md, John
    * 2026-12-01): `easy` (the default), one touch on the goal, measured from
@@ -252,6 +257,8 @@ export const DEFAULT_SETTINGS: Settings = {
   hullmark: true,
   sun: true,
   blobs: true,
+  tone: DEFAULT_TONE,
+  effects: true,
   mapnav: 'easy',
   popups: false,
   boardRanges: true,
@@ -327,6 +334,8 @@ export function parseSettings(search: string): Settings {
     hullmark: bool(params, 'hullmark', d.hullmark),
     sun: bool(params, 'sun', d.sun),
     blobs: bool(params, 'blobs', d.blobs),
+    tone: parseTone(params.get('tone'), d.tone),
+    effects: bool(params, 'effects', d.effects),
     mapnav: (MAP_NAVS as readonly string[]).includes(params.get('mapnav') ?? '') ? (params.get('mapnav') as MapNav) : d.mapnav,
     popups: bool(params, 'popups', d.popups),
     boardRanges: bool(params, 'boardranges', d.boardRanges),

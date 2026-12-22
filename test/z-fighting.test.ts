@@ -761,6 +761,12 @@ describe('no faces that flicker through each other (z-fighting)', () => {
     expectNone([smoke.createSmokeCloud(0)], WORLD_GAP);
   });
 
+  it("on a battle effects' puff (F6.2, docs/effects.md): one ball, each puff turned its own way", async () => {
+    const { createPuffGeometry } = await import('../src/scene-assets/puff.scene-asset.js');
+    const { Mesh, MeshBasicMaterial } = await import('@iwsdk/core');
+    expectNone([new Mesh(createPuffGeometry(), new MeshBasicMaterial())], WORLD_GAP);
+  });
+
   it("on capture the flag's masts with their flags and rings, the ring filled as it is taken, and each team's pennant and dropped flag with its ring of stakes (F5.22, docs/ctf-zone.md)", async () => {
     const { createDropRing, createDroppedFlag, createMast, createMastFlag, createPennant, createRingFill } =
       await import('../src/scene-assets/ctf-flag.scene-asset.js');

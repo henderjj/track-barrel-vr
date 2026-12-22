@@ -107,6 +107,8 @@ import {
 import { gridRef } from '../sim/field-map.js';
 import type { Trip } from '../sim/road-graph.js';
 import { hideInsideHull } from './hull-clip.js';
+import type { TrackFootprint } from '../sim/effects.js';
+import { effectsGunFired, effectsShellStruck, effectsTrackDust, UNIT_TRAILS } from './effects-system.js';
 
 /** The host sends the units packet this often, Hz (docs/ctf-plan.md: 15 Hz, about 1.6 KB/s for ten tanks). */
 const SEND_HZ = 15;
@@ -121,6 +123,8 @@ const TRACER_LENGTH = 9;
 const TRACER_FULL_SIZE = 40;
 /** A muzzle's flash lasts this long, s. */
 const FLASH_SECONDS = 0.12;
+/** An AI tank's tracks for its dust (F6.2): their middles either side and their ends behind and ahead of its middle, m. */
+const AI_TRACKS: TrackFootprint = { gauge: 1.2, rear: 2.5, front: 2.5 };
 const FLASH_SCALE = 1.6;
 /** Where a shell strikes: the dirt or the bright hit, m, and how it dies away, s. */
 const STRIKE = { dirt: 1.8, hit: 1.4, grow: 0.12, fade: 0.8 } as const;
@@ -523,6 +527,7 @@ export class UnitsSystem extends createSystem({}) {
   private remains!: InstancedMesh;
   private enemyRemains!: InstancedMesh;
   private flashes: Mesh[] = [];
+  private readonly shotDir: Vec3 = [0, 0, 0];
   private flashedAt: number[] = Array.from({ length: MAX_UNITS }, () => -100);
   private shells: Shell[] = [];
   private readonly matrix = new Matrix4();
@@ -1290,6 +1295,15 @@ export class UnitsSystem extends createSystem({}) {
     slot.shot = shot;
     slot.firedAt = this.time;
     slot.struck = false;
+    // The gun's smoke and the dust its blast raises (F6.2, docs/effects.md); its flash is the muzzle's own mesh.
+    const dx = shot.to[0] - shot.from[0];
+    const dy = shot.to[1] - shot.from[1];
+    const dz = shot.to[2] - shot.from[2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+    this.shotDir[0] = dx / d;
+    this.shotDir[1] = dy / d;
+    this.shotDir[2] = dz / d;
+    effectsGunFired(shot.from, this.shotDir, 'tank');
   }
 
   /** A guest's part: the host's places, drawn a little in the past. */
@@ -1406,6 +1420,8 @@ export class UnitsSystem extends createSystem({}) {
         if (shootWrecks && k < AI_WRECK_TARGETS) this.wreckFace(k, x, z, tank.x, tank.z);
         continue;
       }
+      // Its tracks' dust (F6.2), from how it moves as drawn.
+      effectsTrackDust(UNIT_TRAILS + k, x, z, this.drawnHeading[k], AI_TRACKS);
       this.turn.makeRotationY(this.drawnTurret[k]);
       if (enemy) {
         this.turretMatrix.multiplyMatrices(this.matrix, this.enemyRing).multiply(this.turn);
@@ -1580,7 +1596,10 @@ export class UnitsSystem extends createSystem({}) {
       return;
     }
     slot.tracer.visible = false;
-    slot.struck = true;
+    if (!slot.struck) {
+      slot.struck = true;
+      effectsShellStruck(shot.to, shot.hit ? 'armour' : 'ground');
+    }
     const since = t - shot.flight;
     const mesh = shot.hit ? slot.hit : slot.dirt;
     (shot.hit ? slot.dirt : slot.hit).visible = false;
