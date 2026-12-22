@@ -5,7 +5,7 @@ The gunner looks through a magnified sight on the gun and lays the reticle's ran
 ## What players experience
 
 - In the gunner's seat, the **eyepiece** is 18 cm ahead of the eyes (28 cm until [interior.md](interior.md)), a short lean forward, with a rubber eyecup. Its arm runs forward at eye height, right of the breech and above the elevation wheel, to a **knuckle** by the turret's front plate on the trunnions' line, and a bracket holds it up from the roof.
-- **Lean in** to within about 9 cm and the lens lights up with the view along the gun at 3×, with the reticle over it: an aiming chevron on the gun's line, lead chevrons every 4 mils either side, and range marks below it every 100 m to 1000 m, numbered every 200 m. Lean back past 12 cm and it goes dark (and stops drawing). Both eyes see the picture, at infinity, as in the spike.
+- **Lean in** to within about 13 cm, looking into it, and the lens lights up (9 cm whichever way you look) with the view along the gun at 3×, with the reticle over it: an aiming chevron on the gun's line, lead chevrons every 4 mils either side, and range marks below it every 100 m to 1000 m, numbered every 200 m. Lean back past 16 cm, or past 12 cm looking away, and it goes dark (and stops drawing). Both eyes see the picture, at infinity, as in the spike.
 - **The view follows the gun.** Traverse and the picture swings; wind the elevation wheel and it tilts up or down, but the eyepiece doesn't move, so the eye never has to chase it. As the tank drives and pitches, the picture moves with the hull.
 - **Laying on a target**: put the range mark for the target's distance on it (the 300 m mark on a target 300 m away) and the gun points high by just the drop of an armour-piercing shell at 600 m/s over that distance. The bore is parallel to the sight and 32 cm to its left; F1.10 fires along it.
 - From outside, a small hood with the objective's glass sits on the mantlet's face right of the barrel and rises and falls with the gun.
@@ -20,8 +20,8 @@ The gunner looks through a magnified sight on the gun and lays the reticle's ran
 | What | Value | Why |
 | --- | --- | --- |
 | Magnification, field | 3×, ±6° true (±18° to the eye) | Spike S1 |
-| Opens / closes | eye within 9 cm of the lens and behind it / beyond 12 cm | Spike S1 (the plan's "about 8 cm") |
-| Picture | 512² with 4× multisampling, only while open; reticle 1024² | Spike S1, pending its headset check |
+| Opens / closes | eye behind the lens and within 13 cm looking into it (within 25° of the line to its middle), or within 9 cm looking anywhere / beyond 16 cm, or beyond 12 cm looking more than 35° off | Spike S1 (the plan's "about 8 cm"); 4 cm sooner looking into it since John's note (2026-12-21), see [Sharper and sooner](#sharper-and-sooner-2026-12-21) |
+| Picture | 1024² with 4× multisampling, only while open; reticle 1024² | About 28 texels a degree to the eye, finer than the Quest 3's display; 512² until 2026-12-21 |
 | Eyepiece | turret (0.32, 2.25, −0.38) | 18 cm ahead of a seated gunner's eyes, over the wheels ([interior.md](interior.md)); the view starts to fade with the eyes 2 cm short of it |
 | Arm | 4 cm round at eye height, x 0.28 to 0.36, forward to the knuckle | 14 cm right of the breech, 33 cm above the elevation wheel's rim; F1.10's breech lever is on the breech's far side |
 | Knuckle | turret (0.32, 2.05, −1.04), on the trunnions' line | Its drum ends inside the front plate; the objective half turns about the same line as the gun |
@@ -66,6 +66,23 @@ The point of the big chevron is where the gun points. The numbered marks below i
 
 Real WWII sights worked the same way for direct fire: the sight is linked to the gun, so the reticle itself shows where the barrel points and there was no separate elevation readout to aim with. British and American telescopes had fixed range lines like these; German ones had a range drum, where the gunner dialled in the range and aimed with the main chevron. Separate indicators were for other jobs: a turret position dial (often a 12-hour clock) so the commander could call "target, two o'clock", which is F2.3 for the driver here, and a gunner's quadrant or elevation scale for indirect fire. Both are on the roadmap ([Ideas](roadmap.md#ideas-no-phase-yet) has the elevation scale and the range drum).
 
+## Sharper and sooner (2026-12-21)
+
+John's note: raise the resolution of the sights and periscopes, and have them switch on a little earlier as the head comes up to them.
+
+- **Sharper.** The sight's picture was 512², and the eye sees it across ±18°, so about 14 texels a degree: half what the Quest 3's display shows (about 25), so it looked soft. It is now **1024²**, about 28 a degree. The periscopes' pictures went from 1024 to **1536** across their 40° (about 38 a degree, [periscope.md](periscope.md#power)). Each costs about the same to draw (a million texels with 4× multisampling) and only one lens draws at a time on each headset. Sights → Sight render's size button now steps through 512², 1024² and 1536² to compare on the headset.
+- **Sooner.** A lens used to light only once an eye was within 9 cm, almost at the eyecup. It now lights from **13 cm** for an eye looking into it (within 25° of the line to the lens's middle), and stays lit out to 16 cm while you keep looking (35°). Looking elsewhere it keeps the old 9 and 12 cm. Only when looking at it, so that leaning in to the driver's slit under the driver's periscope, or into the gunsight under the gunner's periscope, doesn't light the one overhead (tested in `test/periscope.test.ts`). The same holds for the eye-at-the-sight that the gun cranks' blind grab and the gunner's training course use. Sat back, the gunner's eyes are 19 cm from the sight, so it still takes a lean.
+- Over the gunsight, the gunner's periscope only takes the eyes from the sight when it would open for them itself; eyes nearer its window but looking down into the sight leave them to the sight.
+
+### Headset check (sharper and sooner)
+
+On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD on with X.
+
+1. **Sights → Gunsight → Go to it**, then lean slowly towards the eyepiece looking into it. The picture should come on about a hand's width sooner than before, with the lens still small in view, and grow as you come in. Say whether it now comes on early enough, or too early.
+2. Lay on 500 m and read the marks and the target: say whether the picture looks sharper than before. With the HUD on, read the `sight` line and the fps with it open at **1024²**. Then Sights → Sight render → size to **1536²** and back: say whether 1536² looks any sharper, and its fps.
+3. Sit back and look ahead from the gunner's seat: the sight stays dark. Lean in to it: the periscope over it stays dark.
+4. **Sights → Periscopes → Driver's**: lean in to the slit looking ahead: the periscope stays dark. Sit up into the window: it comes on sooner, as the sight does, and looks sharper. Report the `periscope` line and the fps with it open in Battle or Flag.
+
 ## Headset check
 
 On a Quest 3 after the deploy, with the cache cleared, seated (menu → You → Seated). Turn the perf HUD on with X.
@@ -75,5 +92,5 @@ On a Quest 3 after the deploy, with the cache cleared, seated (menu → You → 
 3. **Sights → Lay on → 500 m**. The line under the buttons says the target is 500 m off and to read the 500 m mark (the short mark between the 4 and the 6). Lean in: the target's middle should sit on that mark. Then **250 m** (halfway between the 2 and the short mark below it) and **100 m** (the short mark above the 2). Say whether each sits right, and whether the marks and numbers are readable.
 4. With the sight to your eye, wind the **elevation wheel**: the picture tilts and the eyepiece stays where your eye is. Traverse with the power grip: the picture swings smoothly with the basket. Note whether either is uncomfortable.
 5. **Practice → Ready to fire → 250 m**, then **Lay on → 500 m**: the line says about 300 m; the target sits on the 300 m mark (the short one between the 2 and the 4). Then **250 m**: the gun target 50 m ahead on the right.
-6. With the practice crewmate (`?bot=1`) or a second headset driving, look through the sight on the move: the picture moves with the hull. Report the HUD's fps and the `sight` line (cpu, calls, triangles) with the sight open on the range, at 512².
+6. With the practice crewmate (`?bot=1`) or a second headset driving, look through the sight on the move: the picture moves with the hull. Report the HUD's fps and the `sight` line (cpu, calls, triangles) with the sight open on the range, at 1024².
 7. As the driver with a second headset: press **Lay on → 250 m**; the gunner's gun lays on it.

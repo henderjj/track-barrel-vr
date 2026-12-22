@@ -25,10 +25,28 @@ export const TRUE_HALF_FIELD = (6 * Math.PI) / 180;
 /** The lens's radius, m: the glass the picture is drawn on, inside the rubber eyecup. */
 export const LENS_RADIUS = 0.024;
 
-/** An eye this close to the lens, and behind it, opens the sight, m (the plan's "about 8 cm"). */
+/** An eye this close to the lens, and behind it, opens the sight whichever way it looks, m (the plan's "about 8 cm"). */
 export const OPEN_DISTANCE = 0.09;
 /** Once open, the sight stays open until the eye is this far away, so it doesn't flicker on the edge, m. */
 export const CLOSE_DISTANCE = 0.12;
+/**
+ * An eye looking into the lens (within LOOK_OPEN_ANGLE of the line to its
+ * middle) opens it from this far, m: 4 cm sooner than OPEN_DISTANCE, so the
+ * picture is there as the head comes up to the eyepiece rather than only once
+ * it is pressed to it (John, 2026-12-21). Only when looking at it, so leaning
+ * in to the driver's slit under its periscope, or into the gunsight under the
+ * gunner's, doesn't open the one overhead. A seated gunner's eyes are 19 cm
+ * from the sight, so it still takes a lean.
+ */
+export const LOOK_OPEN_DISTANCE = 0.13;
+/** Once open, an eye still looking at it keeps it open out to this far, m. */
+export const LOOK_CLOSE_DISTANCE = 0.16;
+/** How far the eye's line of sight may be off the line to the lens's middle and open it from LOOK_OPEN_DISTANCE, radians. */
+export const LOOK_OPEN_ANGLE = (25 * Math.PI) / 180;
+/** Once open, how far it may be off and keep it open from beyond CLOSE_DISTANCE, radians. */
+export const LOOK_CLOSE_ANGLE = (35 * Math.PI) / 180;
+const LOOK_OPEN_COS = Math.cos(LOOK_OPEN_ANGLE);
+const LOOK_CLOSE_COS = Math.cos(LOOK_CLOSE_ANGLE);
 /** Half the distance between the eyes, m: each eye sits this far either side of the head pose. */
 export const HALF_IPD = 0.032;
 /**
@@ -42,9 +60,18 @@ export const LENS_MIN_GAP = 0.07;
 /** An eye may go this far past the eyecup into the eyepiece, m, and still see through it. */
 export const INTO_EYEPIECE = 0.03;
 
-/** Texture sizes to compare in the spike, texels square; 512 is the plan's. */
-export const SIGHT_SIZES = [256, 512, 1024] as const;
+/**
+ * Texture sizes the Practice button steps through, texels square. 1024 is
+ * the default since John found 512 blurry (2026-12-21): the eye sees the
+ * ±18° field across 1024 texels, about 28 a degree, a little finer than the
+ * Quest 3's display (about 25 a degree), where 512 gave only 14. It costs
+ * about as much to draw as the periscope's 1536 × 592. 1536 is there to try
+ * on the headset.
+ */
+export const SIGHT_SIZES = [512, 1024, 1536] as const;
 export type SightSize = (typeof SIGHT_SIZES)[number];
+/** The texture size the sight starts at. */
+export const SIGHT_SIZE: SightSize = 1024;
 
 /** When the sight camera renders: only with an eye at the eyepiece, every frame (to measure the cost from anywhere), or never. */
 export const DRAW_MODES = ['auto', 'always', 'off'] as const;
@@ -144,17 +171,23 @@ export function apparentHalfField(magnification = MAGNIFICATION, halfField = TRU
 /**
  * Whether the sight is open for an eye `distance` m from the lens, `behind`
  * m behind its face (positive on the eye's side), given whether it was open
- * last frame: it opens within OPEN_DISTANCE and closes beyond CLOSE_DISTANCE.
- * An eye in front of the lens is shut out, unless it is only just inside
- * the eyepiece (INTO_EYEPIECE).
+ * last frame. `aim` is the cosine of the angle between the way the eye looks
+ * and the line from it to the lens's middle (1 looking straight at it). It
+ * opens within OPEN_DISTANCE whichever way the eye looks, or within
+ * LOOK_OPEN_DISTANCE looking at it (LOOK_OPEN_ANGLE); it closes beyond
+ * CLOSE_DISTANCE, or beyond LOOK_CLOSE_DISTANCE while still looking at it
+ * (LOOK_CLOSE_ANGLE). An eye in front of the lens is shut out, unless it is
+ * only just inside the eyepiece (INTO_EYEPIECE).
  */
-export function sightOpen(wasOpen: boolean, distance: number, behind: number): boolean {
+export function sightOpen(wasOpen: boolean, distance: number, behind: number, aim = -1): boolean {
   if (behind <= -INTO_EYEPIECE) {
     return false;
   }
-  return distance < (wasOpen ? CLOSE_DISTANCE : OPEN_DISTANCE);
+  if (distance < (wasOpen ? CLOSE_DISTANCE : OPEN_DISTANCE)) {
+    return true;
+  }
+  return wasOpen ? distance < LOOK_CLOSE_DISTANCE && aim > LOOK_CLOSE_COS : distance < LOOK_OPEN_DISTANCE && aim > LOOK_OPEN_COS;
 }
-
 /**
  * How far to move the lens back into the eyepiece, m, for the nearest eye
  * `behind` m behind the lens's resting place: enough to keep it LENS_MIN_GAP
