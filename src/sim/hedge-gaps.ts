@@ -15,6 +15,7 @@
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { Obstacle } from './maps/map-def.js';
 import { NEAR, nearCount } from './obstacle-grid.js';
+import { FOOTPRINT, OUTLINE } from './tank-drive.js';
 import { leaveOut, obstacleDistance, OBSTACLES, SCENERY } from './terrain.js';
 
 /**
@@ -74,6 +75,63 @@ export function gapsAt(x: number, z: number, out: number[]): number {
     if (k >= 0) out[n++] = k;
   }
   return n;
+}
+
+/**
+ * A standing plain hedge piece starts to fall over, away from the tank,
+ * once a point of the hull's outline comes this near it, m: as the nose
+ * meets its leaves (John: "the hedge appears to pass through the tank. Can
+ * it fall down in front of us?", 2026-12-22). Only the drawing: the piece
+ * still drags at the tank, and breaks for good once the hull's middle is
+ * through (GAP_REACH).
+ */
+export const PRESS_REACH = 0.3;
+/** Furthest an outline point is from the hull's middle, m. */
+const OUTLINE_REACH = Math.max(...OUTLINE.map(([x, z]) => Math.hypot(x, z)));
+
+/**
+ * The standing plain hedge pieces the hull at (x, z), turned `heading`,
+ * is pressing against or into: any point of its outline within
+ * PRESS_REACH of one. Indices in SCENERY.obstacles, into `out`; how many.
+ * Each page works it out from the tank it draws, so nothing is sent.
+ */
+export function pressedAt(x: number, z: number, heading: number, out: number[]): number {
+  let n = 0;
+  const count = nearCount(OBSTACLES, x, z, OUTLINE_REACH + PRESS_REACH);
+  const c = Math.cos(heading);
+  const sn = Math.sin(heading);
+  for (let i = 0; i < count; i++) {
+    const o = NEAR[i];
+    if (!o.soft || obstacleDistance(o, x, z, normal) >= OUTLINE_REACH + PRESS_REACH) continue;
+    for (const [px, pz] of OUTLINE) {
+      if (obstacleDistance(o, x + px * c + pz * sn, z - px * sn + pz * c, normal) >= PRESS_REACH) continue;
+      const k = sceneryIndex(o);
+      if (k >= 0) out[n++] = k;
+      break;
+    }
+  }
+  return n;
+}
+
+/** Which way piece `k` falls when pushed from (x, z): across it, away from there, as [x, z] into `out`. */
+export function fallAway(k: number, x: number, z: number, out: [number, number]): [number, number] {
+  const o = SCENERY.obstacles[k];
+  // A piece's across is its local z (practiceSpot).
+  const ax = Math.sin(o.yaw);
+  const az = Math.cos(o.yaw);
+  const away = ax * (o.x - x) + az * (o.z - z) >= 0 ? 1 : -1;
+  out[0] = ax * away;
+  out[1] = az * away;
+  return out;
+}
+
+/** Where a tank square to piece `k`, coming from (x, z), has its nose just pressing into it (PRESS_REACH): its middle and heading. */
+export function pressSpot(k: number, x: number, z: number): { x: number; z: number; heading: number } {
+  const o = SCENERY.obstacles[k];
+  const away = fallAway(k, x, z, [0, 0]);
+  const off = o.hz + Math.abs(FOOTPRINT.front) + PRESS_REACH / 2;
+  // Forward is -Z turned by the heading: along `away`.
+  return { x: o.x - away[0] * off, z: o.z - away[1] * off, heading: Math.atan2(-away[0], -away[1]) };
 }
 
 /** Break the first `count` pieces of `pieces` (the host): whether any wasn't broken already. */

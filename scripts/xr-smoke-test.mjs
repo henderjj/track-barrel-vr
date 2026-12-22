@@ -8375,6 +8375,8 @@ async function thePlainHedges() {
   evalInApp('(window.__drive.set({ left: 1, right: 1 }), true)');
   let fastestIn = 0;
   let topGearIn = 0;
+  // Whether the piece was seen going over before it broke (John's "Can it fall down in front of us?", 2026-12-22).
+  let fallingFirst = null;
   const gap = await waitFor(
     'a gap pushed through the hedge',
     () => {
@@ -8384,11 +8386,20 @@ async function thePlainHedges() {
         topGearIn = Math.max(topGearIn, t.gear === 6 ? 0 : t.gear);
       }
       const h = hedges();
+      if (fallingFirst == null && !h.gaps.includes(spot.piece)) {
+        const fall = evalInApp('window.__hedges.falls()').find(([piece]) => piece === spot.piece);
+        if (fall && fall[1] > 0) fallingFirst = { fall: fall[1], hedge: t.hedge, flattened: h.flattened };
+      }
       return h.gaps.includes(spot.piece) && h.flattened > 0 && h;
     },
     60000,
     200,
   ).catch(() => hedges());
+  check(
+    'As the nose meets the hedge, the piece starts falling over in front of the tank before the hull breaks it',
+    fallingFirst != null && fallingFirst.flattened > 0,
+    JSON.stringify(fallingFirst),
+  );
   check(
     'Driven at it flat out, the tank pushes in at walking pace and the piece its middle goes through breaks: out of the obstacles, drawn flattened',
     gap.gaps.includes(spot.piece) &&
