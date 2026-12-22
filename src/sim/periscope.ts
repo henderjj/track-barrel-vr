@@ -86,6 +86,15 @@ export const HALF_FIELD_Y = 8 * DEG;
  */
 export const PICTURE_WIDTH = 1536;
 export const PICTURE_HEIGHT = Math.round((PICTURE_WIDTH * Math.tan(HALF_FIELD_Y)) / Math.tan(HALF_FIELD_X));
+/**
+ * The picture's multisampling. Its texels are already half as fine again as
+ * the display's, which smooths most edges by itself: headless, the picture
+ * without any multisampling differed from one with 8× in 0.3 % of its pixels
+ * once brought to the display's fineness. 2×, not the gunsight's 4×, so it
+ * costs the headset's GPU less (John, 2026-12-22: still dips to 85 fps
+ * looking through the periscope, its main-thread time under 1 ms).
+ */
+export const PICTURE_SAMPLES = 2;
 
 /** How far the periscope turns for each turn of its crank, radians: a quarter of the way round. */
 export const TURN_PER_CRANK_TURN = 90 * DEG;

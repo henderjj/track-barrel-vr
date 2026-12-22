@@ -47,9 +47,9 @@ export interface LensOptions {
   mark?: { texture: Texture; place: MarkPlace } | null;
 }
 
-/** A render target for a lens's picture, `width` × `height` texels, with 4× multisampling. */
-export function createScopeTarget(width: number, height: number): WebGLRenderTarget {
-  const target = new WebGLRenderTarget(width, height, { samples: 4, minFilter: LinearFilter, magFilter: LinearFilter });
+/** A render target for a lens's picture, `width` × `height` texels, with `samples`× multisampling. */
+export function createScopeTarget(width: number, height: number, samples = 4): WebGLRenderTarget {
+  const target = new WebGLRenderTarget(width, height, { samples, minFilter: LinearFilter, magFilter: LinearFilter });
   target.texture.colorSpace = SRGBColorSpace;
   target.texture.generateMipmaps = false;
   return target;

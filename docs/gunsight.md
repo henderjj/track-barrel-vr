@@ -94,6 +94,15 @@ The picture is pixel for pixel the same (compared on the convoy road at 1024²),
 
 **No wait the first time (John, 2026-12-22, after the above).** Looking through the periscope the first time, the picture came after a pause: three.js compiled the lens's shaders for the materials it saw then (8 of them for the gunsight on the training area). `warmLensShaders` now compiles them for everything shown when the ground is swapped in, behind the map switch's black view (and on the first frame), so opening a lens compiles almost nothing (checked headless: 2 new programs on opening the sight, against 8 before, and none on a map switched to). It takes only what is shown: `renderer.compile` alone takes hidden meshes too (menus, test rigs) and made 33. The lens's programs now count from the start in the performance budget (`programs` 19 → 34 on the range, budgets raised to match).
 
+### Less for the GPU (2026-12-22)
+
+John's HUD with the driver's periscope open on the convoy road read `cpu 0.97`, 21 calls and 121k triangles, and the fps still dipped to 85. Under 1 ms of main-thread time leaves the GPU (the Quest gives no GPU time: `gpu -`). Two cuts, for the periscopes only:
+
+- **2× multisampling instead of 4×** (`PICTURE_SAMPLES`, src/sim/periscope.ts). The picture's texels are already half as fine again as the display's, which smooths most edges by itself: headless, the picture with no multisampling at all differed from 8× in 0.3 % of its pixels once brought to the display's fineness. The gunsight keeps 4×: its picture is magnified 3×.
+- **Drawn to 1200 m, not 1500**, as far as the headset's own view draws (`far` in iwsdk.config.json). Everything past 780 m is fog already. On the convoy road that leaves out up to 21k triangles (144k to 123k looking one way), and nothing in most directions.
+
+The HUD's `periscope` line now shows the multisampling (`1536×593 2×`).
+
 ### Headset check (cheaper to draw)
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD on with X.
@@ -102,6 +111,7 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD
 2. Do the same with **Sights → Periscopes → Driver's** and the `periscope` line.
 3. Look through the sight while the turret traverses and while the tank drives: the picture moves smoothly with no lag or jump against the reticle.
 4. After a map change (or a reload), look through the driver's periscope for the first time: the picture is there at once, with no pause.
+5. On the convoy road, look through the driver's periscope and turn it slowly round with its crank. The fps stays at 90 (it dipped to 85 before). Hedges, trees and the road's edges look as smooth as before, with no new shimmer as the view turns. The `periscope` line reads `1536×593 2×`.
 
 ## Headset check
 

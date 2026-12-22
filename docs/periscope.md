@@ -39,9 +39,9 @@ Frame space: hull space ([cabin.md](cabin.md)) for the driver's, turret space fo
 | Turn | 90° a crank turn, for ever, a tick every 15° | the same | Quick to swing round, fine to aim (1° of hand is ¼° of view) |
 | Opens / closes | an eye behind the window and within 13 cm looking into it, or 9 cm looking anywhere / beyond 16 cm, or 12 cm looking away | the same; and the gunsight shut, which stays shut while the eyes are nearer this window than its own and this one would open | The gunsight's numbers ([gunsight.md](gunsight.md#sharper-and-sooner-2026-12-21)) |
 | Power, field | 1×, ±20° by ±8° | the same | A Sherman's M6 periscopes had no magnification (see [Power](#power)); a wide field for driving and looking round; a rectangular field stop like a real periscope's window |
-| Picture | 1536 × 592, 4× multisampling, only while open | the same | About 38 texels a degree, half as fine again as the Quest 3's display (1024 × 395 until 2026-12-21) |
+| Picture | 1536 × 593, 2× multisampling, only while open | the same | About 38 texels a degree, half as fine again as the Quest 3's display (1024 × 395 until 2026-12-21; 4× multisampling until 2026-12-22, [gunsight.md](gunsight.md#less-for-the-gpu-2026-12-22)) |
 | Head | 10 × 10 cm, 8 cm over the roof, the camera looking 2° down | 15 cm over the roof, the same | The driver's under the gun as it sweeps over the hull; the gunner's high enough to look over the turret roof ahead to the gun and the ground |
-| Camera | near plane 5 cm, far 1500 m | the same | Near enough to draw the roof in the bottom of the view and the driver's open hatch lid behind (0.3 m cut them away, so the view saw through the tank: John, 2026-11-07) |
+| Camera | near plane 5 cm, far 1200 m (the headset's own view; 1500 until 2026-12-22) | the same | Near enough to draw the roof in the bottom of the view and the driver's open hatch lid behind (0.3 m cut them away, so the view saw through the tank: John, 2026-11-07) |
 
 ## Reach
 
