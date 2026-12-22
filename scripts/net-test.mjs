@@ -1845,16 +1845,30 @@ async function hillChecks(host, guest, label) {
   ).catch(() => null);
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 
-  for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
-  await waitFor('the second wave', async () => (await hill(host)).wave === 2, 8000).catch(() => null);
-  for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
+  // A slow runner's page can draw no frame for seconds (PR #249, #251 CI), and a wave's tanks come on the host's frames
+  // after its count goes up (PR #251: wave 2 with two of its four tanks not there yet when they were shot at). So each
+  // wait runs up to LONG, knocking out every hill tank there and in action until the host counts them all, and is done
+  // as soon as it holds on a quick page.
+  const LONG = 40000;
+  const knockOut = (killed) =>
+    waitFor(
+      `${killed} hill tanks knocked out`,
+      async () => {
+        for (const g of await attackers(host)) if (g.present && g.alive) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
+        return (await hill(host)).killed >= killed;
+      },
+      LONG,
+    ).catch(() => null);
+  await knockOut(2);
+  await waitFor('the second wave', async () => (await hill(host)).wave === 2, LONG).catch(() => null);
+  await knockOut(4);
   const won = await waitFor(
     'the hill held on both pages',
     async () => {
       const [h, g] = await Promise.all([hill(host), hill(guest)]);
       return h.phase === 'won' && g.phase === 'won' && g.killed === 4 ? g : null;
     },
-    8000,
+    LONG,
   ).catch(() => null);
   check(
     `Knocking all four out holds the hill on both pages (${label})`,
@@ -3133,7 +3147,8 @@ async function courseChecks(host, guest, label) {
       const t = await guest.page.evaluate(() => ({ ...window.__drive.state(), sign: window.__drive.sign }));
       return t.thrown === 1 && t.refit > 30 && /Left track thrown/.test(t.sign) ? t : null;
     },
-    8000,
+    // Up to 40 s, done as soon as it holds: on a slow runner the host's sign came 0.8 s after an 8 s wait ran out (PR #251 CI).
+    40000,
   ).catch(() => null);
   check(
     `A track thrown on the host's tank reaches the guest with its refit, and the guest's sign says so (${label})`,
@@ -3245,7 +3260,8 @@ async function raceChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    10000,
+    // Up to 40 s, done as soon as it holds: on a slow runner the host's rack hadn't spent its round at 10 s (PR #251 CI).
+    40000,
   ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
   check(
