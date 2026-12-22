@@ -16,7 +16,7 @@
  */
 
 import { AMBUSH } from './ambush.js';
-import { BOX_Z, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samplePath, waterDepth } from './course.js';
+import { BOX_X, BRIDGE, COURSE, COURSE_PATH, FIRING_BOX, MUD, PENALTY_PATH, samplePath, waterDepth } from './course.js';
 import { COLUMN_ROUTE } from './column.js';
 import { MAP_ROADS } from './map-roads.js';
 import { MAP_BRIDGES, waterAt } from './map-bridges.js';
@@ -27,7 +27,7 @@ import type { MapRect } from './maps/map-def.js';
 import { SCENARIO } from './combat.js';
 import { MARKER_RANGES, markerFoot, RANGE_TARGETS, ROAD, targetFoot } from './range.js';
 import { groundHeight, OBSTACLES, TILE } from './terrain.js';
-import { HILL } from './maps/biathlon.js';
+import { HILL, STREAM } from './maps/biathlon.js';
 import { AMBUSH_SP, AMBUSH_WALL, FARM_X, ROAD_Z } from './maps/ambush.js';
 import { crestAt, farCrestAt, foldAt, HILL_MAP, RIDGE, valleyAt } from './maps/hill.js';
 
@@ -310,7 +310,8 @@ export function mapFeatures(): MapFeature[] {
     out.push({ kind: 'track', points: track(PENALTY_PATH, 3), width: 6 });
     out.push({ kind: 'mud', west: MUD.from, east: MUD.to, north: COURSE.south - MUD.half, south: COURSE.south + MUD.half });
     out.push({ kind: 'bridge', x: BRIDGE.x, z: BRIDGE.z, length: BRIDGE.length });
-    for (const bz of BOX_Z) out.push({ kind: 'box', x: COURSE.east, z: bz, width: FIRING_BOX.width, length: FIRING_BOX.length });
+    // The boxes lie along the stadium's straight (east-west): their length runs across the sheet, their width up it.
+    for (const bx of BOX_X) out.push({ kind: 'box', x: bx, z: COURSE.south, width: FIRING_BOX.length, length: FIRING_BOX.width });
   }
 
   // Houses, walls and fences, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
@@ -337,7 +338,7 @@ export function mapFeatures(): MapFeature[] {
 
   if (course) {
     // The course's names and the spot height on its hill.
-    out.push({ kind: 'spot', x: HILL.crest, z: HILL.z, height: Math.round(groundHeight(HILL.crest, HILL.z)) });
+    out.push({ kind: 'spot', x: COURSE.east, z: HILL.crest, height: Math.round(groundHeight(COURSE.east, HILL.crest)) });
     out.push({
       kind: 'name',
       x: (COURSE.west + COURSE.east) / 2,
@@ -345,9 +346,11 @@ export function mapFeatures(): MapFeature[] {
       text: 'Biathlon course',
       size: 'large',
     });
-    out.push({ kind: 'name', x: BRIDGE.x + 10, z: BRIDGE.z + 16, text: 'Bridge', size: 'small' });
+    out.push({ kind: 'name', x: (HILL.west + HILL.east) / 2 + 40, z: HILL.crest + 24, text: 'Long Hill', size: 'small' });
+    out.push({ kind: 'name', x: BRIDGE.x + 28, z: BRIDGE.z + 4, text: 'Bridge', size: 'small' });
     out.push({ kind: 'name', x: (MUD.from + MUD.to) / 2, z: COURSE.south + 22, text: 'Mud', size: 'small' });
-    out.push({ kind: 'name', x: 290, z: -60, text: 'Ford', size: 'small' });
+    out.push({ kind: 'name', x: COURSE.west - 30, z: STREAM.at - 26, text: 'Ford', size: 'small' });
+    out.push({ kind: 'name', x: (BOX_X[0] + BOX_X[1]) / 2, z: COURSE.south + 22, text: 'Stadium', size: 'small' });
   }
   // A map's own bridges (F5.16; the sheet draws them running north and south).
   for (const b of MAP_BRIDGES) if (b.alongZ) out.push({ kind: 'bridge', x: b.x, z: b.z, length: b.length });

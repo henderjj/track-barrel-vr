@@ -93,14 +93,14 @@ function drive(
 describe('the going (src/sim/going.ts)', () => {
   it('lets each lower gear climb a steeper slope: the hill wants 2nd, not 3rd', () => {
     for (let g = 1; g < 5; g++) expect(GEAR_GRADE[g]).toBeGreaterThan(GEAR_GRADE[g + 1]);
-    // The hill's steepest along the course's middle line, cell to cell as the ground joins its corners.
+    // The hill's steepest up its south slope, the way a lap climbs it (north up the course's east side, F5.18), along the middle line, cell to cell as the ground joins its corners.
     let steepest = 0;
-    for (let x = HILL.crest - HILL.half; x < HILL.crest + HILL.half; x += 16) {
-      steepest = Math.max(steepest, Math.atan(Math.abs(groundHeight(x + 16, COURSE.north) - groundHeight(x, COURSE.north)) / 16));
+    for (let z = HILL.crest; z < HILL.crest + HILL.behind; z += 16) {
+      steepest = Math.max(steepest, Math.atan(Math.abs(groundHeight(COURSE.east, z + 16) - groundHeight(COURSE.east, z)) / 16));
     }
     expect(steepest).toBeLessThan(GEAR_GRADE[2]);
     expect(steepest).toBeGreaterThan(GEAR_GRADE[3]);
-    expect(courseRelief(HILL.crest, COURSE.north)).toBeCloseTo(HILL.height, 5);
+    expect(courseRelief(COURSE.east, HILL.crest)).toBeCloseTo(HILL.height, 5);
   });
 
   it("answers the ground's pull with the engine and brakes, and passes on what they can't", () => {
@@ -192,10 +192,10 @@ describe("the course's obstacles, driven (F5.3d)", () => {
       t,
       c,
       90,
-      (s) => s.x < HILL.crest - HILL.half,
+      (s) => s.z < HILL.crest - HILL.ahead,
       (s) => {
-        if (s.x > HILL.crest) lowest = Math.min(lowest, s.gear);
-        if (s.x < HILL.crest) crested = true;
+        if (s.z > HILL.crest) lowest = Math.min(lowest, s.gear);
+        if (s.z < HILL.crest) crested = true;
         if (crested) fastest = Math.max(fastest, s.speed);
       },
     );
@@ -214,9 +214,9 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     c.accel = 1;
     let slowest = Infinity;
     drive(t, c, 25, undefined, (s) => {
-      if (s.x < HILL.crest + HILL.half - 10) slowest = Math.min(slowest, Math.abs(s.speed));
+      if (s.z < HILL.crest + HILL.behind - 10) slowest = Math.min(slowest, Math.abs(s.speed));
     });
-    expect(t.x).toBeGreaterThan(HILL.crest);
+    expect(t.z).toBeGreaterThan(HILL.crest);
     expect(slowest < 1 || !t.running).toBe(true);
   });
 
@@ -442,9 +442,9 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     }, 30000);
 
     it('leaves going round the walls across the field far slower than the mud', () => {
-      // From gate 5 (the last before the mud) to gate 6 (just after it), in straight lines at full speed: quicker than any real way round.
-      const g5 = GATES[5];
-      const g6 = GATES[6];
+      // From gate 8 (the last before the mud, at the south-west corner) to gate 9 (just after it), in straight lines at full speed: quicker than any real way round.
+      const g5 = GATES[8];
+      const g6 = GATES[9];
       const direct = Math.hypot(g6.x - g5.x, g6.z - g5.z) / MAX_SPEED;
       const c = HULL_CLEAR;
       const south =
@@ -474,12 +474,13 @@ describe("the course's obstacles, driven (F5.3d)", () => {
     expect(fast.t.running).toBe(false);
     expect(fast.t.stallCause).toBe('water');
     expect(fast.t.starterRest).toBeGreaterThan(DROWN_SECONDS - 1);
-    expect(Math.abs(fast.t.x - STREAM.x)).toBeLessThan(STREAM.half);
+    // In the stream, driven south down the course's west side (F5.18).
+    expect(Math.abs(fast.t.z - STREAM.at)).toBeLessThan(STREAM.half);
 
     const slow = parked('ford', true);
     slow.c.gear = 1;
     slow.c.accel = 1;
-    const took = drive(slow.t, slow.c, 90, (s) => s.x > STREAM.x + STREAM.half);
+    const took = drive(slow.t, slow.c, 90, (s) => s.z > STREAM.at + STREAM.half);
     expect(took).toBeLessThan(90);
     expect(slow.t.running).toBe(true);
   });
@@ -620,22 +621,24 @@ describe('slalom faults and bridge falls on the course and in the race (F5.3d)',
 
   it("counts a knocked post and a gate passed outside as faults, and the course's events carry them", () => {
     const p = new CourseProgress();
-    // Down the middle line the tank clips a post of each gate set towards it.
-    straightThrough(p, 290, 190, COURSE.north);
+    // Down the middle line the tank clips a post of each gate set towards it (driven west along the north side, F5.18).
+    const east = SLALOM_POSTS[0][0] + 50;
+    const west = SLALOM_POSTS[SLALOM_POSTS.length - 1][0] - 50;
+    straightThrough(p, east, west, COURSE.north);
     expect(p.s.faults).toBeGreaterThan(0);
     expect(p.s.knocked).not.toBe(0);
     expect(p.s.note).toMatch(/Slalom/);
     // Clean: weaving through each gate's middle.
     const clean = new CourseProgress();
     // Held on each gate's middle while any of the hull is level with its posts, and straight from one to the next between.
-    const keys: [number, number][] = [[300, COURSE.north]];
+    const keys: [number, number][] = [[east + 10, COURSE.north]];
     for (let k = 0; k < SLALOM_POSTS.length; k += 2) {
       const gx = SLALOM_POSTS[k][0];
       const mid = (SLALOM_POSTS[k][1] + SLALOM_POSTS[k + 1][1]) / 2;
       keys.push([gx + 5, mid], [gx - 5, mid]);
     }
-    keys.push([180, COURSE.north]);
-    for (let x = 290; x >= 190; x -= 0.25) {
+    keys.push([west - 10, COURSE.north]);
+    for (let x = east; x >= west; x -= 0.25) {
       let k = 0;
       while (keys[k + 1][0] > x) k++;
       const [x0, z0] = keys[k];

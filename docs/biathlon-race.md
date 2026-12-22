@@ -2,6 +2,8 @@
 
 The timed tank biathlon on F5.3a's course ([biathlon-course.md](biathlon-course.md)): three laps against the clock, a firing line after laps 1 and 2 with three rounds for its three boards, a penalty loop for every board left standing, and gold, silver and bronze times. It is the range run's second mode ([range-run.md](range-run.md)), not a copy of it, so the countdown, the run clocks, the sign, Stop and Restart and F1.14's stats row serve both ([phase-2-plan.md](phase-2-plan.md)).
 
+**Laid out afresh (F5.18, 2026-12-21).** On its own ground the course is now one country loop of 1,244 m north of a stadium straight driven east, the boards at 3 o'clock down lanes to the south, a 10-gate lap and new medal times (gold 17:00, silver 18:00, bronze 20:15). The layout and its numbers are in [biathlon-ground.md](biathlon-ground.md); the numbers below are the old loop's where they differ, kept as its history, and the rules are unchanged.
+
 The rules and their numbers live in [`src/sim/biathlon.ts`](../src/sim/biathlon.ts) and the run's race mode in [`src/sim/range-run.ts`](../src/sim/range-run.ts); [`src/systems/range-run-system.ts`](../src/systems/range-run-system.ts) shares the race, covers the fallen boards and gives the gunner's rack its rounds; the limited rack is [`src/sim/loading.ts`](../src/sim/loading.ts)'s.
 
 ## What players experience
@@ -61,6 +63,8 @@ The call is on the gunner's loading board ("Miss the line 1 left board: just hig
 **The crewmate** lays on the boards where they stand (it knows the range, as before), and its rounds scatter like anyone's, so now and then it misses at line 2.
 
 ## Lanes at 1 o'clock
+
+Since F5.18 ([biathlon-ground.md](biathlon-ground.md)) the lanes run at **3 o'clock**: on the biathlon ground there is no repeating tile and no range, so due right has the room this section found missing. What follows is why they went to 1 o'clock on the training area.
 
 John's note (17 November 2026): less randomness in the shooting, and the boards somewhere other than 6 o'clock, on the right if the map allows.
 
@@ -135,7 +139,7 @@ On a Quest 3 after the deploy, with the cache cleared (Ctrl+Shift+R), seated. Be
 4. Finish lap 3: "Finished in …" with a medal. Say your time, and whether gold (8:45), silver (10:00) and bronze (11:30) feel right.
 5. Swap: you gunner, the crewmate driving. Start a race: it drives off at Go, halts in each box and waits for your three rounds, then takes the loops you owe. Say how the rack with only three shells (the fourth slot empty) feels, and whether "No rounds left" on the loading board is clear.
 6. Alone: **Ready line 2** seats you as gunner in box 2, laid and loaded; fire, and look through the sight: the board turns white at the range this race picked (450 to 550 m).
-6a. Harder shooting: start a race and shoot line 1 yourself without Ready line. Traverse right to about 1 o'clock, judge the range from the board's width against the 4-mil chevrons, and fire. Say whether the boards read clearly at that range in the sight, whether judging the range feels fair, how often you hit, and whether a miss's tracer tells you which way to correct.
+6a. Harder shooting: start a race and shoot line 1 yourself without Ready line. Traverse right to about 3 o'clock (since F5.18), judge the range from the board's width against the 4-mil chevrons, and fire. Say whether the boards read clearly at that range in the sight, whether judging the range feels fair, how often you hit, and whether a miss's tracer tells you which way to correct.
 6b. Calling a miss: Practice → Biathlon → **Line 1**, then lay deliberately on the white above the disc and fire, then well over the board, then under it. The loading board should say "just high", "high" and "just low" (or "short" if the shell strikes the ground first), with no metres. As each lands the commander calls it ("Missed! Just high!"). Say whether the words and the call tell you which way to correct while still leaving you to judge how far, and whether the call comes at the right moment.
 7. Game menu → Comfort and stats → Save the CSV: the race's row has its laps, misses, penalty loops and medal.
 8. With the performance HUD on during a race, say whether the frame time stays as before.

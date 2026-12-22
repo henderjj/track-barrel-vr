@@ -25,7 +25,7 @@ import {
   type Vec3,
 } from '../src/sim/ballistics.js';
 import { COLUMN_ROUTE } from '../src/sim/column.js';
-import { BOX_Z, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
+import { BOX_X, COURSE_START, COURSE_TARGETS, OBSTACLE_SPOTS } from '../src/sim/course.js';
 import { COURSE_ROUTE, RACE_ROUTE, ROUTE } from '../src/sim/crew-bot.js';
 import { ENEMY_COUNT, ENEMY_GUNS, FIRST_COLUMN, FIRST_HILL, FIRST_TANK, groundBlocks, obstaclesBlock } from '../src/sim/enemy-guns.js';
 import { ENEMY_TANKS, HILL_TANKS } from '../src/sim/enemy-tanks.js';
@@ -87,9 +87,8 @@ const of = (v: unknown) => hash(text(v));
  * place, the hill's report points; again when the hill's layout moved
  * south, John's second look), PATHS and DRAWN moved again. COMMANDER
  * moved again in F5.16, when the escort's report points (one of the
- * mission routes it hashes) moved to the convoy road. RANGE, COURSE
- * (its numbers), CREWMATE and SURFACES are still the hashes from
- * 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
+ * mission routes it hashes) moved to the convoy road. RANGE and SURFACES
+ * are still the hashes from 1a01527 (SURFACES from F5.13). And F5.15 (docs/ambush-map.md) took
  * the ambush's column (its road, the battery's numbering and the shells'
  * targets after it), its red pencil on the field map and its march off
  * onto the ambush ground, and renamed the map course's "ambush wall"
@@ -104,6 +103,11 @@ const of = (v: unknown) => hash(text(v));
  * start (COMMANDER), and the escort's old Convoy RP pencil left the field
  * map (FIELD_MAP). The ground's heights, the targets, the enemies' first
  * places, the range, the crewmate's route and the surfaces are unchanged.
+ * Then F5.18 (docs/biathlon-ground.md) laid the course out afresh on its own
+ * ground: COURSE (boxes, boards, start, obstacle spots) and CREWMATE (the
+ * course and race routes) moved on purpose, and PATHS moved when the
+ * crewmate's way-finding stopped keeping the old course's mud as a no-go
+ * patch on the training area, where no mud has been since F5.13.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -112,13 +116,13 @@ const BEFORE: Readonly<Record<string, string>> = {
   NEAREST: '1d053751747001',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
-  COURSE: '19d78355500c59',
+  COURSE: '55e3529ce6db6',
   ENEMIES: '18604798039c30',
   LINES: '1b1a9ccb5aac51',
   FIELD_MAP: 'dc8c403b5a6d1',
   COMMANDER: 'e61f475d1235e',
-  CREWMATE: '1021d4cd72580',
-  PATHS: '1c7ee2ee5d956d',
+  CREWMATE: '4ba4f407782be',
+  PATHS: '1a8b514ba9fd04',
   SURFACES: '737424e138cec',
   DRAWN: '620c4f833d727',
 };
@@ -168,7 +172,7 @@ describe('the training map is the world as it was', () => {
       of([own(targetFaces()), own(softTargets()), own(armouredTargets()), own(TARGET_NAMES), COURSE_TARGET_FIRST, ENEMY_TARGET_FIRST]),
     );
     check('RANGE', of([RANGE_TARGETS, MARKER_RANGES, ROAD, FOG]));
-    check('COURSE', of([COURSE_TARGETS, BOX_Z, COURSE_START, OBSTACLE_SPOTS]));
+    check('COURSE', of([COURSE_TARGETS, BOX_X, COURSE_START, OBSTACLE_SPOTS]));
   });
 
   it('has the same enemies', () => {

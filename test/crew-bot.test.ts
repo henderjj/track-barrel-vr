@@ -35,6 +35,9 @@ import {
 } from '../src/sim/crew-bot.js';
 import { COURSE, COURSE_START, CourseProgress, distanceToTrack } from '../src/sim/course.js';
 import { OBSTACLES } from '../src/sim/terrain.js';
+import { useMap } from '../src/sim/maps/active-map.js';
+import { BIATHLON } from '../src/sim/maps/biathlon.js';
+import { TRAINING } from '../src/sim/maps/training.js';
 import { type EngineStart, stopEngine, WARM_COOLANT } from '../src/sim/engine.js';
 import { DRIVER_TILLER } from '../src/sim/driver-station.js';
 import { createDrillHand, createLoadingSnapshot, HOLD_NONE, LoadingDrill } from '../src/sim/loading.js';
@@ -443,6 +446,8 @@ describe('practice crewmate: starting the engine (F1.17)', () => {
 
 describe('practice crewmate: the biathlon course (F5.3a)', () => {
   it('drives two laps of the course: halts in box 1, takes the penalty loop, halts in box 2, missing no gate', () => {
+    // On the biathlon ground, where the course is (F5.13; since F5.18 its numbers would cross the training area's range).
+    useMap(BIATHLON);
     const bot = new BotDriver();
     const tank = createTankDrive(COURSE_START.x, COURSE_START.z, COURSE_START.heading);
     const progress = new CourseProgress();
@@ -452,7 +457,7 @@ describe('practice crewmate: the biathlon course (F5.3a)', () => {
     const halts: number[] = [];
     let wasHalted = false;
     let widest = 0;
-    for (let t = 0; t < 800 && progress.s.laps < 2; t += DT) {
+    for (let t = 0; t < 1200 && progress.s.laps < 2; t += DT) {
       bot.update(DT, tank, wish);
       controls.left = wish.left;
       controls.right = wish.right;
@@ -473,13 +478,14 @@ describe('practice crewmate: the biathlon course (F5.3a)', () => {
     expect(progress.s.faults).toBe(0);
     expect(progress.s.falls).toBe(0);
     expect(tank.thrown).toBe(0);
-    // Two laps of about 800 m, two 15 s halts and a penalty loop, carefully through the slalom, over the bridge and through the ford: a few minutes.
-    expect(progress.s.bestLap).toBeGreaterThan(100);
-    expect(progress.s.bestLap).toBeLessThan(300);
+    // Two laps of about 1.2 km (F5.18), two 15 s halts and a penalty loop, carefully through the slalom, over the bridge and through the ford: about 6 minutes a lap.
+    expect(progress.s.bestLap).toBeGreaterThan(200);
+    expect(progress.s.bestLap).toBeLessThan(420);
     expect(bot.describe()).toMatch(/^driving the course/);
     // A call takes it off the course.
     bot.call('halt', tank.heading);
     expect(bot.mode).toBe('calls');
+    useMap(TRAINING);
   });
 
   it('joins the course where the tank stands', () => {
