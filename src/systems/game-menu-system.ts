@@ -61,6 +61,7 @@ import { ambushStatus, shownAmbush, startMissionRun, stopMissionRun } from './mi
 import { clearStats, markQueasy, saveStatsCsv, statsStatus } from './play-stats-system.js';
 import { goUpTheRange, rangeStatus } from './range-system.js';
 import {
+  finishRace,
   practiseLine,
   raceStatus,
   readyAtLine,
@@ -556,6 +557,11 @@ export class GameMenuSystem extends createSystem({}) {
     ui.on('menu-race-stop', () => {
       stopRun();
       this.render();
+    });
+    ui.on('menu-race-finish', () => {
+      // The race over now, assisted (docs/biathlon-results.md): the tank stops and the score board opens.
+      this.setOpen(false);
+      finishRace();
     });
     for (let k = 0; k < 2; k++) {
       ui.on(`menu-race-ready-${k}`, () => {
