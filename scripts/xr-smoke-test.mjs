@@ -1304,6 +1304,31 @@ async function sightStep() {
 
   const along = (d) => lens.at.map((v, i) => v + lens.facing[i] * d);
   const lookDown = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(-20)) });
+
+  // 12 cm out, 3 cm further than it opens for an eye looking anywhere: looking
+  // away it stays dark, looking into it it opens (John, 2026-12-21: sooner).
+  // Away is up, not sideways: turned sideways one eye would come 3 cm nearer.
+  const lookUp = () => iwsdk(['xr', 'look-at'], { device: 'headset', target: toRig(along(0.12).map((v, i) => v + (i === 1 ? 20 : 0))) });
+  lookUp();
+  iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.12)) });
+  lookUp();
+  await sleep(Math.max(800, 3 * slowestFrameMs()));
+  const lookingAway = evalInApp('window.__sight.state()');
+  lookDown();
+  const lookingIn = await waitFor(
+    'the sight to open from 12 cm',
+    () => {
+      const s = evalInApp('window.__sight.state()');
+      return s.open && s;
+    },
+    10000,
+  ).catch(() => evalInApp('window.__sight.state()'));
+  check(
+    'Coming up to 12 cm from the eyepiece opens the sight looking into it, not looking away',
+    !lookingAway.open && lookingIn.open,
+    `looking away ${lookingAway.open ? 'open' : 'shut'}, looking in ${lookingIn.open ? 'open' : 'shut'}`,
+  );
+
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toRig(along(0.06)) });
   lookDown();
   const open = await waitFor(
@@ -1397,15 +1422,15 @@ async function sightSpikeTools(later) {
     'the sight size to change',
     () => {
       const s = sizeNow();
-      return s.size !== 512 && s;
+      return s.size !== 1024 && s;
     },
     5000,
   ).catch(() => sizeNow());
   await menuButtonPress();
-  evalInApp('(window.__sight.setSize(512), true)');
+  evalInApp('(window.__sight.setSize(1024), true)');
   check(
     "The game menu's Practice button changes the sight's texture size",
-    sized.size === 1024 && sized.label === '1024 px',
+    sized.size === 1536 && sized.label === '1536 px',
     `size ${sized.size}, label ${sized.label}`,
   );
 }
