@@ -1639,7 +1639,8 @@ async function escortChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    8000,
+    // The guns come in a few frames after the phase turns on: at a second a frame on a slow runner that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(
     `The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`,
@@ -1652,7 +1653,8 @@ async function escortChecks(host, guest, label) {
     window.__drive.place(p.x, p.z, p.heading);
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
-  // more than 15 s to close up, so the wait allows 40.
+  // more than 15 s to close up, and on CI's slowest runners (2026-12-22: 7 s of convoy in 40 s) more than 40, so the
+  // wait allows 60.
   const together = await waitFor(
     'the trucks following on both pages',
     async () => {
@@ -1660,7 +1662,7 @@ async function escortChecks(host, guest, label) {
       const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
       return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
     },
-    40000,
+    60000,
   ).catch(() => null);
   check(
     `The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`,
@@ -1841,7 +1843,9 @@ async function hillChecks(host, guest, label) {
       const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
       return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
     },
-    8000,
+    // The wave's tanks come in on the host's frames, then reach the guest's: on CI's slowest runners (PR #253, a frame
+    // a second or less) that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 

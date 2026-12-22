@@ -186,7 +186,13 @@ export function hedgeParts(run: HedgeRun, palette: GroundPalette): Part[] {
   return parts;
 }
 
-/** A trunk from the ground at (x, g, z) up `height` m, `r` m across at its foot, with `sides` sides and no ends. */
+/**
+ * A trunk from the ground at (x, g, z) up `height` m, `r` m across at its
+ * foot, with `sides` sides and no ends. Trees run it up to their crown's
+ * middle: a crown's lumps lift its underside a metre or more in places, and
+ * a trunk ending below it left the crown floating (John, convoy road,
+ * 2026-12-22).
+ */
 function trunk(x: number, g: number, z: number, height: number, r: number, color: number, sides = 5): Part {
   return {
     geometry: new CylinderGeometry(r * 0.65, r, height + 0.3, sides, 1, true),
@@ -223,7 +229,7 @@ export function treeParts(style: TreeStyle, x: number, z: number, seed: number, 
       const r = 3.6 * k;
       const leaves = leafColour(palette.autumn ? AUTUMN_OAK : OAK, random);
       const first: Part[] = [
-        trunk(x, g, z, h * 0.5, 0.42 * k, TRUNK, plain ? 4 : 5),
+        trunk(x, g, z, h - r * 0.75, 0.42 * k, TRUNK, plain ? 4 : 5),
         { geometry: crown(r, 0.8, random), color: leaves, position: [x, g + h - r * 0.75, z], rotation: [0, random() * 3, 0] },
       ];
       if (plain) return first;
@@ -239,14 +245,14 @@ export function treeParts(style: TreeStyle, x: number, z: number, seed: number, 
     case 'poplar': {
       const h = 20 * k;
       return [
-        trunk(x, g, z, h * 0.3, 0.3 * k, TRUNK, 4),
+        trunk(x, g, z, h * 0.58, 0.3 * k, TRUNK, 4),
         { geometry: crown(1.5 * k, 5, random), color: leafColour(POPLAR, random), position: [x, g + h * 0.58, z] },
       ];
     }
     case 'apple': {
       const h = 4.6 * k;
       return [
-        trunk(x, g, z, h * 0.45, 0.2 * k, TRUNK, 4),
+        trunk(x, g, z, h * 0.7, 0.2 * k, TRUNK, 4),
         { geometry: crown(2 * k, 0.72, random), color: leafColour(APPLE, random), position: [x, g + h * 0.7, z] },
       ];
     }
@@ -310,9 +316,10 @@ export function woodTreeParts(x: number, ground: number, z: number, height: numb
   const r = height * 0.3;
   return [
     {
-      geometry: new CylinderGeometry(height * 0.025, height * 0.04, height * 0.45, 4, 1, true),
+      // Up into the crown's middle: its lumps can lift its underside a fifth of the tree's height above where a shorter trunk ended.
+      geometry: new CylinderGeometry(height * 0.025, height * 0.04, height * 0.77, 4, 1, true),
       color: TRUNK,
-      position: [x, ground + height * 0.2, z],
+      position: [x, ground + height * 0.36, z],
     },
     {
       geometry: crown(r, 0.85, random),
