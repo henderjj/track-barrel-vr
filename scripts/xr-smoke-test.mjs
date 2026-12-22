@@ -8418,9 +8418,19 @@ async function thePlainHedges() {
       fastestIn * 3.6 < 11,
     `gaps ${JSON.stringify(gap.gaps)}, obstacles ${before.obstacles} → ${gap.obstacles}, ${gap.flattened} flattened; fastest in the hedge ${(fastestIn * 3.6).toFixed(1)} km/h, top gear ${topGearIn}`,
   );
-  // Back out through the gap and look at it.
+  // Back out through the gap and look at it: until the tank is back within 8 m of the spot (14 m short of the hedge),
+  // its nose well clear of the piece. A fixed 4 s wasn't enough on a runner drawing a frame every 1.5 s (the game's
+  // clock only moves 0.25 s a frame there): the nose was still at the hedge, so the mended piece fell over again.
   evalInApp('(window.__drive.set({ left: -1, right: -1 }), true)');
-  await sleep(4000);
+  await waitFor(
+    'the tank backed out of the gap',
+    () => {
+      const t = tank();
+      return Math.hypot(t.x - spot.x, t.z - spot.z) < 8 && t;
+    },
+    30000,
+    200,
+  ).catch(() => tank());
   evalInApp('(window.__drive.set({ left: 0, right: 0 }), true)');
   await sleep(600);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-hedge-gap.png'], {});
