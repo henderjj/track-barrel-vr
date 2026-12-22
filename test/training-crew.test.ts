@@ -208,5 +208,7 @@ describe('crew drills (F4.5d)', () => {
     expect(readShared({ ...sent, phase: 'nope' })).toBeNull();
     expect(readShared(null)).toBeNull();
     expect(readShared({ ...createShared() })).not.toBeNull();
+    // A drill stopped: the host's run keeps its last step, which isn't checked.
+    expect(readShared({ ...sent, id: '', phase: 'idle', index: 5 })).toEqual(createShared());
   });
 });

@@ -5363,7 +5363,13 @@ async function theCrewDrills() {
   const bot = evalInApp('({ ai: window.__bot?.ai === true, seat: window.__bot?.seat ?? "", aicrew: window.__settings.aicrew })');
   check(
     'Crew drills → Range run together: alone, the AI crewmate takes the other seat and the range run starts',
-    on.lesson === 'x1' && on.phase === 'on' && run.phase !== 'idle' && run.mode === 'range' && bot.ai && bot.seat !== on.probe.seat && !bot.aicrew,
+    on.lesson === 'x1' &&
+      on.phase === 'on' &&
+      run.phase !== 'idle' &&
+      run.mode === 'range' &&
+      bot.ai &&
+      bot.seat !== on.probe.seat &&
+      !bot.aicrew,
     `lesson ${on.lesson} ${on.phase}, run ${run.phase}/${run.mode}, AI ${bot.ai} in ${bot.seat}, player ${on.probe.seat}, aicrew ${bot.aicrew}`,
   );
   check(
@@ -5388,7 +5394,11 @@ async function theCrewDrills() {
   );
   evalInApp('(window.__startScreen.click("field-skip"), true)');
   const skipped = await waitFor('the first step skipped', () => training().step >= 1 && training(), 10000).catch(() => training());
-  check('Skip this step moves on to the second', skipped.step === 1 && skipped.skipped === 1, `step ${skipped.step}, skipped ${skipped.skipped}`);
+  check(
+    'Skip this step moves on to the second',
+    skipped.step === 1 && skipped.skipped === 1,
+    `step ${skipped.step}, skipped ${skipped.skipped}`,
+  );
   evalInApp('(window.__training.stop(), true)');
   const stopped = await waitFor(
     'the drill stopped',

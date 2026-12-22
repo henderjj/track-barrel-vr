@@ -157,6 +157,8 @@ XR step 6zn (part 1): alone, Range run together brings the AI crewmate into the 
 
 `state()` also gives `progress` (the bar, -1 none), `wrong` (as shown), `failed`, `cues` (chimes played) and `sent`/`followed` (`training` events), and the probe's `crew` part.
 
+Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range run together starts the drill on the host and the guest follows it; each page shows its own seat's part and the other's as the crewmate's; the host's Skip moves both on; the guest's Stop ends it on both and puts the range run away.
+
 `test/training-crew.test.ts` checks every step of every lesson names its tank control and controller move, each lesson has its opening line and each choice its help, D2's progress and wrong line on the board, X1 and X2 ticked off from probes (a halt too soon is told to go on; knocked out ends X2 failed; the gun out early passes every step), and a drill shared host to guest and read back (nothing but a crew drill's id and numbers in range taken).
 
 `test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
@@ -167,7 +169,7 @@ XR step 6zn (part 1): alone, Range run together brings the AI crewmate into the 
 
 - No Practice shortcut: the Training tab is the shortcut.
 - The Gunner course's lessons are in a file of their own beside the runner (the skill puts a feature's logic in one `src/sim` file), so the Commander course can be built at the same time without the two touching the same lines.
-- No net test for the courses: nothing new is shared. The crew drills' `training` event is covered by the unit test's round trip and the guest's follow; a two-page net check of a drill is still to add.
+- No net test for the courses: nothing new is shared. The crew drills have one (below).
 - The crew drills (F4.5d) and the polish pass went in one pull request, not one per feature: both rework the same runner, board, marker and menus, and splitting them would have meant building the board twice.
 - The field menu shows the Calls in a crew drill alone, as C4 does: they go to the AI crewmate there.
 - The Calls lesson (C4) shows Crew → Calls alone, where the menu otherwise hides them: the calls go nowhere, but the words are practised on the buttons the practice crewmate takes them from.

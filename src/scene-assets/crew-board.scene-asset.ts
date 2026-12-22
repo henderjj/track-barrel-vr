@@ -110,7 +110,11 @@ export function createCrewBoard(
     new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   );
   frame.name = 'Crew Board Bar Frame';
-  frame.position.set((BAR_PX.x + BAR_PX.width / 2) * mx - place.width / 2, place.height / 2 - (BAR_PX.y + BAR_PX.height / 2) * my, CLOCK_PROUD);
+  frame.position.set(
+    (BAR_PX.x + BAR_PX.width / 2) * mx - place.width / 2,
+    place.height / 2 - (BAR_PX.y + BAR_PX.height / 2) * my,
+    CLOCK_PROUD,
+  );
   frame.visible = false;
   sheet.add(frame);
   return board;

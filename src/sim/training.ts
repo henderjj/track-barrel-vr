@@ -1145,9 +1145,11 @@ const PHASES: readonly RunPhase[] = ['idle', 'setup', 'on', 'done'];
 export function readShared(raw: unknown): TrainingShared | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const e = raw as Record<string, unknown>;
-  const lesson = typeof e.id === 'string' ? lessonById(e.id) : null;
-  if (e.id !== '' && !lesson?.crew) return null;
   if (!PHASES.includes(e.phase as RunPhase)) return null;
+  // No drill (stopped): nothing else to read.
+  if (e.id === '' || e.phase === 'idle') return createShared();
+  const lesson = typeof e.id === 'string' ? lessonById(e.id) : null;
+  if (!lesson?.crew) return null;
   const n = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
   const steps = lesson?.steps.length ?? 1;
   const index = n(e.index, 0, steps - 1);
