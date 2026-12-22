@@ -1639,7 +1639,8 @@ async function escortChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    8000,
+    // The guns come in a few frames after the phase turns on: at a second a frame on a slow runner that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(
     `The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`,
@@ -1652,8 +1653,8 @@ async function escortChecks(host, guest, label) {
     window.__drive.place(p.x, p.z, p.heading);
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
-  // more than 15 s to close up. It took 21 to 37 s of the 40 s it had on CI's runners on 2026-12-22 and failed past it
-  // twice (the convoy's clock at 4.8 and 6.4 s), so the wait allows 90.
+  // more than 15 s to close up, and on CI's slowest runners (2026-12-22: 7 s of convoy in 40 s, and 4.8 s in 40 s on
+  // PR #255) more than 40, so the wait allows 90.
   const together = await waitFor(
     'the trucks following on both pages',
     async () => {
@@ -1842,8 +1843,9 @@ async function hillChecks(host, guest, label) {
       const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
       return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
     },
-    // It took 6 to 7 s of the 8 s it had on CI runners on a good afternoon (2026-12-22), and failed past it on slow ones.
-    30000,
+    // The wave's tanks come in on the host's frames, then reach the guest's: on CI's slowest runners (PR #253, a frame
+    // a second or less) that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(
     `The host's first wave reaches the guest's page, both tanks drawn there (${label})`,
@@ -3249,6 +3251,81 @@ async function courseChecks(host, guest, label) {
  * guest's trigger brings the board down on both pages and spends a round
  * on both; the guest's Stop ends the race on both, the rack full again.
  */
+/**
+ * The biathlon replay (docs/biathlon-replay.md), from the race's score board
+ * on both pages: the guest's Watch replay opens it on both, each page
+ * playing its own recording of the same race; the guest's pause and the
+ * host's seek hold on both; each player's view is their own; the host's
+ * Close shuts it on both and gives both score boards back.
+ */
+async function replayChecks(host, guest, label) {
+  const rp = (p) => p.page.evaluate(() => ({ ...window.__replay.state(), chapters: undefined, page: window.__startScreen.page }));
+  await guest.page.evaluate(() => window.__startScreen.click('race-replay'));
+  const opened = await waitFor(
+    'the replay open on both pages, the same race',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return h.open && g.open && h.key === g.key && h.screen && g.screen && h.page === null && g.page === null && g.raceSamples > 0
+        ? { h, g }
+        : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `The guest's Watch replay on the score board opens the replay of the race on both pages, each from its own recording (${label})`,
+    opened !== null,
+    opened
+      ? `race ${opened.h.key}: ${opened.h.raceSamples} samples on the host's page, ${opened.g.raceSamples} on the guest's`
+      : JSON.stringify({ h: await rp(host), g: await rp(guest) }),
+  );
+  await guest.page.evaluate(() => window.__replay.press('replay-play'));
+  const paused = await waitFor(
+    'the replay paused on both pages',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return !h.playing && !g.playing && Math.abs(h.at - g.at) < 0.5 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  const start = (await host.page.evaluate(() => window.__replay.state().chapters[0]?.from)) ?? 0;
+  await host.page.evaluate((t) => window.__replay.seek(t), start + 1);
+  const sought = await waitFor(
+    "the host's seek on both pages",
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return Math.abs(h.at - (start + 1)) < 0.15 && Math.abs(g.at - (start + 1)) < 0.15 ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  await guest.page.evaluate(() => window.__replay.view('overhead'));
+  await new Promise((r) => setTimeout(r, 500));
+  const views = await Promise.all([rp(host), rp(guest)]);
+  check(
+    `The replay's playhead is shared: the guest's pause and the host's seek hold on both pages, while each player picks their own view (${label})`,
+    paused !== null && sought !== null && views[0].view === 'chase' && views[1].view === 'overhead',
+    JSON.stringify({
+      paused: paused && [paused.h.at, paused.g.at],
+      sought: sought && [sought.h.at, sought.g.at],
+      views: views.map((v) => v.view),
+    }),
+  );
+  await host.page.evaluate(() => window.__replay.close());
+  const closed = await waitFor(
+    'the replay shut on both pages, the score boards back',
+    async () => {
+      const [h, g] = await Promise.all([rp(host), rp(guest)]);
+      return !h.open && !g.open && !h.panel && !g.panel && h.page === 'race' && g.page === 'race' ? { h, g } : null;
+    },
+    8000,
+  ).catch(() => null);
+  check(
+    `The host's Close shuts the replay on both pages and gives both their score boards back (${label})`,
+    closed !== null,
+    closed ? '' : JSON.stringify({ h: await rp(host), g: await rp(guest) }),
+  );
+  await guest.page.evaluate(() => window.__replay.view('chase'));
+}
+
 async function raceChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   const places = (p) => p.page.evaluate(() => window.__loading.state().shells.map((s) => s.place));
@@ -3408,6 +3485,7 @@ async function raceChecks(host, guest, label) {
           parks: await guest.page.evaluate(() => window.__startScreen.parks),
         }),
   );
+  await replayChecks(host, guest, label);
   const doneId = (await run(host)).id;
   await host.page.evaluate(() => window.__startScreen.click('race-again'));
   const again = await waitFor(

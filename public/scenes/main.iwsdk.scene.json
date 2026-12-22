@@ -144,6 +144,31 @@
           "height": "88vh"
         }
       }
+    },
+    {
+      "id": "replay-panel",
+      "name": "Replay",
+      "content": {
+        "type": "asset",
+        "asset": "replay-panel"
+      },
+      "transform": {
+        "position": [
+          0,
+          1.0,
+          -1.0
+        ],
+        "scale": 0.19
+      },
+      "components": {
+        "RayInteractable": {},
+        "ScreenSpace": {
+          "top": "54%",
+          "left": "26%",
+          "width": "48vw",
+          "height": "44vh"
+        }
+      }
     }
   ]
 }
