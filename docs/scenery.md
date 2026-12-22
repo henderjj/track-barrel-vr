@@ -44,6 +44,7 @@ The design choice (2026-12-22): **solid scenery, kept off the mission ways.** He
 
 - **The ground's triangle budget is now 150,000** (`GROUND_TRIANGLE_BUDGET`, was 130,000). John's Quest 3 benchmarks (2026-12-20) drew 169,000 triangles in Flag at 88.5 fps with no more dropped frames than Battle's 73,000, so triangles are not what costs frames there; most of each map is outside the view and culled by chunk. The convoy road and Two Farms are nearest it. No new draw calls: the scenery is in the ground's chunks.
 - Laying a map's scenery out takes 1 to 6 ms (spatial buckets of 50 m), once per map switch.
+- Building a map's ground with its scenery takes longer during the switch's black: headless, Two Farms 0.29 s → 0.45 s and the convoy road 0.23 s → 0.46 s (the first try took 1.1 s and 0.77 s until the ground's colour stopped testing every vertex against every wood's outline and every field; woods now skip by their box first and fields are filed in 64 m squares).
 - **Two Farms' hedges are sparse (15% of field sides)**: at 30% the AI-against-AI fights stalled more often (CTF 5 a side reached 13 stalls in 24 matches against a limit of 12). The stalls that remain are tanks queued at the bridge, as on main.
 
 ## Tests
