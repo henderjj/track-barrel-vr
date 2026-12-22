@@ -1,0 +1,63 @@
+# Pushing through plain hedges
+
+John asked (2026-12-22) whether a tank should be able to drive through a hedge. There are two kinds on the maps, and a Sherman of 1944 met them differently:
+
+- **Normandy bocage** (the hill ridge, the convoy road, the ambush ground, Two Farms): a hedge on an earth bank a metre or more high, with centuries of roots through it. A Sherman driven at one rode up the bank, showed its thin belly and stuck; from July 1944 some were fitted with hedge cutters ("Rhinos") to get through. These stay **solid**, as they were.
+- **Plain field hedges** (the training area's downland and the biathlon's low hedges): bushes on flat ground. A tank pushes through at a crawl and leaves a gap.
+
+John picked option 2 of three: **plain hedges can be pushed through slowly, in a low gear at walking pace, leaving a gap both players see; bocage stays solid.** (Option 3, a Rhino cutter, is left for later.)
+
+## What the players experience
+
+- Driving at a plain hedge faster than about **9 km/h**, the tank meets it as a wall: the usual soft stop slows it to that at the hedge's face.
+- Slower, it **pushes in**. The hedge drags at the hull about as hard as a steep hill (2 m/s²): **2nd gear carries it, 3rd and above don't**, so in 3rd or 4th the tank stops half in it until the driver changes down (the automatic box changes down itself). Past 8 km/h (2nd gear's top) it pushes back harder still, so the tank goes through at a brisk walking pace, about 8 km/h.
+- Once the hull's middle is through the hedge's line (within 1 m of it), **that 10 m piece breaks**: it is drawn flattened to a low trampled mound, and it no longer stops a tank or hides one. A tank crossing near a piece's end can break both pieces.
+- Nosing in and backing out leaves the hedge standing.
+- The trees standing in a plain hedge are **trunks** the tank stops against (a Sherman doesn't push over a grown oak); it pushes through beside them, and they stand on in the gap.
+- The gaps last until the map changes (or the page reloads). Both players see the same gaps.
+- AI tanks still go round hedges, as before; once a gap is open their way-finding sees it as open ground.
+
+## Numbers
+
+| | |
+| --- | --- |
+| Met as a wall above | 2.5 m/s (9 km/h): `HEDGE_WALL_SPEED`, `src/sim/going.ts` |
+| Drag while in it | 2 m/s² (`HEDGE_DRAG`): 2nd gear pushes 2.54, 3rd 1.53 |
+| Pushes back harder past | 2.3 m/s (8.3 km/h, 2nd's top): `HEDGE_PUSH_SPEED`, plus 4 × the excess² (`HEDGE_PLOUGH`) |
+| Slowing while in it, at most | 3 m/s², as in mud (`MUD_DECEL`) |
+| Fully in it | 4 of the hull's outline points (0.6 m apart) inside a piece (`HEDGE_POINTS`) |
+| A piece breaks | hull's middle within 1 m of it (`GAP_REACH`, `src/sim/hedge-gaps.ts`) |
+| Flattened piece | 0.1 m over the ground plus 8% of the height it stood at |
+| Plain hedge pieces | training area 18 (5 hedgerow trees), biathlon 639 (150 hedgerow trees) |
+| Ground triangles | training 92,818 → 93,574; biathlon 102,768 → 105,224 (each piece is closed at both ends) |
+
+Measured with the drive model (`test/hedge-gaps.test.ts`): flat out with the automatic box from a standstill 25 m short, the tank reaches the face at 8.6 km/h, goes through in 2nd at no more than 9 km/h, its middle past the far side 12 s after starting; in 3rd or 4th it stops in the hedge.
+
+## How it works
+
+- **Which hedges**: a map's scenery says `plainHedges: true` (training, biathlon). `sceneryLayout` (`src/sim/scenery.ts`) then marks each of its hedge pieces `soft`, tags each step of a hedge run with its piece's index (`HedgeRun.pieces`), and makes the run's trees the layout's own trees with trunks, added after every other obstacle.
+- **The drive** (`src/sim/tank-drive.ts`): `obstacleFactor` skips a soft piece while the tank goes no faster than 9 km/h or is already in one, `pushOut` never pushes the tank out of one, and each step `hedgeShare` counts the hull's outline points inside soft pieces into `TankDrive.hedge` (0 to 1), which `hedgeDrag` (`src/sim/going.ts`) turns into drag as `mudDrag` does for mud. Engine-free, as the rest of the drive. Bocage pieces aren't soft, so nothing changes for them. AI tanks don't use this drive and treat every hedge as solid.
+- **The gaps** (`src/sim/hedge-gaps.ts`, engine-free): `gapsAt` finds the soft pieces within 1 m of the hull's middle, `openGaps` breaks them, and `leaveOut` (`src/sim/terrain.ts`) rebuilds `OBSTACLES` without them (the obstacle grid indexes the new list afresh), so sight lines (`obstaclesBlock`), the drive and the AI's planner all see the gap. A map change puts every piece back.
+- **The host decides** (`HedgeGapSystem`, `src/systems/hedge-gap-system.ts`): each frame on a map of plain hedges it asks `gapsAt` where the crew's tank is, and on a new gap sends a reliable `hedge-gaps` event with the map's id and every broken piece (also when a crewmate joins). A guest makes its gaps the same; one still on another map keeps them till it gets there. `hedge-gaps` is in `MAP_EVENTS`.
+- **The drawing**: a plain hedge is drawn a piece at a time, each closed at both ends (a piece's end is hidden inside its neighbour until that one breaks), and each piece's part is tagged (`Part.tag`). The ground's chunk meshes keep where each tagged piece's vertices lie (`taggedRanges`, `mesh.userData.hedgePieces`). On a gap, `HedgeGapSystem` lowers those vertices to a mound just over the ground, normals up, and uploads only that range; a mended piece is put back from the copy it kept. No new meshes or draw calls.
+
+## Practice and tests
+
+- **Practice → Tank → Push a hedge**: on the training area, the tank parked 14 m short of the plain hedge piece nearest the start, square to it, no tree in the way, the engine running (`practiceSpot`).
+- `window.__hedges`: `state()` (map, whether plain, pieces, gaps, how many drawn flattened, obstacles, events sent and received), `place()`, `spot()`, and host-only `open(piece)` and `mend()`.
+- Unit tests: `test/hedge-gaps.test.ts` (which maps, the drive in each gear and at speed, bocage solid, gaps opened, hidden and mended, a guest taking the host's, the event, the model's tags); `test/map-hash.test.ts` (training's OBSTACLES, FIELD_MAP and DRAWN changed on purpose).
+- XR step 6x' (part 4): Push a hedge, flat out through it, the piece broken, out of the obstacles and drawn flattened, then mended (screenshot `xr-hedge-gap.png`).
+- Net check (`hedgeChecks`, clean link and 150 ms; `ONLY_HEDGES=1` or `=lag`): a piece the host breaks is a gap on the guest's page, the guest can't break one, and mending reaches both.
+
+## Headset check
+
+After the deploy, clear the cache (Ctrl+Shift+R).
+
+1. Dev menu → Practice → Tank → **Push a hedge**. You are in the driver's seat on the training area, the engine running, a green hedge about 14 m ahead.
+2. Drive at it in **4th** (or 3rd) on Stick shift. The tank slows to about 9 km/h at the hedge, goes in, and stops half in it with the engine labouring. It should feel like a hill too steep for the gear, not a wall.
+3. Change down to **2nd** (or 1st). The tank pushes through at a walking pace (the speedometer under 10 km/h).
+4. Once you are through, look back (or reverse): the piece you went through is now a **low flattened mound**, and the pieces either side still stand. Report whether the gap looks right, and whether any odd faces show at the cut ends of the standing pieces.
+5. With a crewmate: the gunner sees the same gap at the same place.
+6. Drive at a hedge flat out on the automatic box: it slows to a crawl at the face and goes through, changing down by itself.
+7. Try to push through beside one of the hedge's trees: the trunk stops you; through the hedge beside it is fine.
+8. Practice → Map → **Farms** (bocage): drive slowly at a hedge there. It stops you like a wall and you can't push in.

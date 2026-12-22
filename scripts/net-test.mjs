@@ -330,6 +330,7 @@ function measureDuckedOutput(page) {
       while (!ok(window.__audio.state().duckGain) && performance.now() < end) await sleep(50);
       await sleep(300);
     };
+    // How many readings each level took is in the check's detail: a miss on CI (-9.9 dB, PR #249) had no cause found.
     const average = async (ms) => {
       let sum = 0;
       let n = 0;
@@ -339,8 +340,10 @@ function measureDuckedOutput(page) {
         n++;
         await sleep(25);
       }
+      readings.push(n);
       return sum / n;
     };
+    const readings = [];
     try {
       voice.micLevel = () => 0;
       voice.remoteLevel = () => 0;
@@ -349,7 +352,7 @@ function measureDuckedOutput(page) {
       voice.micLevel = () => 0.05;
       await settle((g) => g < 0.255);
       const ducked = await average(2000);
-      return { quiet, ducked, db: 20 * Math.log10(ducked / quiet), engineHz: window.__audio.state().engineHz };
+      return { quiet, ducked, db: 20 * Math.log10(ducked / quiet), engineHz: window.__audio.state().engineHz, readings };
     } finally {
       delete voice.micLevel;
       delete voice.remoteLevel;
@@ -821,6 +824,47 @@ async function seatChecks(host, guest, label, hostSeat = 'driver') {
     `The guest's menu opens both hatches and shuts both, on both pages (${label})`,
     allOpen !== null && allShut !== null,
     JSON.stringify(allShut ?? allOpen ?? (await hatchesOn())),
+  );
+}
+
+/**
+ * Plain hedges (docs/hedge-gaps.md): the host decides the gaps. A piece the host breaks (as its tank pushing through
+ * one does) is a gap on the guest's page too, gone from its obstacles so it stops and hides nothing there either; the
+ * guest can't break one itself; mended, every piece stands on both pages again.
+ */
+async function hedgeChecks(host, guest, label) {
+  const state = (p) => p.page.evaluate(() => window.__hedges.state());
+  const [h0, g0] = await Promise.all([state(host), state(guest)]);
+  const piece = await host.page.evaluate(() => window.__hedges.spot()?.piece ?? -1);
+  const guestTried = await guest.page.evaluate((k) => window.__hedges.open(k), piece);
+  const opened = await host.page.evaluate((k) => window.__hedges.open(k), piece);
+  const seen = await waitFor(
+    "the gap on the guest's page",
+    async () => {
+      // Drawn flattened as on the host's page too (none drawn on a page without its ground).
+      const [h, g] = await Promise.all([state(host), state(guest)]);
+      return g.gaps.includes(piece) && g.obstacles === g0.obstacles - 1 && g.flattened === h.flattened ? g : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `A plain hedge piece the host breaks is a gap on the guest's page too, gone from its obstacles; the guest can't break one (${label})`,
+    h0.plain && g0.plain && h0.obstacles === g0.obstacles && piece >= 0 && !guestTried && opened && seen !== null,
+    `piece ${piece}, host ${JSON.stringify(await state(host))}, guest ${JSON.stringify(seen ?? (await state(guest)))}, guest tried ${guestTried}`,
+  );
+  await host.page.evaluate(() => window.__hedges.mend());
+  const mended = await waitFor(
+    'every hedge standing on both pages',
+    async () => {
+      const all = await Promise.all([state(host), state(guest)]);
+      return all.every((s, i) => s.gaps.length === 0 && s.flattened === 0 && s.obstacles === [h0, g0][i].obstacles) ? all : null;
+    },
+    10000,
+  ).catch(() => null);
+  check(
+    `Mended, every plain hedge piece stands on both pages again (${label})`,
+    mended !== null,
+    JSON.stringify(mended ?? (await state(guest))),
   );
 }
 
@@ -2536,18 +2580,23 @@ async function reportChecks(host, guest, label) {
     started !== null,
     JSON.stringify(started ?? (await Promise.all([host, guest].map(report)))),
   );
+  // Each wait below runs until what it waits for or LONG: the route is judged frame by frame on the host's page, and
+  // on a slow runner its page drew no frame for over 10 s after the tank was placed at RP3 (PR #249; locally, one in
+  // 6 s, with no long task on the page: the two pages' software rendering shares one GPU process). Done early on a
+  // quick page, as each returns as soon as it holds.
+  const LONG = 40000;
   const [, slZ] = await host.page.evaluate(() => window.__report.sl());
   await place(0, slZ + 8);
-  await waitFor('the tank short of the SL', async () => (await host.page.evaluate(() => window.__drive.state().z)) > slZ, 4000).catch(
+  await waitFor('the tank short of the SL', async () => (await host.page.evaluate(() => window.__drive.state().z)) > slZ, LONG).catch(
     () => null,
   );
   await new Promise((r) => setTimeout(r, 500));
   await place(0, slZ - 8);
-  await waitFor('the SL crossed', async () => (await report(host)).slAt >= 0, 8000).catch(() => null);
+  await waitFor('the SL crossed', async () => (await report(host)).slAt >= 0, LONG).catch(() => null);
   for (const k of [0, 1]) {
     const [x, z] = await host.page.evaluate((k) => window.__report.at(k), k);
     await place(x, z);
-    await waitFor(`RP${k + 1} passed`, async () => (await report(host)).next === k + 1, 8000).catch(() => null);
+    await waitFor(`RP${k + 1} passed`, async () => (await report(host)).next === k + 1, LONG).catch(() => null);
   }
   const passed = await waitFor(
     "RP2 passed on the guest's page",
@@ -2559,7 +2608,7 @@ async function reportChecks(host, guest, label) {
         ? g
         : null;
     },
-    10000,
+    LONG,
   ).catch(() => null);
   check(
     `The host's tank over the SL and on RP1 and RP2 reports them on the guest's board and ticks its map (${label})`,
@@ -2575,7 +2624,7 @@ async function reportChecks(host, guest, label) {
       const r = await report(guest);
       return h === 'on' && g === 'on' && r.next === 3 && !r.march ? r : null;
     },
-    10000,
+    LONG,
   ).catch(() => null);
   check(
     `In position at RP3 the ambush begins on both pages where the tank stands (${label})`,
@@ -2589,7 +2638,7 @@ async function reportChecks(host, guest, label) {
       const [h, g] = await Promise.all([host, guest].map(report));
       return h.mission === '' && g.mission === '' ? { h, g } : null;
     },
-    8000,
+    LONG,
   ).catch(() => null);
   check(`The guest's Stop ends the ambush and the route goes from both pages (${label})`, stopped !== null);
   // Back to the training area for the checks after.
@@ -4539,6 +4588,7 @@ async function main() {
       // ONLY_SEATS=lag runs the quick seat checks at about 150 ms RTT.
       const quickLag =
         process.env.ONLY_SEATS === 'lag' ||
+        process.env.ONLY_HEDGES === 'lag' ||
         process.env.ONLY_DRIVE === 'lag' ||
         process.env.ONLY_TURRET === 'lag' ||
         process.env.ONLY_FIRING === 'lag' ||
@@ -4608,6 +4658,11 @@ async function main() {
       if (process.env.ONLY_SEATS) {
         // Quick loop for F1.1: just the seats.
         await seatChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
+        return;
+      }
+      if (process.env.ONLY_HEDGES) {
+        // Quick loop for plain hedges' gaps (docs/hedge-gaps.md; ONLY_HEDGES=lag at about 150 ms RTT).
+        await hedgeChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
       if (process.env.ONLY_DRIVE) {
@@ -4795,7 +4850,7 @@ async function main() {
         check(
           'The tank sounds come out about 12 dB quieter while someone speaks',
           out.db < -11 && out.db > -13,
-          `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz)`,
+          `output RMS ${out.quiet.toFixed(4)} with nobody speaking, ${out.ducked.toFixed(4)} speaking: ${out.db.toFixed(1)} dB (engine ${out.engineHz.toFixed(0)} Hz; ${out.readings.join(' and ')} readings)`,
         );
         // The game menu's mute buttons: Ann mutes her microphone, then Bo turns Ann's voice off.
         await a.page.evaluate(() => window.__gameMenu.click('row-mic-1'));
@@ -4837,6 +4892,7 @@ async function main() {
 
         await seatChecks(a, b, 'local network');
         await driveChecks(a, b, 'local network');
+        await hedgeChecks(a, b, 'local network');
         await turretChecks(a, b, 'local network');
         await firingChecks(a, b, 'local network');
       }
@@ -4972,6 +5028,7 @@ async function main() {
 
       await seatChecks(d, e, '150 ms RTT');
       await driveChecks(d, e, '150 ms RTT');
+      await hedgeChecks(d, e, '150 ms RTT');
       await turretChecks(d, e, '150 ms RTT');
       if (EXTRAS) {
         // The same code as on the clean link; at 150 ms nightly only.

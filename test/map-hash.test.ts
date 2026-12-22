@@ -114,23 +114,29 @@ const of = (v: unknown) => hash(text(v));
  * is drawn in its fields' colours with them on it (DRAWN). The heights,
  * targets, enemies, range, course, crewmate's routes and surfaces are
  * unchanged.
+ * Then plain hedges (docs/hedge-gaps.md): the training area's hedge pieces
+ * are soft (a tank pushes through them) and the trees standing in them are
+ * trunks it stops against, added after every other obstacle (OBSTACLES,
+ * FIELD_MAP); each piece is drawn closed at both ends so a gap can be drawn
+ * (DRAWN). Nearest obstacles, sight lines and paths are unchanged: the
+ * trunks stand inside the hedges.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
   BETWEEN: '8e47b92c0cf02',
-  OBSTACLES: '89a394d287e0b',
+  OBSTACLES: '14a5944579295',
   NEAREST: '133a726090a1e',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
   COURSE: '55e3529ce6db6',
   ENEMIES: '18604798039c30',
   LINES: '7a62513ee0eef',
-  FIELD_MAP: '1dee7d8ca0ed92',
+  FIELD_MAP: '17e08e6ac8fc20',
   COMMANDER: 'e61f475d1235e',
   CREWMATE: '4ba4f407782be',
   PATHS: 'f374fa98daf10',
   SURFACES: '737424e138cec',
-  DRAWN: 'd7d76ba196d75',
+  DRAWN: '7887353df7f39',
 };
 
 function check(part: string, now: string): void {

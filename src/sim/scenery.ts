@@ -117,6 +117,14 @@ export interface MapScenery {
    * along a verge needs. The clear zones apply as well.
    */
   stands?: (o: Obstacle) => boolean;
+  /**
+   * Whether its hedges are plain field hedges (docs/hedge-gaps.md): a tank
+   * pushes through one slowly, in a low gear at walking pace, and leaves a
+   * gap, and the trees standing in it are trunks it stops against. Left
+   * out, they are Normandy bocage, earth banks no tank of 1944 got through
+   * without a hedge cutter.
+   */
+  plainHedges?: boolean;
   /** Whether the map is the same turned half round its middle (Two Farms): every zone is kept clear turned half round too, so the scenery stays fair to both teams. */
   halfTurn?: boolean;
 }
@@ -229,16 +237,24 @@ export function clearOf(zones: readonly ClearZone[], x: number, z: number, r: nu
 export interface HedgeRun {
   points: P[];
   height: number;
+  /** A tree stands out of it about this often, m (0: none); on a map of plain hedges they are the layout's own trees instead. */
   trees: number;
   /** A seed for its shape, the same on every page. */
   seed: number;
+  /**
+   * On a map of plain hedges, the piece each step between its points is
+   * drawn for: its index in the layout's obstacles, so a gap pushed
+   * through it can be drawn (docs/hedge-gaps.md).
+   */
+  pieces?: number[];
 }
 
 /** What a map's scenery stands as: its obstacles, and the hedge runs and trees the model draws. */
 export interface SceneryLayout {
   obstacles: Obstacle[];
   hedges: HedgeRun[];
-  trees: { style: TreeStyle; x: number; z: number; seed: number }[];
+  /** `hedgerow`: one standing in a plain hedge (drawn as a hedgerow tree, `treeParts`' plain). */
+  trees: { style: TreeStyle; x: number; z: number; seed: number; hedgerow?: boolean }[];
   buildings: SceneryBuilding[];
 }
 
@@ -304,13 +320,18 @@ export function sceneryLayout(map: MapDef, taken: readonly Obstacle[]): SceneryL
     parts.forEach(file);
   }
   const hedgePieces: Obstacle[] = [];
+  const plain = s.plainHedges === true;
   let seed = 1;
   for (const h of s.hedges) {
     const height = h.height ?? 2.4;
     let run: P[] = [];
+    let pieces: number[] = [];
     const finish = () => {
-      if (run.length >= 2) out.hedges.push({ points: run, height, trees: h.trees ?? 0, seed: seed++ });
+      if (run.length >= 2) {
+        out.hedges.push({ points: run, height, trees: h.trees ?? 0, seed: seed++, ...(plain ? { pieces } : {}) });
+      }
       run = [];
+      pieces = [];
     };
     for (let k = 1; k < h.points.length; k++) {
       const [ax, az] = h.points[k - 1];
@@ -327,6 +348,10 @@ export function sceneryLayout(map: MapDef, taken: readonly Obstacle[]): SceneryL
         if (!fits(o)) {
           finish();
           continue;
+        }
+        if (plain) {
+          o.soft = true;
+          pieces.push(out.obstacles.length);
         }
         out.obstacles.push(o);
         hedgePieces.push(o);
@@ -349,7 +374,43 @@ export function sceneryLayout(map: MapDef, taken: readonly Obstacle[]): SceneryL
       out.trees.push({ style: group.style, x, z, seed: treeSeed });
     }
   }
+  // A plain hedge's trees are trunks a tank stops against as it pushes through beside them, so they are the layout's,
+  // not drawn in the hedge's own model: last, so every obstacle above keeps its index.
+  if (plain) for (const run of out.hedges) hedgerowTrees(run, s.palette.hedgeTree ?? 'oak', out);
   return out;
+}
+
+/** The trees standing out of a plain hedge's `run`, about every `run.trees` m, as trunks and trees of `out`; the run then draws none of its own. */
+function hedgerowTrees(run: HedgeRun, style: TreeStyle, out: SceneryLayout): void {
+  if (run.trees <= 0) return;
+  const random = rng(run.seed * 7919 + 29);
+  const t = TRUNK[style];
+  let length = 0;
+  for (let k = 1; k < run.points.length; k++)
+    length += Math.hypot(run.points[k][0] - run.points[k - 1][0], run.points[k][1] - run.points[k - 1][1]);
+  let n = 0;
+  for (let at = random() * run.trees * 0.8; at < length; at += run.trees * (0.6 + random() * 0.8)) {
+    const [x, z] = alongRun(run.points, at);
+    out.obstacles.push(block('tree', x, z, t, t, 0, TREE_HEIGHT[style]));
+    out.trees.push({ style, x, z, seed: run.seed * 31 + n++, hedgerow: true });
+  }
+  run.trees = 0;
+}
+
+/** The point `at` m along the line through `points`. */
+function alongRun(points: readonly P[], at: number): P {
+  let left = at;
+  for (let k = 1; k < points.length; k++) {
+    const [ax, az] = points[k - 1];
+    const [bx, bz] = points[k];
+    const step = Math.hypot(bx - ax, bz - az);
+    if (left <= step || k === points.length - 1) {
+      const f = step > 0 ? Math.min(1, left / step) : 0;
+      return [ax + (bx - ax) * f, az + (bz - az) * f];
+    }
+    left -= step;
+  }
+  return points[points.length - 1];
 }
 
 /** Things filed in 50 m squares by the box round each, for finding those near a point. */

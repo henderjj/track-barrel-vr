@@ -52,6 +52,9 @@ import {
   LOAD_HEAT_SHARE,
   loadStrain,
   biting,
+  HEDGE_WALL_SPEED,
+  hedgeDrag,
+  HEDGE_POINTS,
   MUD_DECEL,
   mudDrag,
   ROCK_FREE,
@@ -269,6 +272,8 @@ export interface TankDrive extends EngineState {
   /** How much of the tracks is on mud, and in water, now, 0 to 1. */
   mud: number;
   water: number;
+  /** How far the hull is in a plain hedge it is pushing through, 0 to 1 (docs/hedge-gaps.md): it drags as mud does. */
+  hedge: number;
 }
 
 /** A tank at rest at (x, z), facing `heading`, on the ground, in neutral, its engine running but cold. */
@@ -334,6 +339,7 @@ export function createTankDrive(x = 0, z = 0, heading = 0): TankDrive {
     load: 0,
     mud: 0,
     water: 0,
+    hedge: 0,
   };
   settle(s);
   return s;
@@ -471,7 +477,8 @@ export function stepDrive(
   // Bogged: the hull rests on the mud and the tracks can't drive it either way; worked free (stepGoing), it moves again.
   const stuck = s.sink >= 1;
   const backing = s.speed < -0.05 || (Math.abs(s.speed) <= 0.05 && way < 0);
-  const drag = mudDrag(s.mud, s.speed) + WATER_DRAG * s.water + (backing ? SINK_BACK_DRAG : SINK_DRAG) * s.sink;
+  const drag =
+    mudDrag(s.mud, s.speed) + WATER_DRAG * s.water + (backing ? SINK_BACK_DRAG : SINK_DRAG) * s.sink + hedgeDrag(s.hedge, s.speed);
   const gravity = coasting ? 0 : -GRAVITY * Math.sin(slope);
   const driving = drive !== 0 && speedTarget * drive > 0 && Math.abs(speedTarget) >= Math.abs(s.speed) - 0.05;
   // With the automatic box the engine opens up as far as it takes to hold the tillers' speed; with a Sherman's controls, the driver's throttle.
@@ -497,8 +504,8 @@ export function stepDrive(
   pullIn.hold = (driving || coasting ? 0 : ENGINE_BRAKE * (GEAR_PUSH[s.gear] ?? 0) * engaged) + brakeShare(s, c) * BRAKE_HOLD;
   const pull = groundPull(pullIn);
   if (pull !== 0) {
-    // Within the comfort cap on the speed's change (or the flat drive's own, if more); mud may slow it harder (MUD_DECEL).
-    const lo = Math.min(speed, before - (s.mud > 0.3 ? MUD_DECEL : MAX_ACCEL) * dt);
+    // Within the comfort cap on the speed's change (or the flat drive's own, if more); mud or a hedge may slow it harder (MUD_DECEL).
+    const lo = Math.min(speed, before - (s.mud > 0.3 || s.hedge > 0 ? MUD_DECEL : MAX_ACCEL) * dt);
     const hi = Math.max(speed, before + MAX_ACCEL * dt);
     speed = clamp(speed + pull * dt, lo, hi);
   }
@@ -533,6 +540,7 @@ export function stepDrive(
   s.z += -Math.cos(s.heading) * speed * dt;
   s.odometer += Math.abs(speed) * dt;
   pushOut(s, obstacles);
+  s.hedge = hedgeShare(s, obstacles);
 
   // Follow the ground: pitch and roll eased and capped, height eased faster.
   const g = groundUnder(s.x, s.z, s.heading, sample);
@@ -779,6 +787,8 @@ function obstacleFactor(s: TankDrive, speed: number, yawRate: number, dt: number
   const count = withSolids(nearCount(obstacles, s.x, s.z, reach));
   for (let i = 0; i < count; i++) {
     const o = NEAR[i];
+    // A plain hedge met slowly, or already being pushed through, gives way (hedgeDrag holds the tank back instead).
+    if (o.soft && (Math.abs(speed) <= HEDGE_WALL_SPEED || s.hedge > 0)) continue;
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
     // Squared, not Math.hypot: this runs for every obstacle in the world each step.
@@ -943,6 +953,26 @@ function cornersOfSolids(s: TankDrive, speed: number, vx: number, vz: number, ya
   }
 }
 
+/** How far the hull is in plain hedges, 0 to 1: its outline's points inside one, HEDGE_POINTS of them being all the way. */
+function hedgeShare(s: TankDrive, obstacles: readonly Obstacle[]): number {
+  const count = nearCount(obstacles, s.x, s.z, OUTLINE_REACH + 0.5);
+  let inside = 0;
+  for (let i = 0; i < count && inside < HEDGE_POINTS; i++) {
+    const o = NEAR[i];
+    if (!o.soft) continue;
+    // As in pushOut: when the hull's middle is OUTLINE_REACH or more off it, no outline point is in it.
+    if (obstacleDistance(o, s.x, s.z, normal) >= OUTLINE_REACH) continue;
+    const c = Math.cos(s.heading);
+    const sn = Math.sin(s.heading);
+    for (let k = 0; k < OUTLINE_X.length; k++) {
+      const rx = OUTLINE_X[k] * c + OUTLINE_Z[k] * sn;
+      const rz = -OUTLINE_X[k] * sn + OUTLINE_Z[k] * c;
+      if (obstacleDistance(o, s.x + rx, s.z + rz, normal) < 0) inside++;
+    }
+  }
+  return Math.min(1, inside / HEDGE_POINTS);
+}
+
 /** Move the tank out of any obstacle its outline went into (a step's rounding, or a test placing it). */
 function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
   const c = Math.cos(s.heading);
@@ -950,6 +980,8 @@ function pushOut(s: TankDrive, obstacles: readonly Obstacle[]): void {
   const count = withSolids(nearCount(obstacles, s.x, s.z, OUTLINE_REACH + 0.5));
   for (let i = 0; i < count; i++) {
     const o = NEAR[i];
+    // A plain hedge the tank pushes into: it is in it, not to be put out of it.
+    if (o.soft) continue;
     const dx = wrapTile(o.x - s.x);
     const dz = wrapTile(o.z - s.z);
     const far = OUTLINE_REACH + o.r + 0.5;

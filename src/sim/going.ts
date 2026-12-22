@@ -216,6 +216,30 @@ export function mudDrag(mud: number, speed: number): number {
   return mud * (MUD_DRAG + MUD_PLOUGH * over * over);
 }
 
+/**
+ * A plain field hedge (docs/hedge-gaps.md; a Normandy bocage bank stops
+ * every tank). Met faster than HEDGE_WALL_SPEED (9 km/h) it is a wall, so
+ * the soft stop slows the tank to that at its face; slower, the tank
+ * pushes in. Then it drags at the hull with HEDGE_DRAG, which 2nd gear
+ * carries and 3rd can't (a low gear, as for a steep hill), and pushes back
+ * harder past HEDGE_PUSH_SPEED (about 2nd's top, 8 km/h), HEDGE_PLOUGH ×
+ * the excess², so the tank goes through at walking pace. Where the hull's
+ * middle goes through a piece, the piece is broken: a gap (src/sim/hedge-gaps.ts).
+ */
+export const HEDGE_WALL_SPEED = 2.5;
+export const HEDGE_PUSH_SPEED = 2.3;
+export const HEDGE_DRAG = 2;
+export const HEDGE_PLOUGH = 4;
+/** This many of the hull's outline points in a plain hedge (0.6 m apart) have the hull fully in it: the bow across, or a side along it. */
+export const HEDGE_POINTS = 4;
+
+/** What a plain hedge drags at a tank `hedge` (0 to 1) in it at `speed` m/s with, m/s². */
+export function hedgeDrag(hedge: number, speed: number): number {
+  if (hedge <= 0) return 0;
+  const over = Math.max(0, Math.abs(speed) - HEDGE_PUSH_SPEED);
+  return hedge * (HEDGE_DRAG + HEDGE_PLOUGH * over * over);
+}
+
 /** How far the tracks spin in mud at `demand` of the throttle, 0 to 1 (1: they run at the speed the engine drives them). */
 export function spinShare(mud: number, demand: number): number {
   if (mud < 0.3) return 0;

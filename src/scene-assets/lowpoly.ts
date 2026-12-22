@@ -18,6 +18,28 @@ export interface Part {
   scale?: readonly [number, number, number];
   /** How it takes the light (`Finish`); otherwise `mergeParts`' `finishOf` its colour, or flat matte paint. */
   finish?: Finish;
+  /** What its caller finds its vertices by in the merged geometry (`taggedRanges`): a plain hedge's piece (docs/hedge-gaps.md). */
+  tag?: number;
+}
+
+/** How many vertices part `p` takes in a merged geometry (mergeParts draws every triangle with its own three). */
+export function partVertices(p: Part): number {
+  return p.geometry.index ? p.geometry.index.count : p.geometry.getAttribute('position').count;
+}
+
+/**
+ * Where the tagged parts of `parts` lie in the geometry mergeParts makes of
+ * them, in order: tag, first vertex, how many, for each, flat.
+ */
+export function taggedRanges(parts: readonly Part[]): number[] {
+  const out: number[] = [];
+  let start = 0;
+  for (const p of parts) {
+    const n = partVertices(p);
+    if (p.tag !== undefined) out.push(p.tag, start, n);
+    start += n;
+  }
+  return out;
 }
 
 /**

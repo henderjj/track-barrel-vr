@@ -18,7 +18,7 @@ import { onRoad } from '../sim/range.js';
 import type { MapDef, MapWood } from '../sim/maps/map-def.js';
 import { CROP_COLOUR, fieldAt, type GroundPalette, type HedgeRun } from '../sim/scenery.js';
 import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, SCENERY, TILE, wrapTile } from '../sim/terrain.js';
-import { jitter, mergePartsSteps, type Part, rng, shade } from './lowpoly.js';
+import { jitter, mergePartsSteps, type Part, rng, shade, taggedRanges } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
@@ -248,10 +248,15 @@ function cutAtSquares(run: HedgeRun, chunk: number, edge: number): HedgeRun[] {
   const square = (v: number) => Math.floor((v + edge) / chunk);
   const out: HedgeRun[] = [];
   let points: [number, number][] = [[run.points[0][0], run.points[0][1]]];
-  const close = (at: [number, number]) => {
+  // A plain hedge's pieces go with their steps, a step cut in two drawing its piece on both sides of the cut.
+  let pieces: number[] = [];
+  const own = (p: number[]) => (run.pieces ? { pieces: p } : {});
+  const close = (at: [number, number], piece: number) => {
     points.push(at);
-    if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length });
+    pieces.push(piece);
+    if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length, ...own(pieces) });
     points = [at];
+    pieces = [];
   };
   for (let k = 1; k < run.points.length; k++) {
     const [ax, az] = run.points[k - 1];
@@ -267,11 +272,13 @@ function cutAtSquares(run: HedgeRun, chunk: number, edge: number): HedgeRun[] {
       for (let q = Math.min(from, to) + 1; q <= Math.max(from, to); q++) cuts.push((q * chunk - edge - a) / (b - a));
     }
     cuts.sort((p, q) => p - q);
-    for (const t of cuts) close([ax + (bx - ax) * t, az + (bz - az) * t]);
+    const piece = run.pieces?.[k - 1] ?? -1;
+    for (const t of cuts) close([ax + (bx - ax) * t, az + (bz - az) * t], piece);
     points.push([bx, bz]);
+    pieces.push(piece);
   }
   if (out.length === 0) return [run];
-  if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length });
+  if (points.length > 1) out.push({ ...run, points, seed: run.seed * 17 + out.length, ...own(pieces) });
   return out;
 }
 /** Parts moved by (dx, dz): a copy of them in another tile. */
@@ -707,7 +714,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
         if (++drawn % 8 === 0) yield;
       }
       for (const t of SCENERY.trees) {
-        chunkAt(t.x + dx, t.z + dz).push(...shifted(treeParts(t.style, t.x, t.z, t.seed, palette), dx, dz));
+        chunkAt(t.x + dx, t.z + dz).push(...shifted(treeParts(t.style, t.x, t.z, t.seed, palette, t.hedgerow), dx, dz));
         if (++drawn % TREES_A_STEP === 0) yield;
       }
       for (const b of SCENERY.buildings) chunkAt(b.x + dx, b.z + dz).push(...shifted(buildingParts(b), dx, dz));
@@ -722,6 +729,9 @@ export function* terrainSteps(): Generator<void, Group, void> {
   for (let k = 0; k < parts.length; k++) {
     const mesh = new Mesh(yield* mergePartsSteps(parts[k]), material);
     mesh.name = `Ground ${k % chunks},${Math.floor(k / chunks)}`;
+    // Where each plain hedge piece's vertices lie, to draw a gap pushed through it (docs/hedge-gaps.md, HedgeGapSystem).
+    const pieces = taggedRanges(parts[k]);
+    if (pieces.length > 0) mesh.userData.hedgePieces = pieces;
     group.add(mesh);
     yield;
   }

@@ -54,6 +54,7 @@ import {
 import { CTF, CTF_STYLES, type CtfLength, type CtfPractice } from '../sim/ctf.js';
 import { SKIRMISH } from '../sim/skirmish.js';
 import { ALLY_SKILLS } from '../sim/units.js';
+import { goToHedge } from './hedge-gap-system.js';
 import { hillStatus, hullDownPractice, shownHill, startHill, stopHill } from './hill-system.js';
 import { TUNE_ROWS } from '../sim/combat.js';
 import { ambushStatus, shownAmbush, startMissionRun, stopMissionRun } from './missions-system.js';
@@ -472,6 +473,12 @@ export class GameMenuSystem extends createSystem({}) {
     ui.on('menu-drive-reset', () => {
       resetTank();
       this.render();
+    });
+    // Plain hedges (docs/hedge-gaps.md): the tank short of one on the training area, to push through in 2nd.
+    ui.on('menu-hedge', () => {
+      this.setOpen(false);
+      stopRide();
+      goToHedge();
     });
     // The benchmark (docs/perf-tools.md): each scene as its own button sets it up; the HUD shows the run and its result.
     benchScenes.set('range', {
