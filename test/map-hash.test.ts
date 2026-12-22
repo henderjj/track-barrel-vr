@@ -123,6 +123,8 @@ const of = (v: unknown) => hash(text(v));
  * F6.6c (docs/old-houses.md) drew the maps' own houses in the scenery's
  * style, with gabled roofs, doors and windows (DRAWN); their obstacles,
  * and so everything else, are unchanged.
+ * Then every tree's trunk was run up into its crown, where a crown's lumps
+ * had left it floating over a shorter one (DRAWN; John, convoy road).
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -139,7 +141,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   CREWMATE: '4ba4f407782be',
   PATHS: 'f374fa98daf10',
   SURFACES: '737424e138cec',
-  DRAWN: '1b74a060e0eea4',
+  DRAWN: 'b3ccb0ea36634',
 };
 
 function check(part: string, now: string): void {

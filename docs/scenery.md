@@ -31,6 +31,10 @@ The design choice (2026-12-22): **solid scenery, kept off the mission ways.** He
 - **`src/scene-assets/scenery.scene-asset.ts`** models a hedge run, each tree kind, and each building, low-poly and vertex-coloured; **`terrain.scene-asset.ts`** colours the ground by field and merges the scenery into the ground's 400 m chunks (one draw call each, as before). Hedge runs are cut where they cross a chunk's side so each chunk holds only its own.
 - **Looks**: `src/sim/maps/looks.ts` has a look per map (dome, fog colour, sun). Every look keeps the summer day's sky light, through which the cabin is lit, and fog at 450 to 780 m, so what the crew can see doesn't change between maps. Weather other than Clear replaces the look as before ([weather.md](weather.md)).
 
+## After the first headset look
+
+- **Floating tree tops** (John, convoy road, 2026-12-22): a crown's corners are moved up to a fifth of its size at random, which can lift its underside 1 to 3 m above where a wood's tree's trunk used to end (and up to a metre on poplars, oaks and apple trees), so the crown seemed to float. Every trunk now runs up into its crown's middle, hidden inside it. It costs no extra triangles. Renders before and after: the project thread.
+
 ## Numbers
 
 | Map | Fields | Hedges | Trees | Buildings | Ground triangles |
