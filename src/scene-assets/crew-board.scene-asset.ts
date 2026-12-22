@@ -1,7 +1,10 @@
 import { BoxGeometry, CylinderGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry } from '@iwsdk/core';
-import { BOARD_BORDER, BOARD_PX, BOARD_THICK, type BoardPlace, CLIP, CLOCK_PROUD, CLOCK_PX, PAPER_GAP } from '../sim/crew-board.js';
+import { BAR_PX, BOARD_BORDER, BOARD_PX, BOARD_THICK, type BoardPlace, CLIP, CLOCK_PROUD, CLOCK_PX, PAPER_GAP } from '../sim/crew-board.js';
 import { litInside } from './cabin-light.js';
 import { mergeParts, type Part } from './lowpoly.js';
+
+/** The training bar's frame: the paper's rule ink. */
+const BAR_FRAME = 0x3c3a30;
 
 /**
  * The crew board (F6.5, docs/crew-board.md): an olive-drab clipboard with
@@ -54,12 +57,16 @@ export function crewBoardParts(place: BoardPlace): Part[] {
  * the paper as its child, named 'Crew Board Paper', and the clock's clear
  * sheet over the paper's top right corner as the paper's child, named
  * 'Crew Board Clock'. The paper's material is `paper` and the clock's
- * `clock` (CrewBoardSystem gives them the board's two canvases).
+ * `clock` (CrewBoardSystem gives them the board's two canvases). A training
+ * step's progress bar's fill ('Crew Board Bar', in `bar`, hidden until a
+ * lesson shows it) stands as far in front as the clock, its left end at
+ * BAR_PX's.
  */
 export function createCrewBoard(
   place: BoardPlace,
   paper: MeshBasicMaterial = new MeshBasicMaterial({ color: 0xefe6cc }),
   clock: MeshBasicMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+  bar: MeshBasicMaterial = new MeshBasicMaterial({ color: 0xf0a000 }),
 ): Mesh {
   const board = new Mesh(mergeParts(crewBoardParts(place)), boardMaterial);
   board.name = 'Crew Board';
@@ -79,5 +86,36 @@ export function createCrewBoard(
     CLOCK_PROUD,
   );
   sheet.add(corner);
+  // The bar's fill, inside its frame (3 px in all round), its left end at the origin so scaling x fills it.
+  const fillW = (BAR_PX.width - 6) * mx;
+  const fillGeometry = new PlaneGeometry(fillW, (BAR_PX.height - 6) * my);
+  fillGeometry.translate(fillW / 2, 0, 0);
+  const fill = new Mesh(fillGeometry, bar);
+  fill.name = 'Crew Board Bar';
+  fill.position.set((BAR_PX.x + 3) * mx - place.width / 2, place.height / 2 - (BAR_PX.y + BAR_PX.height / 2) * my, CLOCK_PROUD);
+  fill.visible = false;
+  sheet.add(fill);
+  // Its frame: four thin strips round the fill (not behind it, so nothing of another colour lies under it), shown with it.
+  const bw = BAR_PX.width * mx;
+  const bh = BAR_PX.height * my;
+  const tx = 3 * mx;
+  const ty = 3 * my;
+  const frame = new Mesh(
+    mergeParts([
+      { geometry: new PlaneGeometry(bw, ty), color: BAR_FRAME, position: [0, (bh - ty) / 2, 0] },
+      { geometry: new PlaneGeometry(bw, ty), color: BAR_FRAME, position: [0, -(bh - ty) / 2, 0] },
+      { geometry: new PlaneGeometry(tx, bh - 2 * ty), color: BAR_FRAME, position: [-(bw - tx) / 2, 0, 0] },
+      { geometry: new PlaneGeometry(tx, bh - 2 * ty), color: BAR_FRAME, position: [(bw - tx) / 2, 0, 0] },
+    ]),
+    new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+  );
+  frame.name = 'Crew Board Bar Frame';
+  frame.position.set(
+    (BAR_PX.x + BAR_PX.width / 2) * mx - place.width / 2,
+    place.height / 2 - (BAR_PX.y + BAR_PX.height / 2) * my,
+    CLOCK_PROUD,
+  );
+  frame.visible = false;
+  sheet.add(frame);
   return board;
 }

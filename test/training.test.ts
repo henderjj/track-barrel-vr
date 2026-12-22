@@ -408,7 +408,9 @@ describe('training path (F4.5)', () => {
     expect(run.phase).toBe('done');
     board = trainingBoard(run, 40, 'Open hatches')!;
     expect(board.tasks[0].text).toMatch(/^Done in 0:\d\d, 5 skipped$/);
-    expect(board.tasks[1].text).toBe('Choose your open hatches: Menu, Training');
+    expect(board.tasks[1].text).toBe('Choose your open hatches on the menu');
+    expect(board.state).toBe('done');
+    expect(board.note?.kind).toBe('done');
     run.stop();
     expect(trainingBoard(run, 41)).toBeNull();
   });

@@ -16,6 +16,7 @@ import { CARDS } from './callout-card.js';
 import { bearingDelta } from './compass.js';
 import { MAP_CASE } from './map-case.js';
 import type { Lesson, StepMemory, TrainingProbe } from './training.js';
+import { head, held, pad, unit, voice } from './training-kit.js';
 
 /**
  * What the Commander course's steps are ticked off by: the gun's direction,
@@ -116,6 +117,13 @@ export function onClock(turretYaw: number, hour: number): boolean {
   return Math.abs(d) <= CLOCK_NEAR;
 }
 
+/** How near the turret is to clock hour `hour`, 0 (opposite) to 1 (on it). */
+function clockProgress(turretYaw: number, hour: number): number {
+  let d = turretYaw + (hour * Math.PI) / 6;
+  d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+  return unit(1 - (Math.abs(d) - CLOCK_NEAR) / (Math.PI - CLOCK_NEAR));
+}
+
 /** Whether a point is within SPOT_NEAR of a spot. */
 function near(x: number, z: number, spot: { x: number; z: number }): boolean {
   return Math.hypot(x - spot.x, z - spot.z) <= SPOT_NEAR;
@@ -124,16 +132,6 @@ function near(x: number, z: number, spot: { x: number; z: number }): boolean {
 function inSquare(x: number, z: number): boolean {
   const s = SPOTS.square;
   return x >= s.west && x < s.east && z > s.north && z <= s.south;
-}
-
-/** Whether `now` has held true for `seconds` (the step's memory keeps since when), as the Driver course's. */
-function held(now: boolean, m: StepMemory, t: number, seconds: number): boolean {
-  if (!now) {
-    m.since = -1;
-    return false;
-  }
-  if (m.since < 0) m.since = t;
-  return t - m.since >= seconds;
 }
 
 /** The pencil point is on a spot (held a moment, so a ray sweeping past doesn't count), or a touch on it since the step began. */
@@ -163,6 +161,7 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
     course: 'commander',
     title: 'Directions',
     button: 'Directions',
+    intro: 'Bearings, clock calls from the hull, and the callout card',
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { card: '1' } },
     choice: 'card',
     steps: [
@@ -170,6 +169,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Look up at the compass over the crew board',
         why: 'It reads the way the gun points: 000 north, 090 east',
         hint: 'The small window up and right of your sight, over the board',
+        tank: 'COMPASS: the small window over your crew board',
+        pad: head('look', 'Turn your head to look at it'),
         target: T.compass,
         done: (p, m, t) => held(p.commander.looking, m, t, 1),
       },
@@ -177,27 +178,38 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Traverse the turret until the compass reads 090',
         why: 'A bearing is from north, whichever way the hull faces',
         hint: 'Twist the power grip by your right knee; the crank fine-tunes',
+        tank: 'POWER TRAVERSE GRIP, by your right knee',
+        pad: pad('right', ['grip'], 'twist-right', 'Right grip: twist, watch the compass'),
         target: T.twist,
         done: (p, m, t) => held(Math.abs(bearingDelta(p.commander.gunBearing, 90)) <= BEARING_NEAR, m, t, 1),
+        progress: (p) => unit(1 - Math.abs(bearingDelta(p.commander.gunBearing, 90)) / 180),
       },
       {
         do: "Lay the gun on 9 o'clock: the hull's left",
         why: 'Clock calls are from the hull: 12 its front, 3 its right',
         hint: 'Turn until the gun points square off the left side',
+        tank: 'POWER TRAVERSE GRIP',
+        pad: pad('right', ['grip'], 'twist-left', 'Right grip: twist left'),
         target: T.twist,
         done: (p, m, t) => held(onClock(p.commander.turretYaw, 9), m, t, 1),
+        progress: (p) => clockProgress(p.commander.turretYaw, 9),
       },
       {
         do: "Back to 12 o'clock, over the hull's front",
         why: 'The hull mark in your sight shows where 12 is',
         hint: 'Traverse until the gun is straight over the driver',
+        tank: 'POWER TRAVERSE GRIP',
+        pad: pad('right', ['grip'], 'twist-right', 'Right grip: twist right'),
         target: T.twist,
         done: (p, m, t) => held(onClock(p.commander.turretYaw, 12), m, t, 1),
+        progress: (p) => clockProgress(p.commander.turretYaw, 12),
       },
       {
         do: 'Read the callout card left of your sight',
         why: 'Every call is on it, and a clock face for targets',
         hint: "The dark plate on the turret's front wall, over the breech",
+        tank: "CALLOUT CARD: on the turret's front wall",
+        pad: head('look', 'Look at the card and read it'),
         target: T.card,
         done: (p, m, t) => held(p.commander.looking, m, t, 2),
       },
@@ -205,6 +217,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Card off now: look where it hung',
         why: 'Off suits a crew that knows its calls by heart',
         hint: 'The bare wall left of your sight. It can come back',
+        tank: 'Where the CALLOUT CARD hung',
+        pad: head('look', 'Look at the bare wall'),
         target: T.card,
         enter: { settings: { card: '0' } },
         done: (p, m, t) => held(p.commander.looking, m, t, 1),
@@ -216,12 +230,16 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
     course: 'commander',
     title: 'The map case',
     button: 'Map case',
+    intro: 'Reading the map: markers, and four-figure grid squares',
+    signs: ['Map Case Sign'],
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: {} },
     steps: [
       {
         do: 'Take the map from its case at your right',
         why: 'The map never shows your tank: you work out where',
         hint: 'Over the shells by your right shoulder: squeeze. On a PC, G',
+        tank: 'MAP CASE: over the shells, your right shoulder',
+        pad: pad('right', ['grip'], 'take', 'Right hand on it: squeeze and hold'),
         target: T.map,
         done: (p) => p.commander.mapHeld,
       },
@@ -229,6 +247,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Point your free hand at it: a blue pencil dot',
         why: 'North is up; the range road runs up the middle',
         hint: 'Aim the other controller at the map. Its trigger sends an order',
+        tank: 'MAP: in your right hand',
+        pad: pad('left', [], 'aim', 'Aim the left controller at the map'),
         target: null,
         done: (p, m, t) => p.commander.touchAge < t || held(p.commander.pencil, m, t, 0.5),
       },
@@ -236,6 +256,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Point at the 200 m marker by the range road',
         why: 'Markers stand every 100 m up the range road',
         hint: 'Up the middle road from the bottom: the second number beside it',
+        tank: 'MAP: the range road, up the middle',
+        pad: pad('left', [], 'aim', 'Left controller: aim, then hold still'),
         target: null,
         done: (p, m, t) => pointedAt(p, m, t, (x, z) => near(x, z, SPOTS.marker200)),
       },
@@ -243,6 +265,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: `Point into grid square ${SPOTS.square.ref}: eastings, then northings`,
         why: 'Four figures name a 100 m square; six, a 10 m spot',
         hint: 'Along the bottom to line 06, then up the side to line 06',
+        tank: "MAP: the grid's numbers along the edges",
+        pad: pad('left', [], 'aim', 'Left controller: aim, then hold still'),
         target: null,
         done: (p, m, t) => pointedAt(p, m, t, inSquare),
       },
@@ -250,6 +274,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Put the map back: let go of it',
         why: 'It springs back onto its clips, out of the way',
         hint: 'Open your hand. On a PC, press G again',
+        tank: 'MAP CASE',
+        pad: pad('right', ['grip'], 'take', 'Open your right hand: let go'),
         target: null,
         done: (p) => !p.commander.mapHeld,
       },
@@ -260,6 +286,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
     course: 'commander',
     title: 'Orders to the driver',
     button: 'Orders',
+    intro: 'Sending the driver by the map: Easy, then Realistic',
+    signs: ['Navigator Sign', 'Map Case Sign'],
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { mapnav: 'easy' } },
     choice: 'mapnav',
     steps: [
@@ -267,6 +295,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Take the map from its case again',
         why: 'Hold it in one hand; touch it with the other',
         hint: 'Over the shells by your right shoulder: squeeze. On a PC, G',
+        tank: 'MAP CASE: over the shells, your right shoulder',
+        pad: pad('right', ['grip'], 'take', 'Right hand on it: squeeze and hold'),
         target: T.map,
         done: (p) => p.commander.mapHeld,
       },
@@ -274,6 +304,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Easy: touch the 400 m marker to send the driver',
         why: 'The order gives the grid, bearing, distance and turn',
         hint: "Pencil dot on the 400 marker, then that hand's trigger",
+        tank: 'MAP: the 400 marker by the range road',
+        pad: pad('left', ['trigger'], 'aim', 'Left controller: aim, pull the trigger'),
         target: null,
         done: (p, _m, t) => {
           const c = p.commander;
@@ -284,6 +316,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Realistic now: first touch where the tank is',
         why: 'A wrong fix sends the tank wrong by as much',
         hint: 'The start: where the range road meets the cross road',
+        tank: 'MAP: the start, where the roads cross',
+        pad: pad('left', ['trigger'], 'aim', 'Left controller: aim, pull the trigger'),
         target: null,
         enter: { settings: { mapnav: 'real' } },
         done: (p, _m, t) => p.commander.fix && p.commander.touchAge < t,
@@ -292,6 +326,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Then touch the house by the range road',
         why: 'The order is the leg: its bearing and metres, no turn',
         hint: 'Right of the road, just past the 300 m marker. Fix gone? Again',
+        tank: 'MAP: the house past the 300 marker',
+        pad: pad('left', ['trigger'], 'aim', 'Left controller: aim, pull the trigger'),
         target: null,
         done: (p, _m, t) => {
           const c = p.commander;
@@ -302,6 +338,8 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: 'Put the map back: let go of it',
         why: 'Your driver winds the bearing onto the compass course card',
         hint: 'Open your hand. On a PC, press G again',
+        tank: 'MAP CASE',
+        pad: pad('right', ['grip'], 'take', 'Open your right hand: let go'),
         target: null,
         done: (p) => !p.commander.mapHeld,
       },
@@ -312,27 +350,35 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
     course: 'commander',
     title: 'The calls',
     button: 'Calls',
+    intro: 'The words a crew talks in, and your crewmate answering them',
+    signs: ['Crew Call Sign'],
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { card: '1' } },
     calls: true,
     steps: [
       {
         do: 'Get the tank moving: call Driver, advance',
         why: 'Calls are short: who, then what',
-        hint: 'Say it to your driver, or Menu, Crew, Calls: Advance',
+        hint: 'Say it to your driver, or Y: Calls to your crewmate, then Advance',
+        tank: "Your voice, or the Y menu's Calls",
+        pad: voice('Say it, or Y: Calls to your crewmate, Advance'),
         target: null,
         done: (p, _m, t) => called(p, t, 'advance') || p.kmh >= MOVING_KMH,
       },
       {
         do: 'Call Driver, left, to swing the hull',
         why: 'Each Left or Right swings the hull about 45°',
-        hint: 'Say it, or Menu, Crew, Calls: Left',
+        hint: 'Say it, or Y: Calls to your crewmate, then Left',
+        tank: "Your voice, or the Y menu's Calls",
+        pad: voice('Say it, or Y: Calls to your crewmate, Left'),
         target: null,
         done: (p, m, t) => called(p, t, 'left') || m.turned >= TURN_DONE,
       },
       {
         do: 'Call Driver, halt, to steady the gun',
         why: "Halt to shoot: on the move the gun can't hold its lay",
-        hint: 'Say it, or Menu, Crew, Calls: Halt',
+        hint: 'Say it, or Y: Calls to your crewmate, then Halt',
+        tank: "Your voice, or the Y menu's Calls",
+        pad: voice('Say it, or Y: Calls to your crewmate, Halt'),
         target: null,
         done: (p, m, t) => {
           m.peak = Math.max(m.peak, Math.abs(p.kmh));
@@ -343,13 +389,18 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
         do: "Target, tank, 2 o'clock: traverse onto it",
         why: 'What, then where by the clock: the gun finds it faster',
         hint: "2 o'clock is right of ahead, two thirds of the way to 3",
+        tank: 'POWER TRAVERSE GRIP',
+        pad: pad('right', ['grip'], 'twist-right', 'Right grip: twist right'),
         target: T.twist,
         done: (p, m, t) => held(onClock(p.commander.turretYaw, 2), m, t, 1),
+        progress: (p) => clockProgress(p.commander.turretYaw, 2),
       },
       {
         do: 'Read your replies on the card: On the way!, Target!',
         why: "Each card has your calls and the ones you'll hear",
         hint: 'On the way! as you fire; Target! when it hits',
+        tank: "CALLOUT CARD: on the turret's front wall",
+        pad: head('look', 'Look at the card and read it'),
         target: T.card,
         done: (p, m, t) => held(p.commander.looking, m, t, 2),
       },

@@ -168,6 +168,27 @@ export const LIVE_ITEMS: readonly LiveItem[] = [
     ],
     current: (s) => onOff(s.blobs),
   },
+  // The tone mapper and the battle effects (F6.2, docs/effects.md): in the Sound and view tab.
+  {
+    key: 'tone',
+    label: 'Tone mapping',
+    options: [
+      ['off', 'Off'],
+      ['neutral', 'Neutral'],
+      ['filmic', 'Filmic'],
+      ['agx', 'AgX'],
+    ],
+    current: (s) => s.tone,
+  },
+  {
+    key: 'effects',
+    label: 'Dust and smoke',
+    options: [
+      ['1', 'On'],
+      ['0', 'Off'],
+    ],
+    current: (s) => onOff(s.effects),
+  },
   // The hull direction mark in the gunner's sights (F2.4): in the Sights tab.
   {
     key: 'hullmark',

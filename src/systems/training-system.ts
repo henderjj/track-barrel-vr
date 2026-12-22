@@ -1,29 +1,37 @@
 import { CanvasTexture, createSystem, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
 import { createTrainingMarker } from '../scene-assets/training-marker.scene-asset.js';
-import { changeSetting, type LiveItem, LIVE_ITEMS } from '../live-settings.js';
+import { changeSetting, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
 import { type RackChoice } from '../sim/ammo.js';
 import { boardsDown, lineFor } from '../sim/biathlon.js';
+import { TUNE_ROWS } from '../sim/combat.js';
 import { gunBearing } from '../sim/compass.js';
+import { gunNear } from '../sim/enemy-guns.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { NEUTRAL } from '../sim/gearbox.js';
 import { createSightError } from '../sim/gunsight.js';
 import { POWER_GRIP } from '../sim/turret.js';
 import {
   angleDelta,
+  CHOICE_HELP,
   COURSE_NAMES,
   createProbe,
+  createShared,
   type Lesson,
   lessonById,
   LESSONS,
   MARKER,
   nextLesson,
+  partFor,
   PROBE_BOARDS,
   readProgress,
+  readShared,
   type StepEnter,
+  type StepPart,
   TAG_PIXELS,
   type TrainingBoard,
   type TrainingProbe,
+  type TrainingShared,
   trainingBoard,
   TrainingRun,
   type TrialKey,
@@ -31,23 +39,32 @@ import {
   writeProgress,
 } from '../sim/training.js';
 import { LOOK_CONE } from '../sim/training-commander.js';
+import { DRILL_GUN, DRILL_KNOCK_OUT } from '../sim/training-crew.js';
 import { voiceHush } from '../sim/commander-voice.js';
 import { activeMap } from '../sim/maps/active-map.js';
+import { setCombatTune, shownScenario } from './combat-system.js';
+import { playTrainingCue } from './commander-voice-system.js';
 import { goToObstacle } from './course-system.js';
-import { callsMade } from './crew-bot-system.js';
+import { botDrill, callsMade } from './crew-bot-system.js';
+import { damageState, repairTank, setKnockOut } from './damage-system.js';
 import { drive, placeTank, resetTank, setEngineHeat, setGear, shownDriverControls, tankState } from './drive-system.js';
+import { enemyShared, enemyShotsFired, enemyView, meetGun, startEnemies } from './enemy-system.js';
 import { lastShot, type ShotRecord } from './firing-system.js';
+import { signQuiet } from './floating-sign.js';
+import { buzz } from './haptics.js';
 import { hatchOpen } from './hatch-system.js';
 import { ammoRack, loadedRound, loadingShown, resetLoading, setAmmoRack } from './loading-system.js';
 import { mapCaseNow } from './map-case-system.js';
 import { needMap } from './map-need.js';
 import { mapShown, mapSwitching } from './map-system.js';
 import { findControl } from './mechanism-system.js';
+import { netLink } from './net-system.js';
 import { navTouchesNow } from './navigator-system.js';
 import { periscopeAngleNow, periscopeStats } from './periscope-system.js';
-import { practiseLine, shownRun } from './range-run-system.js';
+import { practiseLine, shownRun, startRun, stopRun } from './range-run-system.js';
 import { seating } from './seating.js';
 import { boardError } from './sight-system.js';
+import { drawPad, TAG_INK, wrapText } from './training-pictures.js';
 import { turretForward, turretState } from './turret-system.js';
 
 /** Where this player's lessons done are kept between visits. */
@@ -75,13 +92,69 @@ const DEG = 180 / Math.PI;
 
 let active: TrainingSystem | null = null;
 
-function liveItem(key: TrialKey): LiveItem | undefined {
-  return LIVE_ITEMS.find((i) => i.key === key);
+const EMPTY: ReadonlySet<string> = new Set();
+
+/**
+ * A setting a lesson tries and offers to choose: a live setting's (the You
+ * and Tank tabs'), or the Battle tab's Enemy accuracy (the combat tuning's
+ * `aim`, which the host keeps), as the Training pages show it.
+ */
+export interface TrialItem {
+  key: TrialKey;
+  label: string;
+  options: readonly (readonly [value: string, label: string])[];
+  /** The value in effect, as an option spells it. */
+  current(): string;
+  /** One line on what option `value` means (CHOICE_HELP), for the choice's buttons. */
+  help(value: string): string;
+}
+
+const AIM_ROW = TUNE_ROWS.find((r) => r.key === 'aim')!;
+
+const TRIAL_ITEMS: ReadonlyMap<TrialKey, TrialItem> = new Map<TrialKey, TrialItem>([
+  ...LIVE_ITEMS.filter((i) => i.key in CHOICE_HELP).map(
+    (i) =>
+      [
+        i.key as TrialKey,
+        {
+          key: i.key as TrialKey,
+          label: i.label,
+          options: i.options,
+          current: () => i.current(settings),
+          help: (v: string) => CHOICE_HELP[i.key as TrialKey][v] ?? '',
+        },
+      ] as const,
+  ),
+  [
+    'enemyaim',
+    {
+      key: 'enemyaim',
+      label: AIM_ROW.label,
+      options: AIM_ROW.options.map(([v, l]) => [String(v), l] as const),
+      current: () => String(shownScenario().tune.aim),
+      help: (v: string) => CHOICE_HELP.enemyaim[v] ?? '',
+    },
+  ],
+]);
+
+function trialItem(key: TrialKey): TrialItem | undefined {
+  return TRIAL_ITEMS.get(key);
 }
 
 /** The setting `key` as the menu spells it now. */
 function settingNow(key: TrialKey): string {
-  return liveItem(key)?.current(settings) ?? '';
+  return trialItem(key)?.current() ?? '';
+}
+
+/** Set `key` to `value`: a live setting changed as its menu row does, or the combat tuning (the host's; a guest asks). */
+function setTrial(key: TrialKey, value: string): void {
+  if (key === 'enemyaim') {
+    const v = Number(value);
+    if (Number.isFinite(v)) setCombatTune('aim', v);
+    return;
+  }
+  const item = LIVE_ITEMS.find((i) => i.key === key);
+  if (item) changeSetting(item, value);
 }
 
 /** Every setting a lesson changes on its way (its setup's, its steps', its choice). */
@@ -102,23 +175,36 @@ export function trainingBoardV(): number {
   return active?.boardV ?? 0;
 }
 
-/** Start lesson `id` (the Training page's buttons). */
+/** Start lesson `id` (the Training pages' buttons). A crew drill is the host's: a guest asks. */
 export function startLesson(id: string): void {
   const lesson = lessonById(id);
-  if (lesson) active?.start(lesson);
+  if (lesson) active?.ask(lesson);
 }
 
 /** The menu's Next lesson: the first not yet done (or the first of all). */
 export function startNextLesson(): void {
-  active?.start(nextLesson(active.done) ?? LESSONS[0]);
+  if (active) active.ask(nextLesson(active.done) ?? LESSONS[0]);
+}
+
+/** The lesson on (or just done) again from its start. */
+export function restartLesson(): void {
+  const lesson = active?.run.lesson;
+  if (lesson) active?.ask(lesson);
+}
+
+/** The lesson after the one on (or just done) in course order, or null at the end. */
+export function lessonAfter(): Lesson | null {
+  const lesson = active?.run.lesson ?? active?.offered;
+  if (!lesson) return null;
+  return LESSONS[LESSONS.indexOf(lesson) + 1] ?? null;
 }
 
 export function skipStep(): void {
-  active?.skip();
+  active?.askSkip();
 }
 
 export function stopLesson(): void {
-  active?.stop();
+  active?.askStop();
 }
 
 /** One line for the Training page: the lesson on, or what is done. */
@@ -132,18 +218,18 @@ export function lessonsDone(): ReadonlySet<string> {
 }
 
 /**
- * The setting the Training page offers to choose now: the lesson on's, or
+ * The setting the Training pages offer to choose now: the lesson on's, or
  * the one just finished's (null when none). The menu shows its row.
  */
-export function trainingChoice(): LiveItem | null {
+export function trainingChoice(): TrialItem | null {
   const lesson = active?.offered;
-  return lesson?.choice ? (liveItem(lesson.choice) ?? null) : null;
+  return lesson?.choice ? (trialItem(lesson.choice) ?? null) : null;
 }
 
-/** The lesson on teaches the menu's Calls (C4): the menu shows them while it is, even alone. */
+/** The lesson on teaches the menu's Calls (C4) or is a crew drill: the field menu shows the Calls while it is, even alone. */
 export function trainingWantsCalls(): boolean {
   const run = active?.run;
-  return !!run?.lesson?.calls && (run.phase === 'setup' || run.phase === 'on');
+  return !!(run?.lesson?.calls || run?.lesson?.crew) && (run.phase === 'setup' || run.phase === 'on');
 }
 
 /** The lesson on (setting up or under way) on this page, or ''. */
@@ -153,7 +239,24 @@ export function shownLesson(): string {
 }
 
 /**
- * Choose option `i` of the setting the Training page offers: kept as the
+ * The lesson just finished on this page, its title, its time line and
+ * whether it failed, and how many lessons have ended so far (the start
+ * screen's lesson-done page opens on a new one); null with none done.
+ */
+export function lessonEnd(): { lesson: Lesson; time: string; failed: boolean; ends: number } | null {
+  const a = active;
+  const run = a?.run;
+  if (!a || !run?.lesson || run.phase !== 'done') return null;
+  return { lesson: run.lesson, time: a.board?.note?.text ?? '', failed: run.failed !== '', ends: a.ends };
+}
+
+/** How many lessons have ended on this page (done or failed): a new one opens the lesson-done page. */
+export function lessonEnds(): number {
+  return active?.ends ?? 0;
+}
+
+/**
+ * Choose option `i` of the setting the Training pages offer: kept as the
  * player's own, so a lesson still on puts this back when it ends rather
  * than what they had before.
  */
@@ -161,23 +264,32 @@ export function chooseTrainingSetting(i: number): void {
   const item = trainingChoice();
   const option = item?.options[i];
   if (!item || !option) return;
-  changeSetting(item, option[0]);
-  active?.chosen(item.key as TrialKey, option[0]);
+  setTrial(item.key, option[0]);
+  active?.chosen(item.key, option[0]);
 }
 
 /** The choices a player has made that the lessons are about, for the Training page's "Your tank" line. */
 export function yourTankLine(): string {
   const parts: string[] = [];
-  for (const key of ['engine', 'gearbox', 'hatches', 'hullmark', 'card', 'mapnav'] as TrialKey[]) {
-    const item = liveItem(key);
+  for (const key of ['engine', 'gearbox', 'hatches', 'hullmark', 'card', 'mapnav', 'enemyaim'] as TrialKey[]) {
+    const item = trialItem(key);
     if (!item) continue;
-    const value = item.current(settings);
+    const value = item.current();
     // Its option's name up to any colon: Map orders' "Easy: 1 touch" as "Easy".
     const label = (item.options.find((o) => o[0] === value)?.[1] ?? value).split(':')[0];
     parts.push(`${item.label}: ${label}`);
   }
   return `Your tank: ${parts.join(', ')}`;
 }
+
+/**
+ * How far the step on now is towards done for the crew board's bar (0 to
+ * 1, -1 none) and whether a step was just done (the bar full and green).
+ */
+export function trainingBar(): { fill: number; done: boolean } {
+  return active?.bar ?? NO_BAR;
+}
+const NO_BAR = { fill: -1, done: false };
 
 interface TrainingDebug {
   state(): {
@@ -194,9 +306,17 @@ interface TrainingDebug {
     resting: boolean;
     skipped: number;
     seconds: number;
+    failed: string;
     done: string[];
     board: TrainingBoard | null;
     marker: { shown: boolean; at: number[] };
+    /** How far the step is towards done (-1 none), and what the player is doing wrong as shown. */
+    progress: number;
+    wrong: string;
+    /** Chimes played, and `training` events sent and followed (a crew drill's, host to guest). */
+    cues: number;
+    sent: number;
+    followed: number;
     probe: Record<string, unknown>;
   };
   start(id: string): void;
@@ -208,16 +328,31 @@ interface TrainingDebug {
   lessons(): { id: string; course: string; title: string; steps: number; choice: string }[];
 }
 
+/** A crew drill's state goes to the guest on every change, and at least this often, s. */
+const SHARE_EVERY = 2;
+/** What the player is doing wrong shows once it has held this long, and stays at least this long, s: a passing wobble doesn't flash red. */
+const WRONG_AFTER = 0.4;
+const WRONG_STAYS = 1.5;
+/** The low "wrong" note plays at most this often, s. */
+const WRONG_CUE_EVERY = 5;
+
 /**
  * The training path (F4.5, docs/training.md): runs one lesson at a time on
  * this page. It sets the lesson up (the map, the seat, the tank, the engine
  * and the settings it begins with) through the Practice shortcuts' own
  * calls, so a guest's setup asks the host as theirs do; fills a probe from
  * what this page shows each frame and ticks the steps off from it; points
- * an amber arrow and a tag at each step's control; and puts the lesson on
- * the crew board. The settings a lesson tries are set back to the player's
- * own when it ends, and the Training page then offers the lesson's choice.
- * Nothing new goes over the network.
+ * an amber arrow at each step's control with a tag showing the step, the
+ * controller's picture and a progress bar; chimes and buzzes as each step
+ * is done; quiets every pop-up the lesson isn't about; and puts the lesson
+ * on the crew board in its own layout. The settings a lesson tries are set
+ * back to the player's own when it ends, and the Training pages then offer
+ * the lesson's choice.
+ *
+ * The crew drills (F4.5d) are the host's: it runs them and tells the guest
+ * (the reliable `training` event), whose page shows the host's step; a
+ * guest's Start, Skip and Stop ask the host (`training-ask`). Alone, the AI
+ * crewmate takes the other seat.
  */
 export class TrainingSystem extends createSystem({}) {
   readonly run = new TrainingRun();
@@ -227,6 +362,10 @@ export class TrainingSystem extends createSystem({}) {
   boardV = 0;
   /** The lesson whose choice the Training page offers: the one on, or the one just done. */
   offered: Lesson | null = null;
+  /** Lessons ended on this page (done or failed). */
+  ends = 0;
+  /** The crew board's bar: the step's progress, and a step just done. */
+  readonly bar = { fill: -1, done: false };
   private time = 0;
   /** The settings to put back when the lesson ends, as the player had them. */
   private restore = new Map<TrialKey, string>();
@@ -237,11 +376,20 @@ export class TrainingSystem extends createSystem({}) {
   private readiedAt = -1;
   /** A step's enter: when to apply its engine and lever (after its settings). */
   private enterAt = -1;
-  private boardState = -1;
+  /** What the board was last built from. */
+  private boardRun = -1;
+  private boardHint = false;
+  private boardWhy = false;
+  private boardWrong = '';
+  private boardHits = -1;
   private marker!: Mesh;
   private tag!: CanvasRenderingContext2D;
   private tagTexture!: CanvasTexture;
-  private tagStep = -2;
+  private tagRun = -2;
+  private tagWrong = '';
+  private barBack!: Object3D;
+  private barFill!: Object3D;
+  private barMaterial!: MeshBasicMaterial;
   private markerTarget: Object3D | null = null;
   private markerControl: ReturnType<typeof findControl> = null;
   private handle: [number, number, number] = [0, 0, 0];
@@ -265,6 +413,33 @@ export class TrainingSystem extends createSystem({}) {
   private lastShotSeen: Readonly<ShotRecord> | null = null;
   private error = createSightError();
   private rackBefore: RackChoice | null = null;
+  /** The enemy gun's place from the tank (the crew drills'). */
+  private foeAt: [number, number] = [0, 0];
+  /** What the player is doing wrong: as the step says now, when that began, as shown and since when, and the last "wrong" note. */
+  private wrongRaw = '';
+  private wrongSince = 0;
+  private wrongShown = '';
+  private wrongShownAt = 0;
+  private wrongCueAt = -Infinity;
+  /** The chime's: the last step done and the phase as last seen, and the skips. */
+  private cueDone = -1;
+  private cuePhase = 'idle';
+  private cueSkipped = 0;
+  private cueLesson: Lesson | null = null;
+  private cues = 0;
+  /** A crew drill shared (the host's): the run's version and when it was last sent, a guest there; and the guest's: events followed. */
+  private shared: TrainingShared = createShared();
+  private sharedV = -1;
+  private sharedAt = -Infinity;
+  private sharing = false;
+  private wasConnected = false;
+  private sent = 0;
+  private followed = 0;
+  /** A crew drill set up with the enemy (X2) or the range run (X1): put them away when it ends. */
+  private fought = false;
+  private ran = false;
+  /** The lesson whose signs float (signQuiet.allow). */
+  private quietFor: Lesson | null = null;
 
   init(): void {
     active = this;
@@ -280,34 +455,54 @@ export class TrainingSystem extends createSystem({}) {
     this.tagTexture.colorSpace = SRGBColorSpace;
     this.marker = createTrainingMarker(new MeshBasicMaterial({ map: this.tagTexture }));
     this.marker.visible = false;
+    this.barBack = this.marker.getObjectByName('Training Bar')!;
+    this.barFill = this.marker.getObjectByName('Training Bar Fill')!;
+    this.barMaterial = (this.barFill as Mesh).material as MeshBasicMaterial;
     this.world.createTransformEntity(this.marker);
+
+    netLink.events.set('training', (e) => this.onShared(e));
+    netLink.events.set('training-ask', (e) => {
+      if (!netLink.isHost) return;
+      if (typeof e.start === 'string') {
+        const lesson = lessonById(e.start);
+        if (lesson?.crew) this.start(lesson);
+      } else if (e.skip === true && this.run.lesson?.crew) this.skip();
+      else if (e.stop === true && this.run.lesson?.crew) this.stop();
+    });
 
     const debug: TrainingDebug = {
       state: () => {
         const run = this.run;
         const step = run.step;
+        const target = step ? partFor(step, seating.mine).target : null;
         return {
           lesson: run.lesson?.id ?? '',
           phase: run.phase,
           step: run.index,
           steps: run.lesson?.steps.length ?? 0,
-          do: step?.do ?? '',
-          target: step?.target ? ('control' in step.target ? step.target.control : step.target.object) : '',
+          do: step ? partFor(step, seating.mine).do : '',
+          target: target ? ('control' in target ? target.control : target.object) : '',
           hinting: run.hinting(this.time),
           entering: run.pendingEnter >= 0,
           resting: run.resting,
           skipped: run.skipped,
           seconds: run.seconds,
+          failed: run.failed,
           done: [...this.done],
           board: this.board,
           marker: { shown: this.marker.visible, at: this.marker.position.toArray() },
-          probe: { ...this.probe },
+          progress: this.bar.fill,
+          wrong: this.wrongShown,
+          cues: this.cues,
+          sent: this.sent,
+          followed: this.followed,
+          probe: { ...this.probe, crew: { ...this.probe.crew } },
         };
       },
       start: (id) => startLesson(id),
       next: () => startNextLesson(),
-      skip: () => this.skip(),
-      stop: () => this.stop(),
+      skip: () => this.askSkip(),
+      stop: () => this.askStop(),
       clear: () => {
         this.done.clear();
         this.save();
@@ -316,10 +511,50 @@ export class TrainingSystem extends createSystem({}) {
         LESSONS.map((l) => ({ id: l.id, course: COURSE_NAMES[l.course], title: l.title, steps: l.steps.length, choice: l.choice ?? '' })),
     };
     (window as unknown as { __training: TrainingDebug }).__training = debug;
-    this.cleanupFuncs.push(() => {
-      voiceHush.signs = false;
-      if (active === this) active = null;
-    });
+    this.cleanupFuncs.push(
+      () => netLink.events.delete('training'),
+      () => netLink.events.delete('training-ask'),
+      () => {
+        voiceHush.signs = false;
+        signQuiet.on = false;
+        botDrill.hold = false;
+        seating.aiOn = false;
+        if (active === this) active = null;
+      },
+    );
+  }
+
+  /** Start `lesson`: a crew drill on a guest's page asks the host, who runs it for both. */
+  ask(lesson: Lesson): void {
+    if (lesson.crew && netLink.connected && !netLink.isHost) {
+      const event = { t: 'training-ask', start: lesson.id };
+      netLink.sendEvent(event);
+      return;
+    }
+    this.start(lesson);
+  }
+
+  askSkip(): void {
+    if (this.following()) {
+      const event = { t: 'training-ask', skip: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    this.skip();
+  }
+
+  askStop(): void {
+    if (this.following()) {
+      const event = { t: 'training-ask', stop: true };
+      netLink.sendEvent(event);
+      return;
+    }
+    this.stop();
+  }
+
+  /** This page shows a crew drill the host runs. */
+  private following(): boolean {
+    return !!this.run.lesson?.crew && netLink.connected && !netLink.isHost;
   }
 
   start(lesson: Lesson): void {
@@ -344,6 +579,7 @@ export class TrainingSystem extends createSystem({}) {
   stop(): void {
     if (this.run.phase === 'idle') return;
     if (this.run.phase !== 'done') this.putBack();
+    else this.putAway();
     this.run.stop();
     this.offered = null;
     this.setupAt = -1;
@@ -369,7 +605,7 @@ export class TrainingSystem extends createSystem({}) {
     if (lesson && run.phase === 'on') return `${lesson.title}: step ${run.index + 1} of ${lesson.steps.length}`;
     const done = LESSONS.filter((l) => this.done.has(l.id)).map((l) => l.button);
     const next = nextLesson(this.done);
-    const head = lesson && run.phase === 'done' ? `${lesson.title} done. ` : '';
+    const head = lesson && run.phase === 'done' ? `${lesson.title} ${run.failed ? 'stopped' : 'done'}. ` : '';
     if (done.length === 0) return `${head}Pick a lesson, or Next lesson to start at the beginning`;
     return `${head}Done: ${done.join(', ')}.${next ? ` Next: ${next.title}` : ' Every lesson done'}`;
   }
@@ -380,17 +616,105 @@ export class TrainingSystem extends createSystem({}) {
     const now = this.time;
     this.fillProbe();
     const run = this.run;
-    // A lesson is for one player: the AI crewmate steps out while one is on (docs/ai-crewmate.md).
-    seating.aiOff = run.phase === 'setup' || run.phase === 'on';
-    if (run.phase === 'setup') this.setUp(now);
-    if (run.phase === 'on') {
-      if (run.pendingEnter >= 0) this.enter(now);
-      else if (run.update(this.probe, now)) this.afterStep();
+    const on = run.phase === 'setup' || run.phase === 'on';
+    const crew = on && !!run.lesson?.crew;
+    // A lesson is for one player: the AI crewmate steps out while one is on (docs/ai-crewmate.md); a crew drill alone brings it in.
+    seating.aiOff = on && !crew;
+    seating.aiOn = crew;
+    if (this.following()) {
+      // A crew drill the host runs: its step comes with the `training` event.
+    } else {
+      if (run.phase === 'setup') this.setUp(now);
+      if (run.phase === 'on') {
+        if (run.pendingEnter >= 0) this.enter(now);
+        else if (run.update(this.probe, now)) this.afterStep();
+        else this.aiStep(now);
+      }
     }
-    // The commander leaves the driver's and turret's signs to the lesson's own steps.
-    voiceHush.signs = run.phase === 'setup' || run.phase === 'on';
+    // The AI gunner holds its fire except on a step where the gun fires.
+    const step = run.step;
+    botDrill.hold = crew && !step?.fire;
+    // The commander leaves the driver's and turret's signs to the lesson's own steps; every pop-up the lesson isn't about is quiet.
+    voiceHush.signs = on;
+    signQuiet.on = on;
+    if (run.lesson !== this.quietFor) {
+      this.quietFor = run.lesson;
+      // oxlint-disable-next-line house/no-update-allocation -- only as a lesson starts or ends
+      signQuiet.allow = run.lesson?.signs ? new Set(run.lesson.signs) : EMPTY;
+    }
+    this.share(now);
+    this.updateFeedback(now);
     this.updateBoard(now);
     this.updateMarker(now);
+  }
+
+  /** The host: a crew drill's state to the guest, on every change and every SHARE_EVERY s; idle once it stops. */
+  private share(now: number): void {
+    const run = this.run;
+    const crew = !!run.lesson?.crew && run.phase !== 'idle';
+    if (!netLink.connected || !netLink.isHost) {
+      this.sharing = false;
+      this.wasConnected = netLink.connected;
+      return;
+    }
+    const joined = !this.wasConnected;
+    this.wasConnected = true;
+    if (!crew && !this.sharing) return;
+    if (!joined && run.v === this.sharedV && now - this.sharedAt < SHARE_EVERY && crew === this.sharing) return;
+    this.sharing = crew;
+    this.sharedV = run.v;
+    this.sharedAt = now;
+    run.share(now, this.shared);
+    const s = this.shared;
+    const event = {
+      t: 'training',
+      id: crew ? s.id : '',
+      phase: crew ? s.phase : 'idle',
+      index: s.index,
+      lastDone: s.lastDone,
+      restLeft: s.restLeft,
+      skipped: s.skipped,
+      failed: s.failed,
+      seconds: s.seconds,
+    };
+    netLink.sendEvent(event);
+    this.sent++;
+  }
+
+  /** The guest: the host's crew drill, shown here as it is there. */
+  private onShared(e: Record<string, unknown>): void {
+    if (netLink.isHost) return;
+    const s = readShared(e);
+    if (!s) return;
+    this.followed++;
+    const run = this.run;
+    if (s.id === '' || s.phase === 'idle') {
+      if (run.lesson?.crew) {
+        run.stop();
+        this.offered = null;
+      }
+      return;
+    }
+    const lesson = lessonById(s.id)!;
+    if (run.lesson !== lesson) this.offered = lesson;
+    const was = run.phase;
+    run.follow(lesson, s, this.probe, this.time);
+    if (was !== 'done' && run.phase === 'done') this.lessonEnded();
+  }
+
+  /**
+   * A crew drill's step for the AI crewmate's seat that it can't do (smoke
+   * on a call) moves on by itself, as does a step it holds the seat for
+   * while the lesson waits on it longer than its hint's time.
+   */
+  private aiStep(now: number): void {
+    const run = this.run;
+    const step = run.step;
+    if (!seating.ai || !run.lesson?.crew || !step?.by || step.by === seating.mine || run.pendingEnter >= 0) return;
+    if (step.aiSkip || run.hinting(now)) {
+      run.pass(this.probe, now);
+      this.afterStep();
+    }
   }
 
   /** What this page shows now, into the probe. */
@@ -461,6 +785,36 @@ export class TrainingSystem extends createSystem({}) {
     k.call = callsMade.last;
     k.callAge = now - this.callAt;
     this.fillGunner(p);
+    this.fillCrew(p);
+  }
+
+  /** The crew drills' (F4.5d): the tank's place, the range run, the enemy gun and the damage, as this page shows them (the enemy's look is the host's). */
+  private fillCrew(p: TrainingProbe): void {
+    const c = p.crew;
+    const s = tankState();
+    c.x = s.x;
+    c.z = s.z;
+    const r = shownRun();
+    const range = r.mode === 'range';
+    c.runOn = range && r.phase === 'running';
+    c.runDone = range && r.phase === 'done';
+    let hits = 0;
+    if (range && r.phase !== 'idle') for (let i = 0; i < 3; i++) if ((r.hitAt[i] ?? -1) >= 0) hits |= 1 << i;
+    c.runHits = hits;
+    const e = enemyShared();
+    c.foeAlive = e.on && !!e.present[DRILL_GUN] && !!e.alive[DRILL_GUN];
+    c.foeSees = c.foeAlive && enemyView(DRILL_GUN) !== 'none';
+    if (c.foeAlive) {
+      gunNear(DRILL_GUN, s.x, s.z, this.foeAt);
+      const off = Math.atan2(-(this.foeAt[0] - s.x), -(this.foeAt[1] - s.z)) - s.heading;
+      c.foeOff = angleDelta(off, seating.turretYaw);
+    } else {
+      c.foeOff = Math.PI;
+    }
+    c.foeShots = enemyShotsFired();
+    const d = damageState();
+    c.hitsTaken = d.hits;
+    c.knockedOut = d.out;
   }
 
   /** The gunner's side of the probe (F4.5b): the sight, the turret, the loading, the shots and a firing line's boards. */
@@ -507,8 +861,10 @@ export class TrainingSystem extends createSystem({}) {
       this.setupAt = -1;
       needMap(setup.map, () => {
         if (this.run.lesson !== lesson) return;
-        seating.ask(setup.seat);
+        if (setup.seat !== 'any') seating.ask(setup.seat);
         if (setup.place === 'line') practiseLine(0);
+        else if (setup.place === 'run') this.setUpRun();
+        else if (setup.place === 'gun') this.setUpGun();
         else if (setup.place === 'start' && setup.engine === 'off') stopEngine();
         else if (setup.place === 'start') resetTank('warm');
         else goToObstacle(setup.place);
@@ -520,8 +876,8 @@ export class TrainingSystem extends createSystem({}) {
     }
     const p = this.probe;
     if (this.placedAt < 0 || now < this.placedAt + READY_SECONDS) return;
-    if (p.seat !== setup.seat || p.map !== setup.map || p.switching) return;
-    if (setup.seat === 'gunner') {
+    if ((setup.seat !== 'any' && p.seat !== setup.seat) || p.map !== setup.map || p.switching) return;
+    if (setup.seat === 'gunner' || lesson.crew) {
       if (this.readiedAt < 0) {
         this.readyTheGun();
         this.readiedAt = now;
@@ -530,6 +886,35 @@ export class TrainingSystem extends createSystem({}) {
     }
     this.run.begin(p, now);
     this.afterStep();
+  }
+
+  /** Range run together (X1): the range run started, the tank at its start with the clock counting in. */
+  private setUpRun(): void {
+    resetTank('warm');
+    startRun();
+    this.ran = true;
+  }
+
+  /** Under fire (X2): the tank mended, lasting DRILL_KNOCK_OUT hits through, parked where gun A first sees it, the gun firing. */
+  private setUpGun(): void {
+    repairTank();
+    setKnockOut(DRILL_KNOCK_OUT);
+    meetGun(DRILL_GUN);
+    this.fought = true;
+  }
+
+  /** A crew drill's range run or fight put away, the tank mended and the knock-out back to the Battle tab's. */
+  private putAway(): void {
+    if (this.ran) {
+      this.ran = false;
+      stopRun();
+    }
+    if (this.fought) {
+      this.fought = false;
+      startEnemies(false);
+      repairTank();
+      setKnockOut(shownScenario().tune.knockOut);
+    }
   }
 
   /**
@@ -542,6 +927,8 @@ export class TrainingSystem extends createSystem({}) {
   private readyTheGun(): void {
     turretForward();
     resetLoading();
+    // A crew drill's guest page leaves the rack to the host's word.
+    if (this.following()) return;
     const rack = ammoRack();
     if (rack !== 'mixed') {
       this.rackBefore ??= rack;
@@ -571,26 +958,32 @@ export class TrainingSystem extends createSystem({}) {
   private afterStep(): void {
     const run = this.run;
     if (run.phase !== 'done' || !run.lesson) return;
-    this.done.add(run.lesson.id);
-    this.save();
     this.putBack();
-    console.info(`[Training] ${run.lesson.id} done in ${run.seconds.toFixed(1)} s, ${run.skipped} skipped`);
+    this.lessonEnded();
+    console.info(`[Training] ${run.lesson.id} ${run.failed || 'done'} in ${run.seconds.toFixed(1)} s, ${run.skipped} skipped`);
+  }
+
+  /** A lesson ended on this page: recorded as done unless it failed; the lesson-done page opens on it. */
+  private lessonEnded(): void {
+    const run = this.run;
+    if (!run.lesson) return;
+    if (!run.failed) {
+      this.done.add(run.lesson.id);
+      this.save();
+    }
+    this.ends++;
   }
 
   private applySettings(values: Partial<Record<TrialKey, string>>): void {
-    for (const [key, value] of Object.entries(values) as [TrialKey, string][]) {
-      const item = liveItem(key);
-      if (item && settingNow(key) !== value) changeSetting(item, value);
-    }
+    for (const [key, value] of Object.entries(values) as [TrialKey, string][]) if (settingNow(key) !== value) setTrial(key, value);
   }
 
   /** The settings the lesson tried, and the rack, back as the player had them. */
   private putBack(): void {
-    for (const [key, value] of this.restore) {
-      const item = liveItem(key);
-      if (item && settingNow(key) !== value) changeSetting(item, value);
-    }
+    // A guest following a crew drill tried nothing itself: the host puts its own back.
+    if (!this.following()) for (const [key, value] of this.restore) if (settingNow(key) !== value) setTrial(key, value);
     this.restore.clear();
+    this.putAway();
     if (this.rackBefore !== null) {
       setAmmoRack(this.rackBefore);
       this.rackBefore = null;
@@ -605,43 +998,140 @@ export class TrainingSystem extends createSystem({}) {
     }
   }
 
-  /** The board's lines, built again only when the step, its hint or its why changes. */
+  /**
+   * The feedback as the step goes: what the player is doing wrong (shown
+   * once it holds WRONG_AFTER, kept WRONG_STAYS, with a low note now and
+   * then), the step's progress for the bars, and a chime and a light buzz
+   * of both controllers as each step is done (a rising one for the lesson).
+   */
+  private updateFeedback(now: number): void {
+    const run = this.run;
+    const raw = run.phase === 'on' ? run.wrong(this.probe, now) : '';
+    if (raw !== this.wrongRaw) {
+      this.wrongRaw = raw;
+      this.wrongSince = now;
+    }
+    if (raw !== '' && raw !== this.wrongShown && now - this.wrongSince >= WRONG_AFTER) {
+      this.wrongShown = raw;
+      this.wrongShownAt = now;
+      if (now - this.wrongCueAt >= WRONG_CUE_EVERY) {
+        this.wrongCueAt = now;
+        this.cue('wrong');
+      }
+    } else if (raw === '' && this.wrongShown !== '' && (now - this.wrongShownAt >= WRONG_STAYS || !run.step)) {
+      this.wrongShown = '';
+    }
+    this.bar.fill = run.phase === 'on' ? run.progress(this.probe, now) : -1;
+    this.bar.done = run.resting;
+    // A step done: its chime (not for a skip), and the lesson's when it ends.
+    if (run.lesson !== this.cueLesson) {
+      this.cueLesson = run.lesson;
+      this.cueDone = run.lastDone;
+      this.cuePhase = run.phase;
+      this.cueSkipped = run.skipped;
+      return;
+    }
+    const skipped = run.skipped !== this.cueSkipped;
+    if (run.phase === 'done' && this.cuePhase !== 'done') this.cue(run.failed ? 'wrong' : 'lesson');
+    else if (run.lastDone !== this.cueDone && run.lastDone >= 0 && !skipped && run.phase === 'on') this.cue('step');
+    this.cueDone = run.lastDone;
+    this.cuePhase = run.phase;
+    this.cueSkipped = run.skipped;
+  }
+
+  private cue(kind: 'step' | 'lesson' | 'wrong'): void {
+    this.cues++;
+    playTrainingCue(kind);
+    if (kind === 'wrong') return;
+    const pads = this.input.xr.gamepads;
+    const strength = kind === 'lesson' ? 0.5 : 0.3;
+    buzz(pads.left?.gamepad, 'left', strength, 40);
+    buzz(pads.right?.gamepad, 'right', strength, 40);
+  }
+
+  /** The board, built again only when the step, its hint, its why, what is wrong or the hits change. */
   private updateBoard(now: number): void {
     const run = this.run;
-    const fresh = whyShowing(run, now);
-    const state = run.phase === 'idle' ? -1 : run.v * 4 + (run.hinting(now) ? 1 : 0) + (fresh ? 2 : 0);
-    if (state === this.boardState) return;
-    this.boardState = state;
-    const choice = run.lesson?.choice ? (liveItem(run.lesson.choice)?.label ?? '') : '';
-    this.board = trainingBoard(run, now, choice);
+    const hint = run.hinting(now);
+    const why = whyShowing(run, now);
+    const fight = run.lesson?.id === 'x2' && run.phase !== 'idle';
+    const hits = fight ? damageState().hits * 100 + damageState().through : -1;
+    const v = run.phase === 'idle' ? -1 : run.v;
+    if (
+      v === this.boardRun &&
+      hint === this.boardHint &&
+      why === this.boardWhy &&
+      this.wrongShown === this.boardWrong &&
+      hits === this.boardHits
+    )
+      return;
+    this.boardRun = v;
+    this.boardHint = hint;
+    this.boardWhy = why;
+    this.boardWrong = this.wrongShown;
+    this.boardHits = hits;
+    const choice = run.lesson?.choice ? (trialItem(run.lesson.choice)?.label ?? '') : '';
+    this.board = trainingBoard(run, now, choice, seating.mine, this.wrongShown);
+    if (this.board && fight) {
+      const d = damageState();
+      this.board.hits = `Hits on us: ${d.hits}, ${d.through} through (${DRILL_KNOCK_OUT} knock us out)`;
+    }
     this.boardV++;
   }
 
-  /** The arrow over the step's control, bobbing, its tag turned to where the player's head was as the step began. */
+  /**
+   * The arrow over the step's control, bobbing, its tag turned to where the
+   * player's head was as the step began. Resting after a step, it stays
+   * where it was with the tag saying it's done; in a crew drill it points
+   * at this seat's part of the step.
+   */
   private updateMarker(now: number): void {
-    const step = this.run.step;
+    const run = this.run;
     const marker = this.marker;
+    const step = run.step;
+    const part: StepPart | null = step ? partFor(step, seating.mine) : null;
+    const resting = run.resting && marker.visible && this.tagRun >= 0;
     // An eye at the gunsight: the arrow would hang in front of it.
-    if (!step || !step.target || this.run.pendingEnter >= 0 || seating.atSight) {
+    if (!resting && (!part || !part.target || run.pendingEnter >= 0 || seating.atSight)) {
       marker.visible = false;
-      this.tagStep = -2;
+      this.tagRun = -2;
       this.looking = false;
       return;
     }
-    const key = this.run.v;
-    if (key !== this.tagStep) {
-      this.tagStep = key;
-      this.markerControl = 'control' in step.target ? findControl(step.target.control) : null;
-      this.markerTarget = 'object' in step.target ? (this.world.scene.getObjectByName(step.target.object) ?? null) : null;
-      this.targetMiddle.set(0, 0, 0);
-      const target = this.markerTarget;
-      if (target instanceof Mesh) {
-        if (target.geometry.boundingSphere === null) target.geometry.computeBoundingSphere();
-        this.targetMiddle.copy(target.geometry.boundingSphere!.center);
+    if (resting) {
+      if (this.tagRun !== run.v) {
+        this.tagRun = run.v;
+        this.drawTag(null, '');
       }
-      this.drawTag(step.do);
-      this.player.head.getWorldPosition(this.head);
+      this.barBack.visible = true;
+      this.barFill.scale.x = 1;
+      this.barMaterial.color.setHex(MARKER.done);
+      this.looking = false;
+      return;
     }
+    const target = part!.target!;
+    if (run.v !== this.tagRun) {
+      this.tagRun = run.v;
+      this.tagWrong = this.wrongShown;
+      this.markerControl = 'control' in target ? findControl(target.control) : null;
+      this.markerTarget = 'object' in target ? (this.world.scene.getObjectByName(target.object) ?? null) : null;
+      this.targetMiddle.set(0, 0, 0);
+      const t = this.markerTarget;
+      if (t instanceof Mesh) {
+        if (t.geometry.boundingSphere === null) t.geometry.computeBoundingSphere();
+        this.targetMiddle.copy(t.geometry.boundingSphere!.center);
+      }
+      this.drawTag(part, this.wrongShown);
+      this.player.head.getWorldPosition(this.head);
+    } else if (this.wrongShown !== this.tagWrong) {
+      this.tagWrong = this.wrongShown;
+      this.drawTag(part, this.wrongShown);
+    }
+    // The bar: how far the step has got, while it has a measure.
+    const fill = this.bar.fill;
+    this.barBack.visible = fill >= 0;
+    this.barFill.scale.x = Math.max(0.002, fill);
+    this.barMaterial.color.setHex(MARKER.color);
     const at = this.at;
     const control = this.markerControl;
     if (control) {
@@ -665,41 +1155,50 @@ export class TrainingSystem extends createSystem({}) {
     this.forward.set(-e[8], -e[9], -e[10]).normalize();
     this.eye.subVectors(at, this.eye).normalize();
     this.looking = this.forward.dot(this.eye) >= Math.cos(LOOK_CONE);
-    const lift = 'object' in step.target ? (step.target.lift ?? 0) : 0;
+    const lift = 'object' in target ? (target.lift ?? 0) : 0;
     marker.visible = true;
     marker.position.set(at.x, at.y + lift + MARKER.above + MARKER.bob * (0.5 + 0.5 * Math.sin(now * 5)), at.z);
     marker.rotation.set(0, Math.atan2(this.head.x - at.x, this.head.z - at.z), 0);
   }
 
-  /** The tag: the step's words on amber-edged dark paper, in up to two lines. */
-  private drawTag(text: string): void {
+  /**
+   * The tag (TAG_PIXELS): the step's words along the top; below, the
+   * controller's picture and its words, or in red what is wrong; a step
+   * just done (`part` null) says so in green.
+   */
+  private drawTag(part: StepPart | null, wrong: string): void {
     const ctx = this.tag;
     const [w, h] = TAG_PIXELS;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(24, 20, 12, 0.9)';
+    ctx.fillStyle = 'rgba(24, 20, 12, 0.92)';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#ffb020';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(3, 3, w - 6, h - 6);
+    ctx.strokeStyle = part ? '#ffb020' : '#58c040';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.textBaseline = 'middle';
+    if (!part) {
+      ctx.fillStyle = '#8fe070';
+      ctx.textAlign = 'center';
+      ctx.font = '700 72px sans-serif';
+      ctx.fillText('\u2713 Done!', w / 2, h / 2);
+      this.tagTexture.needsUpdate = true;
+      return;
+    }
     ctx.fillStyle = '#fff4d8';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '600 40px sans-serif';
-    const words = text.split(' ');
-    const lines: string[] = [];
-    let line = '';
-    for (const word of words) {
-      const next = line ? `${line} ${word}` : word;
-      if (line && ctx.measureText(next).width > w - 40) {
-        lines.push(line);
-        line = word;
-      } else {
-        line = next;
-      }
-    }
-    if (line) lines.push(line);
-    const shown = lines.slice(0, 2);
-    shown.forEach((l, i) => ctx.fillText(l, w / 2, h / 2 + (i - (shown.length - 1) / 2) * 50, w - 30));
+    ctx.font = '700 36px sans-serif';
+    const lines = wrapText(ctx, part.do, w - 36).slice(0, 2);
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, 40 + i * 42, w - 30));
+    const top = 40 + lines.length * 42 - 8;
+    ctx.fillStyle = 'rgba(255, 176, 32, 0.5)';
+    ctx.fillRect(20, top, w - 40, 2);
+    drawPad(ctx, part.pad, 14, top + 8, 190, h - top - 18, TAG_INK);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = wrong ? '#ff7050' : '#fff4d8';
+    ctx.font = wrong ? '700 30px sans-serif' : '500 28px sans-serif';
+    const words = wrapText(ctx, wrong || part.pad.words, w - 230).slice(0, 4);
+    const mid = top + (h - top) / 2;
+    words.forEach((l, i) => ctx.fillText(l, 216, mid + (i - (words.length - 1) / 2) * 34, w - 230));
     this.tagTexture.needsUpdate = true;
   }
 }

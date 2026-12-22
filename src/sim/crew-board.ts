@@ -132,6 +132,14 @@ export const BOARD_PX = { width: 1024, height: 768 } as const;
  */
 export const CLOCK_PX = { x: 758, y: 6, width: 256, height: 64 } as const;
 export const CLOCK_PROUD = 0.004;
+/**
+ * A training step's progress bar on the paper (docs/training.md "The
+ * training board"), in the paper's canvas px: the training layout draws its
+ * frame there, and a coloured sheet CLOCK_PROUD in front of the paper,
+ * scaled from its left end, fills it. A sheet rather than drawing, so the
+ * bar moving never sends the whole face to the GPU again.
+ */
+export const BAR_PX = { x: 26, y: 556, width: 972, height: 30 } as const;
 
 const GUNNER_BOARD = {
   x: LAMP_REPEATER.x + 0.23,

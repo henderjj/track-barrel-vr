@@ -701,6 +701,12 @@
         <div id="hq-lesson-c3" class="lesson">-</div>
         <div id="hq-lesson-c4" class="lesson">-</div>
       </div>
+      <div class="course">
+        <div class="course-title">CREW DRILLS</div>
+        <div id="hq-lesson-x1" class="lesson">-</div>
+        <div id="hq-lesson-x2" class="lesson">-</div>
+        <div class="hint" style="font-size: 14px">Both seats at once: with your crewmate, or the AI crewmate if alone.</div>
+      </div>
     </div>
     <div class="row" style="align-items: center; gap: 12px">
       <div class="hint" style="flex-grow: 1; flex-basis: 0">Any lesson can be picked. Each puts you in its seat; in a crew you each learn your own seat at once.</div>
@@ -907,6 +913,9 @@
     <div id="field-crew" class="hint">-</div>
     <div class="field-grid">
       <div id="field-back" class="field" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">Back to the tank</div>
+      <div id="field-skip" class="field">Skip this step</div>
+      <div id="field-restart" class="field">Restart the lesson</div>
+      <div id="field-stop" class="field">Stop the lesson</div>
       <div id="field-again" class="field">Start again</div>
       <div id="field-swap" class="field">Swap seats</div>
       <div id="field-reseat" class="field">Back in my seat</div>
@@ -916,6 +925,27 @@
       <div id="field-hq" class="field">Leave to HQ</div>
       <div id="field-dev" class="field" style="background-color: #ddd0ac">Dev menu</div>
       <div id="field-exit" class="field" style="border-color: #9c2b1f; color: #9c2b1f">Exit VR</div>
+    </div>
+  </div>
+
+  <div id="hq-lesson-page" class="page" style="display: none">
+    <div id="lesson-title" class="orders-text">-</div>
+    <div id="lesson-time" class="hint">-</div>
+    <div id="lesson-choice" class="choices" style="gap: 6px">
+      <div id="lesson-choice-label" class="choice-label">-</div>
+      <div class="row">
+        <div id="lesson-choice-0" class="call">-</div>
+        <div id="lesson-choice-1" class="call">-</div>
+        <div id="lesson-choice-2" class="call">-</div>
+        <div id="lesson-choice-3" class="call">-</div>
+      </div>
+      <div id="lesson-choice-help" class="hint">-</div>
+    </div>
+    <div class="field-grid">
+      <div id="lesson-next" class="field" style="background-color: #3f4a26; border-color: #3f4a26; color: #f3ead2">Next lesson</div>
+      <div id="lesson-again" class="field">Try again</div>
+      <div id="lesson-all" class="field">All lessons</div>
+      <div id="lesson-back" class="field">Back to the tank</div>
     </div>
   </div>
 

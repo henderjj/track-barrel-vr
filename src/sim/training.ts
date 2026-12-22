@@ -22,8 +22,10 @@ import { type SeatId } from './cabin.js';
 import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
 import { THROW_WARN } from './going.js';
+import { CREW_DRILLS, type CrewProbe, createCrewProbe } from './training-crew.js';
 import { GUNNER_LESSONS } from './training-gunner.js';
 import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
+import { closeness, finger, head, held, pad, unit } from './training-kit.js';
 
 /** The courses, in the order the Training page lists them (John's pick, 2026-12-04: courses by seat). */
 export type CourseId = 'driver' | 'gunner' | 'commander' | 'crew';
@@ -34,8 +36,95 @@ export const COURSE_NAMES: Readonly<Record<CourseId, string>> = {
   crew: 'Crew drills',
 };
 
-/** The settings a lesson can try each way and then offer as a choice (keys of LIVE_ITEMS, src/live-settings.ts). */
-export type TrialKey = 'engine' | 'gearbox' | 'hatches' | 'hullmark' | 'card' | 'mapnav';
+/**
+ * The settings a lesson can try each way and then offer as a choice (keys of
+ * LIVE_ITEMS, src/live-settings.ts; and `enemyaim`, the Battle tab's Enemy
+ * accuracy, which the host keeps, offered after Under fire).
+ */
+export type TrialKey = 'engine' | 'gearbox' | 'hatches' | 'hullmark' | 'card' | 'mapnav' | 'enemyaim';
+
+/**
+ * What each choice a lesson ends on means, in a line under it on the
+ * lesson's end page (by the setting, then its value as the URL spells it).
+ */
+export const CHOICE_HELP: Readonly<Record<TrialKey, Readonly<Record<string, string>>>> = {
+  engine: {
+    running: 'The engine is already running when you mount up',
+    starter: 'One held press of the green STARTER does the lot',
+    full: 'Battery, ignition, choke and starter, as a real crew did',
+  },
+  gearbox: {
+    auto: 'The tillers drive; the gears change by themselves',
+    stick: 'Right trigger to accelerate, the right stick changes gear',
+    clutch: 'As Stick shift, with the clutch on the left trigger',
+  },
+  hatches: {
+    both: 'Both hatches open when you mount up: light and air',
+    driver: "Only the driver's hatch open to start with",
+    gunner: "Only the gunner's hatch open to start with",
+    none: 'Closed up: the slits and periscopes only',
+  },
+  hullmark: {
+    '1': "A dial in the gunsight shows which way the hull's nose points",
+    '0': 'No dial: judge the hull by the turret ring and the driver',
+  },
+  card: {
+    '1': 'The callout card hangs in each seat with every call on it',
+    '0': 'No card: for a crew that knows its calls by heart',
+  },
+  mapnav: {
+    easy: 'One touch on the map: the order gives the turn and distance',
+    real: 'Touch where you are, then where to go: a bearing and metres',
+  },
+  enemyaim: {
+    '1.4': 'Enemy shots go wide: a forgiving fight',
+    '1': 'Trained enemy gunners, as the game was tuned',
+    '0.7': 'Accurate enemy gunners: get out of sight quickly',
+    '0.5': 'Sharp shooters: every halt in the open is a risk',
+  },
+};
+
+/** A controller's buttons, as a step lights them on its picture: the index trigger, the grip, the thumbstick and the face buttons. */
+export type Pad = 'trigger' | 'grip' | 'stick' | 'a' | 'b' | 'x' | 'y';
+/** Whose controller: the left, the right, both, or whichever is nearer. */
+export type PadHand = 'left' | 'right' | 'both' | 'either';
+/**
+ * How the hand moves, drawn as an arrow beside the controller: press a
+ * button (or a fingertip), flick a toggle up, push or pull a handle, twist
+ * the wrist, wind a crank round, take a thing and carry it, flick the stick
+ * forwards or back, aim the controller's ray, or (the head) look or lean in.
+ */
+export type PadMove =
+  | 'press'
+  | 'flick'
+  | 'push'
+  | 'pull'
+  | 'up'
+  | 'down'
+  | 'twist-right'
+  | 'twist-left'
+  | 'wind'
+  | 'turn'
+  | 'take'
+  | 'stick-forward'
+  | 'stick-back'
+  | 'aim'
+  | 'look'
+  | 'lean';
+
+/**
+ * What a step asks of the player's hands (John, 21 December 2026: show
+ * "what controls to use, both in the tank and on the controller"): a
+ * controller's buttons, a fingertip, the head, a call to the crewmate, or
+ * nothing but watching. `words` says it in a short line under the picture.
+ */
+export interface StepPad {
+  use: 'controller' | 'finger' | 'head' | 'voice' | 'watch';
+  hand: PadHand;
+  pads: readonly Pad[];
+  move?: PadMove;
+  words: string;
+}
 
 /**
  * What the game shows that a step can be ticked off by: this page's own
@@ -106,6 +195,8 @@ export interface TrainingProbe {
   boardsDown: number;
   /** The Commander course's (F4.5c, src/sim/training-commander.ts): the gun's direction, where the player looks, the map case, orders and calls. */
   commander: CommanderProbe;
+  /** The crew drills' (F4.5d, src/sim/training-crew.ts): the range run, the enemy gun and the damage, as this page shows them. */
+  crew: CrewProbe;
 }
 
 /** How many of a map's range boards the probe follows (the training ground has three). */
@@ -159,6 +250,7 @@ export function createProbe(): TrainingProbe {
     lastCounted: -1,
     boardsDown: 0,
     commander: createCommanderProbe(),
+    crew: createCrewProbe(),
   };
 }
 
@@ -178,6 +270,9 @@ export interface StepMemory {
   shots: number;
   hits: number;
   crank: number;
+  /** A held condition's progress, 0 to 1 (`held` sets it), and whether the step's done uses one: then its bar shows it. */
+  hold: number;
+  holds: boolean;
 }
 
 /**
@@ -197,6 +292,14 @@ export interface StepEnter {
   lever?: Gear;
 }
 
+/** What one seat is told during a crew drill's step that the other seat does (F4.5d): its own line, controls and arrow. */
+export interface StepPart {
+  do: string;
+  tank: string;
+  pad: StepPad;
+  target: StepTarget;
+}
+
 export interface TrainingStep {
   /** What to do, ten words or fewer: the board's task and the marker's tag. */
   do: string;
@@ -204,20 +307,41 @@ export interface TrainingStep {
   why: string;
   /** More help, shown after HINT_SECONDS stuck on it. */
   hint: string;
+  /** The control in the tank, by name and where it is ("Green STARTER button, instrument box at your left"). */
+  tank: string;
+  /** What the hands (or head) do on the controller. */
+  pad: StepPad;
   target: StepTarget;
   enter?: StepEnter;
   /** False: no rest after it, the next step at once (the hard turn: the next says to ease it before a track comes off). */
   rest?: boolean;
   /** Done: from the probe now, this step's memory, and how long it has been on, s. */
   done(p: Readonly<TrainingProbe>, m: StepMemory, t: number): boolean;
+  /** How far towards done, 0 to 1, for the step's bar (absent: a held condition's hold, or no bar). */
+  progress?(p: Readonly<TrainingProbe>, m: StepMemory, t: number): number;
+  /** What the player is doing wrong now, in a few words ('' nothing): shown in red on the board and tag. */
+  wrong?(p: Readonly<TrainingProbe>, m: StepMemory, t: number): string;
+  /** A crew drill's (F4.5d): the seat that does it (the lesson's seat when absent), and what the other seat is told meanwhile. */
+  by?: SeatId;
+  other?: StepPart;
+  /** A crew drill's step where the gun fires: the AI crewmate as gunner holds its fire on every other step. */
+  fire?: boolean;
+  /** A crew drill's step the AI crewmate can't do in its seat (smoke on a call): skipped when it holds the step's seat. */
+  aiSkip?: boolean;
 }
 
 /** Where a lesson starts: the seat, the map, the tank (at the map's start or short of a driving obstacle), the engine and brake, and the settings it begins with. */
 export interface LessonSetup {
-  seat: SeatId;
+  /** The seat it puts the player in; `any` (the crew drills) leaves the seats as they are. */
+  seat: SeatId | 'any';
   map: 'training' | 'biathlon';
-  /** At the map's start, short of a driving obstacle, or halted in the biathlon's first firing box with line practice on (G5). */
-  place: 'start' | 'mud' | 'slalom' | 'line';
+  /**
+   * At the map's start, short of a driving obstacle, halted in the
+   * biathlon's first firing box with line practice on (G5), at the start
+   * with a range run counting in (X1), or where an enemy gun sees the tank
+   * (X2).
+   */
+  place: 'start' | 'mud' | 'slalom' | 'line' | 'run' | 'gun';
   /** At the map's start, facing this way instead of the map's own (rad, + left of north): open ground ahead. */
   heading?: number;
   engine: 'off' | 'warm';
@@ -238,25 +362,38 @@ export interface Lesson {
   choice?: TrialKey;
   /** The lesson teaches the menu's Calls (C4): they show while it is on, even alone. */
   calls?: boolean;
+  /** What the lesson teaches, one line, on the board while it gets ready. */
+  intro: string;
+  /** The floating signs it needs (by mesh name), besides the ones always let through: the rest stay hidden while it is on. */
+  signs?: readonly string[];
+  /** A crew drill (F4.5d): both seats, the host runs it and tells the guest (the `training` event); alone, the AI crewmate takes the other seat. */
+  crew?: boolean;
+  /** The lesson ended early, failed ('' not): a crew drill's tank knocked out. */
+  failed?(p: Readonly<TrainingProbe>): string;
 }
 
 /**
  * The marker over a step's control (src/scene-assets/training-marker.scene-asset.ts):
  * an arrow `arrow` m long and `width` across, its tip `above` m over the
  * control's handle, bobbing `bob` m; the tag's middle `tagUp` m over the
- * tip, `tagWidth` by `tagHeight` m (its canvas TAG_PIXELS); amber.
+ * tip, `tagWidth` by `tagHeight` m (its canvas TAG_PIXELS), with the step's
+ * words and the controller's picture; under it the progress bar, `bar` m
+ * high, its fill `barProud` in front of its back; amber, green once done.
  */
 export const MARKER = {
   arrow: 0.05,
   width: 0.02,
   above: 0.03,
   bob: 0.008,
-  tagUp: 0.095,
-  tagWidth: 0.2,
-  tagHeight: 0.0625,
+  tagUp: 0.13,
+  tagWidth: 0.22,
+  tagHeight: 0.11,
+  bar: 0.01,
+  barProud: 0.004,
   color: 0xffb020,
+  done: 0x58c040,
 } as const;
-export const TAG_PIXELS = [512, 160] as const;
+export const TAG_PIXELS = [512, 256] as const;
 
 /** How long a step goes undone before its hint shows, s. */
 export const HINT_SECONDS = 20;
@@ -298,14 +435,9 @@ const C = {
 
 const stopped = (p: Readonly<TrainingProbe>) => Math.abs(p.kmh) < STOPPED_KMH;
 
-/** Whether `now` has held true for `seconds` (it remembers since when in the step's memory; false again starts it over). */
-function held(now: boolean, m: StepMemory, t: number, seconds: number): boolean {
-  if (!now) {
-    m.since = -1;
-    return false;
-  }
-  if (m.since < 0) m.since = t;
-  return t - m.since >= seconds;
+/** It stalled, or never caught: the words for a step that needs the engine running. */
+function stalledLine(p: Readonly<TrainingProbe>): string {
+  return p.running || p.cranking ? '' : 'The engine stopped: hold the starter to restart it';
 }
 
 /** The Driver course (F4.5a): five lessons in the driver's seat. */
@@ -315,20 +447,26 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Start the engine',
     button: 'Engine',
+    intro: 'The quick way to start, then the real start-up, step by step',
     setup: { seat: 'driver', map: 'training', place: 'start', engine: 'off', parkingBrake: true, settings: { engine: 'starter' } },
     choice: 'engine',
     steps: [
       {
         do: 'Hold the green STARTER button',
-        why: 'Starter button: one press does the whole start-up',
-        hint: 'On the instrument box at your left: press it with a fingertip',
+        why: 'Starter button setting: one held press does the whole start-up',
+        hint: 'On the instrument box at your left: press it with a fingertip and keep pressing',
+        tank: 'STARTER: the big green button, instrument box, left',
+        pad: finger('left', 'press', 'Left index finger off the trigger: press and hold'),
         target: C.starter,
         done: (p) => p.running,
+        progress: (p) => (p.running ? 1 : p.cranking ? 0.5 : 0),
       },
       {
         do: 'Full procedure now: BATTERY switch on',
         why: 'The battery feeds the starter, the lamps and the voltmeter',
-        hint: 'The blue toggle on the instrument box: flick it with a fingertip',
+        hint: 'The blue toggle on the instrument box: flick it up with a fingertip',
+        tank: 'BATTERY: the blue toggle, instrument box, left',
+        pad: finger('left', 'flick', 'Left index finger: flick the toggle up'),
         target: C.battery,
         enter: { settings: { engine: 'full' }, engine: 'off' },
         done: (p) => p.power,
@@ -336,38 +474,66 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
       {
         do: 'IGNITION switch on',
         why: 'No ignition, no spark: it would turn over but never fire',
-        hint: 'The yellow toggle right of the battery switch',
+        hint: 'The yellow toggle right of the battery switch: flick it up',
+        tank: 'IGNITION: the yellow toggle, right of BATTERY',
+        pad: finger('left', 'flick', 'Left index finger: flick the toggle up'),
         target: C.ignition,
         done: (p) => p.ignition,
+        wrong: (p) => (p.power ? '' : 'The battery went off: flick it back up'),
       },
       {
         do: 'Pull the CHOKE knob right out',
         why: 'A cold engine needs a rich mixture to catch',
-        hint: 'The T-handle under the switches: grip it and pull',
+        hint: 'The cream T-handle under the switches: grip it with a fist and draw it towards you',
+        tank: 'CHOKE: the cream T-handle under the switches',
+        pad: pad('left', ['grip'], 'pull', 'Left grip: squeeze on the handle, pull it out'),
         target: C.choke,
         done: (p) => chokeLevel(p.choke) === 1,
+        progress: (p) => unit(p.choke),
       },
       {
         do: 'Hold the starter until the engine catches',
         why: 'The voltmeter dips as it cranks, then charges at 28 V',
         hint: 'Keep holding: a cold engine takes a few seconds. Stalled? Choke out and try again',
+        tank: 'STARTER: the big green button',
+        pad: finger('left', 'press', 'Left index finger: press and keep holding'),
         target: C.starter,
         done: (p) => p.running,
+        progress: (p) => (p.running ? 1 : p.cranking ? 0.5 : 0),
+        wrong: (p) =>
+          !p.power || !p.ignition
+            ? 'BATTERY and IGNITION must both be on'
+            : !p.running && chokeLevel(p.choke) < 1
+              ? 'Cold engine: pull the choke right out first'
+              : '',
       },
       {
         do: 'Push the choke in to half, and let it settle',
         why: 'Full choke too long floods it; half keeps it running cold',
         hint: 'Push the T-handle until it clicks at the middle notch, then wait',
+        tank: 'CHOKE: push it to the middle click',
+        pad: pad('left', ['grip'], 'push', 'Left grip on the handle: push it halfway in'),
         target: C.choke,
         done: (p, m, t) => held(p.running && chokeLevel(p.choke) === 0.5, m, t, CHOKE_HOLD),
+        wrong: (p) =>
+          stalledLine(p) ||
+          (chokeLevel(p.choke) === 1
+            ? 'Still full choke: push to the middle click'
+            : chokeLevel(p.choke) === 0
+              ? 'Too far: pull it back to half'
+              : ''),
       },
       {
         do: 'Warmed up for you: choke fully in',
         why: `Once past ${CHOKE_COOLANT} °C it needs no choke; left out it runs rough`,
         hint: 'Push the T-handle all the way in. Stalled? Restart it',
+        tank: 'CHOKE: push it right in',
+        pad: pad('left', ['grip'], 'push', 'Left grip on the handle: push it all the way in'),
         target: C.choke,
         enter: { heat: 'normal' },
         done: (p) => p.running && chokeLevel(p.choke) === 0,
+        progress: (p) => unit(1 - p.choke),
+        wrong: stalledLine,
       },
     ],
   },
@@ -376,6 +542,7 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Move off and steer',
     button: 'Moving',
+    intro: 'The tillers: drive off, turn both ways, feel the tracks strain, reverse',
     // Facing east along the cross road, open fields ahead, so the hard turn has room (John's headset try, 4 December 2026).
     setup: {
       seat: 'driver',
@@ -388,9 +555,11 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        do: 'Parking brake off: trigger, then push its lever down',
+        do: 'Parking brake off: hold its trigger, push it down',
         why: 'The brake locks both tracks; the red BRAKE lamp shows it',
-        hint: 'The lever by your left knee: hold its trigger to free the latch',
+        hint: 'The lever by your left knee: grip it, hold the trigger to free the red latch, push it forward',
+        tank: 'PARKING BRAKE: the lever by your left knee',
+        pad: pad('left', ['grip', 'trigger'], 'push', 'Left grip on it, hold the trigger, push down'),
         target: C.brake,
         done: (p) => !p.parkingBrake,
       },
@@ -398,52 +567,82 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         do: 'Push both tillers forward to drive off',
         why: "Automatic: each tiller is its own track's throttle",
         hint: 'Grip both handles by your knees and push them away from you',
+        tank: 'TILLERS: the two levers in front of your knees',
+        pad: pad('both', ['grip'], 'push', 'Both grips on the handles: push away from you'),
         target: C.tillerRight,
         done: (p) => p.kmh >= MOVING_KMH,
+        progress: (p) => unit(p.kmh / MOVING_KMH),
+        wrong: (p) => (p.parkingBrake ? 'The parking brake is still on' : ''),
       },
       {
         do: 'Ease the left tiller back to turn left',
         why: 'The left track slows, so the tank swings left',
         hint: 'Keep the right tiller forward and draw the left one towards you',
+        tank: 'LEFT TILLER: draw it towards you',
+        pad: pad('left', ['grip'], 'pull', 'Left grip: draw it back; right stays forward'),
         target: C.tillerLeft,
         done: (_p, m) => m.turned >= TURN_DONE,
+        progress: (_p, m) => unit(m.turned / TURN_DONE),
+        wrong: (p, m) =>
+          m.turned < -0.15
+            ? 'That turns right: draw the LEFT tiller back'
+            : stopped(p)
+              ? 'Keep the right tiller forward to keep moving'
+              : '',
       },
       {
         do: 'Now ease the right tiller back to turn right',
         why: 'Gentle turns keep the tracks on: hard ones at speed throw them',
         hint: 'Left tiller forward, right tiller towards you',
+        tank: 'RIGHT TILLER: draw it towards you',
+        pad: pad('right', ['grip'], 'pull', 'Right grip: draw it back; left stays forward'),
         target: C.tillerRight,
         done: (_p, m) => m.turned <= -TURN_DONE,
+        progress: (_p, m) => unit(-m.turned / TURN_DONE),
+        wrong: (p, m) =>
+          m.turned > 0.15 ? 'That turns left: draw the RIGHT tiller back' : stopped(p) ? 'Keep the left tiller forward to keep moving' : '',
       },
       {
         // The tracks groan, and the board warns, from THROW_WARN: about 27 km/h in a full turn (src/sim/going.ts).
         do: 'Flat out, then turn: listen to the tracks',
         why: 'The groan is the tracks straining: ease off or they come off',
-        hint: 'Both tillers right forward; near top speed, ease one back',
-        target: null,
+        hint: 'Both tillers right forward; near top speed, draw one back hard',
+        tank: 'TILLERS: both forward, then one back',
+        pad: pad('both', ['grip'], 'push', 'Both grips: push right forward, then pull one'),
+        target: C.tillerRight,
         rest: false,
         done: (p) => p.side >= THROW_WARN || p.strain > 0 || p.thrown !== 0,
+        progress: (p) => unit(p.side / THROW_WARN),
       },
       {
         do: 'Ease the turn before a track comes off',
         why: 'A thrown track holds the tank for 40 s while it is refitted',
         hint: 'Straighten up or slow down until the groan stops',
+        tank: 'TILLERS: straighten up, or slow',
+        pad: pad('both', ['grip'], 'pull', 'Both grips: level the tillers, ease back'),
         target: null,
         done: (p) => p.side < 0.75 * THROW_WARN && p.strain < 0.05 && p.thrown === 0,
+        progress: (p) => unit(1 - p.side / THROW_WARN),
       },
       {
         do: 'Let go to stop, then pull both back to reverse',
         why: 'Reverse only goes in with the tank stopped',
         hint: 'Handles upright till it stops, then draw both towards you',
+        tank: 'TILLERS: upright to stop, then both back',
+        pad: pad('both', ['grip'], 'pull', 'Let go to stop; then both grips: pull back'),
         target: C.tillerLeft,
         done: (p) => p.kmh <= -2,
+        progress: (p) => (p.kmh > STOPPED_KMH ? 0.5 * unit(1 - p.kmh / 20) : 0.5 + 0.5 * unit(-p.kmh / 2)),
       },
       {
         do: 'Stop, then parking brake on: pull its lever up',
         why: 'Always park on the brake: the tank can roll on a slope',
-        hint: 'Tillers to the middle, then lift the lever by your left knee',
+        hint: 'Tillers to the middle, then grip the lever by your left knee and lift it',
+        tank: 'PARKING BRAKE: the lever by your left knee',
+        pad: pad('left', ['grip'], 'pull', 'Left grip on the lever: pull it up'),
         target: C.brake,
         done: (p) => p.parkingBrake && stopped(p),
+        progress: (p) => (stopped(p) ? 0.5 : 0) + (p.parkingBrake ? 0.5 : 0),
       },
     ],
   },
@@ -452,60 +651,85 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Gears',
     button: 'Gears',
+    intro: 'A real gearbox two ways: Stick shift, then with the Clutch',
     setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: false, settings: { gearbox: 'stick' } },
     choice: 'gearbox',
     steps: [
       {
-        do: 'Stick shift: gear lever into 2nd',
+        do: 'Stick shift: into 2nd gear',
         why: 'Crews pulled away in 2nd; 1st is for hills and mud',
-        hint: 'The lever on the gearbox at your right knee: push it two notches forward',
+        hint: 'Flick the right thumbstick forward twice: neutral, 1st, 2nd. Or move the lever by hand',
+        tank: 'GEAR LEVER: by your right knee (moves with the stick)',
+        pad: pad('right', ['stick'], 'stick-forward', 'Right thumbstick: flick forward twice'),
         target: C.gear,
         enter: { lever: NEUTRAL },
         done: (p) => p.lever === 2 && p.gear === 2,
+        progress: (p) => (p.lever >= 1 && p.lever <= 2 ? p.lever / 2 : 0),
+        wrong: (p) => (p.lever > 2 ? 'Too far: flick back down to 2nd' : p.lever < 0 ? "That's reverse: flick forward" : ''),
       },
       {
         do: 'Squeeze the right trigger: accelerate away',
         why: 'With a real gearbox the tillers only brake and steer',
-        hint: 'Hold a tiller and squeeze its trigger gently',
-        target: null,
+        hint: 'Keep a hand on a tiller and squeeze its trigger gently: the trigger is the accelerator',
+        tank: 'ACCELERATOR pedal (your right trigger)',
+        pad: pad('right', ['trigger'], 'press', 'Right hand on a tiller: squeeze the trigger'),
+        target: C.tillerRight,
         done: (p) => p.kmh >= MOVING_KMH,
+        progress: (p) => unit(p.kmh / MOVING_KMH),
+        wrong: (p) => (p.gear !== 2 ? 'Out of gear: flick back into 2nd' : ''),
       },
       {
         do: 'Change up to 3rd as the revs rise',
         why: 'Change up early: past 2,250 rpm a low gear heats the engine',
-        hint: 'One notch forward on the gear lever',
+        hint: 'Keep the trigger in and flick the right stick forward once',
+        tank: 'GEAR LEVER: one notch forward',
+        pad: pad('right', ['stick', 'trigger'], 'stick-forward', 'Right thumbstick: flick forward once'),
         target: C.gear,
         done: (p) => p.gear === 3,
+        progress: (p) => unit(p.rpm / 2250),
       },
       {
         do: 'Slow down, then change down to 2nd',
         why: 'Too low a gear for the speed and the gears grind',
-        hint: 'Let the trigger go, pull both tillers back a little, then the lever back a notch',
+        hint: 'Let the trigger go, draw both tillers back a little, then flick the stick back once',
+        tank: 'TILLERS back to slow, then GEAR LEVER back',
+        pad: pad('right', ['stick'], 'stick-back', 'Let go of the trigger; thumbstick: flick back'),
         target: C.gear,
         done: (p) => p.gear === 2,
       },
       {
         do: 'Clutch now: stop and hold the left trigger in',
         why: 'The clutch lets a gear go in without grinding',
-        hint: 'Pull both tillers back to stop; the left trigger is the clutch pedal',
-        target: null,
+        hint: 'Draw both tillers back to stop; the left trigger is the clutch pedal: hold it right in',
+        tank: 'CLUTCH pedal (your left trigger)',
+        pad: pad('left', ['trigger'], 'press', 'Left hand on a tiller: hold the trigger in'),
+        target: C.tillerLeft,
         enter: { settings: { gearbox: 'clutch' } },
         done: (p) => stopped(p) && p.clutch >= 0.8,
+        progress: (p) => (stopped(p) ? 0.5 : 0) + 0.5 * unit(p.clutch / 0.8),
+        wrong: (p) => (!stopped(p) ? 'Stop first: draw both tillers back' : ''),
       },
       {
         do: 'Clutch in, 2nd gear, ease out with the accelerator',
         why: 'Let it out too fast with too few revs and it stalls',
-        hint: 'Lever to 2nd, right trigger gently, then let the left trigger out slowly',
+        hint: 'Left trigger held, stick to 2nd, right trigger gently, then let the left trigger out slowly',
+        tank: 'CLUTCH, GEAR LEVER, then ACCELERATOR',
+        pad: pad('both', ['trigger', 'stick'], 'stick-forward', 'Left trigger in, stick to 2nd, ease it out'),
         target: C.gear,
         enter: { lever: NEUTRAL },
         done: (p) => p.gear === 2 && p.kmh >= MOVING_KMH && p.clutch < 0.2,
+        progress: (p) => (p.lever === 2 ? 0.3 : 0) + 0.7 * unit(p.kmh / MOVING_KMH),
+        wrong: (p) => stalledLine(p) || (p.lever !== 2 && p.lever !== NEUTRAL ? 'Wrong gear: 2nd is two flicks up from neutral' : ''),
       },
       {
         do: 'Clutch in, change to 3rd, clutch out',
         why: 'Each change: clutch in, lever, clutch out',
-        hint: 'Left trigger in, lever a notch forward, left trigger out',
+        hint: 'Left trigger in, stick forward once, left trigger out',
+        tank: 'CLUTCH, then GEAR LEVER',
+        pad: pad('both', ['trigger', 'stick'], 'stick-forward', 'Left trigger in, flick forward, let it out'),
         target: C.gear,
         done: (p) => p.gear === 3 && p.clutch < 0.2,
+        wrong: stalledLine,
       },
     ],
   },
@@ -514,6 +738,7 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Seeing out',
     button: 'Seeing out',
+    intro: 'The periscope and its crank, then the hatch and driving head out',
     setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { hatches: 'none' } },
     choice: 'hatches',
     steps: [
@@ -521,43 +746,59 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         do: 'Sit up and look into the periscope above',
         why: 'The periscope sees over the hull when the slit is too low',
         hint: 'Its window is just above your eyes: lean forward and look up into it',
+        tank: 'PERISCOPE: the window above your eyes',
+        pad: head('lean', 'Lean forward and look up into it'),
         target: C.periscope,
         done: (p) => p.periscopeOpen,
       },
       {
         do: 'Turn it with the crank on its right',
         why: 'It turns a quarter of the way round for each turn of the crank',
-        hint: 'Grip the small crank beside the window and wind it',
+        hint: 'Grip the small crank beside the window and wind it round',
+        tank: 'PERISCOPE CRANK: right of the window',
+        pad: pad('right', ['grip'], 'wind', 'Right grip on the knob: wind it round'),
         target: C.periscope,
         done: (p) => Math.abs(p.periscopeDeg) >= 20,
+        progress: (p) => unit(Math.abs(p.periscopeDeg) / 20),
       },
       {
         do: 'Wind it back to face ahead',
         why: 'Know where it points before you steer by it',
         hint: 'Wind the crank the other way until the view is straight ahead',
+        tank: 'PERISCOPE CRANK: wind it back',
+        pad: pad('right', ['grip'], 'wind', 'Right grip: wind the other way'),
         target: C.periscope,
         done: (p) => Math.abs(p.periscopeDeg) < 5,
+        progress: (p) => closeness(p.periscopeDeg, 5, 25),
       },
       {
         do: 'Open your hatch: turn the latch outside its rim',
         why: 'Hatches open let in light and air, and you can look out',
-        hint: 'Reach up past the hatch rim and turn the latch a quarter turn out',
+        hint: 'Reach up past the hatch rim, grip the round knob and turn it a quarter turn out',
+        tank: 'HATCH LATCH: the knob outside the hatch rim, overhead',
+        pad: pad('either', ['grip'], 'turn', 'Reach up, grip the knob, turn it out'),
         target: C.hatch,
         done: (p) => p.hatchOpen,
       },
       {
         do: 'Raise your seat to drive head out',
         why: 'Head out sees far more, but is exposed under fire',
-        hint: 'The seat lever by your right side: pull it up',
+        hint: 'The seat lever beside your right thigh: grip it and pull it back',
+        tank: 'SEAT LEVER: beside your right thigh',
+        pad: pad('right', ['grip'], 'pull', 'Right grip on the lever: pull it back'),
         target: C.seat,
         done: (p) => p.headOut,
+        wrong: (p) => (p.hatchOpen ? '' : 'Open the hatch first: the seat rises through it'),
       },
       {
         do: 'Seat down, then shut the hatch',
         why: 'Close up before a fight: the slit and periscope still see',
         hint: 'Seat lever again, then turn the latch back along the rim',
+        tank: 'SEAT LEVER, then HATCH LATCH',
+        pad: pad('either', ['grip'], 'pull', 'Grip the seat lever, pull; then the latch'),
         target: C.seat,
         done: (p) => !p.headOut && !p.hatchOpen,
+        progress: (p) => (p.headOut ? 0 : 0.5) + (p.hatchOpen ? 0 : 0.5),
       },
     ],
   },
@@ -566,44 +807,59 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Mud and heat',
     button: 'Mud',
+    intro: 'Crossing mud without bogging, and an engine running hot',
     setup: { seat: 'driver', map: 'biathlon', place: 'mud', engine: 'warm', parkingBrake: false, settings: {} },
     steps: [
       {
         do: 'Drive slowly into the mud ahead',
         why: 'Mud drags hard: over 14 km/h the tracks dig in',
-        hint: 'Gently forward: in a low gear with Stick shift or Clutch',
-        target: null,
+        hint: 'Gently forward on both tillers: in a low gear with Stick shift or Clutch',
+        tank: 'TILLERS: both gently forward',
+        pad: pad('both', ['grip'], 'push', 'Both grips: push gently forward'),
+        target: C.tillerRight,
         done: (p) => p.mud >= 0.5,
+        progress: (p) => unit(p.mud / 0.5),
+        wrong: (p) => (p.kmh > 14 ? 'Too fast for mud: under 14 km/h' : ''),
       },
       {
         do: 'Keep going gently until you are out',
         why: 'Bogged? Back out gently, or rock it on and back',
         hint: 'Slow and steady: spinning tracks dig deeper',
+        tank: 'TILLERS: slow and steady',
+        pad: pad('both', ['grip'], 'push', 'Both grips: gently forward'),
         target: null,
         // Begun in the mud (the step before ends there): out of it, and on 15 m.
         done: (p, m) => p.mud === 0 && p.odometer - m.odometer > 15,
+        progress: (p, m) => (p.mud > 0 ? 0.5 * unit(1 - p.mud) : 0.5 + 0.5 * unit((p.odometer - m.odometer) / 30)),
+        wrong: (p) => (p.sink > 0.6 ? 'Digging in: ease off, or back out and try again' : p.kmh > 14 ? 'Too fast for mud: ease off' : ''),
       },
       {
         do: 'The engine is hot now: see the TEMP lamp',
         why: 'Labouring past 2,250 rpm in a low gear heats the coolant',
         hint: 'The amber TEMP lamp, and the WATER gauge in the red',
+        tank: 'TEMP lamp and WATER gauge, between the tillers',
+        pad: head('look', 'Look down at the gauges'),
         target: C.gauges,
         enter: { heat: 'hot' },
         done: (_p, _m, t) => t >= 5,
+        progress: (_p, _m, t) => unit(t / 5),
       },
       {
         do: 'Stop and let it idle before it knocks',
         why: "Too hot it knocks, then stalls and won't restart till it cools",
-        hint: 'Tillers back to stop, let the revs fall to idle',
+        hint: 'Tillers upright to stop, then let the revs fall to idle',
+        tank: 'TILLERS: upright, hands off',
+        pad: pad('both', ['grip'], 'pull', 'Bring both tillers upright, then let go'),
         target: C.gauges,
         done: (p) => stopped(p) && p.rpm < 1000,
+        progress: (p) => (stopped(p) ? 0.5 : 0) + 0.5 * unit((2500 - p.rpm) / 1500),
       },
     ],
   },
 ];
 
-/** Every lesson, course by course: the Driver, Gunner (F4.5b) and Commander (F4.5c) courses. The Crew drills follow in F4.5d. */
-export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...GUNNER_LESSONS, ...COMMANDER_LESSONS];
+/** Every lesson, course by course: the Driver, Gunner (F4.5b) and Commander (F4.5c) courses, then the Crew drills (F4.5d). */
+export const LESSONS: readonly Lesson[] = [...DRIVER_LESSONS, ...GUNNER_LESSONS, ...COMMANDER_LESSONS, ...CREW_DRILLS];
 
 export function lessonById(id: string): Lesson | null {
   return LESSONS.find((l) => l.id === id) ?? null;
@@ -633,7 +889,20 @@ export class TrainingRun {
   /** Resting after a step done until this time (the probe's clock, s), -1 not: the next step shows then. */
   restUntil = -1;
   v = 0;
-  readonly memory: StepMemory = { heading: 0, odometer: 0, turned: 0, peak: 0, since: -1, shots: 0, hits: 0, crank: 0 };
+  readonly memory: StepMemory = {
+    heading: 0,
+    odometer: 0,
+    turned: 0,
+    peak: 0,
+    since: -1,
+    shots: 0,
+    hits: 0,
+    crank: 0,
+    hold: 0,
+    holds: false,
+  };
+  /** Why the lesson ended early ('' it didn't): a crew drill's tank knocked out. */
+  failed = '';
   private lastHeading = 0;
   /** The step whose `enter` the system has yet to apply (-1 none). */
   pendingEnter = -1;
@@ -648,6 +917,7 @@ export class TrainingRun {
     this.seconds = 0;
     this.pendingEnter = -1;
     this.restUntil = -1;
+    this.failed = '';
     this.v++;
   }
 
@@ -689,9 +959,89 @@ export class TrainingRun {
     this.memory.turned += angleDelta(p.heading, this.lastHeading);
     this.lastHeading = p.heading;
     if (this.pendingEnter >= 0) return false;
+    const failed = this.lesson!.failed?.(p) ?? '';
+    if (failed !== '') {
+      this.failed = failed;
+      this.phase = 'done';
+      this.seconds = now - this.startAt;
+      this.v++;
+      return true;
+    }
     if (!step.done(p, this.memory, now - this.stepAt)) return false;
     this.next(p, now);
     return true;
+  }
+
+  /**
+   * How far the step on now is towards done, 0 to 1, for its bar: its own
+   * measure, or a held condition's hold; -1 none (a step with neither, or
+   * none on). Call after update, which ticks the condition.
+   */
+  progress(p: Readonly<TrainingProbe>, now: number): number {
+    const step = this.step;
+    if (!step || this.pendingEnter >= 0) return -1;
+    if (step.progress) return unit(step.progress(p, this.memory, now - this.stepAt));
+    return this.memory.holds ? this.memory.hold : -1;
+  }
+
+  /** What the player is doing wrong on the step on now ('' nothing, or no step). */
+  wrong(p: Readonly<TrainingProbe>, now: number): string {
+    const step = this.step;
+    if (!step?.wrong || this.pendingEnter >= 0) return '';
+    return step.wrong(p, this.memory, now - this.stepAt);
+  }
+
+  /**
+   * A crew drill's state as the host sends it (the `training` event): this
+   * page shows the host's lesson, step and rest rather than ticking its own.
+   * True if anything shown changed.
+   */
+  follow(lesson: Lesson, s: Readonly<TrainingShared>, p: Readonly<TrainingProbe>, now: number): boolean {
+    if (this.lesson !== lesson) {
+      this.start(lesson);
+      this.startAt = now - s.seconds;
+    }
+    let changed = false;
+    if (s.phase !== this.phase) {
+      this.phase = s.phase;
+      changed = true;
+    }
+    if (s.index !== this.index) {
+      this.enterStep(s.index, p, now);
+      this.pendingEnter = -1;
+      changed = true;
+    }
+    const resting = s.restLeft > 0;
+    if (resting !== this.restUntil >= 0) {
+      this.restUntil = resting ? now + s.restLeft : -1;
+      changed = true;
+    }
+    if (s.lastDone !== this.lastDone) {
+      this.lastDone = s.lastDone;
+      this.lastDoneAt = now;
+      changed = true;
+    }
+    if (s.skipped !== this.skipped || s.failed !== this.failed) {
+      this.skipped = s.skipped;
+      this.failed = s.failed;
+      changed = true;
+    }
+    if (this.phase === 'done') this.seconds = s.seconds;
+    if (changed) this.v++;
+    return changed;
+  }
+
+  /** This run as the host sends it to a guest (a crew drill's), into `out`. */
+  share(now: number, out: TrainingShared): TrainingShared {
+    out.id = this.lesson?.id ?? '';
+    out.phase = this.phase;
+    out.index = this.index;
+    out.lastDone = this.lastDone;
+    out.restLeft = this.restUntil >= 0 ? Math.max(0.01, this.restUntil - now) : 0;
+    out.skipped = this.skipped;
+    out.failed = this.failed;
+    out.seconds = this.phase === 'done' ? this.seconds : now - this.startAt;
+    return out;
   }
 
   /** Skip the step on now (the menu's Skip step); resting, show the next at once. */
@@ -703,6 +1053,11 @@ export class TrainingRun {
     if (!this.step) return;
     this.skipped++;
     this.next(p, now, false);
+  }
+
+  /** Move past the step on now, neither counted skipped nor rested after: a crew drill's step the AI crewmate can't do in its seat. */
+  pass(p: Readonly<TrainingProbe>, now: number): void {
+    if (this.step) this.next(p, now, false);
   }
 
   /** Whether the step on now has gone undone long enough for its hint. */
@@ -742,6 +1097,8 @@ export class TrainingRun {
     m.shots = p.shots;
     m.hits = p.hits;
     m.crank = p.crankTurns;
+    m.hold = 0;
+    m.holds = false;
     this.lastHeading = p.heading;
     this.pendingEnter = this.lesson!.steps[i].enter ? i : -1;
     this.v++;
@@ -761,6 +1118,50 @@ export class TrainingRun {
   }
 }
 
+/**
+ * A crew drill's run as the host shares it (the reliable `training` event,
+ * F4.5d): the lesson, its phase and step, the step just done, how long the
+ * rest after it has to go (0 none), the steps skipped, why it failed, and
+ * its time so far (or its time, done).
+ */
+export interface TrainingShared {
+  id: string;
+  phase: RunPhase;
+  index: number;
+  lastDone: number;
+  restLeft: number;
+  skipped: number;
+  failed: string;
+  seconds: number;
+}
+
+export function createShared(): TrainingShared {
+  return { id: '', phase: 'idle', index: 0, lastDone: -1, restLeft: 0, skipped: 0, failed: '', seconds: 0 };
+}
+
+const PHASES: readonly RunPhase[] = ['idle', 'setup', 'on', 'done'];
+
+/** A `training` event's body read back, or null if it isn't one (a lesson that isn't a crew drill included). */
+export function readShared(raw: unknown): TrainingShared | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const e = raw as Record<string, unknown>;
+  if (!PHASES.includes(e.phase as RunPhase)) return null;
+  // No drill (stopped): nothing else to read.
+  if (e.id === '' || e.phase === 'idle') return createShared();
+  const lesson = typeof e.id === 'string' ? lessonById(e.id) : null;
+  if (!lesson?.crew) return null;
+  const n = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null);
+  const steps = lesson?.steps.length ?? 1;
+  const index = n(e.index, 0, steps - 1);
+  const lastDone = n(e.lastDone, -1, steps - 1);
+  const restLeft = n(e.restLeft, 0, 60);
+  const skipped = n(e.skipped, 0, steps);
+  const seconds = n(e.seconds, 0, 36000);
+  if (index === null || lastDone === null || restLeft === null || skipped === null || seconds === null) return null;
+  const failed = typeof e.failed === 'string' ? e.failed.slice(0, 80) : '';
+  return { id: e.id as string, phase: e.phase as RunPhase, index, lastDone, restLeft, skipped, failed, seconds };
+}
+
 /** The smallest turn from b to a, rad. */
 export function angleDelta(a: number, b: number): number {
   let d = a - b;
@@ -769,10 +1170,41 @@ export function angleDelta(a: number, b: number): number {
   return d;
 }
 
-/** What the crew board says for a lesson: its objective and tasks (crossed off when done). */
+/** What the board's note line says, and how it is coloured: the last step's why, a hint once stuck, what is wrong, a step done, the lesson's intro, or what comes after it. */
+export type BoardNoteKind = 'why' | 'hint' | 'wrong' | 'done' | 'intro' | 'next';
+
+/**
+ * What the crew board says for a lesson. `objective` and `tasks` are the
+ * orders board's usual lines (the step just done crossed off, the step on
+ * now, its why or hint); the rest is the training layout's (docs/training.md
+ * "The training board"): the step in big words, the control in the tank, the
+ * controller's picture and words, a note, the step after, and in a crew
+ * drill what the crewmate is doing.
+ */
 export interface TrainingBoard {
   objective: string;
   tasks: { text: string; done: boolean }[];
+  title: string;
+  course: string;
+  state: 'setup' | 'on' | 'rest' | 'done';
+  /** The step on now, from 1 (0 while getting ready), and how many there are; how many are done. */
+  step: number;
+  steps: number;
+  doneSteps: number;
+  now: string;
+  tank: string;
+  pad: StepPad | null;
+  note: { kind: BoardNoteKind; text: string } | null;
+  next: string;
+  crew: string;
+  /** A crew drill under fire: the hits the tank has taken, as the board writes them ('' none; TrainingSystem sets it). */
+  hits: string;
+}
+
+/** The part of `step` that `seat` does: the step itself, or in a crew drill the other seat's part when the step is the crewmate's. */
+export function partFor(step: TrainingStep, seat: SeatId): StepPart {
+  if (step.by && step.by !== seat && step.other) return step.other;
+  return step;
 }
 
 /** Whether the board shows the last step's why: while resting after it, and WHY_SECONDS into the next step. */
@@ -787,31 +1219,94 @@ function clock(t: number): string {
 }
 
 /**
- * The board for `run` at `now`: the lesson and its step count; the step just
- * done crossed off, the step on now, then its hint once stuck or the last
- * step's why while it is fresh; or the lesson done, its time and choice.
- * `choiceLabel` names the setting the lesson offers ('' none).
+ * The board for `run` at `now`, for a player in `seat`: the lesson and its
+ * step count; the step just done crossed off, the step on now, then what
+ * the player is doing wrong, its hint once stuck, or the last step's why
+ * while it is fresh; or the lesson done, its time and choice. `choiceLabel`
+ * names the setting the lesson offers ('' none); `wrong` is the run's
+ * wrong line now.
  */
-export function trainingBoard(run: TrainingRun, now: number, choiceLabel = ''): TrainingBoard | null {
+export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', seat: SeatId = 'driver', wrong = ''): TrainingBoard | null {
   const lesson = run.lesson;
   if (!lesson || run.phase === 'idle') return null;
   const name = `Training: ${lesson.title}`;
-  if (run.phase === 'setup') return { objective: name, tasks: [{ text: 'Getting ready...', done: false }] };
+  const board: TrainingBoard = {
+    objective: name,
+    tasks: [],
+    title: lesson.title,
+    course: lesson.crew ? 'Crew drill' : `${COURSE_NAMES[lesson.course]} course`,
+    state: 'setup',
+    step: 0,
+    steps: lesson.steps.length,
+    doneSteps: 0,
+    now: '',
+    tank: '',
+    pad: null,
+    note: null,
+    next: '',
+    crew: '',
+    hits: '',
+  };
+  if (run.phase === 'setup') {
+    board.tasks.push({ text: 'Getting ready...', done: false });
+    board.now = 'Getting ready...';
+    board.note = { kind: 'intro', text: lesson.intro };
+    board.next = partFor(lesson.steps[0], seat).do;
+    return board;
+  }
   if (run.phase === 'done') {
-    const tasks = [{ text: `Done in ${clock(run.seconds)}${run.skipped ? `, ${run.skipped} skipped` : ''}`, done: true }];
-    tasks.push({
-      text: choiceLabel ? `Choose your ${choiceLabel.toLowerCase()}: Menu, Training` : 'Next lesson: Menu, Training',
-      done: false,
-    });
-    return { objective: name, tasks };
+    const time = `${run.failed ? `${run.failed}. Stopped after` : 'Done in'} ${clock(run.seconds)}${run.skipped ? `, ${run.skipped} skipped` : ''}`;
+    const after = run.failed
+      ? 'Try again: Y menu, Restart lesson'
+      : choiceLabel
+        ? `Choose your ${choiceLabel.toLowerCase()} on the menu`
+        : 'Next lesson: on the menu (Y)';
+    board.tasks.push({ text: time, done: true }, { text: after, done: false });
+    board.state = 'done';
+    board.step = lesson.steps.length;
+    board.doneSteps = run.failed ? run.index : lesson.steps.length;
+    board.now = run.failed ? run.failed : 'Lesson done!';
+    board.note = { kind: run.failed ? 'wrong' : 'done', text: time };
+    board.next = after;
+    return board;
   }
   const step = lesson.steps[run.index];
-  const tasks: { text: string; done: boolean }[] = [];
-  if (run.lastDone >= 0) tasks.push({ text: lesson.steps[run.lastDone].do, done: true });
-  if (!run.resting) tasks.push({ text: step.do, done: false });
-  if (run.hinting(now)) tasks.push({ text: step.hint, done: false });
-  else if (whyShowing(run, now)) tasks.push({ text: `Why: ${lesson.steps[run.lastDone].why}`, done: false });
-  return { objective: `${name} (${run.index + 1} of ${lesson.steps.length})`, tasks };
+  const part = partFor(step, seat);
+  const last = run.lastDone >= 0 ? partFor(lesson.steps[run.lastDone], seat) : null;
+  if (last) board.tasks.push({ text: last.do, done: true });
+  if (!run.resting) board.tasks.push({ text: part.do, done: false });
+  const hinting = run.hinting(now);
+  if (wrong !== '' && !run.resting) board.tasks.push({ text: wrong, done: false });
+  else if (hinting) board.tasks.push({ text: step.hint, done: false });
+  else if (whyShowing(run, now)) board.tasks.push({ text: `Why: ${lesson.steps[run.lastDone].why}`, done: false });
+  board.objective = `${name} (${run.index + 1} of ${lesson.steps.length})`;
+  board.step = run.index + 1;
+  board.doneSteps = run.resting ? run.index + 1 : run.index;
+  if (run.resting && last) {
+    board.state = 'rest';
+    board.now = last.do;
+    board.note = { kind: 'done', text: `Done! ${lesson.steps[run.lastDone].why}` };
+    const after = lesson.steps[run.index + 1];
+    board.next = after ? partFor(after, seat).do : '';
+    board.step = run.lastDone + 1;
+  } else {
+    board.state = 'on';
+    board.now = part.do;
+    board.tank = part.tank;
+    board.pad = part.pad;
+    // Only the seat that does the step is helped or warned; the other is told what its crewmate does.
+    const mine = part === step;
+    if (wrong !== '' && mine) board.note = { kind: 'wrong', text: wrong };
+    else if (hinting && mine) board.note = { kind: 'hint', text: step.hint };
+    else if (whyShowing(run, now)) board.note = { kind: 'why', text: `Why: ${lesson.steps[run.lastDone].why}` };
+    const after = lesson.steps[run.index + 1];
+    board.next = after ? partFor(after, seat).do : '';
+  }
+  if (lesson.crew && step.by) {
+    const theirs = step.by === seat ? step.other?.do : step.do;
+    if (theirs) board.crew = `Your crewmate: ${theirs}`;
+  }
+  return board;
 }
 
 /** The lessons done, kept between visits: `d1,d3`. */

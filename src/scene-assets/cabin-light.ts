@@ -217,6 +217,19 @@ if (cabinOn > 0.5 && cabinInside(vCabinWorld)) {
 `;
 
 /**
+ * Tone mapping (F6.2, docs/effects.md#tone-mapping) everywhere but inside the
+ * cabin: the cabin's own light was tuned by eye without it (John's default
+ * look, PR #48, and the bake), so inside it draws as it always has, while
+ * the hull's outside, the ground and everything else outside roll their
+ * highlights off.
+ */
+const TONE = /* glsl */ `
+#if defined( TONE_MAPPING )
+if (!(cabinOn > 0.5 && cabinInside(vCabinWorld))) gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
+#endif
+`;
+
+/**
  * Light `material` (a MeshStandardMaterial) as inside the tank where it is
  * inside the tank. With `finish`, each vertex's gloss and metalness come
  * from its geometry's `finish` attribute (mergeParts with a `finishOf`,
@@ -246,7 +259,8 @@ export function litInside<M extends Material>(material: M, options: { finish?: b
       .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}\n${FINISH_PARS}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${ROUGHNESS}`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\n${METALNESS}`)
-      .replace('#include <aomap_fragment>', `${FRAGMENT}\n#include <aomap_fragment>`);
+      .replace('#include <aomap_fragment>', `${FRAGMENT}\n#include <aomap_fragment>`)
+      .replace('#include <tonemapping_fragment>', TONE);
   };
   const key = `cabin-light${finish ? '-finish' : ''}${bake ? `-bake-${bake}` : ''}`;
   material.customProgramCacheKey = () => key;

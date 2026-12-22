@@ -2768,6 +2768,64 @@ async function damageChecks(host, guest, label) {
  * and load it; the guest's hit counts on the host and comes back; Stop
  * from the host ends it on both.
  */
+/**
+ * F4.5d, docs/training.md "Sharing a drill": a crew drill is the host's.
+ * The guest's Start asks the host, both pages show the same drill and
+ * step (each its own seat's part), the host's Skip moves both on, and the
+ * guest's Stop ends it on both and puts the range run away.
+ */
+async function drillChecks(host, guest, label) {
+  const t = (p) => p.page.evaluate(() => window.__training.state());
+  await guest.page.evaluate(() => window.__training.start('x1'));
+  const on = await waitFor(
+    'both pages on the same drill',
+    async () => {
+      const [h, g] = await Promise.all([t(host), t(guest)]);
+      // Each board is built on its page's next frame after the step changes.
+      const shown = h.board?.state === 'on' && g.board?.state === 'on';
+      return h.lesson === 'x1' && g.lesson === 'x1' && h.phase === 'on' && g.phase === 'on' && h.step === g.step && shown ? { h, g } : null;
+    },
+    40000,
+  ).catch(() => null);
+  const [h0, g0] = on ? [on.h, on.g] : await Promise.all([t(host), t(guest)]);
+  check(
+    `The guest's Range run together starts the drill on the host, and the guest follows it (${label})`,
+    on !== null && h0.sent > 0 && g0.followed > 0 && g0.board?.course === 'Crew drill' && h0.board?.course === 'Crew drill',
+    `host ${h0.lesson}/${h0.phase}/${h0.step} sent ${h0.sent}, guest ${g0.lesson}/${g0.phase}/${g0.step} followed ${g0.followed}`,
+  );
+  check(
+    `Each page shows its own seat's part of the step, and what the crewmate does (${label})`,
+    on !== null && h0.board.now !== g0.board.now && h0.board.crew === `Your crewmate: ${g0.board.now}`,
+    `host "${h0.board?.now}" / "${h0.board?.crew}", guest "${g0.board?.now}" / "${g0.board?.crew}"`,
+  );
+  await host.page.evaluate(() => window.__training.skip());
+  const moved = await waitFor(
+    'both on the second step',
+    async () => {
+      const [h, g] = await Promise.all([t(host), t(guest)]);
+      return h.step === 1 && g.step === 1 && g.skipped === 1 ? g : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(`The host's Skip moves both pages on (${label})`, moved !== null, JSON.stringify(moved ?? (await t(guest)).step));
+  await guest.page.evaluate(() => window.__training.stop());
+  const stopped = await waitFor(
+    'the drill stopped on both',
+    async () => {
+      const [h, g] = await Promise.all([t(host), t(guest)]);
+      const run = await host.page.evaluate(() => window.__rangeRun.state().phase);
+      return h.phase === 'idle' && g.phase === 'idle' && run === 'idle' ? true : null;
+    },
+    15000,
+  ).catch(() => false);
+  const [hs, gs] = await Promise.all([t(host), t(guest)]);
+  check(
+    `The guest's Stop ends the drill on both and puts the range run away (${label})`,
+    stopped === true,
+    `host ${hs.phase} sent ${hs.sent}, guest ${gs.phase} followed ${gs.followed}, run ${await host.page.evaluate(() => window.__rangeRun.state().phase)}`,
+  );
+}
+
 async function runChecks(host, guest, label) {
   const run = (p) => p.page.evaluate(() => window.__rangeRun.state());
   await guest.page.evaluate(() => window.__rangeRun.start());
@@ -4595,6 +4653,11 @@ async function main() {
         await raceChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
         return;
       }
+      if (process.env.ONLY_DRILL) {
+        // Quick loop for F4.5d: a crew drill shared, host-run, the guest asking.
+        await drillChecks(a, b, 'local network');
+        return;
+      }
       if (process.env.ONLY_RUN) {
         // Quick loop for F1.11 and F1.14: the range run with a guest gunner, then its stats rows and bumps (ONLY_RUN=lag at about 150 ms RTT).
         await turretChecks(a, b, quickLag ? '150 ms RTT' : 'local network');
@@ -4782,6 +4845,7 @@ async function main() {
         await missionSetChecks(a, b, 'local network');
         await runChecks(a, b, 'local network');
         await statsChecks(a, b, 'local network');
+        await drillChecks(a, b, 'local network');
         await mapChecks(a, b, 'local network');
         await courseChecks(a, b, 'local network');
         await raceChecks(a, b, 'local network');
