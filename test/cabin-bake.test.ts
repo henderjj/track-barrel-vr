@@ -14,6 +14,7 @@ import {
   encodeBake,
   hashPositions,
   neighbours,
+  pickFaces,
   samplePattern,
   smoothBake,
   subdivide,
@@ -23,7 +24,7 @@ import {
   VERTEX_SEEN,
   vertexSlots,
 } from '../src/sim/cabin-bake.js';
-import { BAKE_SKY_AMBIENT, type CabinLook, INTERIOR_LIGHTS, interiorLight } from '../src/sim/interior.js';
+import { BAKE_SKY_AMBIENT, type CabinLook, INTERIOR_LIGHTS, insideCabin, interiorLight, turretToHull } from '../src/sim/interior.js';
 
 /** Two triangles of a 1 m square, with a colour each. */
 function square(): TriangleSoup {
@@ -50,6 +51,78 @@ const area = (soup: TriangleSoup) => {
   }
   return sum;
 };
+
+/**
+ * The corners of `soup` that lie inside the edge (longer than `minEdge`) of
+ * another triangle in the same plane: a T-junction, whose hairline crack
+ * sparkles. As x, y, z. Edges are hashed into 10 cm cells, so a corner is
+ * checked only against edges near it.
+ */
+function tJunctions(soup: TriangleSoup, minEdge = 0): number[][] {
+  const p = soup.attributes.find((a) => a.name === 'position')!.array;
+  const cell = 0.1;
+  const cells = new Map<string, number[]>();
+  const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
+  // Each face's unit normal.
+  const normals = new Float64Array(p.length / 3);
+  for (let i = 0; i < p.length; i += 9) {
+    const ux = p[i + 3] - p[i];
+    const uy = p[i + 4] - p[i + 1];
+    const uz = p[i + 5] - p[i + 2];
+    const vx = p[i + 6] - p[i];
+    const vy = p[i + 7] - p[i + 1];
+    const vz = p[i + 8] - p[i + 2];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(n[0], n[1], n[2]) || 1;
+    for (let c = 0; c < 3; c++) normals[i / 3 + c] = n[c] / l;
+  }
+  for (let i = 0; i < p.length; i += 9) {
+    for (let k = 0; k < 3; k++) {
+      const a = i + k * 3;
+      const b = i + ((k + 1) % 3) * 3;
+      const length = Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]);
+      if (length <= minEdge) continue;
+      const steps = Math.ceil(length / (cell / 2)) + 1;
+      const seen = new Set<string>();
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const c = key(p[a] + (p[b] - p[a]) * t, p[a + 1] + (p[b + 1] - p[a + 1]) * t, p[a + 2] + (p[b + 2] - p[a + 2]) * t);
+        if (seen.has(c)) continue;
+        seen.add(c);
+        let list = cells.get(c);
+        if (!list) cells.set(c, (list = []));
+        list.push(a, b, i);
+      }
+    }
+  }
+  const found: number[][] = [];
+  for (let v = 0; v < p.length; v += 3) {
+    const x = p[v];
+    const y = p[v + 1];
+    const z = p[v + 2];
+    const face = v - (v % 9);
+    const list = cells.get(key(x, y, z)) ?? [];
+    for (let e = 0; e < list.length; e += 3) {
+      const a = list[e];
+      const b = list[e + 1];
+      const f = list[e + 2];
+      const facing =
+        normals[face / 3] * normals[f / 3] + normals[face / 3 + 1] * normals[f / 3 + 1] + normals[face / 3 + 2] * normals[f / 3 + 2];
+      if (facing < 0.99) continue;
+      const ex = p[b] - p[a];
+      const ey = p[b + 1] - p[a + 1];
+      const ez = p[b + 2] - p[a + 2];
+      const l2 = ex * ex + ey * ey + ez * ez;
+      const t = ((x - p[a]) * ex + (y - p[a + 1]) * ey + (z - p[a + 2]) * ez) / l2;
+      if (t <= 1e-4 || t >= 1 - 1e-4) continue;
+      if (Math.hypot(p[a] + ex * t - x, p[a + 1] + ey * t - y, p[a + 2] + ez * t - z) < 1e-5) {
+        found.push([x, y, z]);
+        break;
+      }
+    }
+  }
+  return found;
+}
 
 const freshMesh = (frame: 'hull' | 'turret') => bakedMeshIn(frame === 'hull' ? createHull() : createTurret(), frame)!;
 
@@ -176,6 +249,47 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
     expect(dark[0]).toBeLessThan(lit[0] * (1 - BAKE_SKY_AMBIENT) + 1e-9 + lit[0] * 0.5);
   });
 
+  it('splits a face whose middle is outside when it shares an edge reaching in with a split face in its plane', () => {
+    // A fan of long thin faces round (0, 0), as the roof's faces fanned out from the hatch: the first's middle is inside
+    // (x < 0.3), the second's (x about 0.37) is not, but their shared edge reaches in; the third, turned up out of the
+    // plane, is left whole, as is the fourth, whose edge with the second lies wholly outside.
+    const soup: TriangleSoup = {
+      attributes: [
+        {
+          name: 'position',
+          itemSize: 3,
+          array: new Float32Array(
+            [
+              [0, 0, 0, 0.2, 0, -0.6, 0.6, 0, -0.6],
+              [0, 0, 0, 0.6, 0, -0.6, 0.5, 0, 0],
+              [0, 0, 0, 0.5, 0, 0, 0.5, 0.5, 0.2],
+              [0.6, 0, -0.6, 2, 0, -0.6, 0.5, 0, 0],
+            ].flat(),
+          ),
+        },
+      ],
+    };
+    expect(pickFaces(soup, (x) => x < 0.3)).toEqual([true, true, false, false]);
+  });
+
+  it("leaves no T-junction inside the cabin once the shipped bake is replayed (they sparkled by the driver's hatch)", () => {
+    const bakes = decodeBake(new Uint8Array(readFileSync(new URL('../public/bake/cabin.bin', import.meta.url))))!;
+    const hull: [number, number, number] = [0, 0, 0];
+    for (const { name, frame } of BAKED_MESHES) {
+      const applied = applyBake(
+        soupOf(freshMesh(frame).geometry),
+        bakes.find((b) => b.name === name)!,
+      )!;
+      const inside = tJunctions(applied.soup, BAKE.edge + 1e-6).filter((v) =>
+        insideCabin(frame === 'hull' ? v : turretToHull(v, 0, hull), 0),
+      );
+      expect(
+        inside.map((v) => v.map((n) => n.toFixed(3)).join(' ')),
+        `${name}'s T-junctions inside the cabin`,
+      ).toEqual([]);
+    }
+  });
+
   it('ships a bake that fits the hull and the turret as built (else run npm run bake:cabin)', () => {
     const bakes = decodeBake(new Uint8Array(readFileSync(new URL('../public/bake/cabin.bin', import.meta.url))));
     expect(bakes, 'public/bake/cabin.bin is a bake').not.toBeNull();
@@ -197,7 +311,7 @@ describe('the baked cabin shading (docs/cabin-bake.md)', () => {
       before += soup.attributes[0].array.length / 9;
       triangles += applied!.soup.attributes[0].array.length / 9;
     }
-    // The split faces' cost (docs/cabin-bake.md): about 15k triangles became about 52k.
+    // The split faces' cost (docs/cabin-bake.md): about 15k triangles became about 56k.
     expect(before).toBeGreaterThan(10000);
     expect(triangles).toBeLessThan(60000);
   });

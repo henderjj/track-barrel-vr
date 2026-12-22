@@ -1653,8 +1653,8 @@ async function escortChecks(host, guest, label) {
     window.__drive.place(p.x, p.z, p.heading);
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
-  // more than 15 s to close up, and on CI's slowest runners (2026-12-22: 7 s of convoy in 40 s) more than 40, so the
-  // wait allows 60.
+  // more than 15 s to close up, and on CI's slowest runners (2026-12-22: 7 s of convoy in 40 s, and 4.8 s in 40 s on
+  // PR #255) more than 40, so the wait allows 90.
   const together = await waitFor(
     'the trucks following on both pages',
     async () => {
@@ -1662,7 +1662,7 @@ async function escortChecks(host, guest, label) {
       const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
       return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
     },
-    60000,
+    90000,
   ).catch(() => null);
   check(
     `The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`,
@@ -1847,7 +1847,11 @@ async function hillChecks(host, guest, label) {
     // a second or less) that is more than 8 s.
     40000,
   ).catch(() => null);
-  check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
+  check(
+    `The host's first wave reaches the guest's page, both tanks drawn there (${label})`,
+    first !== null,
+    first ? '' : JSON.stringify(await Promise.all([hill(host), hill(guest), attackers(host), attackers(guest)])),
+  );
 
   // A slow runner's page can draw no frame for seconds (PR #249, #251 CI), and a wave's tanks come on the host's frames
   // after its count goes up (PR #251: wave 2 with two of its four tanks not there yet when they were shot at). So each

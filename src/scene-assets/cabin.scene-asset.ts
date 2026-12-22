@@ -276,26 +276,27 @@ function hullParts(): Part[] {
     plate([w - (s.x + s.width / 2), s.height, t], [(s.x + s.width / 2 + w) / 2, s.y, fz], inside),
   );
   // The roof over the cabin, the sponsons and the engine deck, with the turret ring and the driver's round hatch cut out.
+  // Four plates, meeting over the side walls' and the bulkhead's tops: the cabin's own, with the holes, between the walls'
+  // outer faces, so none of its faces reaches out over a sponson. Drawn as one, its faces fanned out from the holes to
+  // the sponsons' far corners, long and thin, half inside the cabin; the bake (docs/cabin-bake.md) cut only those whose
+  // middle was inside, leaving T-junctions that sparkled along the others' edges, up and left of the driver's hatch.
   const deck = SPONSON.halfWidth;
   // Over the sponsons it starts where their glacis meets it, behind the hoods' face.
   const hood = GLACIS.face - t;
   const sponsonFront = GLACIS_OUTSIDE.deck[0];
-  const outline = new Shape(
-    [
-      [-deck, sponsonFront],
-      [-outer, sponsonFront],
-      [-outer, hood],
-      [outer, hood],
-      [outer, sponsonFront],
-      [deck, sponsonFront],
-      [deck, HULL_REAR.plate],
-      [-deck, HULL_REAR.plate],
-    ].map(([x, z]) => new Vector2(x, z)),
-  );
-  outline.holes.push(new Path().absarc(0, TURRET.z, TURRET.ringRadius, 0, Math.PI * 2, true));
+  const bulkhead = HULL.rear + t;
+  const rectangle = (x0: number, z0: number, x1: number, z1: number) =>
+    new Shape([new Vector2(x0, z0), new Vector2(x1, z0), new Vector2(x1, z1), new Vector2(x0, z1)]);
+  const cabinRoof = rectangle(-outer, hood, outer, bulkhead);
+  cabinRoof.holes.push(new Path().absarc(0, TURRET.z, TURRET.ringRadius, 0, Math.PI * 2, true));
   const hatch = DRIVER_HATCH_ROUND;
-  outline.holes.push(new Path().absarc(hatch.x, hatch.z, hatch.radius, 0, Math.PI * 2, true));
-  parts.push(roof(outline, top, t));
+  cabinRoof.holes.push(new Path().absarc(hatch.x, hatch.z, hatch.radius, 0, Math.PI * 2, true));
+  parts.push(
+    roof(cabinRoof, top, t),
+    roof(rectangle(-deck, sponsonFront, -outer, bulkhead), top, t),
+    roof(rectangle(outer, sponsonFront, deck, bulkhead), top, t),
+    roof(rectangle(-deck, bulkhead, deck, HULL_REAR.plate), top, t),
+  );
 
   // The driver's place: seat, the gearbox's hump beside their legs, and the station's fixed parts (F1.5).
   // The driver's seat rises to the convoy position (docs/convoy-seat.md): here its sleeve; the seat is its own mesh.

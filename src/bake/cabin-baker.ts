@@ -30,12 +30,12 @@ import {
   type BakeFrame,
   bakeSlot,
   bitWriter,
-  type Corners,
   encodeBake,
   hashPositions,
   lightSpread,
   type MeshBake,
   neighbours,
+  pickFaces,
   samplePattern,
   smoothBake,
   subdivide,
@@ -224,13 +224,18 @@ export function bakeCabin(scene: Scene, meshFor: (frame: BakeFrame) => Mesh | nu
     const before = position.array.length / 9;
     const bits = bitWriter();
     let picked = 0;
-    // A face is split where its middle is inside the cabin.
-    const split = subdivide(soup, (k: Corners) => {
-      p.set((k[0] + k[3] + k[6]) / 3, (k[1] + k[4] + k[7]) / 3, (k[2] + k[5] + k[8]) / 3).applyMatrix4(matrix);
+    // A face is split where its middle is inside the cabin, and so is any neighbour in its plane whose shared edge
+    // reaches into the cabin: one left whole there would leave T-junctions along that edge.
+    const answers = pickFaces(soup, (x, y, z) => {
+      p.set(x, y, z).applyMatrix4(matrix);
       world[0] = p.x;
       world[1] = p.y;
       world[2] = p.z;
-      const answer = insideCabin(world, yaw);
+      return insideCabin(world, yaw);
+    });
+    let asked = 0;
+    const split = subdivide(soup, () => {
+      const answer = answers[asked++];
       if (answer) picked++;
       bits.push(answer);
       return answer;
