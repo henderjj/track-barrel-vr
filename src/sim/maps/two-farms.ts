@@ -257,7 +257,10 @@ const YARD_WALLS: readonly Obstacle[] = (() => {
   return out;
 })();
 /** The farmhouse and the barn along the yard's south wall, either side of its gateway. */
-const FARM_HOUSES: readonly Obstacle[] = [block('house', -20, 576, 9, 5, 0, 4.5), block('house', 21, 575, 10, 6, 0, 5.5)];
+const FARM_HOUSES: readonly Obstacle[] = [
+  block('house', -20, 576, 9, 5, 0, 4.5),
+  { ...block('house', 21, 575, 10, 6, 0, 5.5), building: 'barn' },
+];
 
 /** The village round the bridge stands on flat ground VILLAGE.radius m round it. */
 export const VILLAGE = { x: 0, z: 0, radius: 100, blend: 40 } as const;
@@ -342,7 +345,7 @@ const ROADSIDE: readonly Obstacle[] = [
   ...cottage(SOUTH_ROAD, 140, -15, { hx: 5.5, hz: 4.5, garden: 14, height: 3.6 }, 315),
   // The churchyard, a closed ring, and its church.
   ...stoneWall([...verge(98, 178), [24, 170], [26, 86], verge(98, 98)[0]], { height: 1.4, piece: 20, kink: 0.4, seed: 321 }),
-  block('house', -2, 128, 13, 6, 1.45, 8),
+  { ...block('house', -2, 128, 13, 6, 1.45, 8), building: 'church' },
   // The farmstead's yard, its gateway onto the road at the start of its east wall, the farmhouse along its north wall and the barn along its west.
   ...stoneWall(
     [
@@ -358,7 +361,7 @@ const ROADSIDE: readonly Obstacle[] = [
     10,
   ),
   block('house', 26, 312, 9, 5, -0.12, 5),
-  block('house', 18, 360, 4.5, 11, 0.05, 5),
+  { ...block('house', 18, 360, 4.5, 11, 0.05, 5), building: 'barn' },
   // The churchyard's field fenced to the river, a gate onto the meadow in each fence.
   ...railFence(
     [
@@ -669,7 +672,7 @@ const SOUTH_GUNS: readonly { x: number; z: number; yaw: number }[] = [
 const turnGun = (g: { x: number; z: number; yaw: number }) => ({ x: -g.x, z: -g.z, yaw: g.yaw + Math.PI });
 
 /** The mill tower on the south team's ridge: a landmark, a little behind the crest east of the saddle. */
-const MILL: Obstacle = block('house', 480, Math.round(crestOf(EAST_RIDGE, 480) + 14), 3, 3, 0.3, 10);
+const MILL: Obstacle = { ...block('house', 480, Math.round(crestOf(EAST_RIDGE, 480) + 14), 3, 3, 0.3, 10), building: 'mill' };
 
 /** A spawn at the first point of `track`, facing along it. */
 function spawnOn(name: string, track: readonly P[]): MapSpawn {

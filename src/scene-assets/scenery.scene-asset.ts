@@ -8,7 +8,7 @@ import {
   type Vector3,
 } from '@iwsdk/core';
 import { BUILDING_PARTS, type GroundPalette, type HedgeRun, type SceneryBuilding, type TreeStyle } from '../sim/scenery.js';
-import { groundHeight } from '../sim/terrain.js';
+import { groundHeight, type Obstacle } from '../sim/terrain.js';
 import { jitter, type Part, rng, shade } from './lowpoly.js';
 
 /**
@@ -33,6 +33,10 @@ const BARN_ROOF = 0x7d3f2f;
 const PLASTER = 0xd8cdb4;
 const TILE_ROOF = 0x8a4b36;
 const OPENING = 0x2c2a27;
+/** The old houses' (houseParts) chimneys, shutters and mill sails. */
+const BRICK = 0x8a5a45;
+const SHUTTERS = [0x4f6b5a, 0x5a6e80, 0x7a5a3c, 0xb9b2a0] as const;
+const SAIL = 0xb8a88a;
 const APPLE = 0x5d8a3c;
 const POPLAR = 0x4d7a37;
 const WILLOW = 0x8aa266;
@@ -465,6 +469,171 @@ export function buildingParts(b: SceneryBuilding): Part[] {
       // A chimney through the ridge.
       const [cx, cz] = at(b, 0, along0 - hz0 * 0.6);
       out.push({ geometry: walls(0.7, 3.2, 0.7), color: shade(STONE, 0.85), position: [cx, top + 0.6, cz], rotation: turn });
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * A box standing `d` proud of a wall that faces along (fx, 0, fz): its
+ * face, its top and its sides, but not its back (against the wall) or its
+ * underside, so a window or a door costs 8 triangles. Stands on y = 0.
+ */
+function plate(w: number, h: number, d: number, fx: number, fz: number): BufferGeometry {
+  const m = new Mesher();
+  // Across the wall (u) and out of it (n), in the building's own axes.
+  const ux = fz;
+  const uz = -fx;
+  const v = (a: number, y: number, b: number) => m.vertex(a * ux * (w / 2) + b * fx * d, y, a * uz * (w / 2) + b * fz * d);
+  const b0 = v(-1, 0, 0);
+  const b1 = v(1, 0, 0);
+  const f0 = v(-1, 0, 1);
+  const f1 = v(1, 0, 1);
+  const t0 = v(-1, h, 0);
+  const t1 = v(1, h, 0);
+  const g0 = v(-1, h, 1);
+  const g1 = v(1, h, 1);
+  m.quad(f0, f1, g1, g0, fx, 0, fz);
+  m.quad(t0, t1, g1, g0, 0, 1, 0);
+  m.quad(b0, f0, g0, t0, -ux, 0, -uz);
+  m.quad(b1, f1, g1, t1, ux, 0, uz);
+  return m.geometry();
+}
+
+/** A seed for an obstacle from where it stands, so each house keeps its look and every copy of it matches. */
+function seedOf(o: Obstacle): number {
+  return (Math.round(o.x * 7919) ^ Math.round(o.z * 104729) ^ 0x5bd1e995) >>> 0;
+}
+
+/**
+ * A house a map places by hand or at random (the maps' own, not their
+ * scenery's), standing at (cx, cz): drawn in the scenery's style (F6.6c) as
+ * a dwelling, or as the barn, church or mill tower its map says
+ * (Obstacle.building). Its walls go down into the ground below their lowest
+ * corner, so a slope never shows a gap; its gabled roof runs along its long
+ * side, and its doors and windows stand a few centimetres proud of the walls.
+ * Only the look changes: what stops and hides a tank is still the
+ * obstacle's box, the roof above it as before.
+ */
+export function houseParts(o: Obstacle, cx: number, cz: number): Part[] {
+  const random = rng(seedOf(o));
+  // The ridge runs along the longer side: turn a house wider than it is long a quarter round.
+  const long = o.hz >= o.hx;
+  const hx = long ? o.hx : o.hz;
+  const hz = long ? o.hz : o.hx;
+  const yaw = long ? o.yaw : o.yaw + Math.PI / 2;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const turn = [0, yaw, 0] as const;
+  const out: Part[] = [];
+  const ground = groundHeight(cx, cz);
+  const base = lowestUnder(cx, cz, hx, hz, yaw) - 0.3;
+  const top = ground + o.height;
+  const put = (geometry: BufferGeometry, color: number, across: number, y: number, along: number, rotation: Part['rotation'] = turn) =>
+    out.push({ geometry, color, position: [cx + across * c + along * s, y, cz - across * s + along * c], rotation });
+  /** A window or door on the wall facing (fx, fz) (one of them ±1, the other 0), `at` along that wall from its middle. */
+  const opening = (fx: number, fz: number, at: number, w: number, h: number, y: number, color = OPENING, d = 0.08) =>
+    put(plate(w, h, d, fx, fz), color, fx * hx + fz * at, y, fz * hz - fx * at);
+  /** Where a door at `at` along the wall facing (fx, fz) meets the ground, so it neither floats nor sinks on a slope. */
+  const doorFoot = (fx: number, fz: number, at: number) => {
+    const across = fx * hx + fz * at;
+    const along = fz * hz - fx * at;
+    return groundHeight(cx + across * c + along * s, cz - across * s + along * c);
+  };
+  const gable = (rise: number, roofColor: number, wallColor: number) => {
+    put(gableRoof(hx, hz, rise, 0.45, 0.35), roofColor, 0, top, 0);
+    put(gableEnds(hx, hz, rise), wallColor, 0, top, 0);
+  };
+  put(walls(2 * hx, top - base, 2 * hz), 0, 0, base, 0);
+  const body = out[0];
+  switch (o.building) {
+    case 'barn': {
+      body.color = shade(TIMBER, 0.92 + random() * 0.16);
+      gable(0.65 * hx, shade(BARN_ROOF, 0.92 + random() * 0.16), body.color);
+      // Its big doors in each long side, and a loft door high in one end.
+      const w = Math.min(4.2, hz * 0.8);
+      const h = Math.min(3.4, o.height - 0.6);
+      for (const side of [-1, 1]) opening(side, 0, 0, w, h, doorFoot(side, 0, 0));
+      opening(0, 1, 0, 1.2, 1.3, top - 1.6);
+      break;
+    }
+    case 'church': {
+      body.color = shade(STONE, 0.95 + random() * 0.1);
+      const rise = 0.75 * hx;
+      gable(rise, SLATE, body.color);
+      // Tall windows down each side, the door in the east end and a window above it.
+      const n = Math.max(1, Math.floor((2 * hz - 4) / 3.6));
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < n; k++) opening(side, 0, -hz + 2 + ((2 * hz - 4) * (k + 0.5)) / n, 0.9, 2.6, ground + 2);
+      }
+      opening(0, 1, 0, 1.6, 2.6, doorFoot(0, 1, 0));
+      opening(0, 1, 0, 1.2, 1.6, ground + 3.6);
+      // A bellcote astride the ridge at the west end, its bells' openings and its little spire.
+      const cote = top + rise - 0.8;
+      const along = -(hz - 1);
+      put(walls(1.4, 2.6, 1.4), body.color, 0, cote, along);
+      for (const side of [-1, 1]) put(plate(0.6, 0.9, 0.06, side, 0), OPENING, side * 0.7, cote + 1.3, along);
+      const spire = new ConeGeometry(0.7 * Math.SQRT2 * 1.1, 1.8, 4, 1);
+      spire.rotateY(Math.PI / 4);
+      put(spire, SLATE, 0, cote + 2.6 + 0.9, along);
+      break;
+    }
+    case 'mill': {
+      body.color = shade(STONE, 0.95 + random() * 0.1);
+      // A hipped cap square to the walls, a window on each floor turning round the tower, and its door.
+      const cap = new ConeGeometry(Math.SQRT2, 2.6, 4, 1);
+      cap.rotateY(Math.PI / 4);
+      cap.scale(hx * 1.15, 1, hz * 1.15);
+      put(cap, SLATE, 0, top - 0.05 + 1.3, 0);
+      const faces = [
+        [1, 0],
+        [0, -1],
+        [-1, 0],
+        [0, 1],
+      ] as const;
+      for (let k = 0, y = ground + 2.6; y + 1.2 < top; k++, y += 2.6) opening(faces[k % 4][0], faces[k % 4][1], 0, 0.7, 1, y);
+      opening(0, -1, 0, 1, 2, doorFoot(0, -1, 0));
+      // Its sails on the north face, near the top: four arms round a hub, the crossing pairs a centimetre apart.
+      const hubY = top - 1.2;
+      const face = hz + 0.5;
+      put(walls(1.2, 1.2, 0.5), shade(TIMBER, 0.8), 0, hubY - 0.6, hz + 0.25);
+      for (let k = 0; k < 4; k++) {
+        const arm = walls(1, 5.5, 0.06);
+        arm.translate(0, 0.3, 0);
+        put(arm, SAIL, 0, hubY, face + (k % 2) * 0.012, [0, yaw, Math.PI / 4 + (k * Math.PI) / 2]);
+      }
+      break;
+    }
+    default: {
+      // A dwelling: plastered or stone walls, a tiled or slate roof, a chimney through the ridge.
+      const stone = random() < 0.25;
+      body.color = stone ? shade(STONE, 0.92 + random() * 0.14) : shade(PLASTER, 0.94 + random() * 0.1);
+      const rise = Math.min(0.75 * hx, 3.4);
+      gable(rise, shade(random() < 0.3 ? SLATE : TILE_ROOF, 0.92 + random() * 0.16), body.color);
+      const chimneyAt = (random() < 0.5 ? -1 : 1) * hz * 0.55;
+      put(walls(0.7, rise * 0.7 + 0.9, 0.7), stone ? shade(STONE, 0.85) : BRICK, 0, top + rise * 0.3, chimneyAt);
+      // Windows down both long sides, one floor or two, with shutters on most; a door in each, the back one to a side.
+      const shutters = random() < (stone ? 0.4 : 0.85) ? SHUTTERS[Math.floor(random() * SHUTTERS.length)] : -1;
+      const floors = o.height >= 4.4 ? [ground + 1, top - 1.6] : [ground + 1];
+      const n = Math.max(1, Math.round((2 * hz) / 3));
+      const window = (fx: number, fz: number, at: number, y: number) => {
+        opening(fx, fz, at, 1, 1.15, y, OPENING, 0.08);
+        // The shutters stand behind the window 5 cm higher and lower, so the tops of the two are never one face.
+        if (shutters >= 0) opening(fx, fz, at, 2, 1.25, y - 0.05, shutters, 0.04);
+      };
+      for (const side of [-1, 1]) {
+        const door = side > 0 ? Math.floor(n / 2) : n > 2 ? 0 : -1;
+        for (let k = 0; k < n; k++) {
+          const at = -hz + (2 * hz * (k + 0.5)) / n;
+          floors.forEach((y, f) => {
+            if (f === 0 && k === door) opening(side, 0, at, 1, 2.05, doorFoot(side, 0, at));
+            else window(side, 0, at, y);
+          });
+        }
+      }
+      // A window in each end when it is wide enough for one.
+      if (2 * hx >= 5) for (const end of [-1, 1]) for (const y of floors) window(0, end, 0, y);
       break;
     }
   }

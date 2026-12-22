@@ -120,6 +120,9 @@ const of = (v: unknown) => hash(text(v));
  * FIELD_MAP); each piece is drawn closed at both ends so a gap can be drawn
  * (DRAWN). Nearest obstacles, sight lines and paths are unchanged: the
  * trunks stand inside the hedges.
+ * F6.6c (docs/old-houses.md) drew the maps' own houses in the scenery's
+ * style, with gabled roofs, doors and windows (DRAWN); their obstacles,
+ * and so everything else, are unchanged.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -136,7 +139,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   CREWMATE: '4ba4f407782be',
   PATHS: 'f374fa98daf10',
   SURFACES: '737424e138cec',
-  DRAWN: '7887353df7f39',
+  DRAWN: '1b74a060e0eea4',
 };
 
 function check(part: string, now: string): void {
