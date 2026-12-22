@@ -83,6 +83,23 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD
 3. Sit back and look ahead from the gunner's seat: the sight stays dark. Lean in to it: the periscope over it stays dark.
 4. **Sights → Periscopes → Driver's**: lean in to the slit looking ahead: the periscope stays dark. Sit up into the window: it comes on sooner, as the sight does, and looks sharper. Report the `periscope` line and the fps with it open in Battle or Flag.
 
+## Cheaper to draw (2026-12-22)
+
+John's note on the convoy road: the frame rate drops while looking through the gunsight or a periscope, and turning the sun or tone mapping off makes no difference. Profiling a lens picture's render call on the convoy road (headless, 2.2 ms of main-thread time for 18 draw calls, against 4.6 ms for the whole headset view's 103) showed where the time went, and neither part was drawing:
+
+- **A third was three.js swapping shaders.** three.js keeps one compiled shader per material at a time. A lens picture needs other shaders than the headset's view (no multiview, no tone mapping, a linear colour space), so every material in both switched shader twice a frame, each time working out all its settings, building its cache key and re-sending its uniforms. Now the lens pictures draw with copies of the materials (`twinOf` in `src/systems/scope-lens.ts`): a JavaScript Proxy of each, so it reads everything from the material and always matches it, but three.js files it as a material of its own whose shader stays put.
+- **A third was working out every object's place again.** Each render call updates the whole scene's matrices (2,381 objects), and the lens's render came in the systems' update, before the frame's own render did the same again. Now the lens systems ask for their picture (`drawWithFrame`), and it is drawn at the start of the frame's own render, just after three.js has updated everything once, with that update turned off for the lens's render. The picture also shows everything where this frame puts it. (IWSDK's on-demand render mode, which the headless tests run in, updates systems without drawing; a picture no frame has drawn since the last update is drawn there and then, as before.)
+
+The picture is pixel for pixel the same (compared on the convoy road at 1024²), and the sight's render call takes 1.1 ms instead of 2.2 ms there. The resolution, the 4× multisampling and the earlier switch-on are unchanged. What it saves on the Quest is the main-thread share; the HUD's `sight` and `periscope` lines show it (`cpu`), and the fps with a lens open is the real test.
+
+### Headset check (cheaper to draw)
+
+On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD on with X.
+
+1. **Missions → Escort a convoy**, then **Sights → Gunsight → Go to it** and lean in. Read the fps and the HUD's `sight` line (its `cpu`). Compare the fps with the sight open and shut, looking the same way.
+2. Do the same with **Sights → Periscopes → Driver's** and the `periscope` line.
+3. Look through the sight while the turret traverses and while the tank drives: the picture moves smoothly with no lag or jump against the reticle.
+
 ## Headset check
 
 On a Quest 3 after the deploy, with the cache cleared, seated (menu → You → Seated). Turn the perf HUD on with X.

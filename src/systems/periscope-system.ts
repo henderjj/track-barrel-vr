@@ -53,7 +53,7 @@ import { HoldKind } from './hand-lock.js';
 import { addControl } from './mechanism-system.js';
 import { netLink } from './net-system.js';
 import { ride } from './ride-system.js';
-import { createLensMaterial, createScopeTarget, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
+import { createLensMaterial, createScopeTarget, drawWithFrame, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
 import { type PracticeButton, sightStats } from './sight-system.js';
 import { convoyUp } from './convoy-seat-system.js';
 import { seating } from './seating.js';
@@ -277,6 +277,10 @@ class Scope {
  */
 export class PeriscopeSystem extends createSystem({}) {
   private scopes!: Record<PeriscopeId, Scope>;
+  private readonly draws: Record<PeriscopeId, () => void> = {
+    driver: () => this.render(this.scopes.driver),
+    gunner: () => this.render(this.scopes.gunner),
+  };
   private head = new Vector3();
   private headQuat = new Quaternion();
   private forward = new Vector3();
@@ -418,7 +422,8 @@ export class PeriscopeSystem extends createSystem({}) {
       s.open = open;
       scope.material.uniforms.uOpen.value = open ? 1 : 0;
       if (open !== was) console.info(`[Periscope] ${id}'s ${open ? 'open' : 'closed'}`);
-      if (open) this.render(scope);
+      // Drawn as the frame's render begins, with every object's place already up to date.
+      if (open) drawWithFrame(this.world.scene, this.draws[id]);
     }
   }
 
