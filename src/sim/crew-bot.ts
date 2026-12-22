@@ -247,6 +247,9 @@ export const COURSE_KMH = { loop: 20, box: 10, penalty: 12, slalom: 9, descent: 
 const same = (v: number): number => v;
 /** Within this of a spot touched on the map it stops steering for it, m. */
 const GOTO_HOLD = 8;
+/** A spot touched on the map behind the tank within this, m, on the move faster than GOTO_PASSED_SPEED, m/s: passed, so there (it doesn't turn round for it). */
+export const GOTO_PASSED = 15;
+const GOTO_PASSED_SPEED = 0.5;
 
 /** Its speed to a spot touched on the map (F2.13), km/h: a steady cross-country pace. */
 export const GOTO_KMH = 18;
@@ -502,6 +505,55 @@ export interface TankView {
   speed: number;
 }
 
+/**
+ * When the bot driver holds the tank steady for the gun (F2.5,
+ * docs/firing-lamp.md): the firing lamp lit is not enough, since the gunner
+ * holds the power grip the whole time they turn the turret onto a target.
+ * Only once the turret has stood still on the hull for STEADY_AFTER s with
+ * the lamp lit (the gun laid: no faster than STEADY_STILL, rad/s) does it
+ * halt; turning the turret more than STEADY_DRIFT from where it stood then
+ * (a new target) sends it on again until the turret settles once more.
+ * Elevating alone never counts as turning.
+ */
+export const STEADY_AFTER = 1;
+export const STEADY_STILL = 1 * DEG;
+export const STEADY_DRIFT = 2 * DEG;
+
+/**
+ * Whether the bot driver should hold steady for the gun, from the firing
+ * lamp and the turret's turn on the hull each frame (see STEADY_AFTER).
+ */
+export class GunLaidWatch {
+  /** Holding steady now. */
+  holding = false;
+  private still = 0;
+  private lastYaw = Number.NaN;
+  private heldYaw = 0;
+
+  update(dt: number, lampLit: boolean, turretYaw: number): boolean {
+    const turned = Number.isNaN(this.lastYaw) ? 0 : Math.abs(wrap(turretYaw - this.lastYaw));
+    this.lastYaw = turretYaw;
+    if (!lampLit) {
+      this.holding = false;
+      this.still = 0;
+      return false;
+    }
+    if (this.holding) {
+      if (Math.abs(wrap(turretYaw - this.heldYaw)) > STEADY_DRIFT) {
+        this.holding = false;
+        this.still = 0;
+      }
+      return this.holding;
+    }
+    this.still = dt > 0 && turned <= STEADY_STILL * dt ? this.still + dt : 0;
+    if (this.still >= STEADY_AFTER) {
+      this.holding = true;
+      this.heldYaw = turretYaw;
+    }
+    return this.holding;
+  }
+}
+
 /** The bot driver halts to cool the engine from this coolant, °C (the TEMP lamp), and drives on under BOT_COOL_RESUME (F3.7). */
 export const BOT_COOL_HALT = HOT_COOLANT;
 export const BOT_COOL_RESUME = 96;
@@ -748,7 +800,15 @@ export class BotDriver {
       return leg.kmh / 3.6 / MAX_SPEED;
     }
     const distance = Math.hypot(dx, dz);
-    if (distance < ARRIVED) {
+    // A spot touched on the map (F2.13) passed close by on the move but not quite reached (it stops steering for it within
+    // GOTO_HOLD, and a sharp last corner can carry it past): there, rather than turning round to come back to it, so the
+    // tank stays facing the way it was going.
+    const passed =
+      this.mode === 'goto' &&
+      distance < GOTO_PASSED &&
+      tank.speed > GOTO_PASSED_SPEED &&
+      dx * -Math.sin(tank.heading) + dz * -Math.cos(tank.heading) <= 0;
+    if (distance < ARRIVED || passed) {
       this.arrivals++;
       this.halting = Math.max(leg.halt, 1e-3);
       return 0;

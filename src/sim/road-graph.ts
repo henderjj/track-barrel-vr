@@ -163,6 +163,15 @@ export class RoadPlanner {
   readonly wreckX = new Float64Array(MAX_WRECKS);
   readonly wreckZ = new Float64Array(MAX_WRECKS);
   wrecks = 0;
+  /**
+   * Leave the graph short of its last point wherever straight to the goal is
+   * no slower (the crew's driver to a spot touched on the map,
+   * docs/ai-driver-jobs.md): else a spot beside the road short of the
+   * graph's point nearest it has the tank drive on past the spot to that
+   * point and turn back to it. Off for the AI tanks, whose fights were
+   * balanced without it.
+   */
+  leaveEarly = false;
 
   /**
    * `blocked` says whether a tank can't stand at (x, z) (a wall, a house,
@@ -325,7 +334,21 @@ export class RoadPlanner {
       const ab = Math.hypot(this.px[b] - this.px[a], this.pz[b] - this.pz[a]);
       if (Math.hypot(this.px[b] - fx, this.pz[b] - fz) <= ab && this.lineClear(fx, fz, this.px[b], this.pz[b])) start = len - 2;
     }
-    for (let k = start; k >= 0 && out.count < MAX_TRIP - 1; k--) {
+    // Off the graph before g, with leaveEarly, wherever straight to the goal at OPEN_SPEED is no slower than on along the graph.
+    let end = 0;
+    let via = Math.hypot(tx - this.px[g], tz - this.pz[g]) / OPEN_SPEED;
+    for (let e = 0; this.leaveEarly && e < start; e++) {
+      const a = this.back[e];
+      const b = this.back[e + 1];
+      const direct = Math.hypot(tx - this.px[b], tz - this.pz[b]);
+      if (direct > OFF_GRAPH) break;
+      via += Math.hypot(this.px[a] - this.px[b], this.pz[a] - this.pz[b]) / this.cameSpeed[a];
+      if (direct / OPEN_SPEED <= via && this.lineClear(this.px[b], this.pz[b], tx, tz)) {
+        end = e + 1;
+        via = direct / OPEN_SPEED;
+      }
+    }
+    for (let k = start; k >= end && out.count < MAX_TRIP - 1; k--) {
       const i = this.back[k];
       out.x[out.count] = this.px[i];
       out.z[out.count] = this.pz[i];
@@ -333,7 +356,8 @@ export class RoadPlanner {
       out.count++;
     }
     // Off the graph to the goal, unless the graph's last point is it.
-    if (Math.hypot(tx - this.px[g], tz - this.pz[g]) > 1 && out.count < MAX_TRIP) {
+    const last = this.back[end];
+    if (Math.hypot(tx - this.px[last], tz - this.pz[last]) > 1 && out.count < MAX_TRIP) {
       out.x[out.count] = tx;
       out.z[out.count] = tz;
       out.speed[out.count] = OPEN_SPEED;

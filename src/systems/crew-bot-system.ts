@@ -32,6 +32,7 @@ import {
   createPath,
   type CrewCall,
   FIRE_SPEED,
+  GunLaidWatch,
   idleLook,
   LAY,
   leverGrip,
@@ -296,6 +297,8 @@ export class CrewBotSystem extends createSystem({}) {
 
   // The driver.
   private driver = new BotDriver();
+  /** Whether the gun is laid with the lamp lit, so the driver holds steady (STEADY_AFTER, docs/firing-lamp.md). */
+  private readonly laid = new GunLaidWatch();
   /** The AI crewmate driving to the brain's jobs in an AI fight, or to the commander's orders (docs/ai-driver-jobs.md). */
   private readonly jobs = new JobDriver(this.driver, createTrip());
   /** The race (F5.3b) it last started driving, by the run's id. */
@@ -790,9 +793,11 @@ export class CrewBotSystem extends createSystem({}) {
     this.followJobs(dt);
     this.raceOrders();
     // It drives with the automatic box (DriveSystem gives the crewmate's page no other), so its hands stay on the tillers.
-    // The firing lamp lit (F2.5): it holds the tank steady for the shot.
+    // The firing lamp lit (F2.5) and the turret laid, still on the hull: it holds the tank steady for the shot. While the
+    // gunner turns the turret, grip in hand and the gun loaded, it drives on.
     // Running hot (F3.7): it halts and idles until the engine has cooled.
-    const wish = this.driver.update(dt, tank, this.wish, firingLampLit(), s.coolant);
+    const steady = this.laid.update(dt, firingLampLit(), seating.turretYaw);
+    const wish = this.driver.update(dt, tank, this.wish, steady, s.coolant);
     this.tillers[0] = wish.left;
     this.tillers[1] = wish.right;
     this.onControl('left', TILLER.left, leverGrip(DRIVER_TILLER, tillerAngle(wish.left), this.p));

@@ -14,7 +14,7 @@ import { TWO_FARMS, TWO_FARMS_GRAPH } from '../src/sim/maps/two-farms.js';
 import { CaptureTheFlag, CTF, defaultCtfSettings, flagHomes } from '../src/sim/ctf.js';
 import { AiFight, type FightCrew, type FightShot, MAX_FIGHT } from '../src/sim/tank-ai.js';
 import { JOB_WORDS, JobDriver, tripLegs } from '../src/sim/ai-driver-jobs.js';
-import { BotDriver, createDriveWish, GOTO_KMH, JOB_KMH_MAX } from '../src/sim/crew-bot.js';
+import { BotDriver, createDriveWish, GOTO_KMH, GOTO_PASSED, JOB_KMH_MAX } from '../src/sim/crew-bot.js';
 import { createTrip, RoadPlanner } from '../src/sim/road-graph.js';
 import { allyBlocked } from '../src/sim/units.js';
 import { createControls, createTankDrive, stepDrive } from '../src/sim/tank-drive.js';
@@ -174,6 +174,52 @@ describe('map orders and jobs on Two Farms go by the road graph', () => {
     tripLegs(trip, 440, -60, GOTO_KMH, path, kmh);
     expect(Math.min(...kmh)).toBeLessThan(8);
     expect(Math.max(...path.map(([x]) => x))).toBeGreaterThan(300);
+  });
+});
+
+describe('a spot touched on the map: it stays facing the way it was going (John 2026-12-22)', () => {
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+  it('a spot passed close by, not quite reached, is there: no turning round to come back to it', () => {
+    const bot = new BotDriver();
+    const wish = createDriveWish();
+    // Driving north (heading 0 faces -z) at 5 m/s; the spot 5 m to the side and now 1 m behind.
+    bot.goTo([[5, 1]], 'there', { x: 0, z: 0 });
+    bot.update(0.05, { x: 0, z: 0, heading: 0, speed: 5 }, wish);
+    expect(bot.there).toBe(true);
+    bot.update(0.05, { x: 0, z: -1, heading: 0, speed: 3 }, wish);
+    expect(Math.abs(wish.left - wish.right)).toBeLessThan(1e-9);
+    // But a spot behind a tank standing still it turns for: that is where it was sent.
+    const still = new BotDriver();
+    still.goTo([[0, GOTO_PASSED - 5]], 'behind', { x: 0, z: 0 });
+    still.update(0.05, { x: 0, z: 0, heading: 0, speed: 0 }, wish);
+    expect(still.there).toBe(false);
+    expect(Math.abs(wish.left - wish.right)).toBeGreaterThan(0.01);
+  });
+
+  it('a spot beside the road short of the graph’s nearest point: off the road there, not on past it and back', () => {
+    const planner = new RoadPlanner(TWO_FARMS_GRAPH, allyBlocked);
+    const trip = createTrip();
+    // From the south farm's back spawn's track north up the road; the goal off the road's side, short of a graph point.
+    const shortcut = (leave: boolean): number[][] => {
+      planner.leaveEarly = leave;
+      planner.plan(65, -353, 26, -505, trip);
+      return Array.from({ length: trip.count }, (_, k) => [trip.x[k], trip.z[k]]);
+    };
+    const lastTurn = (path: number[][]): number => {
+      const n = path.length;
+      const [ax, az] = path[n - 3];
+      const [bx, bz] = path[n - 2];
+      const [cx, cz] = path[n - 1];
+      return Math.abs(wrap(Math.atan2(cx - bx, cz - bz) - Math.atan2(bx - ax, bz - az)));
+    };
+    const along = shortcut(false);
+    const early = shortcut(true);
+    // Without: past the goal to the graph's point and back (over 90° at the last corner).
+    expect(lastTurn(along)).toBeGreaterThan(Math.PI / 2);
+    expect(early.length).toBeLessThan(along.length);
+    expect(lastTurn(early)).toBeLessThan(Math.PI / 3);
+    expect(early[early.length - 1]).toEqual([26, -505]);
   });
 });
 
