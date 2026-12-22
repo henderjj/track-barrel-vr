@@ -2741,7 +2741,16 @@ async function enemyTankChecks(host, guest, label) {
     },
     8000,
   ).catch(() => null);
-  check(`Stop takes the enemy tanks away on both pages (${label})`, stopped !== null);
+  // What each page still has of the two tanks when it fails: on, present, alive, drawn, face off.
+  const left = async (p) => {
+    const s = await enemy(p);
+    return [A, B].map((i) => `${s.guns[i].name} p${+s.present[i]} a${+s.alive[i]} d${+s.guns[i].drawn} f${+s.faceOff[i]}`).join(', ');
+  };
+  check(
+    `Stop takes the enemy tanks away on both pages (${label})`,
+    stopped !== null,
+    stopped ? '' : `host ${await left(host)}; guest ${await left(guest)}`,
+  );
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
 }
