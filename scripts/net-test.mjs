@@ -1843,7 +1843,9 @@ async function hillChecks(host, guest, label) {
       const [g, a] = await Promise.all([hill(guest), attackers(guest)]);
       return g.wave === 1 && a[0].present && a[1].present && a[0].drawn && a[1].drawn ? a : null;
     },
-    8000,
+    // The wave's tanks come in on the host's frames, then reach the guest's: on CI's slowest runners (PR #253, a frame
+    // a second or less) that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 
