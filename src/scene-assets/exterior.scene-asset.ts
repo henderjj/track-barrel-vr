@@ -35,7 +35,7 @@ import {
   turretShellRings,
 } from '../sim/exterior.js';
 import { DRIVER_PERISCOPE } from '../sim/periscope.js';
-import { periscopeHeadParts } from './periscope-head.js';
+import { stowedHeadParts } from './periscope-head.js';
 
 /**
  * The tank's outside, as an M4A4 Sherman's (docs/exterior.md): the cast
@@ -506,13 +506,15 @@ function hoodParts(): Part[] {
     // The hinge's knuckles along the visor's top.
     parts.push(wheel(0.018, slit.width + 0.1, [hx, visorTop + 0.005, face - 0.012], PAINT_DARK, 8));
   }
-  // The assistant driver's round hatch, shut, and his periscope's head ahead of it, the driver's twin (it doesn't turn).
+  // The assistant driver's round hatch, shut, and his periscope's head ahead of it, the driver's twin (it doesn't turn),
+  // lowered into its rotor: no one rides there, and standing up it filled the middle of the driver's periscope turned
+  // to 3 o'clock, where the biathlon's boards are (John, 2026-12-22).
   const h = DRIVER_HATCH_ROUND;
   const lid = new CylinderGeometry(h.radius + 0.01, h.radius + 0.01, 0.035, 28, 1);
   parts.push({ geometry: lid, color: PAINT_DARK, position: [-h.x, DECK_TOP + 0.0075, h.z] });
   parts.push(box([0.06, 0.03, 0.04], [-h.x + h.radius - 0.02, DECK_TOP + 0.03, h.z], STEEL_LIGHT));
   const p = DRIVER_PERISCOPE;
-  parts.push(...periscopeHeadParts(p.head.bottom, p.head.top, p.cameraY, [-p.axis[0], 0, p.axis[1]]));
+  parts.push(...stowedHeadParts(p.head.bottom, [-p.axis[0], 0, p.axis[1]]));
   return parts;
 }
 
