@@ -6,7 +6,7 @@
       "triangles": 130552,
       "sceneTriangles": 196307,
       "visibleMeshes": 160,
-      "programs": 21,
+      "programs": 40,
       "geometries": 142,
       "textures": 23,
       "objects": 2644
@@ -16,7 +16,7 @@
       "triangles": 140129,
       "sceneTriangles": 205884,
       "visibleMeshes": 166,
-      "programs": 23,
+      "programs": 42,
       "geometries": 148,
       "textures": 25,
       "objects": 2644
@@ -26,7 +26,7 @@
       "triangles": 217894,
       "sceneTriangles": 277076,
       "visibleMeshes": 168,
-      "programs": 25,
+      "programs": 49,
       "geometries": 153,
       "textures": 26,
       "objects": 2617

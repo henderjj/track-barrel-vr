@@ -4,7 +4,7 @@ import {
   type Material,
   Matrix4,
   type Mesh,
-  type Object3D,
+  Object3D,
   Quaternion,
   type Scene,
   ShaderMaterial,
@@ -292,19 +292,39 @@ function directsOf(renderer: WebGLRenderer): { own: DrawDirect; twin: DrawDirect
  * ready; the materials themselves go back to the headset's at the next
  * frame. Call it when the scene's ground changes, while the view is
  * covered, as IWSDK warms the headset's shaders for a level.
+ *
+ * Only what is shown now is compiled: `renderer.compile` alone takes every
+ * mesh in the scene, hidden ones too (menus, test rigs, other seats' things),
+ * which made 33 shaders where a look through the sight needs 8.
  */
 export function warmLensShaders(renderer: WebGLRenderer, scene: Scene, camera: Camera, target: WebGLRenderTarget): void {
+  scene.traverseVisible(collectShown);
   const xrEnabled = renderer.xr.enabled;
   const previous = renderer.getRenderTarget();
   renderer.xr.enabled = false;
   renderer.setRenderTarget(target);
   try {
-    renderer.compile(scene, camera);
+    // The stand-in hands compile() the shown meshes; the scene's lights still come from `scene`.
+    renderer.compile(shownMeshes, camera, scene);
   } finally {
     renderer.setRenderTarget(previous);
     renderer.xr.enabled = xrEnabled;
+    shown.length = 0;
   }
 }
+
+/** The meshes `warmLensShaders` compiles, gathered by `collectShown`. */
+const shown: Object3D[] = [];
+function collectShown(object: Object3D): void {
+  const drawn = object as Partial<Mesh> & { isPoints?: boolean; isLine?: boolean };
+  if (drawn.isMesh === true || drawn.isPoints === true || drawn.isLine === true) shown.push(object);
+}
+/** Stands in for the scene in `renderer.compile`, which walks it with traverse() (materials) and traverseVisible() (lights, taken from the scene instead). */
+const shownMeshes = new Object3D();
+shownMeshes.traverse = (callback: (object: Object3D) => void): void => {
+  for (const object of shown) callback(object);
+};
+shownMeshes.traverseVisible = (): void => {};
 
 /**
  * Render `camera`'s view of `scene` into `target`, with `hidden` left out
