@@ -132,6 +132,12 @@ export interface RunSnapshot {
    */
   misses: number;
   missAt: number;
+  /**
+   * When each lap was counted on the run's clock, s, before any penalty
+   * seconds are added (-1: not yet): the score board's lap times
+   * (docs/biathlon-results.md).
+   */
+  lapAt: number[];
 }
 
 export function createRunSnapshot(): RunSnapshot {
@@ -160,6 +166,7 @@ export function createRunSnapshot(): RunSnapshot {
     ranges: [...LINE_RANGES],
     misses: 0,
     missAt: -1,
+    lapAt: new Array<number>(RACE.laps).fill(-1),
   };
 }
 
@@ -215,6 +222,7 @@ export class RangeRun {
     s.closed = 0;
     s.misses = 0;
     s.missAt = -1;
+    s.lapAt.fill(-1);
     this.seen.fed = false;
     this.practice.arrived = false;
     this.pendingTarget.fill(-1);
@@ -231,6 +239,23 @@ export class RangeRun {
     this.s.owed = 0;
     this.pendingTarget.fill(-1);
     this.version++;
+  }
+
+  /**
+   * The Dev menu's Biathlon race → Finish (docs/biathlon-results.md): the
+   * race ends now, as if the crew crossed the finish line on each lap left
+   * (a line not shot owes its standing boards, loops owed are added to the
+   * time). Marked assisted, so its time is no best. Returns whether a race
+   * was on to finish.
+   */
+  finishNow(): boolean {
+    const s = this.s;
+    if (s.mode !== 'biathlon' || s.phase !== 'running') return false;
+    this.assist();
+    if (s.clock < 0) s.clock = 0;
+    this.pendingTarget.fill(-1);
+    while (s.phase === 'running') this.finishLine(true);
+    return true;
   }
 
   /** A Practice shortcut was used: the run carries on but its time won't be a best. */
@@ -361,6 +386,7 @@ export class RangeRun {
       s.owed = 0;
     }
     if (!counted) return;
+    if (s.laps < s.lapAt.length) s.lapAt[s.laps] = s.clock;
     s.laps++;
     if (s.laps >= RACE.laps) {
       s.phase = 'done';
@@ -494,6 +520,7 @@ export function copyRunSnapshot(from: RunSnapshot, to: RunSnapshot): RunSnapshot
   for (let k = 0; k < to.ranges.length; k++) to.ranges[k] = from.ranges[k] ?? LINE_RANGES[k];
   to.misses = from.misses;
   to.missAt = from.missAt;
+  for (let i = 0; i < to.lapAt.length; i++) to.lapAt[i] = from.lapAt[i] ?? -1;
   return to;
 }
 
@@ -537,6 +564,7 @@ export function runEvent(s: RunSnapshot, atMs: number): { t: 'run' } & Record<st
     ranges: [...s.ranges],
     misses: s.misses,
     missAt: s.missAt,
+    lapAt: [...s.lapAt],
     at: atMs,
   };
 }
@@ -588,6 +616,9 @@ export function readRunEvent(e: Record<string, unknown>, out: RunSnapshot): { at
   // The misses (the board flags); a page from before them sends none.
   out.misses = count(e.misses);
   out.missAt = num(e.missAt) ?? -1;
+  // The lap times (the score board); a page from before them sends none.
+  const lapAt = Array.isArray(e.lapAt) ? e.lapAt : [];
+  for (let i = 0; i < out.lapAt.length; i++) out.lapAt[i] = num(lapAt[i]) ?? -1;
   return { at };
 }
 

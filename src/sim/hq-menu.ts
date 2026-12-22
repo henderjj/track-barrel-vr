@@ -21,9 +21,11 @@ import { WEATHER, WEATHER_PICKS, type WeatherPick } from './weather.js';
  * HQ's pages. `crew` and `join` keep the start screen's old names, which the
  * browser tests read. `settings` opens from HQ or from the field menu;
  * `field` (Y in the tank) and `calls` are the field menu's; `lesson` opens
- * in the tank as a training lesson ends (its time, its choice, what next).
+ * in the tank as a training lesson ends (its time, its choice, what next);
+ * `race` in the tank as a biathlon race ends (its score board, race again
+ * or leave, docs/biathlon-results.md).
  */
-export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join' | 'settings' | 'field' | 'calls' | 'lesson';
+export type HqPage = 'home' | 'list' | 'brief' | 'training' | 'crew' | 'join' | 'settings' | 'field' | 'calls' | 'lesson' | 'race';
 
 /** The pages a crew shares: the host's choice shows on both, and either player's press on them goes through the host. */
 export type SharedPage = 'home' | 'list' | 'brief' | 'training';
@@ -315,6 +317,7 @@ export function hqBack(page: HqPage, game: HqGame | null, settingsFrom: HqPage =
       return settingsFrom;
     case 'field':
     case 'lesson':
+    case 'race':
       return null;
     default:
       return 'home';
@@ -344,6 +347,8 @@ export function hqTitle(page: HqPage, group: HqGroup | null, game: HqGame | null
       return 'CALLS';
     case 'lesson':
       return 'TRAINING';
+    case 'race':
+      return 'BIATHLON';
   }
 }
 
