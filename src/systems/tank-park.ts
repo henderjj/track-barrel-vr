@@ -1,5 +1,5 @@
 import { repairTank } from './damage-system.js';
-import { parkDriveAtStart } from './drive-system.js';
+import { parkDriveAtStart, stopEngineCold } from './drive-system.js';
 import { parkDriverControls } from './driver-station-system.js';
 import { resetLoading } from './loading-system.js';
 import { netLink } from './net-system.js';
@@ -30,6 +30,25 @@ export function parkTank(): void {
     netLink.sendEvent(event);
   }
   console.info('[Park] the tank parked for HQ');
+}
+
+/**
+ * The biathlon race over (docs/biathlon-results.md): once the host has
+ * braked the tank to a stop, it is parked where it stands as it is found
+ * at the start of a game: the engine stopped and cold, and each page's
+ * share of the controls as parkTank leaves them (neutral, parking brake,
+ * switches off, turret forward, shells in the rack). The host decides and
+ * sends `tank-park`, as parkTank does.
+ */
+export function parkTankHere(): void {
+  if (!netLink.isHost) return;
+  stopEngineCold();
+  parkOwnShare();
+  if (netLink.connected) {
+    const event = { t: 'tank-park' };
+    netLink.sendEvent(event);
+  }
+  console.info('[Park] the tank parked where it stands');
 }
 
 /** This page's share of the park (see parkTank). */

@@ -36,6 +36,7 @@ import {
   WINDOW,
   WINDOW_PROUD,
 } from '../src/sim/periscope.js';
+import { HEAD_ROTOR, STOWED_TOP } from '../src/scene-assets/periscope-head.js';
 import { HALF_IPD, LOOK_OPEN_DISTANCE, OPEN_DISTANCE, sightOpen } from '../src/sim/sight.js';
 import { STATION, STATION_CONTROLS, TRUNNION } from '../src/sim/turret.js';
 
@@ -344,6 +345,17 @@ describe('the crew periscopes (F1.6, F1.19)', () => {
       0.025,
     );
     expect(s.axis[1] - 0.035).toBeGreaterThan(GLACIS.face);
+  });
+
+  it("lets the driver's periscope, turned to 3 o'clock, look over the assistant driver's lowered head to the biathlon's boards (John, 2026-12-22)", () => {
+    const s = DRIVER_PERISCOPE;
+    // The lowered head's top, at its near edge (the assistant driver's head is the driver's mirrored across the hull).
+    const top = s.head.bottom + 0.01 + HEAD_ROTOR.height + STOWED_TOP;
+    const near = 2 * Math.abs(s.axis[0]) - HEAD_ROTOR.radius;
+    // The boards stand level with the window, hundreds of metres off: the head's top stays half a degree under that line.
+    expect(Math.atan2(s.cameraY - top, near) * (180 / Math.PI)).toBeGreaterThan(0.5);
+    // Standing, as it was, its top was over the window: it filled the middle of the view.
+    expect(s.head.top).toBeGreaterThan(s.cameraY);
   });
 
   it("stands the gunner's head on the turret roof ahead of the hatch, clear of its collar, inside the roof's edges", () => {

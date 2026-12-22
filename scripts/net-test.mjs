@@ -1845,16 +1845,30 @@ async function hillChecks(host, guest, label) {
   ).catch(() => null);
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 
-  for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
-  await waitFor('the second wave', async () => (await hill(host)).wave === 2, 8000).catch(() => null);
-  for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
+  // A slow runner's page can draw no frame for seconds (PR #249, #251 CI), and a wave's tanks come on the host's frames
+  // after its count goes up (PR #251: wave 2 with two of its four tanks not there yet when they were shot at). So each
+  // wait runs up to LONG, knocking out every hill tank there and in action until the host counts them all, and is done
+  // as soon as it holds on a quick page.
+  const LONG = 40000;
+  const knockOut = (killed) =>
+    waitFor(
+      `${killed} hill tanks knocked out`,
+      async () => {
+        for (const g of await attackers(host)) if (g.present && g.alive) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
+        return (await hill(host)).killed >= killed;
+      },
+      LONG,
+    ).catch(() => null);
+  await knockOut(2);
+  await waitFor('the second wave', async () => (await hill(host)).wave === 2, LONG).catch(() => null);
+  await knockOut(4);
   const won = await waitFor(
     'the hill held on both pages',
     async () => {
       const [h, g] = await Promise.all([hill(host), hill(guest)]);
       return h.phase === 'won' && g.phase === 'won' && g.killed === 4 ? g : null;
     },
-    8000,
+    LONG,
   ).catch(() => null);
   check(
     `Knocking all four out holds the hill on both pages (${label})`,
@@ -2739,17 +2753,21 @@ async function enemyTankChecks(host, guest, label) {
       const g = await enemy(guest);
       return !g.present[A] && !g.present[B] && !g.guns[A].drawn && !g.guns[B].drawn && g.faceOff[B] ? g : null;
     },
-    8000,
+    // A runner's page can draw no frame for 10 s and more (SwiftShader's shared GPU process): wait as the march does.
+    30000,
   ).catch(() => null);
-  // What each page still has of the two tanks when it fails: on, present, alive, drawn, face off.
-  const left = async (p) => {
-    const s = await enemy(p);
-    return [A, B].map((i) => `${s.guns[i].name} p${+s.present[i]} a${+s.alive[i]} d${+s.guns[i].drawn} f${+s.faceOff[i]}`).join(', ');
-  };
+  const left = stopped ?? (await enemy(guest));
   check(
     `Stop takes the enemy tanks away on both pages (${label})`,
     stopped !== null,
-    stopped ? '' : `host ${await left(host)}; guest ${await left(guest)}`,
+    stopped
+      ? ''
+      : JSON.stringify({
+          present: left.present,
+          drawn: [left.guns[A]?.drawn, left.guns[B]?.drawn],
+          faceOff: left.faceOff,
+          host: (await enemy(host)).present,
+        }),
   );
   await guest.page.evaluate(() => window.__turret.forward());
   await host.page.evaluate(([x, z, h]) => window.__drive.place(x, z, h), [was.x, was.z, was.heading]);
@@ -3142,7 +3160,8 @@ async function courseChecks(host, guest, label) {
       const t = await guest.page.evaluate(() => ({ ...window.__drive.state(), sign: window.__drive.sign }));
       return t.thrown === 1 && t.refit > 30 && /Left track thrown/.test(t.sign) ? t : null;
     },
-    8000,
+    // Up to 40 s, done as soon as it holds: on a slow runner the host's sign came 0.8 s after an 8 s wait ran out (PR #251 CI).
+    40000,
   ).catch(() => null);
   check(
     `A track thrown on the host's tank reaches the guest with its refit, and the guest's sign says so (${label})`,
@@ -3254,7 +3273,8 @@ async function raceChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    10000,
+    // Up to 40 s, done as soon as it holds: on a slow runner the host's rack hadn't spent its round at 10 s (PR #251 CI).
+    40000,
   ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
   check(
@@ -3333,6 +3353,73 @@ async function raceChecks(host, guest, label) {
     `The host's Ready line 1 has the guest gunner lay and load; the guest's round brings the board down (its flag green, the next yellow) and spends a round on both pages (${label})`,
     laid && down !== null && down.h.shots === 1,
     down ? `host "${down.h.line}"` : `laid ${laid}; ${JSON.stringify({ h: await run(host), g: await run(guest), hp: await places(host) })}`,
+  );
+
+  // The race's finish and score board (docs/biathlon-results.md): the guest's Finish ends it on both pages; the host
+  // stops and parks the tank, the guest gunner's share parked too; both pages open the score board; the host's Race again
+  // starts a new race for both and shuts both boards.
+  const parksBefore = await guest.page.evaluate(() => window.__startScreen.parks);
+  await guest.page.evaluate(() => window.__rangeRun.finish());
+  const board = (p) =>
+    p.page.evaluate(() => ({
+      page: window.__startScreen.page,
+      time: window.__startScreen.text('race-time'),
+      title: window.__startScreen.text('race-title'),
+    }));
+  const finished = await waitFor(
+    'the race over, the tank parked and the score board up on both pages',
+    async () => {
+      const [h, g, t, parks, hb, gb] = await Promise.all([
+        run(host),
+        run(guest),
+        host.page.evaluate(() => window.__drive.state()),
+        guest.page.evaluate(() => window.__startScreen.parks),
+        board(host),
+        board(guest),
+      ]);
+      return h.phase === 'done' &&
+        g.phase === 'done' &&
+        !t.running &&
+        Math.abs(t.speed) < 0.05 &&
+        parks > parksBefore &&
+        hb.page === 'race' &&
+        gb.page === 'race'
+        ? { h, g, hb, gb }
+        : null;
+    },
+    25000,
+  ).catch(() => null);
+  check(
+    `The guest's Finish ends the race on both pages: the host parks the tank (engine off) and the guest its share, and both open the score board with the same time (${label})`,
+    finished !== null && finished.h.assisted && finished.hb.time === finished.gb.time && finished.gb.title === 'Finished (assisted)',
+    finished
+      ? `${finished.hb.time} on both, "${finished.gb.title}"`
+      : JSON.stringify({
+          h: await run(host),
+          g: await run(guest),
+          hb: await board(host),
+          gb: await board(guest),
+          parks: await guest.page.evaluate(() => window.__startScreen.parks),
+        }),
+  );
+  const doneId = (await run(host)).id;
+  await host.page.evaluate(() => window.__startScreen.click('race-again'));
+  const again = await waitFor(
+    'a new race on both pages, both boards shut',
+    async () => {
+      const [h, g, hb, gb] = await Promise.all([run(host), run(guest), board(host), board(guest)]);
+      return h.id > doneId && h.phase === 'running' && g.id === h.id && g.phase === 'running' && hb.page === null && gb.page === null
+        ? { h, g }
+        : null;
+    },
+    15000,
+  ).catch(() => null);
+  check(
+    `The host's Race again on the score board starts a new race on both pages and shuts both boards (${label})`,
+    again !== null,
+    again
+      ? `race ${again.h.id}`
+      : JSON.stringify({ h: await run(host), g: await run(guest), hb: await board(host), gb: await board(guest) }),
   );
 
   await guest.page.evaluate(() => window.__rangeRun.stop());

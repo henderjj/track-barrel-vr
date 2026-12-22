@@ -56,6 +56,10 @@ Nothing new goes over the network: the course's numbers are the same on both pag
 
 Fixed on the way: the crewmate's way-finding on the training area still kept the old course's mud as a no-go patch, where there has been no mud since F5.13 (`src/sim/nav-path.ts` now asks whether the map has the course).
 
+## The driver watching the boards
+
+John (2026-12-22): the driver couldn't see the boards, because the view from the periscope was blocked. Turned to 3 o'clock, the driver's periscope looks across the hull roof, and the assistant driver's periscope head stood about 90 cm to its right with its top over the window: its body and hood filled the middle of the picture, just where the boards are. No one rides in the assistant driver's seat, so that head is now drawn lowered into its rotor, as the driver's is for the convoy position, with only 1 cm of its top over the rotor's collar. The driver's line of sight to the boards passes about 0.7° over it, so the boards stand in the middle of the view and the driver can watch them fall as the gunner shoots. `test/periscope.test.ts` keeps that line clear.
+
 ## Tests
 
 `test/biathlon-map.test.ts` checks the layout (the obstacles in a lap's order, the hill's slopes, the brook's bends and the ford's depth, the woods lane) and fingerprints the ground, track and fixtures as laid out, so a later change that moves them by accident fails there. `test/course.test.ts`, `going.test.ts`, `crew-bot.test.ts`, `biathlon.test.ts`, `course-signs.test.ts` and `navigator.test.ts` were moved onto the new layout; `test/map-hash.test.ts` records which of the training map's hashes F5.18 moved (the course's numbers and the crewmate's routes, and its way-finding grid). XR steps 6q (part six), 6r (part one) and 6x (part four) and the net test's course and race checks use the new start and boxes.
@@ -72,3 +76,4 @@ After the deploy (Ctrl+Shift+R to clear the cache), solo, with the crewmate's pa
 6. **Practice → Biathlon → Line 1.** You sit in the gunner's seat, halted in box 1. Turn the turret right to 3 o'clock: the three boards stand down a flat lane with nothing behind or in front of them. Shoot them. Say whether turning a quarter turn to shoot feels better or worse than 1 o'clock did.
 7. **Biathlon race → Start** with the crewmate. Race it through: two halts, any penalty loops (the sign points left into the loop now), and the finish. Say your time and medal (gold 17:00, silver 18:00, bronze 20:15).
 8. Read the frame time (X on the left controller) on the hill's crest looking back over the stadium, and in the woods lane.
+9. **Biathlon race → Start** again, with you in the driver's seat and the crewmate gunning. At the first halt turn your periscope a quarter turn right (3 o'clock): the three boards stand in the middle of the view, over the assistant driver's periscope head, now lowered into the roof. Watch them as the crewmate shoots. Say whether you can tell a hit from a miss at 400 m.

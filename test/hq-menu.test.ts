@@ -95,6 +95,11 @@ describe('HQ menu', () => {
       for (let c = 0; c < MAX_HQ_CHOICES; c++) wanted.push(`hq-row-${r}-${c}`);
     }
     for (const lesson of LESSONS) wanted.push(`hq-lesson-${lesson.id}`);
+    // The race's score board (docs/biathlon-results.md).
+    wanted.push('hq-race-page', 'race-title', 'race-time', 'race-place', 'race-sum', 'race-shooting', 'race-penalties', 'race-medals');
+    wanted.push('race-best-none', 'race-again', 'race-hq', 'race-back');
+    for (let i = 0; i < 3; i++) wanted.push(`race-lap-${i}`);
+    for (let i = 0; i < 5; i++) wanted.push(`race-best-${i}`);
     for (const at of ['start', 'hq-brief']) {
       for (const seat of ['driver', 'gunner']) wanted.push(`${at}-seat-${seat}`, `${at}-seat-${seat}-role`, `${at}-seat-${seat}-who`);
     }
@@ -181,6 +186,8 @@ describe('HQ menu', () => {
     expect(hqBack('training', null)).toBe('home');
     expect(hqTitle('list', 'range', null)).toBe('RANGE & BIATHLON');
     expect(hqTitle('brief', null, gameById('hill'))).toBe('HOLD THE HILL');
+    expect(hqBack('race', null)).toBeNull();
+    expect(hqTitle('race', null, null)).toBe('BIATHLON');
   });
 
   it('says who takes the other seat', () => {

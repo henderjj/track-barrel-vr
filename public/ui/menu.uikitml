@@ -866,6 +866,7 @@
               <Button id="menu-race-stop" class="choice" size="sm" variant="secondary">Stop</Button>
               <Button id="menu-race-ready-0" class="choice" size="sm" variant="secondary">Ready line 1</Button>
               <Button id="menu-race-ready-1" class="choice" size="sm" variant="secondary">Ready line 2</Button>
+              <Button id="menu-race-finish" class="choice" size="sm" variant="secondary">Finish</Button>
             </div>
           </div>
           <div class="setting">

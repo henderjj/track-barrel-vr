@@ -9,7 +9,7 @@ import { HEAD_SIZE } from '../sim/periscope.js';
  * roof, the head's body with its dark window looking along -Z, and a hood
  * over the window (a brow forward from the top, a cheek either side), all
  * painted the hull's colour. The driver's and the gunner's (periscope.scene-asset.ts)
- * and the assistant driver's fixed one (exterior.scene-asset.ts) share it, so all three match.
+ * share it, and the assistant driver's, lowered into its rotor (exterior.scene-asset.ts), uses its rotor and body.
  */
 
 /** The tank's paint outside, and its darker shade (cabin.scene-asset.ts's PAINT and PAINT_DARK). */
@@ -68,6 +68,34 @@ export function periscopeHeadParts(
       position: [side * (width / 2 + HEAD_HOOD.cheek / 2), (cheekTop + cheekBottom) / 2, front - HEAD_HOOD.ahead / 2 + 0.003],
     });
   }
+  return parts.map((p) => ({
+    ...p,
+    position: [(p.position?.[0] ?? 0) + at[0], (p.position?.[1] ?? 0) + at[1], (p.position?.[2] ?? 0) + at[2]],
+  }));
+}
+
+/**
+ * A head lowered into its rotor, as the assistant driver's is (no one rides
+ * there): the rotor's collar on the roof as on a standing head, with the
+ * head's top showing `STOWED_TOP` m over it. Low enough that the driver's
+ * periscope, turned to the right, looks over it (John, 2026-12-22: standing,
+ * it hid the biathlon's boards at 3 o'clock). `bottom` as for
+ * periscopeHeadParts, each part offset by `at`.
+ */
+export const STOWED_TOP = 0.01;
+export function stowedHeadParts(bottom: number, at: readonly [number, number, number] = [0, 0, 0]): Part[] {
+  const { width, depth } = HEAD_SIZE;
+  const roofTop = bottom + 0.01;
+  const rotorTop = roofTop + HEAD_ROTOR.height;
+  const parts: Part[] = [
+    {
+      geometry: new CylinderGeometry(HEAD_ROTOR.radius, HEAD_ROTOR.radius + 0.006, rotorTop - bottom + 0.009, 16, 1),
+      color: PAINT_DARK,
+      position: [0, (bottom - 0.009 + rotorTop) / 2, 0],
+    },
+    // The head's top in the collar, its foot inside it.
+    { geometry: new BoxGeometry(width, STOWED_TOP + 0.01, depth), color: PAINT, position: [0, rotorTop + (STOWED_TOP - 0.01) / 2, 0] },
+  ];
   return parts.map((p) => ({
     ...p,
     position: [(p.position?.[0] ?? 0) + at[0], (p.position?.[1] ?? 0) + at[1], (p.position?.[2] ?? 0) + at[2]],
