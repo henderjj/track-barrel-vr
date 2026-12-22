@@ -27,9 +27,10 @@ import { interiorFinish } from './finish.js';
 
 /**
  * Loading and firing's models (F1.10, docs/loading-firing.md): the ready
- * rack on the turret's right wall, the casing bin under the breech and the
- * loading board's backing (all merged into the turret's mesh by
- * src/scene-assets/cabin.scene-asset.ts), and the parts that move: the
+ * rack on the turret's right wall and the casing bin under the breech (both
+ * merged into the turret's mesh by src/scene-assets/cabin.scene-asset.ts),
+ * the loading board's backing (its own mesh, shown only while a test needs
+ * the board), and the parts that move: the
  * shells, the breech block and lever (on the gun's recoiling part), the
  * casings, the muzzle flash, the shell's tracer and the bursts where it
  * lands. Low-poly and vertex-coloured; sizes come from src/sim/loading.ts.
@@ -137,7 +138,7 @@ export function binParts(): Part[] {
 }
 
 /** The loading board's backing and its bracket to the wall, turret space (the board's face is a canvas, LoadingSystem's). */
-export function boardParts(): Part[] {
+function boardParts(): Part[] {
   const { x, y, z, width, height, yaw } = BOARD;
   const depth = 0.02;
   // The backing stands behind the face (its -Z side), 8 mm back so the face never meets it.
@@ -172,6 +173,18 @@ export function breechFittings(halfWidth: number): Part[] {
 const material = litInside(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }), {
   finish: true,
 });
+
+/**
+ * The loading board's backing and bracket, in turret space at the turret's
+ * origin (LoadingSystem hangs the board's face on it). Its own mesh, not
+ * the turret's, so the board and its backing go together when no test that
+ * shows the loading's times is on.
+ */
+export function createBoardBacking(): Mesh {
+  const mesh = new Mesh(mergeParts(boardParts()), material);
+  mesh.name = 'Loading Board Backing';
+  return mesh;
+}
 
 /** Each round's shell geometry, built once (F3.1): LoadingSystem swaps a shell's geometry when its slot's round changes. */
 const shellGeometries = new Map<AmmoKind, BufferGeometry>();

@@ -13,6 +13,7 @@ import {
   boardCoverSpot,
   createBoardCover,
   createBoardFlag,
+  createClockBacking,
   createCourseBoard,
   createHitFlag,
   FLAG_COLORS,
@@ -75,7 +76,7 @@ import { placeTank, resetTank, tankState } from './drive-system.js';
 import { decidedListeners } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
-import { limitRounds, loadedRound, loadForPractice, loadingRounds, resetLoading } from './loading-system.js';
+import { limitRounds, loadedRound, loadForPractice, loadingRounds, resetLoading, showLoadingBoardForRun } from './loading-system.js';
 import { netLink } from './net-system.js';
 import { seating } from './seating.js';
 import { settings } from '../settings.js';
@@ -225,6 +226,8 @@ function ownsGun(): boolean {
 interface RunClock {
   ctx: CanvasRenderingContext2D;
   texture: CanvasTexture;
+  /** The clock's backing, with its face on it: shown only while a run is on. */
+  backing: Mesh;
 }
 
 interface RangeRunDebug {
@@ -235,6 +238,8 @@ interface RangeRunDebug {
   ready(i: number): void;
   /** What the two run clocks say. */
   clock(): string[];
+  /** Whether each run clock (driver's, gunner's) shows: only while a run is on. */
+  clocksShown(): boolean[];
   /** Which hit flags are up. */
   flags(): boolean[];
   /** Start a biathlon race (F5.3b). */
@@ -381,8 +386,8 @@ export class RangeRunSystem extends createSystem({}) {
     this.showBoards();
     this.followBoards();
     const turret = this.world.getSceneEntity('turret') ?? null;
-    this.clocks.push(this.createClock(RUN_CLOCKS.driver, null, 'Run Clock Driver'));
-    this.clocks.push(this.createClock(RUN_CLOCKS.gunner, turret, 'Run Clock Gunner'));
+    this.clocks.push(this.createClock('driver', null, 'Run Clock Driver'));
+    this.clocks.push(this.createClock('gunner', turret, 'Run Clock Gunner'));
     this.sign = new FloatingSign('Run Sign', 0.8, [512, 140], 1.1, 0.05);
     this.world.createTransformEntity(this.sign.mesh);
 
@@ -426,6 +431,7 @@ export class RangeRunSystem extends createSystem({}) {
       stop: () => stopRun(),
       ready: (i) => readyToFire(i),
       clock: () => [...self.clockText],
+      clocksShown: () => self.clocks.map((c) => c.backing.visible),
       flags: () => self.flags.map((f) => f.visible),
       flagAt: (i) => (self.flags[i]?.visible ? self.flags[i].position.toArray() : null),
       race: () => startRace(),
@@ -602,6 +608,7 @@ export class RangeRunSystem extends createSystem({}) {
     this.drawBoards();
     this.drawCovers();
     this.drawBoardFlags();
+    this.showClocks();
     this.drawClocks();
     this.drawSign(delta);
   }
@@ -769,7 +776,9 @@ export class RangeRunSystem extends createSystem({}) {
     }
   }
 
-  private createClock(place: RunClockPlace, parent: Entity | null, name: string): RunClock {
+  /** A seat's run clock on its backing, hidden until a run starts (John, 21 December 2026: no test panels in ordinary play). */
+  private createClock(seat: 'driver' | 'gunner', parent: Entity | null, name: string): RunClock {
+    const place: RunClockPlace = RUN_CLOCKS[seat];
     const canvas = document.createElement('canvas');
     canvas.width = 256;
     canvas.height = 128;
@@ -780,9 +789,20 @@ export class RangeRunSystem extends createSystem({}) {
     mesh.name = name;
     mesh.position.set(place.x, place.y, place.z);
     mesh.rotation.y = place.yaw;
-    if (parent) this.world.createTransformEntity(mesh, { parent });
-    else this.world.createTransformEntity(mesh);
-    return { ctx, texture };
+    // The backing stands at its space's origin (its parts are in hull or turret space), so the face keeps its place on it.
+    const backing = createClockBacking(seat);
+    backing.add(mesh);
+    backing.visible = false;
+    if (parent) this.world.createTransformEntity(backing, { parent });
+    else this.world.createTransformEntity(backing);
+    return { ctx, texture, backing };
+  }
+
+  /** The clocks, and the loading board, show only while a run (a range run, a race or a line's practice) is on. */
+  private showClocks(): void {
+    const on = this.run.s.phase !== 'idle';
+    showLoadingBoardForRun(on);
+    for (const clock of this.clocks) if (clock.backing.visible !== on) clock.backing.visible = on;
   }
 
   /** Both clocks show the same; drawn only when what they say changes (ten times a second while the clock runs). */

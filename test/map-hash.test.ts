@@ -82,8 +82,7 @@ const of = (v: unknown) => hash(text(v));
  * COMMANDER, PATHS, SURFACES and DRAWN. The course itself is proven
  * unchanged on its new map by test/biathlon-map.test.ts. Then F5.14
  * (docs/hill-map.md) took the hold hill's ridge and its four attackers
- * off it onto the hill ridge (the obstacles taken out for the hill stay
- * out until F5.17, so OBSTACLES and NEAREST hold): HEIGHTS, BETWEEN,
+ * off it onto the hill ridge: HEIGHTS, BETWEEN,
  * TARGETS, ENEMIES, LINES, FIELD_MAP, COMMANDER (the map course's hill
  * place, the hill's report points; again when the hill's layout moved
  * south, John's second look), PATHS and DRAWN moved again. COMMANDER
@@ -97,7 +96,14 @@ const of = (v: unknown) => hash(text(v));
  * DRAWN moved again when Two Farms' fences came in (docs/two-farms-map.md,
  * "The way to the bridge"): walls and houses no longer draw their bottom
  * faces, which are in the ground, to keep that map in its triangle budget.
- * F5.18 (docs/biathlon-ground.md) laid the course out afresh on its own
+ * And F5.17 (docs/training-area.md) tidied the training area: the random
+ * obstacles kept off the old course field, firing lanes and hold hill came
+ * back and the ambush's old wall went (OBSTACLES, NEAREST, LINES, PATHS,
+ * DRAWN), the map course's place by that wall moved to the house near the
+ * start (COMMANDER), and the escort's old Convoy RP pencil left the field
+ * map (FIELD_MAP). The ground's heights, the targets, the enemies' first
+ * places, the range, the crewmate's route and the surfaces are unchanged.
+ * Then F5.18 (docs/biathlon-ground.md) laid the course out afresh on its own
  * ground: COURSE (boxes, boards, start, obstacle spots) and CREWMATE (the
  * course and race routes) moved on purpose, and PATHS moved when the
  * crewmate's way-finding stopped keeping the old course's mud as a no-go
@@ -106,19 +112,19 @@ const of = (v: unknown) => hash(text(v));
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
   BETWEEN: '8e47b92c0cf02',
-  OBSTACLES: '19c2e9c5568ad7',
-  NEAREST: 'e23d3b430d964',
+  OBSTACLES: '1160f1d429e75',
+  NEAREST: '1d053751747001',
   TARGETS: '471bd38a430d5',
   RANGE: '19db6e599a543f',
   COURSE: '55e3529ce6db6',
   ENEMIES: '18604798039c30',
-  LINES: '5bf1e910a12e5',
-  FIELD_MAP: '1c31a35b7882c6',
-  COMMANDER: '1df122f50d377e',
+  LINES: '1b1a9ccb5aac51',
+  FIELD_MAP: 'dc8c403b5a6d1',
+  COMMANDER: 'e61f475d1235e',
   CREWMATE: '4ba4f407782be',
-  PATHS: '130f840e8f2fc3',
+  PATHS: '1a8b514ba9fd04',
   SURFACES: '737424e138cec',
-  DRAWN: 'fdb4456b1f776',
+  DRAWN: '620c4f833d727',
 };
 
 function check(part: string, now: string): void {
