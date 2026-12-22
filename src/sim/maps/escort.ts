@@ -25,7 +25,8 @@ import { naturalWood, outsideWoods, type WoodWobble, woodStrips } from '../map-w
 import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
 import { RoadPath, rightOf, type RoadPoint } from '../road-path.js';
-import { SUMMER_DAY } from './looks.js';
+import { MORNING_MIST } from './looks.js';
+import { type ClearZone, lineDistance, type MapScenery, NORMANDY, orchard, type P, patchwork, stand, type TreeStyle } from '../scenery.js';
 import {
   block,
   edgeLine,
@@ -451,8 +452,13 @@ function routeOffset(r: EnemyTankRoute, x: number, z: number): number {
 
 /** Whether a random obstacle may stay: clear of the road, the places, the river, the woods and the enemy. */
 function keeps(o: Obstacle): boolean {
-  if (offRoad(o.x, o.z) <= o.r + ROAD_CLEAR) return false;
-  if (Math.hypot(o.x - VILLAGE.x, o.z - VILLAGE.z) <= VILLAGE.radius + VILLAGE.blend + o.r) return false;
+  return keepsWith(o, ROAD_CLEAR, false);
+}
+
+/** keeps, `roadClear` m off the road's middle, and in the village (but not the farm) if `village`. */
+function keepsWith(o: Obstacle, roadClear: number, village: boolean): boolean {
+  if (offRoad(o.x, o.z) <= o.r + roadClear) return false;
+  if (!village && Math.hypot(o.x - VILLAGE.x, o.z - VILLAGE.z) <= VILLAGE.radius + VILLAGE.blend + o.r) return false;
   if (Math.hypot(o.x - FARM.x, o.z - FARM.z) <= FARM.radius + o.r) return false;
   if (riverOffset(o.x, o.z) <= RIVER.half + 6 + o.r) return false;
   if (outsideWoods(ESCORT_WOODS, o.x, o.z) <= o.r + 4) return false;
@@ -474,6 +480,109 @@ const FIRST: readonly Obstacle[] = (() => {
   return out;
 })();
 
+/** A point `off` m to the road's right (left if negative), `s` m along it from its start. */
+function besideRoadAt(s: number, off: number): P {
+  const out: [number, number] = [0, 0];
+  return rightOf(CONVOY_ROAD.at(s), off, out);
+}
+
+/** Trees of `style` along the road's verges, every `step` m from s0 to s1, `off` m to its right (left if negative). */
+function avenue(style: TreeStyle, s0: number, s1: number, off: number, step: number): { style: TreeStyle; points: P[] } {
+  const points: P[] = [];
+  for (let at = s0; at <= s1; at += step) points.push(besideRoadAt(at, off));
+  return { style, points };
+}
+
+/**
+ * The convoy road's scenery (F6.6, docs/scenery.md): Normandy on a misty
+ * summer morning. Small hedged fields (the bocage) over the whole map;
+ * the village's church, its tower and spire a landmark from all round,
+ * behind the houses on the road's left, with orchards at either end of
+ * the village; poplars along the road between the village and the river
+ * and on to the farm; willows on the river's banks. Nothing solid of it
+ * stands between a gun and the road it watches (lines from each gun to the
+ * road within 750 m are kept clear), so the guns see the convoy as they
+ * always did.
+ */
+const ESCORT_SCENERY: MapScenery = (() => {
+  const inside = HALF - ESCORT_EDGE.barrier - 20;
+  const fields = patchwork(
+    { west: -inside, east: inside, north: -inside, south: inside },
+    125,
+    0.3,
+    [
+      ['pasture', 5],
+      ['wheat', 2],
+      ['hay', 2],
+      ['barley', 1],
+      ['beet', 1],
+    ],
+    0.35,
+    71,
+    () => false,
+    32,
+  );
+  // Each gun's lines of fire to the road within 750 m: nothing that hides stands in them (but the village's houses already hide its street from gun A).
+  const clear: ClearZone[] = [];
+  for (const g of ESCORT_GUNS) {
+    for (let at = 0; at < CONVOY_ROAD.length; at += 30) {
+      const p = CONVOY_ROAD.at(at);
+      if (Math.hypot(p.x - g.x, p.z - g.z) >= 750) continue;
+      const line: [P, P] = [
+        [g.x, g.z],
+        [p.x, p.z],
+      ];
+      const throughVillage =
+        Math.hypot(g.x - VILLAGE.x, g.z - VILLAGE.z) > VILLAGE.radius && lineDistance(line, VILLAGE.x, VILLAGE.z) < VILLAGE.radius * 0.6;
+      if (!throughVillage) clear.push({ kind: 'line', points: line, half: 8, sight: true });
+    }
+  }
+  const bridgeS = CONVOY_ROAD.nearest(ESCORT_BRIDGE.x, ESCORT_BRIDGE.z);
+  /** The corner the road turns north at, onto the bridge's straight. */
+  const cornerS = CONVOY_ROAD.nearest(ROAD_POINTS[3][0], ROAD_POINTS[3][1]);
+  const church = besideRoadAt(VILLAGE_S - 6, -50);
+  const heading = CONVOY_ROAD.at(VILLAGE_S).heading;
+  const willows = [-260, -130, 40, 180, 300, 460].map((x, k): P => [x, riverZ(x) + (k % 2 === 0 ? 40 : -40)]);
+  return {
+    palette: NORMANDY,
+    fields: fields.fields,
+    hedges: fields.hedges,
+    trees: [
+      // Not round the corner before the bridge, where a tank may cut straight across onto the bridge's way.
+      avenue('poplar', VILLAGE_S + 110, cornerS - 90, 11, 14),
+      avenue('poplar', VILLAGE_S + 110, cornerS - 90, -11, 14),
+      avenue('poplar', cornerS + 60, bridgeS - 70, 11, 14),
+      avenue('poplar', cornerS + 60, bridgeS - 70, -11, 14),
+      avenue('poplar', bridgeS + 80, FARM_S - 110, 11, 15),
+      orchard('apple', ...besideRoadAt(VILLAGE_S - 150, 62), 6, 5, 8, heading, 72),
+      orchard('apple', ...besideRoadAt(VILLAGE_S + 130, -60), 5, 5, 8, heading, 73),
+      orchard('apple', ...besideRoadAt(FARM_S + 10, 75), 5, 4, 8, heading, 74),
+      ...willows.map((w, k) => stand('willow', w[0], w[1], 14, 3, 9, 75 + k)),
+      stand('oak', -700, -100, 120, 5, 40, 81),
+      stand('oak', 700, -350, 120, 5, 40, 82),
+      stand('oak', -150, 700, 140, 5, 40, 83),
+    ],
+    buildings: [
+      { style: 'church', x: church[0], z: church[1], yaw: heading },
+      { style: 'barn', ...xz(besideRoadAt(VILLAGE_S - 60, -90)), yaw: heading + Math.PI / 2 },
+      { style: 'cottage', ...xz(besideRoadAt(VILLAGE_S + 60, -60)), yaw: heading },
+      { style: 'cottage', ...xz(besideRoadAt(VILLAGE_S - 20, 90)), yaw: heading + 0.1 },
+    ],
+    clear,
+    // As a random obstacle, but trees may stand on the road's verges and buildings and trees in the village.
+    // Nothing that hides within 70 m of the river's middle, so its banks stay open to see across.
+    stands: (o) =>
+      Math.max(Math.abs(o.x), Math.abs(o.z)) + o.r < HALF - ESCORT_EDGE.barrier - WOODS_CLEAR &&
+      keepsWith(o, o.kind === 'tree' ? ROAD_HALF + 6 : ROAD_CLEAR, o.kind !== 'hedge') &&
+      (o.kind === 'tree' || riverOffset(o.x, o.z) > 70 + o.r),
+  };
+})();
+
+/** A point as {x, z}. */
+function xz(p: P): { x: number; z: number } {
+  return { x: p[0], z: p[1] };
+}
+
 export const ESCORT_MAP: MapDef = {
   id: 'escort',
   name: 'Convoy road',
@@ -481,7 +590,7 @@ export const ESCORT_MAP: MapDef = {
   repeats: false,
   edge: ESCORT_EDGE,
   start: { x: startPoint.x, z: startPoint.z, heading: startPoint.heading },
-  look: SUMMER_DAY,
+  look: MORNING_MIST,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -525,5 +634,6 @@ export const ESCORT_MAP: MapDef = {
     gridOrigin: { x: -900, z: 900 },
     navPlaces: NAV_PLACES,
   },
+  scenery: ESCORT_SCENERY,
   crewRoute: CREW_ROUTE,
 };

@@ -30,8 +30,9 @@ import { naturalWood, outsideWoods, type WoodCut, type WoodWobble, woodStrips } 
 import type { NavPlace } from '../nav-course.js';
 import { rng } from '../random.js';
 import { RoadPath } from '../road-path.js';
-import { turnLine, turnObstacle, turnPosition, turnRidge, turnWood } from './half-turn.js';
-import { SUMMER_DAY } from './looks.js';
+import { turnLine, turnObstacle, turnPoint, turnPosition, turnRidge, turnWood } from './half-turn.js';
+import { FARM_SUMMER } from './looks.js';
+import { type MapScenery, NORMANDY, orchard, patchwork, type SceneryTrees, stand } from '../scenery.js';
 import { besideRoad, cottage, railFence, stoneWall } from './walls.js';
 import { crestOf, pastEdgeLine, windingEdgeLine } from './map-areas.js';
 import {
@@ -843,6 +844,53 @@ const CREW_ROUTE: readonly RouteLeg[] = [
   { x: 0, z: 710, kmh: 15, halt: 5 },
 ];
 
+/**
+ * Two Farms' scenery (F6.6, docs/scenery.md): summer farmland, the same
+ * turned half round for the other team, as everything on the map is. A
+ * patchwork of wheat, barley, hay and pasture (driven over), a few hedges
+ * with oaks in them, an orchard either side of each farm and a few lone
+ * oaks. Every solid piece stands only where a random rock may (clearSpot:
+ * off the roads and tracks, the fighting positions, the guns, the farms,
+ * the village and the river) and off the AI's ways, in either half.
+ */
+const TWO_FARMS_SCENERY: MapScenery = (() => {
+  const inside = HALF - TWO_FARMS_EDGE.barrier - 20;
+  const south = patchwork(
+    { west: -inside, east: inside, north: 0, south: inside },
+    140,
+    0.35,
+    [
+      ['pasture', 4],
+      ['wheat', 3],
+      ['hay', 2],
+      ['barley', 2],
+      ['plough', 1],
+    ],
+    0.15,
+    91,
+    (x, z) => Math.hypot(x - FARM.x, z - FARM.z) < FARM.radius + FARM.blend || Math.hypot(x - VILLAGE.x, z - VILLAGE.z) < VILLAGE.radius,
+    40,
+  );
+  const southTrees: SceneryTrees[] = [
+    orchard('apple', -150, 520, 5, 6, 8, 0, 92),
+    orchard('apple', 150, 610, 5, 5, 8, 0, 93),
+    stand('oak', -400, 230, 90, 4, 30, 94),
+    stand('oak', 300, 700, 80, 3, 30, 95),
+    stand('oak', -620, 560, 80, 3, 30, 96),
+  ];
+  return {
+    palette: NORMANDY,
+    fields: [...south.fields, ...south.fields.map((f) => ({ crop: f.crop, outline: turnLine(f.outline) }))],
+    hedges: [...south.hedges, ...south.hedges.map((h) => ({ ...h, points: turnLine(h.points) }))],
+    trees: [...southTrees, ...southTrees.map((t) => ({ style: t.style, points: t.points.map(turnPoint) }))],
+    buildings: [],
+    clear: [],
+    halfTurn: true,
+    // Where a random rock may stand in the south half, or its turn in the north.
+    stands: (o) => clearSpot(o.z >= 0 ? o : turnObstacle(o)),
+  };
+})();
+
 export const TWO_FARMS: MapDef = {
   id: 'two-farms',
   name: 'Two Farms',
@@ -851,7 +899,7 @@ export const TWO_FARMS: MapDef = {
   repeats: false,
   edge: TWO_FARMS_EDGE,
   start: TWO_FARMS_TEAMS[0].start,
-  look: SUMMER_DAY,
+  look: FARM_SUMMER,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -898,5 +946,6 @@ export const TWO_FARMS: MapDef = {
   teams: TWO_FARMS_TEAMS,
   positions: TWO_FARMS_POSITIONS,
   roadGraph: TWO_FARMS_GRAPH,
+  scenery: TWO_FARMS_SCENERY,
   crewRoute: CREW_ROUTE,
 };

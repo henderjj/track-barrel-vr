@@ -27,6 +27,7 @@ import { outsideFlat, outsideRidge, reliefHeight, rimRise, smooth, wrapBy } from
 import type { FlatArea, MapDef, Obstacle, Relief, Wave } from './maps/map-def.js';
 import { block, rock } from './maps/map-def.js';
 import { rng } from './random.js';
+import { sceneryLayout, type SceneryLayout } from './scenery.js';
 
 export type { Obstacle, ObstacleKind } from './maps/map-def.js';
 
@@ -185,11 +186,16 @@ function placeObstacles(map: MapDef): Obstacle[] {
   place(rules.rocks, () => rock(spot(), spot(), 0.8 + random() * 1.4));
   place(rules.walls, () => block('wall', spot(), spot(), 4 + random() * 8, 0.35, random() * Math.PI, 1.0 + random() * 0.6));
   place(rules.houses, () => block('house', spot(), spot(), 2.5 + random() * 2, 3 + random() * 2.5, random() * Math.PI, 2.6 + random() * 1));
-  return [...list.filter(rules.keep), ...rules.fixed];
+  const own = [...list.filter(rules.keep), ...rules.fixed];
+  // Its scenery's hedges, trees and buildings (F6.6) last, so every obstacle above stands where it did before.
+  SCENERY = sceneryLayout(map, own);
+  return [...own, ...SCENERY.obstacles];
 }
 
 /** The active map's obstacles: see placeObstacles. Lookups near a point go through src/sim/obstacle-grid.ts. */
 export let OBSTACLES: readonly Obstacle[] = [];
+/** Where the active map's scenery stands (F6.6, src/sim/scenery.ts): its obstacles (the last of OBSTACLES) and what the model draws. */
+export let SCENERY: SceneryLayout = { obstacles: [], hedges: [], trees: [], buildings: [] };
 
 /** Build the ground from `map`. */
 function build(map: MapDef): void {

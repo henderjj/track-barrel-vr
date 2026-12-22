@@ -214,6 +214,10 @@ export type MapFeature =
   | { kind: 'wall'; x: number; z: number; hx: number; hz: number; yaw: number }
   /** A post-and-rail fence: a thin line, as a field map draws a fence. */
   | { kind: 'fence'; x: number; z: number; hx: number; yaw: number }
+  /** A hedgerow (F6.6): a line of little tufts, as a field map draws one. */
+  | { kind: 'hedge'; x: number; z: number; hx: number; yaw: number }
+  /** An orchard's or a row's tree, or a lone tree (F6.6): a small ring. */
+  | { kind: 'tree'; x: number; z: number }
   /** A wood (F5.16). */
   | { kind: 'wood'; outline: [number, number][] }
   | { kind: 'mud'; west: number; east: number; north: number; south: number }
@@ -314,12 +318,16 @@ export function mapFeatures(): MapFeature[] {
     for (const bx of BOX_X) out.push({ kind: 'box', x: bx, z: COURSE.south, width: FIRING_BOX.length, length: FIRING_BOX.width });
   }
 
-  // Houses, walls and fences, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
+  // Houses, walls, fences, hedges and trees, every copy on the map; rocks are left off, as a field map leaves boulders, and so is the line the woods stop the tank on.
   for (const o of OBSTACLES) {
     if (o.kind === 'rock' || o.kind === 'edge' || o.kind === 'wood') continue;
     for (const [x, z] of copiesOnMap(o.x, o.z)) {
-      if (o.kind === 'fence') {
-        out.push({ kind: 'fence', x, z, hx: o.hx, yaw: o.yaw });
+      if (o.kind === 'fence' || o.kind === 'hedge') {
+        out.push({ kind: o.kind, x, z, hx: o.hx, yaw: o.yaw });
+        continue;
+      }
+      if (o.kind === 'tree') {
+        out.push({ kind: 'tree', x, z });
         continue;
       }
       out.push({ kind: o.kind === 'house' ? 'building' : 'wall', x, z, hx: o.hx, hz: Math.max(o.hz, 0.8), yaw: o.yaw });

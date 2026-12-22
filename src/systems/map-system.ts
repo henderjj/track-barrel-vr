@@ -28,7 +28,7 @@ import {
   readMapEvent,
   readMapReady,
 } from '../sim/map-switch.js';
-import { OBSTACLES } from '../sim/terrain.js';
+import { OBSTACLES, SCENERY } from '../sim/terrain.js';
 import { crewControls } from '../net/crew-controls.js';
 import { stopScenario, shownScenario } from './combat-system.js';
 import { repairTank } from './damage-system.js';
@@ -92,6 +92,9 @@ interface MapDebug {
     repeats: boolean;
     fixtures: string[];
     obstacles: number;
+    /** Its scenery (F6.6, docs/scenery.md): hedge runs, trees and buildings standing, and the fog colour of its look now (0xrrggbb). */
+    scenery: { hedges: number; trees: number; buildings: number };
+    fog: number;
     maps: string[];
     /** The switch: its phase, the fade (the whole view, cabin and all, is this dark), the generation and the map it is going to. */
     phase: string;
@@ -224,6 +227,8 @@ export class MapSystem extends createSystem({}) {
           repeats: map.repeats,
           fixtures: [...map.fixtures],
           obstacles: OBSTACLES.length,
+          scenery: { hedges: SCENERY.hedges.length, trees: SCENERY.trees.length, buildings: SCENERY.buildings.length },
+          fog: lookNow(map).fog.color,
           maps: MAPS.map((m) => m.id),
           phase: self.sw.phase,
           fade: self.sw.fade,

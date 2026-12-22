@@ -7492,7 +7492,9 @@ async function theSkirmish() {
  * 6zl. Two Farms (F5.21, docs/two-farms-map.md): Practice → Map → Farms
  *      builds the capture the flag map, the tank on the south team's start
  *      line in the wood behind its farm, facing north; parked in the east
- *      ford, its tracks are in the water.
+ *      ford, its tracks are in the water. It has its own scenery and sky
+ *      (F6.6, docs/scenery.md): hedges, orchards and oaks, and its summer
+ *      haze, not the training area's.
  */
 async function theTwoFarms() {
   const map = () => evalInApp('window.__map.state()');
@@ -7519,6 +7521,11 @@ async function theTwoFarms() {
       Math.hypot(tank.x, tank.z - 730) < 1 &&
       Math.abs(tank.heading) < 0.01,
     `${there.id} (${there.size} m), ${Math.round(there.triangles)} triangles, switch ${there.gen}; tank at (${tank.x.toFixed(0)}, ${tank.z.toFixed(0)}) heading ${tank.heading.toFixed(2)}`,
+  );
+  check(
+    "Two Farms has its own scenery and sky (F6.6): hedges, trees, and its fog colour not the training area's",
+    there.scenery.hedges > 0 && there.scenery.trees > 0 && there.fog !== before.fog,
+    `${there.scenery.hedges} hedge runs, ${there.scenery.trees} trees, ${there.scenery.buildings} buildings; fog #${there.fog.toString(16)} (was #${before.fog.toString(16)})`,
   );
   await sleep(600);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-map-two-farms.png'], {});

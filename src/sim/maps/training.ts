@@ -24,6 +24,7 @@ import type { NavPlace } from '../nav-course.js';
 import type { RangeTarget } from '../range.js';
 import { SUMMER_DAY } from './looks.js';
 import { block, type MapDef, type Obstacle, rock } from './map-def.js';
+import { type ClearZone, DOWNLAND, type MapScenery, orchard, patchwork, stand } from '../scenery.js';
 
 /** The ground repeats every TRAINING_TILE metres in x and z. */
 export const TRAINING_TILE = 800;
@@ -196,6 +197,71 @@ const CREW_ROUTE: readonly RouteLeg[] = [
   { x: 0, z: -20, kmh: 30, halt: 5 },
 ];
 
+/**
+ * The training area's scenery (F6.6, docs/scenery.md): English chalk
+ * downland in high summer, as a tank range on the plain would be. Open
+ * grass and a patchwork of hay, barley and wheat (driven over), the range
+ * road and the cross road through grass; hedges, a farm with its orchard
+ * and clumps of oak only in a band south of the cross road, behind the
+ * start, whose copy a tile north (the ground repeats) stands beyond the
+ * Battle's ground, so nothing new stands where its guns and tanks fight;
+ * and none in the line from any gun's place to where it first sees the
+ * lane, for good measure.
+ */
+const TRAINING_SCENERY: MapScenery = (() => {
+  const half = T / 2;
+  const fields = patchwork(
+    { west: -half, east: half, north: -half, south: half },
+    150,
+    0.35,
+    [
+      ['pasture', 6],
+      ['hay', 3],
+      ['barley', 2],
+      ['wheat', 1],
+      ['plough', 1],
+    ],
+    0.3,
+    17,
+    (x, z) => Math.abs(x) < 48 || Math.abs(z) < 48,
+    50,
+  );
+  const clear: ClearZone[] = [];
+  for (const g of ENEMY_GUNS) {
+    for (const p of [g, ...(g.alts ?? [])]) {
+      for (const dz of [0, T])
+        clear.push({
+          kind: 'line',
+          points: [
+            [p.x, p.z + dz],
+            [0, p.meetZ + dz],
+          ],
+          half: 20,
+        });
+    }
+  }
+  return {
+    palette: DOWNLAND,
+    fields: fields.fields,
+    hedges: fields.hedges.filter((h) => h.points.every(([, z]) => z > 70 && z < 190)),
+    trees: [
+      orchard('apple', 196, 140, 5, 4, 8, 0.2, 21),
+      stand('oak', -250, 130, 45, 9, 11, 22),
+      stand('oak', 330, 110, 30, 5, 11, 23),
+      stand('oak', -120, 160, 25, 4, 11, 24),
+      stand('oak', 90, 150, 40, 3, 25, 25),
+    ],
+    buildings: [
+      { style: 'barn', x: 252, z: 112, yaw: 0.2 },
+      { style: 'cottage', x: 276, z: 156, yaw: 1.75 },
+    ],
+    clear,
+    // Solid scenery only in a band south of the cross road, behind the start: its copy a tile north stands past the Battle's ground.
+    // And none within 150 m of the start, which stays as it was.
+    stands: (o) => o.z > 60 && o.z < 200 && Math.abs(o.x) > LANE_HALF + 4 + o.r && Math.hypot(o.x, o.z) > 150 + o.r,
+  };
+})();
+
 export const TRAINING: MapDef = {
   id: 'training',
   name: 'Training area',
@@ -236,5 +302,6 @@ export const TRAINING: MapDef = {
     gridOrigin: { x: -400, z: 200 },
     navPlaces: NAV_PLACES,
   },
+  scenery: TRAINING_SCENERY,
   crewRoute: CREW_ROUTE,
 };

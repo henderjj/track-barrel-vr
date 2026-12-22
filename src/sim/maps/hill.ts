@@ -20,7 +20,8 @@
 import type { RouteLeg } from '../crew-bot.js';
 import type { EnemyTankRoute } from '../enemy-tanks.js';
 import type { NavPlace } from '../nav-course.js';
-import { SUMMER_DAY } from './looks.js';
+import { LATE_AFTERNOON } from './looks.js';
+import { type MapScenery, NORMANDY, orchard, patchwork, stand, treeLine } from '../scenery.js';
 import { bendAt, crestOf, outsideRidge, plateau } from './map-areas.js';
 import { block, type MapDef, type MapEdge, type MapLine, type Obstacle, type Relief } from './map-def.js';
 
@@ -469,6 +470,76 @@ const CREW_ROUTE: readonly RouteLeg[] = [
   { x: 0, z: 300, kmh: 18, halt: 5 },
 ];
 
+/**
+ * The hill ridge's scenery (F6.6, docs/scenery.md): Normandy on a late
+ * summer afternoon. Small hedged fields (the bocage) on the crew's side of
+ * its ridge and beyond the far ridge; in the valley they fight over,
+ * open fields of wheat, barley and hay with no hedges, so the crest
+ * still sees the whole valley as it was tested, only lone oaks and the
+ * barn's orchard in it (their trunks hide nothing). An orchard by the farm,
+ * and a village with its church on the far ridge's back slope, its spire
+ * over the crest a landmark from the crew's ridge.
+ */
+const HILL_SCENERY: MapScenery = (() => {
+  const inside = HALF - HILL_MAP_EDGE.barrier - 20;
+  /** The valley between the ridges: open fields, no hedges. */
+  const inValley = (x: number, z: number) => z < crestAt(x) + 40 && z > farCrestAt(x) - 110;
+  const fields = patchwork(
+    { west: -inside, east: inside, north: -inside, south: inside },
+    130,
+    0.28,
+    [
+      ['pasture', 4],
+      ['wheat', 3],
+      ['hay', 2],
+      ['barley', 2],
+      ['plough', 1],
+    ],
+    0.8,
+    41,
+    () => false,
+    34,
+  );
+  // No hedges in the valley, nor on the crew's ridge's slopes.
+  const hedges = fields.hedges.filter((h) => h.points.every(([x, z]) => !inValley(x, z) && outsideRidgeFootprint(x, z) > 30));
+  return {
+    palette: NORMANDY,
+    fields: fields.fields,
+    hedges,
+    trees: [
+      orchard('apple', -232, 318, 6, 5, 8, 0.15, 5),
+      orchard('apple', 352, -26, 5, 4, 8, 0.4, 6),
+      stand('oak', -360, -40, 120, 4, 40, 7),
+      stand('oak', 380, -150, 110, 3, 40, 8),
+      stand('oak', 0, -170, 140, 3, 50, 9),
+      treeLine('poplar', [-120, 250], [-120, 420], 12, 10),
+      stand('willow', -330, -120, 30, 3, 10, 11),
+    ],
+    buildings: [
+      { style: 'church', x: 250, z: -470, yaw: Math.PI / 2 },
+      { style: 'cottage', x: 222, z: -492, yaw: 0.1 },
+      { style: 'cottage', x: 284, z: -500, yaw: -0.2 },
+      { style: 'cottage', x: 210, z: -446, yaw: 1.6 },
+      { style: 'barn', x: 300, z: -440, yaw: 0.3 },
+      { style: 'barn', x: -196, z: 352, yaw: 1.7 },
+    ],
+    // The march to the position (src/sim/report-points.ts ROUTES.hill): SP, RP1, RP2, then the reverse slope (HILL.startX, HILL.reverseZ in src/sim/hill.ts).
+    clear: [
+      {
+        kind: 'line',
+        points: [
+          [0, 560],
+          [30, 400],
+          [40, 290],
+          [0, crestAt(0) + 100],
+        ],
+        half: 15,
+        trees: 8,
+      },
+    ],
+  };
+})();
+
 export const HILL_MAP: MapDef = {
   id: 'hill',
   name: 'Hill ridge',
@@ -477,7 +548,7 @@ export const HILL_MAP: MapDef = {
   edge: HILL_MAP_EDGE,
   // The approach march's start point, SP (src/sim/report-points.ts), 480 m behind the crest, facing it.
   start: { x: 0, z: 560, heading: 0 },
-  look: SUMMER_DAY,
+  look: LATE_AFTERNOON,
   ground: {
     cell: CELL,
     waves: WAVES,
@@ -513,5 +584,6 @@ export const HILL_MAP: MapDef = {
     gridOrigin: { x: -700, z: 700 },
     navPlaces: NAV_PLACES,
   },
+  scenery: HILL_SCENERY,
   crewRoute: CREW_ROUTE,
 };

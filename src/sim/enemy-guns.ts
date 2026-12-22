@@ -386,7 +386,8 @@ export function groundBlocks(a: Readonly<Vec3>, b: Readonly<Vec3>, step = 8): bo
  * F3.10): the line crosses its footprint (its copy nearest the line's
  * middle) lower than its top anywhere there. Walls (1 to 1.6 m) hide a
  * tank's hull but not its turret; houses hide all of it; a post-and-rail
- * fence hides nothing.
+ * fence hides nothing. A hedge (F6.6) hides as a wall of its height does; a
+ * tree's trunk hides nothing (the line passes under its crown).
  */
 export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const dx = b[0] - a[0];
@@ -399,7 +400,7 @@ export function obstaclesBlock(a: Readonly<Vec3>, b: Readonly<Vec3>): boolean {
   const count = alongCount(OBSTACLES, a[0], a[2], b[0], b[2]);
   for (let i = 0; i < count; i++) {
     const o = ALONG[i];
-    if (o.kind === 'fence') continue;
+    if (o.kind === 'fence' || o.kind === 'tree') continue;
     const ox = midX + wrapTile(o.x - midX);
     const oz = midZ + wrapTile(o.z - midZ);
     // Too far from the line's middle to touch it.
