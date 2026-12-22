@@ -121,10 +121,10 @@ export function rackParts(): Part[] {
 
 /** The casing bin on the basket floor under the breech: a low open box, dark inside, turret space. */
 export function binParts(): Part[] {
-  const { x, z, halfX, halfZ, height } = CASING_BIN;
+  const { x, z, halfX, halfZ, height, wall: t } = CASING_BIN;
   const floor = TURRET.basketFloor;
-  const t = 0.015;
-  // The walls stand 1 cm down into the basket floor; the end walls sit between the side walls, 5 mm in from their ends.
+  // The walls stand 1 cm down into the basket floor; the end walls sit between the side walls, 5 mm in from their ends
+  // (CASING_BIN_INSIDE, where the casings lie, follows these).
   const sunk = 0.01;
   const wallY = floor + (height - sunk) / 2;
   const end = halfZ - t / 2 - 0.005;

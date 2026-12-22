@@ -130,13 +130,47 @@ export const FLASH_SECONDS = 0.08;
  * gunner's legs, turret space: the middle of its floor, half its size
  * across and along, and how tall its walls stand, m.
  */
-export const CASING_BIN = { x: -0.24, z: -0.38, halfX: 0.16, halfZ: 0.24, height: 0.38 } as const;
-/** Casings drawn in the bin; older ones are cleared away (F3 may make them pile up and roll). */
+export const CASING_BIN = { x: -0.24, z: -0.38, halfX: 0.16, halfZ: 0.24, height: 0.38, wall: 0.015 } as const;
+/**
+ * The space inside the bin's walls, from its middle, and the top of its
+ * floor, turret space, m. The end walls stand between the side walls, 5 mm
+ * in from their ends (src/scene-assets/loading.scene-asset.ts, binParts).
+ */
+export const CASING_BIN_INSIDE = {
+  halfX: CASING_BIN.halfX - CASING_BIN.wall,
+  halfZ: CASING_BIN.halfZ - CASING_BIN.wall - 0.005,
+  floor: TURRET.basketFloor + 0.01,
+} as const;
+/** Casings drawn in the bin; when it is full the next one empties it (F3 may make them pile up and roll). */
 export const CASINGS_KEPT = 6;
 /** A casing's flight from the breech into the bin, s. */
 export const CASING_FLIGHT = 0.5;
 /** The case's radius, m (the shell's). */
 export const CASING_RADIUS = SHELL_RADIUS;
+/** The rim round a case's base, the widest part of it (the casing model's), m. */
+export const CASING_RIM = CASING_RADIUS + 0.004;
+/** How far a case's ends reach from its middle, its primer standing proud of the base, m. */
+export const CASING_HALF_LENGTH = CASE_LENGTH / 2 + 0.004;
+/**
+ * Where the kept casings lie in the bin, as a pile three, two, one: each one's
+ * place across from the bin's middle, its layer, and how far along it lies
+ * from the middle, m. Neighbours lie at least 12 mm apart along, more than
+ * a rim's length, so their rims never meet, and the outer ones keep 3 mm in
+ * from the side walls.
+ */
+const CASING_PITCH = 0.094;
+const CASING_PILE: readonly (readonly [across: number, layer: number, along: number])[] = [
+  [-CASING_PITCH, 0, 0.012],
+  [0, 0, -0.012],
+  [CASING_PITCH, 0, 0.012],
+  [-CASING_PITCH / 2, 1, 0],
+  [CASING_PITCH / 2, 1, 0.024],
+  [0, 2, -0.012],
+];
+/** One layer of the pile above the one under it: the cases' bodies 2 mm apart, m. */
+const CASING_RISE = Math.sqrt((2 * CASING_RADIUS + 0.002) ** 2 - (CASING_PITCH / 2) ** 2);
+/** How far through its flight a casing is over its place in the bin and lying flat, before it drops in past the walls' tops. */
+const CASING_OVER_BIN = 0.6;
 
 /** Where a shell is: 'spent' is fired and not refilled, its rack slot empty (a biathlon line's limited rounds, F5.3b). */
 export type ShellPlace = 'rack' | 'hand' | 'breech' | 'falling' | 'floor' | 'spent';
@@ -351,20 +385,22 @@ export function recoilAt(t: number): number {
   return RECOIL.length * (1 - u) * (1 - u);
 }
 
-/** Where casing `n` (counting every one thrown out) lies in the bin, turret space: the middle of the case, lying along Z. */
+/**
+ * Where casing `n` (counting every one thrown out) lies in the bin, turret
+ * space: the middle of the case, lying along Z. The bottom layer stands on
+ * its rims, 2 mm over the bin's floor.
+ */
 export function casingRest(n: number, out: Vec3): Vec3 {
-  const k = n % CASINGS_KEPT;
-  const across = (k % 3) - 1;
-  const layer = Math.floor(k / 3);
-  out[0] = CASING_BIN.x + across * (2 * CASING_RADIUS + 0.01) + (layer ? CASING_RADIUS : 0);
-  out[1] = FLOOR_Y + CASING_RADIUS + 0.005 + layer * (2 * CASING_RADIUS - 0.01);
-  out[2] = CASING_BIN.z + (layer ? -0.03 : 0.03);
+  const [across, layer, along] = CASING_PILE[n % CASINGS_KEPT];
+  out[0] = CASING_BIN.x + across;
+  out[1] = CASING_BIN_INSIDE.floor + CASING_RIM + 0.002 + layer * CASING_RISE;
+  out[2] = CASING_BIN.z + along;
   return out;
 }
 
 /** A casing on its way from the breech to the bin, or lying there. */
 export interface Casing {
-  /** Which one it is, counting every casing thrown out (it picks its place in the bin), or -1 for none. */
+  /** Which one it is, counting every casing thrown out (it picks its place in the bin), or -1 for none (not drawn). */
   n: number;
   /** Time it was thrown out, s, on the clock the owner steps it with. */
   thrownAt: number;
@@ -405,6 +441,8 @@ export class GunAction {
   fire(time: number, elevation: number): void {
     this.firedAt = time;
     this.kick = 0;
+    // A full bin is emptied as the next casing comes: it would land in the bottom of the pile, through the casings on top.
+    if (this.thrown > 0 && this.thrown % CASINGS_KEPT === 0) for (const old of this.casings) old.n = -1;
     const c = this.casings[this.thrown % CASINGS_KEPT];
     c.n = this.thrown++;
     c.thrownAt = time + RECOIL.back;
@@ -434,16 +472,24 @@ export class GunAction {
     }
   }
 
-  /** A casing's flight: back out of the breech and down in an arc into its place in the bin, turning over as it goes. */
+  /**
+   * A casing's flight: back out of the breech and down in an arc into its
+   * place in the bin, turning over as it goes. It is over its place and
+   * lying flat by the time it falls past the walls' tops, so it drops
+   * straight in and never cuts through a wall.
+   */
   private placeCasing(c: Casing, time: number): void {
     const end = casingRest(c.n, this.v);
     const s = Math.min(1, Math.max(0, (time - c.thrownAt) / CASING_FLIGHT));
     const lift = 0.12 * 4 * s * (1 - s);
-    c.centre[0] = c.from[0] + (end[0] - c.from[0]) * s;
+    // Across and along it moves quickly at first and settles over its place.
+    const u = Math.min(1, s / CASING_OVER_BIN);
+    const h = 1 - (1 - u) * (1 - u);
+    c.centre[0] = c.from[0] + (end[0] - c.from[0]) * h;
     c.centre[1] = c.from[1] + (end[1] - c.from[1]) * s * s + lift;
-    c.centre[2] = c.from[2] + (end[2] - c.from[2]) * s;
-    // It tumbles about X, from pointing into the gun as it left (base first) to lying flat along +Z in the bin.
-    const a = Math.atan2(c.fromAxis[1], c.fromAxis[2]) * (1 - s);
+    c.centre[2] = c.from[2] + (end[2] - c.from[2]) * h;
+    // It tumbles about X, from pointing into the gun as it left (base first) to lying flat along +Z over the bin.
+    const a = Math.atan2(c.fromAxis[1], c.fromAxis[2]) * (1 - u);
     c.axis[0] = 0;
     c.axis[1] = Math.sin(a);
     c.axis[2] = Math.cos(a);
