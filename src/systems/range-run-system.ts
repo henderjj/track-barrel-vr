@@ -72,7 +72,9 @@ import { activeMap, onMapChange } from '../sim/maps/active-map.js';
 import { muzzlePoint } from '../sim/turret.js';
 import { createTankDrive } from '../sim/tank-drive.js';
 import { goToFiringLine, shownCourse } from './course-system.js';
-import { placeTank, resetTank, tankState } from './drive-system.js';
+import { holdTank, placeTank, resetTank, tankState } from './drive-system.js';
+import { parkTankHere } from './tank-park.js';
+import { addToBoard, BEST_RACES_KEY, dayOf, parseBoard, type RaceEntry, raceEntry } from '../sim/race-results.js';
 import { decidedListeners } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
@@ -103,8 +105,11 @@ const NOTE_SECONDS = 4;
  */
 const RESYNC_SECONDS = 1;
 
-type RunAsk = 'start' | 'stop' | 'assist';
-const ASKS: readonly RunAsk[] = ['start', 'stop', 'assist'];
+type RunAsk = 'start' | 'stop' | 'assist' | 'finish';
+const ASKS: readonly RunAsk[] = ['start', 'stop', 'assist', 'finish'];
+/** The race over, the tank counts as stopped below this speed, m/s, and is parked where it is after this long braking whatever, s. */
+const STOPPED = 0.05;
+const STOP_GIVE_UP = 20;
 
 let active: RangeRunSystem | null = null;
 
@@ -113,6 +118,29 @@ export function startRun(): void {
   needMap(TRAINING.id, () => {
     active?.ask('start');
   });
+}
+
+/**
+ * The Dev menu's Biathlon race → Finish (docs/biathlon-results.md): the
+ * race on ends now, assisted, so the finish, the stop and the score board
+ * can be tried without driving three laps. The host does it; a guest asks.
+ */
+export function finishRace(): void {
+  active?.ask('finish', 'biathlon');
+}
+
+/** This page's best races (docs/biathlon-results.md), quickest first, from this device's storage. */
+export function bestRaces(): RaceEntry[] {
+  try {
+    return parseBoard(JSON.parse(localStorage.getItem(BEST_RACES_KEY) ?? '[]'));
+  } catch {
+    return [];
+  }
+}
+
+/** The race last finished on this page: its id, and its place on this page's best races (-1: not on them). */
+export function lastRacePlace(): { id: number; place: number } {
+  return active?.racePlace ?? { id: -1, place: -1 };
 }
 
 /** Practice → Range run → Stop: no time, the clock and the flags go. */
@@ -244,6 +272,10 @@ interface RangeRunDebug {
   flags(): boolean[];
   /** Start a biathlon race (F5.3b). */
   race(): void;
+  /** The Dev menu's Biathlon race → Finish: the race on ends now, assisted (docs/biathlon-results.md). */
+  finish(): void;
+  /** This page's best races, quickest first, and the last race's place on them. */
+  best(): { board: RaceEntry[]; place: number };
   /** Ready at line k: parked in its box, laid on a standing board and loaded. */
   readyLine(k: number): void;
   /** Practice → Biathlon → Line k: parked in its box, line practice there with no race on. */
@@ -337,6 +369,13 @@ export class RangeRunSystem extends createSystem({}) {
   private wasDone = false;
   private doneAt = 0;
   private pendingTarget = -1;
+  /** The race this page saw running (only a race seen running goes on the best races), and its place on them once finished. */
+  private racingId = -1;
+  racePlace = { id: -1, place: -1 };
+  /** The host braking the tank to a stop after race `stopFor` finished, since `stopSince` (this.time). */
+  private stopFor = -1;
+  private stopping = false;
+  private stopSince = 0;
   /** The round Ready to fire asked for (F3.1), or null for the rack's first. */
   private pendingAmmo: AmmoKind | null = null;
   private pendingSince = 0;
@@ -435,6 +474,8 @@ export class RangeRunSystem extends createSystem({}) {
       flags: () => self.flags.map((f) => f.visible),
       flagAt: (i) => (self.flags[i]?.visible ? self.flags[i].position.toArray() : null),
       race: () => startRace(),
+      finish: () => finishRace(),
+      best: () => ({ board: bestRaces(), place: self.racePlace.place }),
       readyLine: (k) => readyAtLine(k),
       practise: (k) => practiseLine(k),
       covers: () => self.covers.map((c) => c.visible),
@@ -492,6 +533,8 @@ export class RangeRunSystem extends createSystem({}) {
     } else if (what === 'stop') {
       this.run.stop();
       console.info('[RangeRun] stopped');
+    } else if (what === 'finish') {
+      if (this.run.finishNow()) console.info(`[RangeRun] race ${this.run.s.id} finished from the menu`);
     } else {
       this.run.assist();
     }
@@ -577,6 +620,7 @@ export class RangeRunSystem extends createSystem({}) {
         this.sentAt = this.time;
       }
       this.sentVersion = run.version;
+      this.stopAtFinish();
     } else {
       run.follow(dt);
     }
@@ -596,9 +640,11 @@ export class RangeRunSystem extends createSystem({}) {
     }
     this.giveRounds();
     const done = s.phase === 'done';
+    if (s.mode === 'biathlon' && s.phase === 'running') this.racingId = s.id;
     if (done && !this.wasDone) {
       this.doneAt = this.time;
       console.info(`[RangeRun] ${runLine(s)}`);
+      if (s.mode === 'biathlon' && s.id === this.racingId) this.onBoard(s);
     }
     this.wasDone = done;
 
@@ -611,6 +657,51 @@ export class RangeRunSystem extends createSystem({}) {
     this.showClocks();
     this.drawClocks();
     this.drawSign(delta);
+  }
+
+  /**
+   * The host, once a race is over (docs/biathlon-results.md): the tank is
+   * braked to a stop whoever drives (DriveSystem's hold), then parked where
+   * it stands with every control as a game starts (TankPark), and the hold
+   * lets go once the driver's parking brake is on. A race started again or
+   * stopped meanwhile lets go at once.
+   */
+  private stopAtFinish(): void {
+    const s = this.run.s;
+    const over = s.mode === 'biathlon' && s.phase === 'done';
+    if (over && s.id !== this.stopFor && s.id === this.racingId) {
+      this.stopFor = s.id;
+      this.stopping = true;
+      this.stopSince = this.time;
+      holdTank('hold');
+      console.info('[RangeRun] race over: stopping the tank');
+    }
+    if (!this.stopping) return;
+    if (!over || s.id !== this.stopFor) {
+      this.stopping = false;
+      holdTank('off');
+      return;
+    }
+    if (Math.abs(tankState().speed) > STOPPED && this.time - this.stopSince < STOP_GIVE_UP) return;
+    this.stopping = false;
+    parkTankHere();
+    holdTank('release');
+  }
+
+  /** A race seen through to its finish on this page: on this page's best races unless assisted (docs/biathlon-results.md). */
+  private onBoard(s: Readonly<RunSnapshot>): void {
+    if (settings.bot) return;
+    if (s.assisted) {
+      this.racePlace = { id: s.id, place: -1 };
+      return;
+    }
+    const { board, place } = addToBoard(bestRaces(), raceEntry(s, dayOf(new Date())));
+    this.racePlace = { id: s.id, place };
+    try {
+      localStorage.setItem(BEST_RACES_KEY, JSON.stringify(board));
+    } catch {
+      // Private browsing: no board kept.
+    }
   }
 
   /** Ready to fire, on the gunner's page: once the tank stands at the start, lay the gun on the target and load it. */

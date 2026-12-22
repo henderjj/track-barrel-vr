@@ -300,6 +300,14 @@ export class CrewBotSystem extends createSystem({}) {
   private readonly jobs = new JobDriver(this.driver, createTrip());
   /** The race (F5.3b) it last started driving, by the run's id. */
   private raceId = 0;
+  /**
+   * The race over whose finish it sits out (docs/biathlon-results.md): the
+   * tank parked as a game starts, it leaves the engine and the parking brake
+   * be until a call or a map order (-1: none); and the last race whose
+   * finish it saw.
+   */
+  private sitOut = -1;
+  private finishSeen = -1;
   private wish = createDriveWish();
   private tank = { x: 0, z: 0, heading: 0, speed: 0, gear: 1 as 0 | 1 | 2 };
   /** The engine ran last frame, when it last caught (s on this.time), and the start-up step under way (F1.17). */
@@ -600,6 +608,7 @@ export class CrewBotSystem extends createSystem({}) {
     if (!(settings.bot || seating.ai) || this.botSeat !== 'driver' || path.length === 0) return false;
     const t = shownDriverState() ?? tankState();
     this.driver.goTo(path, label, t, kmh);
+    this.sitOut = -1;
     // A spot on the map is the commander's order: it stays there, off the brain's jobs (docs/ai-driver-jobs.md).
     this.jobs.order();
     console.info(`[Bot] driving to ${label} by ${path.length} legs`);
@@ -635,6 +644,7 @@ export class CrewBotSystem extends createSystem({}) {
     if (this.botSeat === 'driver') {
       const s = shownDriverState();
       // "As you were": back to the brain's jobs in an AI fight (docs/ai-driver-jobs.md); a driving call is an order.
+      this.sitOut = -1;
       if (call === 'as-you-were') this.cancelOrder();
       else if (this.driver.call(call, s ? s.heading : 0)) this.jobs.order();
     } else if (call === 'fire' || call === 'hold') {
@@ -736,6 +746,17 @@ export class CrewBotSystem extends createSystem({}) {
     if (s.running && !this.engineRan) this.caughtAt = this.time;
     this.engineRan = s.running;
     const sw = this.switches();
+    const run = shownRun();
+    if (run.mode === 'biathlon' && run.phase === 'done' && run.id === this.sitOut) {
+      // The race over: hands resting on the tillers, the tank as the finish parked it, until a call.
+      this.task = null;
+      this.tillers[0] = 0;
+      this.tillers[1] = 0;
+      this.hands.left.trigger = 0;
+      this.onControl('left', TILLER.left, leverGrip(DRIVER_TILLER, tillerAngle(0), this.p));
+      this.onControl('right', TILLER.right, leverGrip(DRIVER_TILLER, tillerAngle(0), this.p));
+      return;
+    }
     this.task = startTask(
       { running: s.running, starterHot: s.starterRest > 0, coolant: s.coolant, knocked: damageState().engine >= 2 },
       { battery: sw.battery, ignition: sw.ignition, choke: sw.choke, throttle: sw.throttle, start: engineStart() },
@@ -807,6 +828,11 @@ export class CrewBotSystem extends createSystem({}) {
    */
   private raceOrders(): void {
     const s = shownRun();
+    if (s.mode === 'biathlon' && s.phase === 'done' && s.id !== this.finishSeen) {
+      // A race over (docs/biathlon-results.md): the host stops and parks the tank; it sits that out.
+      this.finishSeen = s.id;
+      this.sitOut = s.id;
+    }
     const o = this.driver.orders;
     const on = s.mode === 'biathlon' && s.phase === 'running';
     o.on = on;

@@ -4,7 +4,12 @@ import {
   BREECH_MOUTH as MOUTH_GUN,
   CAPTURE_ANGLE,
   CASING_BIN,
+  CASING_BIN_INSIDE,
   CASING_FLIGHT,
+  CASING_HALF_LENGTH,
+  CASING_RADIUS,
+  CASING_RIM,
+  casingRest,
   CASINGS_KEPT,
   copyLoadingSnapshot,
   createDrillHand,
@@ -35,6 +40,7 @@ import {
 } from '../src/sim/loading.js';
 import { decodeLoadingState, encodeLoadingState, LOADING_STATE_BYTES } from '../src/net/loading-codec.js';
 import { GUN, SEATS, TURRET } from '../src/sim/cabin.js';
+import { MAX_ELEVATION, MIN_ELEVATION } from '../src/sim/turret.js';
 
 /** The breech mouth and the lever's pivot in turret space with the gun level: the drill works in turret space. */
 const BREECH_MOUTH = gunToTurret(MOUTH_GUN, 0, 0, [0, 0, 0]);
@@ -434,6 +440,75 @@ describe('loading the gun (F1.10, after spike S4)', () => {
       expect(Math.abs(k.axis[1])).toBeLessThan(1e-6);
     }
     expect(gun.thrown).toBe(6);
+    // The seventh empties the full bin and lands on its floor, never under the pile.
+    gun.fire(40, 0);
+    gun.update(41);
+    expect(gun.casings.filter((k) => k.n >= 0).map((k) => k.n)).toEqual([6]);
+    expect(gun.casings[0].centre[1]).toBeCloseTo(casingRest(0, [0, 0, 0])[1], 9);
+  });
+
+  // John's note (2026-12-22): spent casings clipped through the bin's side.
+  it("keeps every casing out of the bin's walls, on its way in and lying in the pile", () => {
+    const { x, z, halfX, halfZ, height } = CASING_BIN;
+    const inside = CASING_BIN_INSIDE;
+    const bottom = TURRET.basketFloor - 0.01;
+    const top = TURRET.basketFloor + height;
+    // The walls as drawn (src/scene-assets/loading.scene-asset.ts, binParts): two sides and two ends between them.
+    const inWall = (p: Vec3): boolean => {
+      if (p[1] < bottom || p[1] > top) return false;
+      const dx = Math.abs(p[0] - x);
+      const dz = Math.abs(p[2] - z);
+      if (dx > inside.halfX && dx < halfX && dz < halfZ) return true;
+      return dx <= inside.halfX && dz > inside.halfZ && dz < halfZ - 0.005;
+    };
+    // Points over a case's whole outside, as wide as its rim all along (a little more than it is), every 7 mm along.
+    const p: Vec3 = [0, 0, 0];
+    const hits = (centre: Vec3, axis: Vec3): number => {
+      // Two directions square to the axis.
+      const e1: Vec3 = Math.abs(axis[0]) < 0.9 ? [0, axis[2], -axis[1]] : [-axis[2], 0, axis[0]];
+      const l1 = Math.hypot(...e1);
+      const e2: Vec3 = [axis[1] * e1[2] - axis[2] * e1[1], axis[2] * e1[0] - axis[0] * e1[2], axis[0] * e1[1] - axis[1] * e1[0]];
+      let n = 0;
+      for (let i = 0; i <= 50; i++) {
+        const along = -CASING_HALF_LENGTH + (2 * CASING_HALF_LENGTH * i) / 50;
+        for (const r of i === 0 || i === 50 ? [0, CASING_RIM / 2, CASING_RIM] : [CASING_RIM]) {
+          for (let j = 0; j < 16; j++) {
+            const a = (j / 16) * 2 * Math.PI;
+            const c = (r * Math.cos(a)) / l1;
+            const sn = (r * Math.sin(a)) / l1;
+            for (let k = 0; k < 3; k++) p[k] = centre[k] + axis[k] * along + e1[k] * c + e2[k] * sn;
+            if (inWall(p)) n++;
+          }
+        }
+      }
+      return n;
+    };
+    for (let e = MIN_ELEVATION; e <= MAX_ELEVATION + 1e-9; e += (MAX_ELEVATION - MIN_ELEVATION) / 6) {
+      const gun = new GunAction();
+      for (let n = 0; n < CASINGS_KEPT; n++) {
+        const at = 10 * n;
+        gun.fire(at, e);
+        const c = gun.casings[n];
+        for (let i = 0; i <= 100; i++) {
+          gun.update(at + RECOIL.back + (CASING_FLIGHT * i) / 100);
+          expect(hits(c.centre, c.axis), `casing ${n} at ${((e * 180) / Math.PI).toFixed(0)}°, ${i}% of its flight`).toBe(0);
+        }
+      }
+    }
+    // Lying in the pile: above the floor, inside the walls, and clear of each other (rims never side by side).
+    const rest: Vec3[] = [];
+    for (let n = 0; n < CASINGS_KEPT; n++) rest.push(casingRest(n, [0, 0, 0]));
+    for (const [i, a] of rest.entries()) {
+      expect(a[1] - CASING_RIM).toBeGreaterThan(inside.floor);
+      expect(Math.abs(a[0] - x) + CASING_RIM).toBeLessThan(inside.halfX - 0.002);
+      expect(Math.abs(a[2] - z) + CASING_HALF_LENGTH).toBeLessThan(inside.halfZ - 0.002);
+      for (const b of rest.slice(i + 1)) {
+        const apart = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        expect(apart).toBeGreaterThan(2 * CASING_RADIUS + 0.001);
+        // A rim is 1 cm long.
+        if (Math.abs(a[2] - b[2]) < 0.011) expect(apart).toBeGreaterThan(2 * CASING_RIM + 0.001);
+      }
+    }
   });
 
   it('sends the loading in a packet and draws it between packets', () => {

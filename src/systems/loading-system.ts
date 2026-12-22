@@ -706,8 +706,8 @@ export class LoadingSystem extends createSystem({}) {
     for (let i = 0; i < this.casings.length; i++) {
       const c = g.casings[i];
       const mesh = this.casings[i];
+      mesh.visible = c.n >= 0;
       if (c.n < 0) continue;
-      mesh.visible = true;
       mesh.position.set(c.centre[0], c.centre[1], c.centre[2]);
       // The casing's model has its mouth to -Z; its axis runs base to mouth.
       this.axis.set(c.axis[0], c.axis[1], c.axis[2]);
