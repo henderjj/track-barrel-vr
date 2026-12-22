@@ -48,7 +48,16 @@ import { tankState } from './drive-system.js';
 import { buzz } from './haptics.js';
 import { acquireMarkTexture, hullToHour, markLens, releaseMarkTexture } from './hull-direction-system.js';
 import { netLink } from './net-system.js';
-import { createLensMaterial, createScopeTarget, drawWithFrame, LensPlacer, renderScope, watchLensView } from './scope-lens.js';
+import { groundGeneration } from './map-system.js';
+import {
+  createLensMaterial,
+  createScopeTarget,
+  drawWithFrame,
+  LensPlacer,
+  renderScope,
+  warmLensShaders,
+  watchLensView,
+} from './scope-lens.js';
 import { seating } from './seating.js';
 import { aimTurret, gunEntity, ownsTurret, sayAboutTheGun, turretForward, turretState } from './turret-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
@@ -232,6 +241,8 @@ export class SightSystem extends createSystem({}) {
   private gpu: GpuTimer | null = null;
   private lastLog = 0;
   private readonly drawSight = (): void => this.renderSight();
+  /** The ground the lenses' shaders were last compiled for (`warmLensShaders`), or -1. */
+  private warmedGround = -1;
   private head = new Vector3();
   private headQuat = new Quaternion();
   private lensAt = new Vector3();
@@ -364,6 +375,13 @@ export class SightSystem extends createSystem({}) {
       sightStats.gpuMs = Number.isNaN(sightStats.gpuMs) ? this.gpu.ms : sightStats.gpuMs * 0.9 + this.gpu.ms * 0.1;
     }
     if (this.eyepiece == null || this.placer == null) return;
+    // Every lens's shaders compiled before anyone looks through one: on the first frame and each new ground (the view
+    // black while it is swapped in), so the first look doesn't wait. One lens's do for all of them.
+    const ground = groundGeneration();
+    if (ground !== this.warmedGround) {
+      this.warmedGround = ground;
+      warmLensShaders(this.renderer, this.world.scene, this.camera3, this.target);
+    }
 
     const eyes = this.material.uniforms.uEyes.value as number;
     this.placer.update(this.player.head, eyes);

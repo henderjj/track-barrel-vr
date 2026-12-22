@@ -92,6 +92,8 @@ John's note on the convoy road: the frame rate drops while looking through the g
 
 The picture is pixel for pixel the same (compared on the convoy road at 1024²), and the sight's render call takes 1.1 ms instead of 2.2 ms there. The resolution, the 4× multisampling and the earlier switch-on are unchanged. What it saves on the Quest is the main-thread share; the HUD's `sight` and `periscope` lines show it (`cpu`), and the fps with a lens open is the real test.
 
+**No wait the first time (John, 2026-12-22, after the above).** Looking through the periscope the first time, the picture came after a pause: three.js compiled the lens's shaders for every material it saw then (8 of them on the convoy road). `warmLensShaders` now compiles them for the whole scene when the ground is swapped in, behind the map switch's black view (and on the first frame), so opening a lens compiles nothing (checked headless: 0 new programs on opening the sight, against 8 before).
+
 ### Headset check (cheaper to draw)
 
 On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD on with X.
@@ -99,6 +101,7 @@ On a Quest 3 after the deploy, with the cache cleared, seated. Turn the perf HUD
 1. **Missions → Escort a convoy**, then **Sights → Gunsight → Go to it** and lean in. Read the fps and the HUD's `sight` line (its `cpu`). Compare the fps with the sight open and shut, looking the same way.
 2. Do the same with **Sights → Periscopes → Driver's** and the `periscope` line.
 3. Look through the sight while the turret traverses and while the tank drives: the picture moves smoothly with no lag or jump against the reticle.
+4. After a map change (or a reload), look through the driver's periscope for the first time: the picture is there at once, with no pause.
 
 ## Headset check
 

@@ -284,6 +284,29 @@ function directsOf(renderer: WebGLRenderer): { own: DrawDirect; twin: DrawDirect
 }
 
 /**
+ * Compile the shaders the lens pictures draw `scene` with, for any lens
+ * (they share them: no multiview, no tone mapping), so the first look
+ * through one doesn't wait for them (John, 2026-12-22: a delay the first
+ * time through the periscope). three.js keeps compiled shaders by their
+ * settings, so the lens's copies of the materials (`twinOf`) find these
+ * ready; the materials themselves go back to the headset's at the next
+ * frame. Call it when the scene's ground changes, while the view is
+ * covered, as IWSDK warms the headset's shaders for a level.
+ */
+export function warmLensShaders(renderer: WebGLRenderer, scene: Scene, camera: Camera, target: WebGLRenderTarget): void {
+  const xrEnabled = renderer.xr.enabled;
+  const previous = renderer.getRenderTarget();
+  renderer.xr.enabled = false;
+  renderer.setRenderTarget(target);
+  try {
+    renderer.compile(scene, camera);
+  } finally {
+    renderer.setRenderTarget(previous);
+    renderer.xr.enabled = xrEnabled;
+  }
+}
+
+/**
  * Render `camera`'s view of `scene` into `target`, with `hidden` left out
  * (the lens itself, and whatever the camera sits inside), and put the
  * renderer back as it was. Returns the render call's main-thread time, ms.
