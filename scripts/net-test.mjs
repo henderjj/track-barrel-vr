@@ -1639,7 +1639,8 @@ async function escortChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    8000,
+    // The guns come in a few frames after the phase turns on: at a second a frame on a slow runner that is more than 8 s.
+    40000,
   ).catch(() => null);
   check(
     `The guest's Missions → Escort a convoy → Start runs the convoy on the host, both pages drawing its trucks with the guns in (${label})`,
@@ -1652,7 +1653,8 @@ async function escortChecks(host, guest, label) {
     window.__drive.place(p.x, p.z, p.heading);
   });
   // The convoy's clock moves on at most a frame's worth (0.25 s) a frame: at 400 ms a frame the lead truck needs
-  // more than 15 s to close up, so the wait allows 40.
+  // more than 15 s to close up, and on CI's slowest runners (2026-12-22: 7 s of convoy in 40 s) more than 40, so the
+  // wait allows 60.
   const together = await waitFor(
     'the trucks following on both pages',
     async () => {
@@ -1660,7 +1662,7 @@ async function escortChecks(host, guest, label) {
       const apart = Math.max(...h.d.map((d, k) => Math.abs(d - g.d[k])));
       return h.d[0] > -20 && g.d[0] > -20 && apart < 4 ? { h, g, apart } : null;
     },
-    40000,
+    60000,
   ).catch(() => null);
   check(
     `The trucks follow the tank up the road on both pages, within a few metres of each other (${label})`,
@@ -1846,7 +1848,13 @@ async function hillChecks(host, guest, label) {
   check(`The host's first wave reaches the guest's page, both tanks drawn there (${label})`, first !== null);
 
   for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
-  await waitFor('the second wave', async () => (await hill(host)).wave === 2, 8000).catch(() => null);
+  // Wait for the second wave's tanks themselves, not only its number: a gun not yet in can't be knocked out, and on a
+  // slow runner they come in seconds after the wave turns over (the hill's clock moves at most 0.25 s a frame).
+  await waitFor(
+    'the second wave in',
+    async () => (await hill(host)).wave === 2 && (await attackers(host)).filter((a) => a.present && a.alive).length >= 2,
+    40000,
+  ).catch(() => null);
   for (const g of await attackers(host)) await host.page.evaluate((i) => window.__enemy.kill(i), g.i);
   const won = await waitFor(
     'the hill held on both pages',
@@ -1854,7 +1862,7 @@ async function hillChecks(host, guest, label) {
       const [h, g] = await Promise.all([hill(host), hill(guest)]);
       return h.phase === 'won' && g.phase === 'won' && g.killed === 4 ? g : null;
     },
-    8000,
+    40000,
   ).catch(() => null);
   check(
     `Knocking all four out holds the hill on both pages (${label})`,
