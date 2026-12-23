@@ -21,7 +21,6 @@ import { type AmmoKind } from './ammo.js';
 import { type SeatId } from './cabin.js';
 import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
 import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
-import { THROW_WARN } from './going.js';
 import { CREW_DRILLS, type CrewProbe, createCrewProbe } from './training-crew.js';
 import { GUNNER_LESSONS } from './training-gunner.js';
 import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
@@ -38,10 +37,12 @@ export const COURSE_NAMES: Readonly<Record<CourseId, string>> = {
 
 /**
  * The settings a lesson can try each way and then offer as a choice (keys of
- * LIVE_ITEMS, src/live-settings.ts; and `enemyaim`, the Battle tab's Enemy
- * accuracy, which the host keeps, offered after Under fire).
+ * LIVE_ITEMS, src/live-settings.ts). A choice must be one the player can
+ * change again on the Settings page (SETTINGS_ROWS, src/sim/hq-menu.ts):
+ * `hatches` is only set as Seeing out starts, never offered (John, 23
+ * December 2026: no tutorial mentions a setting players can't reach).
  */
-export type TrialKey = 'engine' | 'gearbox' | 'hatches' | 'hullmark' | 'card' | 'mapnav' | 'enemyaim';
+export type TrialKey = 'engine' | 'gearbox' | 'hatches' | 'hullmark' | 'card' | 'mapnav';
 
 /**
  * What each choice a lesson ends on means, in a line under it on the
@@ -75,12 +76,6 @@ export const CHOICE_HELP: Readonly<Record<TrialKey, Readonly<Record<string, stri
   mapnav: {
     easy: 'One touch on the map: the order gives the turn and distance',
     real: 'Touch where you are, then where to go: a bearing and metres',
-  },
-  enemyaim: {
-    '1.4': 'Enemy shots go wide: a forgiving fight',
-    '1': 'Trained enemy gunners, as the game was tuned',
-    '0.7': 'Accurate enemy gunners: get out of sight quickly',
-    '0.5': 'Sharp shooters: every halt in the open is a risk',
   },
 };
 
@@ -416,6 +411,15 @@ export const TURN_DONE = (30 * Math.PI) / 180;
 /** Moving, km/h; and stopped, km/h. */
 export const MOVING_KMH = 5;
 export const STOPPED_KMH = 0.5;
+/**
+ * D2's turn at speed: the tracks' sideways push that ticks it off, m/s²,
+ * held this long, s (about 15 km/h in a turn, well short of THROW_WARN's
+ * 27, so any real turn past 20 km/h does it); and the push the next step
+ * eases it below.
+ */
+export const TURN_STRAIN = 1.1;
+export const TURN_STRAIN_HOLD = 0.5;
+export const TURN_EASED = 0.5;
 
 /** The driver's controls' names in the mechanism kit (src/sim/driver-station.ts, src/sim/hatches.ts, src/sim/periscope.ts). */
 const C = {
@@ -453,7 +457,7 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     steps: [
       {
         do: 'Hold the green STARTER button',
-        why: 'Starter button setting: one held press does the whole start-up',
+        why: 'The Starter setting: one held press does the whole start-up',
         hint: 'On the instrument box at your left: press it with a fingertip and keep pressing',
         tank: 'STARTER: the big green button, instrument box, left',
         pad: finger('left', 'press', 'Left index finger off the trigger: press and hold'),
@@ -603,16 +607,20 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
           m.turned > 0.15 ? 'That turns left: draw the RIGHT tiller back' : stopped(p) ? 'Keep the left tiller forward to keep moving' : '',
       },
       {
-        // The tracks groan, and the board warns, from THROW_WARN: about 27 km/h in a full turn (src/sim/going.ts).
-        do: 'Flat out, then turn: listen to the tracks',
+        // Any real turn at speed runs at the turn-rate cap (15°/s), so the push is the speed's: TURN_STRAIN from about
+        // 15 km/h, the groan well under way by then (STRAIN_FROM, src/sim/tank-audio.ts). It used to wait for THROW_WARN, the board's warning,
+        // about 27 km/h in a full turn: drawing a tiller back hard slows the tank below that, so only a flat-out run with
+        // a touch of turn passed it (John, 23 December 2026: "it only just works if you get up to maximum speed and do a
+        // maximum turn").
+        do: 'Speed up past 20 km/h, then turn: listen',
         why: 'The groan is the tracks straining: ease off or they come off',
-        hint: 'Both tillers right forward; near top speed, draw one back hard',
+        hint: 'Both tillers forward till the speedometer passes 20, then draw one back',
         tank: 'TILLERS: both forward, then one back',
-        pad: pad('both', ['grip'], 'push', 'Both grips: push right forward, then pull one'),
+        pad: pad('both', ['grip'], 'push', 'Both grips: push forward, then pull one'),
         target: C.tillerRight,
         rest: false,
-        done: (p) => p.side >= THROW_WARN || p.strain > 0 || p.thrown !== 0,
-        progress: (p) => unit(p.side / THROW_WARN),
+        done: (p, m, t) => held(p.side >= TURN_STRAIN, m, t, TURN_STRAIN_HOLD) || p.strain > 0 || p.thrown !== 0,
+        progress: (p) => unit(p.side / TURN_STRAIN),
       },
       {
         do: 'Ease the turn before a track comes off',
@@ -621,8 +629,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         tank: 'TILLERS: straighten up, or slow',
         pad: pad('both', ['grip'], 'pull', 'Both grips: level the tillers, ease back'),
         target: null,
-        done: (p) => p.side < 0.75 * THROW_WARN && p.strain < 0.05 && p.thrown === 0,
-        progress: (p) => unit(1 - p.side / THROW_WARN),
+        done: (p) => p.side < TURN_EASED && p.strain < 0.05 && p.thrown === 0,
+        progress: (p) => unit((TURN_STRAIN - p.side) / (TURN_STRAIN - TURN_EASED)),
       },
       {
         do: 'Let go to stop, then pull both back to reverse',
@@ -651,9 +659,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     course: 'driver',
     title: 'Gears',
     button: 'Gears',
-    intro: 'A real gearbox two ways: Stick shift, then with the Clutch',
+    intro: 'Stick shift: change gear with the right stick, then stop in neutral',
     setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: false, settings: { gearbox: 'stick' } },
-    choice: 'gearbox',
     steps: [
       {
         do: 'Stick shift: into 2nd gear',
@@ -698,38 +705,100 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
         done: (p) => p.gear === 2,
       },
       {
-        do: 'Clutch now: stop and hold the left trigger in',
-        why: 'The clutch lets a gear go in without grinding',
-        hint: 'Draw both tillers back to stop; the left trigger is the clutch pedal: hold it right in',
-        tank: 'CLUTCH pedal (your left trigger)',
-        pad: pad('left', ['trigger'], 'press', 'Left hand on a tiller: hold the trigger in'),
-        target: C.tillerLeft,
-        enter: { settings: { gearbox: 'clutch' } },
-        done: (p) => stopped(p) && p.clutch >= 0.8,
-        progress: (p) => (stopped(p) ? 0.5 : 0) + 0.5 * unit(p.clutch / 0.8),
-        wrong: (p) => (!stopped(p) ? 'Stop first: draw both tillers back' : ''),
-      },
-      {
-        do: 'Clutch in, 2nd gear, ease out with the accelerator',
-        why: 'Let it out too fast with too few revs and it stalls',
-        hint: 'Left trigger held, stick to 2nd, right trigger gently, then let the left trigger out slowly',
-        tank: 'CLUTCH, GEAR LEVER, then ACCELERATOR',
-        pad: pad('both', ['trigger', 'stick'], 'stick-forward', 'Left trigger in, stick to 2nd, ease it out'),
+        do: 'Stop, then the lever back to neutral',
+        why: 'In neutral the engine idles and the tank stays put',
+        hint: 'Let the trigger go, draw both tillers back to stop, then flick the stick back twice',
+        tank: 'TILLERS back to stop, then GEAR LEVER to N',
+        pad: pad('right', ['stick'], 'stick-back', 'Stopped: right thumbstick, flick back twice'),
         target: C.gear,
+        done: (p) => stopped(p) && p.lever === NEUTRAL,
+        progress: (p) => (stopped(p) ? 0.5 : 0) + (p.lever === NEUTRAL ? 0.5 : 0),
+        wrong: (p) => (p.lever < 0 ? "That's reverse: one flick forward to neutral" : ''),
+      },
+    ],
+  },
+  {
+    // After Gears, from where it left the tank: stopped, in neutral (John, 23 December 2026: stop first without the
+    // clutch, then explain the clutch, how to get going, how to change down and stop). Its own lesson, so neither has
+    // more than a handful of steps; `d6` because ids are what the saved progress keeps, so the others keep theirs.
+    id: 'd6',
+    course: 'driver',
+    title: 'The clutch',
+    button: 'Clutch',
+    intro: 'Stick shift with a clutch pedal: pull away, change gear, stop',
+    setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: false, settings: { gearbox: 'clutch' } },
+    choice: 'gearbox',
+    steps: [
+      {
+        do: 'The clutch: hold the left trigger right in',
+        why: 'Clutch in, the engine is free of the gears: they go in cleanly',
+        hint: 'Keep your left hand on its tiller: its trigger is the clutch pedal. Squeeze it all the way',
+        tank: 'CLUTCH pedal (your left trigger)',
+        pad: pad('left', ['trigger'], 'press', 'Left hand on a tiller: squeeze the trigger in'),
+        target: C.tillerLeft,
         enter: { lever: NEUTRAL },
-        done: (p) => p.gear === 2 && p.kmh >= MOVING_KMH && p.clutch < 0.2,
-        progress: (p) => (p.lever === 2 ? 0.3 : 0) + 0.7 * unit(p.kmh / MOVING_KMH),
-        wrong: (p) => stalledLine(p) || (p.lever !== 2 && p.lever !== NEUTRAL ? 'Wrong gear: 2nd is two flicks up from neutral' : ''),
+        done: (p, m, t) => held(p.clutch >= 0.8, m, t, 1),
       },
       {
-        do: 'Clutch in, change to 3rd, clutch out',
+        do: 'Keep the clutch in: lever into 2nd',
+        why: 'Crews pulled away in 2nd; 1st is for hills and mud',
+        hint: 'Left trigger still in; flick the right thumbstick forward twice: 1st, then 2nd',
+        tank: 'GEAR LEVER: by your right knee (moves with the stick)',
+        pad: pad('both', ['trigger', 'stick'], 'stick-forward', 'Left trigger held; right thumbstick: forward twice'),
+        target: C.gear,
+        done: (p) => p.lever === 2 && p.gear === 2 && p.clutch >= 0.5,
+        progress: (p) => (p.lever >= 1 && p.lever <= 2 ? p.lever / 2 : 0),
+        wrong: (p) =>
+          stalledLine(p) ||
+          (p.clutch < 0.5
+            ? 'Clutch out in gear: hold the left trigger in'
+            : p.lever > 2
+              ? 'Too far: flick back down to 2nd'
+              : p.lever < 0
+                ? "That's reverse: flick forward"
+                : ''),
+      },
+      {
+        do: 'A little accelerator, then ease the clutch out',
+        why: 'Out too fast with too few revs and the engine stalls',
+        hint: 'Squeeze the right trigger gently, then let the left trigger out slowly as she moves',
+        tank: 'ACCELERATOR (right trigger), then CLUTCH out slowly',
+        pad: pad('both', ['trigger'], 'press', 'Right trigger gently; left trigger out slowly'),
+        target: C.tillerLeft,
+        done: (p) => p.gear === 2 && p.kmh >= MOVING_KMH && p.clutch < 0.2,
+        progress: (p) => 0.4 * unit((1 - p.clutch) / 0.8) + 0.6 * unit(p.kmh / MOVING_KMH),
+        wrong: (p) => stalledLine(p) || (p.lever !== 2 ? 'Out of 2nd: clutch in and flick back to 2nd' : ''),
+      },
+      {
+        do: 'Clutch in, change up to 3rd, clutch out',
         why: 'Each change: clutch in, lever, clutch out',
-        hint: 'Left trigger in, stick forward once, left trigger out',
+        hint: 'Left trigger in, flick the right stick forward once, let the left trigger out',
         tank: 'CLUTCH, then GEAR LEVER',
         pad: pad('both', ['trigger', 'stick'], 'stick-forward', 'Left trigger in, flick forward, let it out'),
         target: C.gear,
         done: (p) => p.gear === 3 && p.clutch < 0.2,
         wrong: stalledLine,
+      },
+      {
+        do: 'Slow, clutch in, change down to 2nd, clutch out',
+        why: 'Change down as you slow, or the engine labours and stalls',
+        hint: 'Off the accelerator, tillers back a little; then left trigger in, stick back once, trigger out',
+        tank: 'TILLERS back, CLUTCH, then GEAR LEVER back',
+        pad: pad('both', ['trigger', 'stick'], 'stick-back', 'Left trigger in, flick back, let it out'),
+        target: C.gear,
+        done: (p) => p.gear === 2 && p.clutch < 0.2 && p.running,
+        wrong: stalledLine,
+      },
+      {
+        do: 'Clutch in, stop, then the lever to neutral',
+        why: 'Stopped in gear with the clutch out, the engine stalls',
+        hint: 'Hold the left trigger in, draw both tillers back, then flick the stick back twice',
+        tank: 'CLUTCH, TILLERS back, then GEAR LEVER to N',
+        pad: pad('both', ['trigger', 'stick'], 'stick-back', 'Left trigger in; stopped, flick back twice'),
+        target: C.gear,
+        done: (p) => stopped(p) && p.lever === NEUTRAL && p.running,
+        progress: (p) => (p.clutch >= 0.8 || p.lever === NEUTRAL ? 0.3 : 0) + (stopped(p) ? 0.4 : 0) + (p.lever === NEUTRAL ? 0.3 : 0),
+        wrong: (p) => stalledLine(p) || (p.lever < 0 ? "That's reverse: one flick forward to neutral" : ''),
       },
     ],
   },
@@ -739,8 +808,8 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     title: 'Seeing out',
     button: 'Seeing out',
     intro: 'The periscope and its crank, then the hatch and driving head out',
+    // Starts closed up so there is a hatch to open; no choice at the end: the latches open and shut them any time (John, 23 December 2026).
     setup: { seat: 'driver', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { hatches: 'none' } },
-    choice: 'hatches',
     steps: [
       {
         do: 'Sit up and look into the periscope above',

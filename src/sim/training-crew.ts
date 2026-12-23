@@ -261,7 +261,7 @@ export const CREW_DRILLS: readonly Lesson[] = [
     button: 'Under fire',
     intro: 'An enemy gun shoots back: smoke, back out of its sight, then knock it out',
     crew: true,
-    choice: 'enemyaim',
+    // No choice of enemy accuracy at the end: it is a Dev menu setting, not one a player can reach (John, 23 December 2026).
     signs: ['Crew Call Sign', 'Damage Sign', 'Enemy Sign'],
     setup: { seat: 'any', map: 'training', place: 'gun', engine: 'warm', parkingBrake: true, settings: {} },
     failed: (p) => (p.crew.knockedOut ? 'Knocked out' : ''),
