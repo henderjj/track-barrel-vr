@@ -274,6 +274,13 @@ export class DamageSystem extends createSystem({}) {
 
   /** The newest note (or a knock-out) on the sign below the enemy's, for a few seconds. */
   private drawSign(delta: number): void {
+    if (seating.atHq) {
+      // Out of the tank at HQ (John, 23 December 2026): the game's stop mends the tank and the park after it, but the
+      // crew has left the fight, so no "Repairs done" on the board, the sign or the intercom.
+      this.notes.length = 0;
+      if (this.sign.visible) this.sign.setVisible(false);
+      return;
+    }
     if (this.notes.length > 0) {
       // The knock-out outranks a hit taken with it.
       const note = this.notes.find((n) => n.text.startsWith('Knocked out')) ?? this.notes[this.notes.length - 1];
