@@ -128,6 +128,9 @@ const of = (v: unknown) => hash(text(v));
  * Then the plain hedges' trees were marked as such (`hedgerow`), so a tank
  * pushing through scrapes past one beside its way (OBSTACLES; the same
  * places and sizes).
+ * Then walls got a coping and piers at their free ends, and the ground a
+ * `pattern` attribute the GPU draws stones by (DRAWN; docs/rustic-stone.md);
+ * the obstacles, and so everything else, are unchanged.
  */
 const BEFORE: Readonly<Record<string, string>> = {
   HEIGHTS: 'c7c586a24a881',
@@ -144,7 +147,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   CREWMATE: '4ba4f407782be',
   PATHS: 'f374fa98daf10',
   SURFACES: '737424e138cec',
-  DRAWN: 'b3ccb0ea36634',
+  DRAWN: 'bd0331fd892e',
 };
 
 function check(part: string, now: string): void {

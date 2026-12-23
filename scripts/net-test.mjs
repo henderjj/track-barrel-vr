@@ -3672,7 +3672,7 @@ async function statsChecks(host, guest, label) {
 }
 
 async function coatChecks(host, guest) {
-  // Coat colours: each player's pick, told on connecting and on changing.
+  // Coat colours: each player's pick, told on connecting and on changing (and the crew's name, told with them).
   const colors = async () =>
     Promise.all([host, guest].map((p) => p.page.evaluate(() => ({ mine: window.__net.color, theirs: window.__net.remoteColor }))));
   const [h0, g0] = await colors();
@@ -3691,6 +3691,30 @@ async function coatChecks(host, guest) {
     'Each player sees the coat colour the other picked',
     h0.theirs === g0.mine && g0.theirs === h0.mine && recolored !== null,
     `host sees ${h0.theirs} (guest wears ${g0.mine}), guest sees ${g0.theirs} (host wears ${h0.mine}), then ${recolored ? `host sees ${recolored.theirs}` : 'no change seen'}`,
+  );
+  // The crew's name (docs/crew-names.md): each page told the other its id with its coat, and both make the same crew of the two.
+  const crews = await waitFor(
+    'both pages to name the same crew',
+    async () => {
+      const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__net.crew())));
+      return h.peer === g.me && g.peer === h.me && h.key === g.key ? { h, g } : null;
+    },
+    5000,
+  ).catch(async () => {
+    const [h, g] = await Promise.all([host, guest].map((p) => p.page.evaluate(() => window.__net.crew())));
+    return { h, g, failed: true };
+  });
+  const { h, g } = crews;
+  const strip = await host.page.evaluate(() => window.__startScreen.text('hq-crew-name'));
+  check(
+    'Both players get the same crew name, made from both their ids',
+    !crews.failed &&
+      h.name === g.name &&
+      /^[A-Z][a-z]+ [A-Z][a-z]+$/.test(h.name) &&
+      h.key.includes(h.me) &&
+      h.key.includes(g.me) &&
+      h.me !== g.me,
+    `host ${h.me} calls the crew ${h.name} (${h.key}), guest ${g.me} calls it ${g.name} (${g.key}); host's HQ strip says ${strip}`,
   );
 }
 

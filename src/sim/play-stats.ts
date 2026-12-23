@@ -345,6 +345,9 @@ export interface StatsRow {
   race: RaceResult | null;
   /** The map it was on (F5.13): '' in a log kept from before maps. */
   map?: string;
+  /** The crew's name and key (docs/crew-names.md): '' in a log kept from before crew names. */
+  crewName?: string;
+  crewKey?: string;
 }
 
 /** A row for a run that ended. */
@@ -378,6 +381,8 @@ export function runRow(end: RunEnd, context: RowContext): StatsRow {
     mode: end.race ? 'biathlon' : 'range',
     race: end.race ? { ...end.race } : null,
     map: context.map,
+    crewName: context.crewName,
+    crewKey: context.crewKey,
   };
 }
 
@@ -411,6 +416,8 @@ export function queasyRow(run: number, clock: number, speed: number, turnRate: n
     mode: '',
     race: null,
     map: context.map,
+    crewName: context.crewName,
+    crewKey: context.crewKey,
   };
 }
 
@@ -444,6 +451,8 @@ export function visitRow(t: RunTally, seconds: number, context: RowContext): Sta
     mode: '',
     race: null,
     map: context.map,
+    crewName: context.crewName,
+    crewKey: context.crewKey,
   };
 }
 
@@ -457,6 +466,9 @@ export interface RowContext {
   label: string;
   /** The map the crew is on (F5.13). */
   map: string;
+  /** The crew's name and key (docs/crew-names.md). */
+  crewName: string;
+  crewKey: string;
 }
 
 /** A Date as "YYYY-MM-DD HH:MM:SS" in local time. */
@@ -504,6 +516,9 @@ export const STATS_CSV_HEADER = [
   'medal',
   // The map (F5.13), last for the same reason.
   'map',
+  // The crew (docs/crew-names.md): its name, and its key, the same two players' ids.
+  'crew_name',
+  'crew_id',
 ].join(',');
 
 const secs = (v: number) => (Number.isFinite(v) && v >= 0 ? v.toFixed(1) : '');
@@ -553,6 +568,8 @@ export function csvLine(r: StatsRow): string {
     race ? race.skipped : '',
     race ? race.medal : '',
     plain(r.map ?? ''),
+    plain(r.crewName ?? ''),
+    plain(r.crewKey ?? ''),
   ].join(',');
 }
 
@@ -686,6 +703,9 @@ export function readRow(item: unknown): StatsRow | null {
     race,
     // Rows kept from before maps (F5.13) say none.
     map: str(r.map),
+    // Rows kept from before crew names say none.
+    crewName: str(r.crewName),
+    crewKey: str(r.crewKey),
   };
 }
 

@@ -9,6 +9,7 @@
 
 import { activeMap, onMapChange } from './maps/active-map.js';
 import { block, type MapBridge, type MapWater, type Obstacle } from './maps/map-def.js';
+import { groundHeight } from './terrain.js';
 
 /** The active map's bridges and water (none on one without). Live: they follow the map. */
 export let MAP_BRIDGES: readonly MapBridge[] = activeMap().bridges ?? [];
@@ -146,4 +147,53 @@ export function waterAt(x: number, z: number): number {
   let h = -Infinity;
   for (const w of MAP_WATERS) if (x >= w.west && x <= w.east && z >= w.north && z <= w.south) h = Math.max(h, w.y);
   return h;
+}
+
+/**
+ * How a bridge's arches are laid (docs/rustic-stone.md): the river is
+ * crossed by an odd number of segmental arches about `span` m wide on
+ * piers `pier` m thick, the arcade reaching `onBank` m onto each bank past
+ * the water's edge; the arches spring `under` m below the water and their
+ * crowns stand `crownUnder` m below the deck, the arch ring `ring` m deep
+ * over them, under the string course along the bridge's faces
+ * (`course`, from `course.low` to `course.high` m below the deck). Only
+ * how the bridge looks: the tank rides on its deck (bridgeRideHeight).
+ */
+export const ARCADE = {
+  span: 5.5,
+  pier: 1.2,
+  onBank: 1.6,
+  under: 0.4,
+  crownUnder: 0.34,
+  ring: 0.2,
+  course: { low: 0.13, high: 0 },
+} as const;
+
+/** A bridge's arches: each [from, to] along it from its middle, m; the height they spring from and their crowns' (the arch's underside), m. */
+export interface Arcade {
+  arches: [number, number][];
+  springing: number;
+  crown: number;
+}
+
+/**
+ * Bridge `b`'s arches over its water, or null where it has none under
+ * it: from where the ground rises out of the water on its further bank,
+ * plus ARCADE.onBank, to the same distance the other side of its middle.
+ */
+export function bridgeArcade(b: MapBridge): Arcade | null {
+  const water = waterAt(b.x, b.z);
+  if (water === -Infinity) return null;
+  const at = (a: number) => (b.alongZ ? groundHeight(b.x, b.z + a) : groundHeight(b.x + a, b.z));
+  let edge = 0;
+  while (edge < b.length / 2 && (at(edge) < water || at(-edge) < water)) edge += 0.25;
+  const half = Math.min(edge + ARCADE.onBank, b.length / 2 - 2);
+  const n = 2 * Math.max(0, Math.round((2 * half) / ARCADE.span / 2 - 0.5)) + 1;
+  const span = (2 * half - (n - 1) * ARCADE.pier) / n;
+  const arches: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const from = -half + k * (span + ARCADE.pier);
+    arches.push([from, from + span]);
+  }
+  return { arches, springing: water - ARCADE.under, crown: b.y - ARCADE.crownUnder };
 }
