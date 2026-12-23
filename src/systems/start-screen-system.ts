@@ -55,9 +55,10 @@ import { startMissionRun } from './missions-system.js';
 import { netLink } from './net-system.js';
 import { PanelUi } from './panel-ui.js';
 import { closeReplay, hasRaceReplay, openReplay, replayOpen } from './replay-system.js';
-import { bestRaces, lastRacePlace, shownRun, startRace, startRun } from './range-run-system.js';
+import { crewRaces, lastRacePlace, shownRun, startRace, startRun } from './range-run-system.js';
 import { formatRunTime } from '../sim/range-run.js';
-import { BEST_RACES, boardLine, placeNote, raceCard } from '../sim/race-results.js';
+import { BEST_RACES, boardLine, crewBest, crewStandings, placeNote, raceCard, rankNote, standingLine } from '../sim/race-results.js';
+import { currentCrew } from './crew-identity.js';
 import { stopRide } from './ride-system.js';
 import { seating } from './seating.js';
 import {
@@ -1199,7 +1200,7 @@ export class StartScreenSystem extends createSystem({}) {
     const c = crewControls;
     const crewLine = menuCrewLine(c.state, c.room, c.crewmate, settings.bot);
     const line = crewLine || (seating.ai ? 'Playing with the AI crewmate.' : 'Playing alone.');
-    ui.setText('field-crew', line);
+    ui.setText('field-crew', `${line} Your crew: ${currentCrew().name}.`);
     const last = this.readLast();
     // A lesson on: its own buttons, and nothing about the last game.
     const lesson = shownLesson() !== '';
@@ -1249,7 +1250,11 @@ export class StartScreenSystem extends createSystem({}) {
     ui.setText('lesson-again', end.failed ? 'Try again' : 'Do it again');
   }
 
-  /** The race's score board: its time and medal, each lap, the shooting and penalties, the medal times and this player's best races. */
+  /**
+   * The race's score board: its time and medal, each lap, the shooting and
+   * penalties, the medal times, the crew's best races and the crews' board
+   * on this headset (docs/crew-names.md).
+   */
   private showRace(): void {
     const ui = this.ui;
     if (ui == null) return;
@@ -1257,7 +1262,20 @@ export class StartScreenSystem extends createSystem({}) {
     const card = raceCard(s, formatRunTime);
     ui.setText('race-title', card.title);
     ui.setText('race-time', card.time);
-    const board = bestRaces();
+    const crew = currentCrew();
+    const races = crewRaces();
+    const board = crewBest(races, crew.key);
+    const crews = crewStandings(races);
+    const rank = crews.findIndex((c) => c.crew === crew.key);
+    ui.setText('race-best-label', `${crew.name}: best races`);
+    for (let i = 0; i < BEST_RACES; i++) {
+      const c = crews[i];
+      ui.show(`race-crew-${i}`, c !== undefined);
+      if (c === undefined) continue;
+      ui.setText(`race-crew-${i}`, standingLine(c, i, formatRunTime));
+      this.select(`race-crew-${i}`, i === rank);
+    }
+    ui.setText('race-crew-rank', rankNote(crew.name, rank, crews.length));
     const last = lastRacePlace();
     const place = last.id === s.id ? last.place : -1;
     ui.setText('race-place', settings.bot ? '-' : placeNote(place, s.assisted, board.length));
@@ -1414,11 +1432,13 @@ export class StartScreenSystem extends createSystem({}) {
     const c = crewControls;
     const aboard = netLink.connected;
     const ai = settings.aicrew && !settings.bot;
-    const key = `${seating.mine}:${seating.crew}:${aboard}:${seating.swap}:${c.room}:${c.crewmate}:${this.mode}:${ai}`;
+    const crew = currentCrew();
+    const key = `${seating.mine}:${seating.crew}:${aboard}:${seating.swap}:${c.room}:${c.crewmate}:${this.mode}:${ai}:${crew.key}`;
     if (key === this.shownSeats) {
       return;
     }
     this.shownSeats = key;
+    ui.setText('hq-crew-name', crew.name);
     const other = otherSeatWho({ room: c.room, mode: this.mode, aboard, crewmate: c.crewmate, ai });
     this.select('hq-ai', ai && c.room === '');
     this.select('hq-nobody', !ai && c.room === '');

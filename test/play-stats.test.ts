@@ -32,6 +32,8 @@ const CONTEXT: RowContext = {
   bumps: 'full',
   label: 'pair A',
   map: 'training',
+  crewName: 'Merry Charger',
+  crewKey: '0123456789ab+fedcba987654',
 };
 const group = (name: string) => FUMBLE_GROUPS.indexOf(name as never);
 
@@ -208,8 +210,14 @@ describe('play-test stats (F1.14)', () => {
     expect(cell(csv[3], 'time_s')).toBe('300.0');
     // Each row says which map it was on (F5.13), the last column; a row kept from before maps leaves it empty.
     for (const line of csv.slice(1)) expect(cell(line, 'map')).toBe('training');
-    expect(header.at(-1)).toBe('map');
     expect(cell(csvLine({ ...log.rows[0], map: undefined }), 'map')).toBe('');
+    // And which crew (docs/crew-names.md), after the map; a row kept from before crew names leaves them empty.
+    for (const line of csv.slice(1)) {
+      expect(cell(line, 'crew_name')).toBe('Merry Charger');
+      expect(cell(line, 'crew_id')).toBe('0123456789ab+fedcba987654');
+    }
+    expect(header.slice(-3)).toEqual(['map', 'crew_name', 'crew_id']);
+    expect(cell(csvLine({ ...log.rows[0], crewName: undefined, crewKey: undefined }), 'crew_name')).toBe('');
     expect(csvLine({ ...log.rows[0], label: 'a,b\nc' }).split(',')).toHaveLength(header.length);
 
     const kept = new StatsLog();

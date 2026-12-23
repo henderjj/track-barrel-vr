@@ -7,7 +7,8 @@
 
   One page shows at a time, under one header (Back, the title, a stamp):
 
-  - home: your crew (a card for each seat, start-seat-<seat>, and Crew),
+  - home: your crew (its name, hq-crew-name, docs/crew-names.md, a card for
+    each seat, start-seat-<seat>, and Crew),
     five things to play (Missions, Battle, Range and biathlon, Training,
     Free drive), Last time, and Settings, Dev menu and Exit VR.
   - list: up to four of a group's games as cards (hq-item-<i>).
@@ -23,8 +24,9 @@
   - field: the field menu, Y in the tank (field-<action>).
   - calls: calls to the crewmate in the other seat (hq-call-<call>).
   - lesson: as a training lesson ends, its time, its choice and what next.
-  - race: as a biathlon race ends, its score board (race-<part>, the best
-    races race-best-<i>) and Race again, Watch replay (docs/biathlon-replay.md),
+  - race: as a biathlon race ends, its score board (race-<part>, the crew's
+    best races race-best-<i>, the crews' board race-crew-<i>, docs/crew-names.md)
+    and Race again, Watch replay (docs/biathlon-replay.md),
     Leave to HQ, Back to the tank (docs/biathlon-results.md).
 
   Every choice is a whole card or button, at least 50 px tall; nothing uses
@@ -148,6 +150,20 @@
     font-family: typewriter;
     font-size: 16px;
     line-height: 1.1;
+  }
+
+  .crew-name {
+    flex-direction: column;
+    flex-grow: 0;
+    flex-shrink: 0;
+    flex-basis: 128px;
+    gap: 2px;
+  }
+
+  .crew-name-text {
+    font-family: stencil;
+    font-size: 18px;
+    line-height: 1.05;
   }
 
   .seat {
@@ -567,7 +583,10 @@
 
   <div id="start-home" class="page">
     <div class="strip">
-      <div class="strip-label">YOUR CREW</div>
+      <div class="crew-name">
+        <div class="strip-label" style="width: 128px">YOUR CREW</div>
+        <div id="hq-crew-name" class="crew-name-text">-</div>
+      </div>
       <div id="start-seat-driver" class="seat">
         <div id="start-seat-driver-role" class="seat-role">DRIVER</div>
         <div id="start-seat-driver-who" class="seat-who">You</div>
@@ -1024,13 +1043,20 @@
         <div id="race-penalties" class="hint">-</div>
       </div>
       <div class="race-box">
-        <div class="choice-label">Your best races</div>
+        <div id="race-best-label" class="choice-label">Your crew's best races</div>
         <div id="race-best-none" class="hint">None yet. A race finished without a Dev menu shortcut goes on here.</div>
         <div id="race-best-0" class="race-best">-</div>
         <div id="race-best-1" class="race-best">-</div>
         <div id="race-best-2" class="race-best">-</div>
         <div id="race-best-3" class="race-best">-</div>
         <div id="race-best-4" class="race-best">-</div>
+        <div class="choice-label">Crews on this headset</div>
+        <div id="race-crew-0" class="race-best">-</div>
+        <div id="race-crew-1" class="race-best">-</div>
+        <div id="race-crew-2" class="race-best">-</div>
+        <div id="race-crew-3" class="race-best">-</div>
+        <div id="race-crew-4" class="race-best">-</div>
+        <div id="race-crew-rank" class="hint">-</div>
       </div>
     </div>
     <div id="race-medals" class="hint">-</div>

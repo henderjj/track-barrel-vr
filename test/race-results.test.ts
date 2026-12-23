@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD_FIRST, MEDAL_TIMES, RACE } from '../src/sim/biathlon.js';
+import { BOARD_FIRST, MEDAL_TIMES, medalFor, RACE } from '../src/sim/biathlon.js';
 import { type CourseFeed, createRunSnapshot, formatRunTime, RangeRun, readRunEvent, runEvent } from '../src/sim/range-run.js';
 import {
+  addCrewRace,
   addToBoard,
+  crewBest,
+  crewRank,
+  type CrewRace,
+  crewStandings,
+  earlierRaces,
+  EARLIER_CREW,
+  MAX_CREWS,
+  parseCrewRaces,
+  rankNote,
+  standingLine,
   BEST_RACES,
   boardLine,
   dayOf,
@@ -167,11 +178,11 @@ describe('biathlon score board (docs/biathlon-results.md)', () => {
     ({ board, place } = addToBoard(board, entry(1250)));
     expect(place).toBe(-1);
     expect(board.at(-1)!.time).toBe(1200);
-    expect(placeNote(0, false, 5)).toBe('Your best race yet!');
-    expect(placeNote(0, false, 1)).toBe('Your first race on the board.');
-    expect(placeNote(2, false, 5)).toBe('Number 3 of your best races.');
-    expect(placeNote(-1, false, 5)).toBe('Not quick enough for your best 5.');
-    expect(placeNote(-1, true, 5)).toBe('Assisted: not on your best races.');
+    expect(placeNote(0, false, 5)).toBe("Your crew's best race yet!");
+    expect(placeNote(0, false, 1)).toBe("Your crew's first race on the board.");
+    expect(placeNote(2, false, 5)).toBe("Number 3 of your crew's best races.");
+    expect(placeNote(-1, false, 5)).toBe("Not quick enough for your crew's best 5.");
+    expect(placeNote(-1, true, 5)).toBe("Assisted: not on your crew's best races.");
   });
 
   it('reads a board back from storage, dropping anything malformed, and writes its lines', () => {
@@ -209,5 +220,81 @@ describe('biathlon score board (docs/biathlon-results.md)', () => {
       placeNote(1, false, 3),
     ];
     expect(words.filter((w) => !/^[\x20-\x7e]*$/.test(w))).toEqual([]);
+  });
+
+  describe('crew boards (docs/crew-names.md)', () => {
+    const race = (crew: string, time: number, date = '2026-12-23'): CrewRace => ({
+      time,
+      medal: medalFor(time),
+      boards: 6,
+      date,
+      crew,
+      name: `Crew ${crew}`,
+    });
+
+    it("keeps each crew's own best races, and ranks the crews by their best", () => {
+      let races: CrewRace[] = [];
+      let place = -2;
+      for (const t of [1100, 1000, 1200, 1050, 1300]) ({ races, place } = addCrewRace(races, race('a', t)));
+      ({ races, place } = addCrewRace(races, race('b', 1020)));
+      expect(place).toBe(0);
+      ({ races, place } = addCrewRace(races, race('a', 1250)));
+      // Crew a's sixth race: quicker than its slowest, so on at number 5; b's board is untouched.
+      expect(place).toBe(4);
+      expect(crewBest(races, 'a').map((e) => e.time)).toEqual([1000, 1050, 1100, 1200, 1250]);
+      expect(crewBest(races, 'b').map((e) => e.time)).toEqual([1020]);
+      ({ place } = addCrewRace(races, race('a', 1400)));
+      expect(place).toBe(-1);
+      const standings = crewStandings(races);
+      expect(standings.map((s) => [s.crew, s.best.time])).toEqual([
+        ['a', 1000],
+        ['b', 1020],
+      ]);
+      expect(crewRank(races, 'b')).toBe(1);
+      expect(crewRank(races, 'c')).toBe(-1);
+      expect(standingLine(standings[0], 0, formatRunTime)).toBe(`1.  Crew a   ${formatRunTime(1000)}   Gold`);
+    });
+
+    it('keeps MAX_CREWS crews, dropping the one that raced longest ago, never the one racing now', () => {
+      let races: CrewRace[] = [];
+      // One crew a day from 1 November, c0 longest ago.
+      for (let i = 0; i < MAX_CREWS; i++) races = addCrewRace(races, race(`c${i}`, 1000, dayOf(new Date(2026, 10, 1 + i)))).races;
+      races = addCrewRace(races, race('new', 1500, '2026-12-29')).races;
+      const crews = new Set(races.map((r) => r.crew));
+      expect(crews.size).toBe(MAX_CREWS);
+      expect(crews.has('new')).toBe(true);
+      expect(crews.has('c0')).toBe(false);
+      // The crew racing now stays even when it raced longest ago.
+      const old = addCrewRace(races, race('older', 1500, '2026-01-01')).races;
+      expect(new Set(old.map((r) => r.crew)).has('older')).toBe(true);
+    });
+
+    it('reads every crew back from storage, and the old board as earlier races', () => {
+      const kept = parseCrewRaces([
+        { time: 1100, boards: 5, date: '2026-12-22', crew: 'a', name: 'Cobra King' },
+        { time: 1000, boards: 6, date: '2026-12-23', crew: 'a', name: 'Cobra King\u2013' },
+        { time: 900, crew: '' },
+        { time: -1, crew: 'b' },
+        'nonsense',
+      ]);
+      expect(kept.map((r) => [r.time, r.name])).toEqual([
+        [1000, 'Cobra King'],
+        [1100, 'Cobra King'],
+      ]);
+      expect(parseCrewRaces({})).toEqual([]);
+      const earlier = earlierRaces(parseBoard([{ time: 1200, boards: 6, date: '2026-12-20' }]));
+      expect(earlier).toEqual([
+        { time: 1200, medal: medalFor(1200), boards: 6, date: '2026-12-20', crew: EARLIER_CREW, name: 'Earlier races' },
+      ]);
+    });
+
+    it("says where the crew stands on the headset's board", () => {
+      expect(rankNote('Cobra King', -1, 0)).toBe('Cobra King: no race on this headset yet.');
+      expect(rankNote('Cobra King', 0, 1)).toBe('Cobra King is the only crew on this headset so far.');
+      expect(rankNote('Cobra King', 0, 4)).toBe('Cobra King is the quickest of 4 crews here.');
+      expect(rankNote('Cobra King', 1, 4)).toBe('Cobra King is 2nd of 4 crews here.');
+      expect(rankNote('Cobra King', 10, 12)).toBe('Cobra King is 11th of 12 crews here.');
+      expect(rankNote('Cobra King', 21, 30)).toBe('Cobra King is 22nd of 30 crews here.');
+    });
   });
 });
