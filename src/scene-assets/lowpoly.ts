@@ -20,6 +20,12 @@ export interface Part {
   finish?: Finish;
   /** What its caller finds its vertices by in the merged geometry (`taggedRanges`): a plain hedge's piece (docs/hedge-gaps.md). */
   tag?: number;
+  /**
+   * The masonry the GPU draws over its colour (`StonePattern`,
+   * src/scene-assets/stone-pattern.ts), for a merge asked for patterns;
+   * none (0) otherwise.
+   */
+  pattern?: number;
 }
 
 /** How many vertices part `p` takes in a merged geometry (mergeParts draws every triangle with its own three). */
@@ -66,10 +72,14 @@ const centroid = new Vector3();
  * `finishOf` (a finish for each colour, or undefined for matte) it also
  * writes a `finish` attribute (gloss, metal) from each part's `finish` or
  * its triangles' colours, for a material lit with finishes; a mesh drawn
- * with such a material must always have it.
+ * with such a material must always have it. With `patterns` it also
+ * writes a `pattern` attribute (a byte a vertex) from each part's
+ * `pattern`, for a material given `stonePatterned`
+ * (src/scene-assets/stone-pattern.ts); a mesh drawn with such a material
+ * must always have it.
  */
-export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish | undefined): BufferGeometry {
-  const steps = mergePartsSteps(parts, finishOf);
+export function mergeParts(parts: Part[], finishOf?: (color: number) => Finish | undefined, patterns = false): BufferGeometry {
+  const steps = mergePartsSteps(parts, finishOf, patterns);
   for (;;) {
     const next = steps.next();
     if (next.done) return next.value;
@@ -85,7 +95,11 @@ const VERTICES_A_STEP = 4000;
  * map's ground behind the fade with no long frame. The same geometry as
  * mergeParts, which runs it to the end.
  */
-export function* mergePartsSteps(parts: Part[], finishOf?: (color: number) => Finish | undefined): Generator<void, BufferGeometry, void> {
+export function* mergePartsSteps(
+  parts: Part[],
+  finishOf?: (color: number) => Finish | undefined,
+  patterns = false,
+): Generator<void, BufferGeometry, void> {
   let sinceYield = 0;
   const prepared: BufferGeometry[] = [];
   const finishes: Float32Array[] = [];
@@ -169,6 +183,16 @@ export function* mergePartsSteps(parts: Part[], finishOf?: (color: number) => Fi
       at += f.length;
     }
     merged.setAttribute('finish', new BufferAttribute(all, 2));
+  }
+  if (patterns) {
+    const all = new Uint8Array(vertexCount);
+    let at = 0;
+    for (const part of parts) {
+      const n = partVertices(part);
+      if (part.pattern) all.fill(part.pattern, at, at + n);
+      at += n;
+    }
+    merged.setAttribute('pattern', new BufferAttribute(all, 1));
   }
   yield;
   merged.computeVertexNormals();

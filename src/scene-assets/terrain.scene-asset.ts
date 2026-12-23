@@ -1,13 +1,4 @@
-import {
-  BoxGeometry,
-  BufferAttribute,
-  BufferGeometry,
-  DodecahedronGeometry,
-  Group,
-  Mesh,
-  MeshStandardMaterial,
-  OctahedronGeometry,
-} from '@iwsdk/core';
+import { BufferAttribute, BufferGeometry, DodecahedronGeometry, Group, Mesh, MeshStandardMaterial, OctahedronGeometry } from '@iwsdk/core';
 import { goingAt, inDitch, onCourse } from '../sim/course.js';
 import { edgeInset, onSide, pastEdgeLine } from '../sim/maps/map-areas.js';
 import { activeMap } from '../sim/maps/active-map.js';
@@ -16,10 +7,23 @@ import { inWood, MAP_WOODS } from '../sim/map-woods.js';
 import { onRoad } from '../sim/range.js';
 import type { MapDef, MapWood } from '../sim/maps/map-def.js';
 import { CROP_COLOUR, fieldAt, type GroundPalette, type HedgeRun } from '../sim/scenery.js';
-import { CELL, cornerHeight, fieldHeight, groundHeight, type Obstacle, OBSTACLES, SCENERY, TILE, wrapTile } from '../sim/terrain.js';
+import {
+  CELL,
+  cornerHeight,
+  fieldHeight,
+  groundHeight,
+  type Obstacle,
+  obstacleDistance,
+  OBSTACLES,
+  SCENERY,
+  TILE,
+  wrapTile,
+} from '../sim/terrain.js';
 import { jitter, mergePartsSteps, type Part, rng, shade, taggedRanges } from './lowpoly.js';
 import { courseFixtureParts, trackParts } from './course.scene-asset.js';
 import { mapBridgeParts } from './map-bridge.scene-asset.js';
+import { NO_BOTTOM, openBox, wallParts } from './masonry.js';
+import { stonePatterned } from './stone-pattern.js';
 import { mapRoadParts } from './map-road.scene-asset.js';
 import { buildingParts, coniferParts, hedgeParts, houseParts, treeParts, woodTreeParts } from './scenery.scene-asset.js';
 import { allMarkerParts, allTargetParts, roadParts } from './range.scene-asset.js';
@@ -71,7 +75,8 @@ const TREES_A_STEP = 40;
 /** A finite map's ground is drawn in squares about this big, m. */
 const FINITE_CHUNK = 400;
 
-const material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 });
+/** The ground's one material, its walls' and bridges' stones drawn on it by the GPU (docs/rustic-stone.md). */
+const material = stonePatterned(new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1, metalness: 0 }));
 
 /**
  * Small scatter only matters near the tank, which is always in the middle
@@ -183,6 +188,8 @@ function lowestUnder(x: number, z: number, hx: number, hz: number, yaw: number):
 /** A post-and-rail fence's posts stand about this far apart, m; its two rails are this high on them. */
 const FENCE_POST_STEP = 3.5;
 const FENCE_RAILS = [0.55, 1.05] as const;
+/** A fence's rail has no ends (they are in the posts) and no underside (it is below every eye). */
+const RAIL_FACES = [0, 1, 3] as const;
 
 /**
  * A post-and-rail fence piece standing at (x, z): square posts down into
@@ -191,17 +198,6 @@ const FENCE_RAILS = [0.55, 1.05] as const;
  * ends. One colour throughout, so where neighbouring pieces' ends overlap
  * nothing flickers.
  */
-/** A box without the faces named (BoxGeometry's order: +x, -x, +y, -y, +z, -z), where nothing ever sees them. */
-function openBox(width: number, height: number, depth: number, drop: readonly number[]): BufferGeometry {
-  const box = new BoxGeometry(width, height, depth);
-  const index = Array.from(box.index!.array);
-  box.setIndex(index.filter((_, i) => !drop.includes(Math.floor(i / 6))));
-  return box;
-}
-/** A wall, a house or a fence post has no bottom (it is in the ground); a fence's rail no ends (they are in the posts) and no underside (it is below every eye). */
-const NO_BOTTOM = [3] as const;
-const RAIL_FACES = [0, 1, 3] as const;
-
 function fenceParts(o: Obstacle, x: number, z: number): Part[] {
   const c = Math.cos(o.yaw);
   const s = Math.sin(o.yaw);
@@ -312,15 +308,48 @@ function obstacleParts(o: Obstacle, x: number, z: number, random: () => number):
   if (o.kind === 'house') return houseParts(o, x, z);
   // Walls go down into the ground below their lowest corner, so a slope never shows a gap.
   const base = lowestUnder(x, z, o.hx, o.hz, o.yaw) - 0.3;
-  const top = ground + o.height;
-  return [
-    {
-      geometry: openBox(2 * o.hx, top - base, 2 * o.hz, NO_BOTTOM),
-      color: shade(WALL, 0.9 + random() * 0.2),
-      position: [x, (top + base) / 2, z],
-      rotation: [0, o.yaw, 0],
-    },
-  ];
+  return wallParts(o, x, z, shade(WALL, 0.9 + random() * 0.2), base, freeEnds(o, joiners));
+}
+
+/** The walls, houses and fences a wall's end can meet (set as the ground is built). */
+let joiners: readonly Obstacle[] = [];
+
+/** The obstacles of `list` a wall's end can meet: walls, houses and fences. */
+export function wallJoiners(list: readonly Obstacle[]): Obstacle[] {
+  return list.filter((o) => o.kind === 'wall' || o.kind === 'house' || o.kind === 'fence');
+}
+const toward: [number, number] = [0, 0];
+/** A wall's end this near another wall, a house or a fence meets it, m. */
+const MEETS = 0.1;
+
+/**
+ * Which ends of wall `o` stand free, [-long end, +long end]: no point of
+ * the end (its middle or either corner) in or against another wall (the
+ * next piece of a bent wall, or the wall a yard's corner runs into), a
+ * house or a fence of `others` (wallJoiners). A free end has a pier
+ * (docs/rustic-stone.md).
+ */
+export function freeEnds(o: Obstacle, others: readonly Obstacle[]): [boolean, boolean] {
+  const alongX = o.hx >= o.hz;
+  const long = alongX ? o.hx : o.hz;
+  const half = alongX ? o.hz : o.hx;
+  const yaw = alongX ? o.yaw : o.yaw + Math.PI / 2;
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const out: [boolean, boolean] = [true, true];
+  for (let k = 0; k < 2; k++) {
+    const along = (k === 0 ? -1 : 1) * long;
+    for (const across of [0, -half, half]) {
+      // The point `along` m along the wall and `across` m across it (the box's own z, turned as it is).
+      const ex = o.x + along * c + across * s;
+      const ez = o.z - along * s + across * c;
+      for (const q of others) {
+        if (q === o || Math.abs(wrapTile(q.x - ex)) > q.r + 1 || Math.abs(wrapTile(q.z - ez)) > q.r + 1) continue;
+        if (obstacleDistance(q, ex, ez, toward) < MEETS) out[k] = false;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -651,6 +680,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
   }
   const near = TILE / 2 + SCATTER_MARGIN;
   sceneryHouses = new Set(SCENERY.obstacles.filter((o) => o.kind === 'house'));
+  joiners = wallJoiners(OBSTACLES);
   for (let tx = -copies; tx <= copies; tx++) {
     for (let tz = -copies; tz <= copies; tz++) {
       for (let k = 0; k < OBSTACLES.length; k++) {
@@ -721,7 +751,7 @@ export function* terrainSteps(): Generator<void, Group, void> {
   group.name = 'Ground';
   group.userData.map = map.id;
   for (let k = 0; k < parts.length; k++) {
-    const mesh = new Mesh(yield* mergePartsSteps(parts[k]), material);
+    const mesh = new Mesh(yield* mergePartsSteps(parts[k], undefined, true), material);
     mesh.name = `Ground ${k % chunks},${Math.floor(k / chunks)}`;
     // Where each plain hedge piece's vertices lie, to draw a gap pushed through it (docs/hedge-gaps.md, HedgeGapSystem).
     const pieces = taggedRanges(parts[k]);
@@ -733,7 +763,11 @@ export function* terrainSteps(): Generator<void, Group, void> {
   yield;
   for (let k = 0; k < hills.length; k++) {
     const mesh = new Mesh(
-      yield* mergePartsSteps([{ geometry: hills[k], color: (_, p) => shade(palette.hills, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }]),
+      yield* mergePartsSteps(
+        [{ geometry: hills[k], color: (_, p) => shade(palette.hills, 0.9 + 0.2 * patch(p.x * 3, p.z * 3) - 0.1) }],
+        undefined,
+        true,
+      ),
       material,
     );
     mesh.name = `Ground hills ${k}`;
