@@ -187,6 +187,8 @@ export class RoadPlanner {
    * a gateway sends the tanks round by another way where there is one; where
    * there isn't, they go on and shove it aside. The fight sets them before it plans.
    */
+  /** What a stretch past a wreck costs on top for the next plan, s (WRECK_COST; more for a tank that has failed to shove one, src/sim/tank-ai.ts). */
+  wreckCost: number = WRECK_COST;
   readonly wreckX = new Float64Array(MAX_WRECKS);
   readonly wreckZ = new Float64Array(MAX_WRECKS);
   wrecks = 0;
@@ -423,7 +425,7 @@ export class RoadPlanner {
         const c =
           this.cost[i] +
           (danger ? this.time[k] * (1 + exposure(this.px[i], this.pz[i], this.px[j], this.pz[j], threats as Threats)) : this.time[k]) +
-          (this.wrecks > 0 && this.wreckOn(this.px[i], this.pz[i], this.px[j], this.pz[j]) ? WRECK_COST : 0);
+          (this.wrecks > 0 && this.wreckOn(this.px[i], this.pz[i], this.px[j], this.pz[j]) ? this.wreckCost : 0);
         if (c < this.cost[j]) {
           this.cost[j] = c;
           this.came[j] = i;

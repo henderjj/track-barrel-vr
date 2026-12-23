@@ -1,7 +1,7 @@
 import { createSystem, type Mesh } from '@iwsdk/core';
 import { onMapChange } from '../sim/maps/active-map.js';
 import { createSmokeCloud } from '../scene-assets/smoke.scene-asset.js';
-import { SMOKE, SMOKE_WIND_DIR, smokeBlocks, type SmokeCloud, smokeCentre, smokeHalfLength, smokeRadius } from '../sim/ammo.js';
+import { SMOKE, SMOKE_LIFE, SMOKE_WIND_DIR, smokeBlocks, type SmokeCloud, smokeCentre, smokeHalfLength, smokeRadius } from '../sim/ammo.js';
 import type { Vec3 } from '../sim/ballistics.js';
 import { wrapTile } from '../sim/terrain.js';
 import { tankState } from './drive-system.js';
@@ -94,9 +94,9 @@ export class SmokeSystem extends createSystem({}) {
 
   /** A smoke round landed at (x, y, z), world space, `age` s ago: a new cloud, the oldest giving way if there are already SMOKE.max. */
   lay(x: number, y: number, z: number, age = 0): void {
-    // Clouds that have thinned away go first.
+    // Clouds that have thinned away go first; not one still on its way (laid with a negative age: a bomb in the air).
     for (let i = this.clouds.length - 1; i >= 0; i--) {
-      if (smokeRadius(this.time - this.clouds[i].laidAt) <= 0) this.clouds.splice(i, 1);
+      if (this.time - this.clouds[i].laidAt >= SMOKE_LIFE) this.clouds.splice(i, 1);
     }
     if (this.clouds.length >= SMOKE.max) this.clouds.shift();
     this.clouds.push({ x, y, z, laidAt: this.time - age });

@@ -7706,8 +7706,9 @@ async function theCaptureTheFlag() {
  *      side and Tank A and Tank B against it, all three drawn (the enemies in
  *      their own instanced meshes) and the enemies' faces among the
  *      gunsight's targets; Baker, seeing Tank A, fires until a hit knocks it
- *      out, drawn a wreck and counted in the menu's line; Stop takes every
- *      AI tank away.
+ *      out, drawn a wreck and counted in the menu's line; every AI tank has
+ *      a nerve and a tactic, and Baker's smoke bomb (docs/tank-tactics.md)
+ *      grows a cloud on the page; Stop takes every AI tank away.
  */
 async function theSkirmish() {
   const sk = () => evalInApp('window.__units.skirmish()');
@@ -7784,6 +7785,34 @@ async function theSkirmish() {
       evalInApp("window.__debug.world.scene.getObjectByName('Enemy AI Tank Wrecks')?.count") === 1 &&
       /them 1\b.*allies 1 knocked out/.test(line),
     out ? `${out.shot.result} from ${Math.round(out.shot.range)} m; "${line}"` : `not out; "${line}"`,
+  );
+
+  // Tactics (docs/tank-tactics.md): every tank has a nerve and a tactic in the hook; Baker's smoke bomb lands
+  // towards Tank B and its cloud grows on the page.
+  const tanks = sk().tanks ?? [];
+  const smokesBefore = evalInApp('window.__smoke.clouds().length');
+  const fired = evalInApp('window.__units.fightSmoke(1, 6)');
+  const smoked = await waitFor(
+    "Baker's smoke cloud",
+    () => {
+      const shot = evalInApp('window.__units.fightShots()').find((x) => x.by === baker && x.result === 'smoke');
+      const clouds = evalInApp('window.__smoke.clouds()');
+      const cloud = shot && clouds.find((c) => Math.hypot(c.laidX - shot.to[0], c.laidZ - shot.to[2]) < 1 && c.radius > 0);
+      return cloud && { shot, cloud, clouds: clouds.length };
+    },
+    30000,
+  ).catch(() => null);
+  check(
+    "Every tank has a nerve and a tactic; Baker's smoke bomb lands and its cloud grows on the page",
+    // Able (the crew's tank), Baker, Tank A and Tank B.
+    tanks.length === 4 &&
+      tanks.every((t) => typeof t.nerve === 'number' && t.nerve >= 0 && t.nerve <= 1 && typeof t.tactic === 'string') &&
+      fired === true &&
+      smoked !== null &&
+      smoked.clouds > smokesBefore,
+    smoked
+      ? `nerves ${tanks.map((t) => `${t.name} ${t.nerve.toFixed(2)} ${t.tactic}`).join(', ')}; cloud ${smoked.cloud.radius.toFixed(1)} m ${Math.round(smoked.shot.range)} m out`
+      : `fired ${fired}, nerves ${tanks.map((t) => t.nerve).join(',')}`,
   );
 
   await menuClick('menu-skirmish-stop');

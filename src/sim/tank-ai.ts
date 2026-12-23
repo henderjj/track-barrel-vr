@@ -16,11 +16,17 @@
  *    fewest enemies near, planned again every TANK_AI.carryReplan s);
  * 5. shot at from somewhere it can't see: it backs off, turret to the flash;
  * 6. an order from the commander (F5.23's slot, read from `order`);
- * 7. an enemy in its sight: into cover if a position is near, else halt,
- *    lay and fire;
- * 8. its job: there by the road graph (src/sim/road-graph.ts), in bounds,
+ * 7. a tactic under way (docs/tank-tactics.md): pulling back front first
+ *    (smoke if it was hit), dropping back to come up elsewhere (shoot and
+ *    move), or going round an enemy's side;
+ * 8. an enemy in its sight: sized up (its chance against theirs, by cover,
+ *    armour facing and who is laid on whom, and its nerve), into better
+ *    cover or a position near, else halt front to the worst threat, lay and
+ *    fire;
+ * 9. lying low after pulling back;
+ * 10. its job: there by the road graph (src/sim/road-graph.ts), in bounds,
  *    halting to watch every so often, and at its place halts facing out;
- * 9. nothing: it watches, its turret scanning.
+ * 11. nothing: it watches, its turret scanning.
  *
  * Shots are die rolls with the battery's fall of shot (fallOfShot,
  * src/sim/enemy-guns.ts), and a hit on any tank goes through the Sherman's
@@ -38,7 +44,7 @@
  * faces −z); maps with an AI fight are finite, so no wrapping.
  */
 
-import { AMMO } from './ammo.js';
+import { AMMO, SMOKE, SMOKE_LIFE, type SmokeCloud, smokeBlocks } from './ammo.js';
 import type { Vec3 } from './ballistics.js';
 import { action, RUNNING, selector, SUCCESS, type TreeContext, type TreeNode, when } from './behaviour-tree.js';
 import { SPOTTING, spotRate, type TankView } from './combat.js';
@@ -60,8 +66,9 @@ import { activeMap } from './maps/active-map.js';
 import { keepOrders, type OrderWhat, type Told } from './troop-orders.js';
 import { pastEdgeLine } from './maps/map-areas.js';
 import { rng } from './random.js';
-import { createThreats, createTrip, MAX_THREATS, MAX_WRECKS, RoadPlanner, type Trip } from './road-graph.js';
+import { createThreats, createTrip, MAX_THREATS, MAX_WRECKS, RoadPlanner, type Trip, WRECK_COST } from './road-graph.js';
 import { AI_HULL, CREW_HULL, GUN_HULL, type Hull2, moveBlocked } from './tank-contact.js';
+import { aspectOf, byNerve, killChance, nerveSpread, type Seen, type Tactic, TACTICS, tacticsSwitch } from './tank-tactics.js';
 import { type BrainFlags, headingTo, noJob, type Job, type Persona, type Stance, TEAM_AI, TeamBrain } from './team-ai.js';
 import { wrapAngle } from './turret.js';
 import {
@@ -275,6 +282,8 @@ export const PERSONA_TREE = {
   /** A defender looks this much further for cover, and backs off and stays wary this much longer. */
   defenderCover: 2,
   defenderWary: 1.5,
+  /** Each personality's nerve on top of the tank's own (docs/tank-tactics.md): a hunter is bolder, a defender warier. */
+  nerve: { steady: 0, hunter: 0.25, defender: -0.15, runner: 0, attacker: 0 } as Readonly<Record<Persona, number>>,
 } as const;
 
 /** What the tree asks the tank to do until it's asked again. */
@@ -282,6 +291,8 @@ const HALT = 0;
 const DRIVE = 1;
 const REVERSE = 2;
 const DIRECT = 3;
+/** Backing to the goal, its front kept to the enemy (docs/tank-tactics.md). */
+const BACK_TO = 4;
 
 /** One tank of a fight as the host keeps it. */
 export interface AiTank {
@@ -372,6 +383,52 @@ export interface AiTank {
   /** Its personality (capture the flag; src/sim/team-ai.ts PERSONA), and whether the other team knows of it (the brain's hunters read it). */
   persona: Persona;
   known: boolean;
+  /**
+   * Sizing up and tactics (docs/tank-tactics.md, src/sim/tank-tactics.ts).
+   * Its nerve, 0 wary to 1 bold; its edge (its chance against the enemy
+   * against theirs against it; 99 with nobody laid on it) and the enemy most
+   * dangerous to it (-1); what it is doing about it; the fighting position
+   * it goes to for better cover (-1); and where the enemy it moves against
+   * stood.
+   */
+  nerve: number;
+  edge: number;
+  threat: number;
+  tactic: Tactic;
+  coverPos: number;
+  foeX: number;
+  foeZ: number;
+  /** Going round an enemy's side: which (-1), to where, for how long more, s, and how long before it goes round again, s. */
+  flankOn: number;
+  flankX: number;
+  flankZ: number;
+  flankFor: number;
+  flankRest: number;
+  /** Shoot and move: backing (1) or coming up (2) at a place along, for how long more, s; its shots from where it stands. */
+  shiftStage: number;
+  backX: number;
+  backZ: number;
+  shiftX: number;
+  shiftZ: number;
+  shiftFor: number;
+  shiftBackFor: number;
+  shiftRest: number;
+  shotsHere: number;
+  spotX: number;
+  spotZ: number;
+  /** Pulling back: to where, for how long more, s, not again for, s; lying low for, s. */
+  pullX: number;
+  pullZ: number;
+  pullFor: number;
+  pullRest: number;
+  lowFor: number;
+  /** Its smoke mortar's bombs left, until it can fire the next, s, and since a shell last hit it, s. */
+  smokeLeft: number;
+  smokeRest: number;
+  hitAgo: number;
+  /** Stuck against a wreck it couldn't shove: for this long, s, its plans go round wrecks (RoadPlanner.wreckCost); held up short of a wreck or standing tank for, s. */
+  wreckShy: number;
+  heldUp: number;
 }
 
 /** A shot in an AI fight (the `unit-shot` event with `side: 'fight'`). */
@@ -381,8 +438,13 @@ export interface FightShot {
   from: Vec3;
   to: Vec3;
   hit: boolean;
-  /** What it did: 'miss', 'bounce', 'tracked' or 'out'; at the players' tank, what the damage model says it will do. */
-  result: 'miss' | 'bounce' | 'tracked' | 'out';
+  /**
+   * What it did: 'miss', 'bounce', 'tracked' or 'out'; at the players' tank,
+   * what the damage model says it will do. 'smoke': a smoke bomb from the
+   * tank's own mortar landing at `to` (docs/tank-tactics.md, "Smoke when
+   * hit"); `at` is the tank itself.
+   */
+  result: 'miss' | 'bounce' | 'tracked' | 'out' | 'smoke';
   flight: number;
   range: number;
   /** A hit on the players' tank: where it struck and what it does (taken when it arrives). */
@@ -447,6 +509,8 @@ export interface FightSetup {
   personas?: readonly (readonly Persona[])[];
   /** Its AI tanks shoot wrecks in their way with no enemy to fight (capture the flag, docs/ctf.md "Wrecks"). */
   wreckShots?: boolean;
+  /** Each team's tanks' nerves by slot, 0 wary to 1 bold (docs/tank-tactics.md); drawn from an even spread if left out. */
+  nerves?: readonly (readonly number[])[];
 }
 
 /** A shell on its way, applied when it gets there. */
@@ -509,12 +573,45 @@ const lane: [number, number] = [0, 0];
 const BRIDGE_SHOVE = 6;
 /** A shoved wreck's middle stops this near a wall, m: its half width, so it can be shoved along a lane between walls a tank could only just drive. */
 const WRECK_WALL = AI_HULL.halfWidth;
+/** A shoved wreck pushes at most this many more wrecks ahead of it. */
+const WRECK_CHAIN = 2;
 /** A way cut short by a wreck or standing tank nearer than this, m, slows it to ALLY.pivotSpeed (farther, it drives on at speed). */
 const TANK_SLOW = 10;
 /** A wreck this far ahead, m, and within WRECK_CLEAR of its way, is in a tank's way: with no enemy to fight it shoots it (AiFight.wreckAhead). */
 const WRECK_SHOOT = 60;
 /** Its way to such a wreck is looked along in steps this long, m, for anything of the map between. */
 const WRECK_STEP = 5;
+
+/** The players' turret pointing within this of an AI tank has its gun on it, rad. */
+const ON_ME = 0.15;
+/** How much of a dug-in gun shows, m² (its shield), for sizing up a fight against it. */
+const GUN_SHOWN = 2;
+/** Going round an enemy's side, the leg is tried this much of its full length, then shorter, until one ends where a tank can stand. */
+const FLANK_SHARES = [1, 0.7, 0.45] as const;
+/** Stuck within this of a wreck, m, a tank plans round wrecks (at WRECK_SHY_COST times their cost) for WRECK_SHY_FOR s. */
+const WRECK_SHY_NEAR = 30;
+const WRECK_SHY_COST = 15;
+const WRECK_SHY_FOR = 90;
+/** Held up this long short of a wreck or a standing tank, s, it plans round wrecks too. */
+const WRECK_HELD = 10;
+/**
+ * Out of touch with a wreck it is shoving, its count towards shoving fades
+ * this much slower than it grew: each push opens a gap it then closes, so
+ * touching comes and goes step by step, and at the same rate the count
+ * hovered at TANK_AI.shoveAfter and the wreck hardly moved (a tank jammed
+ * behind one on a bridge's end for minutes, docs/tank-tactics.md).
+ */
+const PRESS_FADE = 0.25;
+/** Added to a fight's seed for its nerves' own random sequence. */
+const NERVE_SEED = 7919;
+/** Pulling back, the way back is tried this much of its full length, then shorter. */
+const PULL_SHARES = [1, 0.6, 0.35] as const;
+/** Pulling back, the way straight away from the enemy is tried first, then turned this much either side, rad. */
+const PULL_TURNS = [0, 0.5, -0.5] as const;
+/** A way to back along is looked at every so far, m. */
+const WAY_STEP = 4;
+/** A tactic's straight leg passes no other hull (a wreck or a friend) closer than this, m. */
+const LEG_CLEAR = 8;
 
 /** Hulls further apart than this can't meet in one step, m: two tanks' half diagonals and more. */
 const CONTACT_REACH = 12;
@@ -585,6 +682,39 @@ function freshTank(id: number): AiTank {
     atFlag: false,
     persona: 'steady',
     known: false,
+    nerve: 0.5,
+    edge: 1,
+    threat: -1,
+    tactic: 'none',
+    coverPos: -1,
+    foeX: 0,
+    foeZ: 0,
+    flankOn: -1,
+    flankX: 0,
+    flankZ: 0,
+    flankFor: 0,
+    flankRest: 0,
+    shiftStage: 0,
+    backX: 0,
+    backZ: 0,
+    shiftX: 0,
+    shiftZ: 0,
+    shiftFor: 0,
+    shiftBackFor: 0,
+    shiftRest: 0,
+    shotsHere: 0,
+    spotX: 0,
+    spotZ: 0,
+    pullX: 0,
+    pullZ: 0,
+    pullFor: 0,
+    pullRest: 0,
+    lowFor: 0,
+    smokeLeft: TACTICS.smokeBombs,
+    smokeRest: 0,
+    hitAgo: Infinity,
+    wreckShy: 0,
+    heldUp: 0,
   };
 }
 
@@ -631,7 +761,7 @@ export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
   when(
     'track off',
     (c) => c.u.immobile,
-    action('fight where it stands', (c) => c.f.halt(c.u, c.f.targetHeading(c.u))),
+    action('fight where it stands', (c) => c.f.halt(c.u, c.f.faceHeading(c.u))),
   ),
   when(
     'stuck',
@@ -654,18 +784,44 @@ export const TANK_TREE: TreeNode<AiContext> = selector<AiContext>(
     (c) => c.u.order !== null,
     action('carry out the order', (c) => c.f.doJob(c.u, c.u.order as Job)),
   ),
+  // Tactics under way (docs/tank-tactics.md): each goes on out of sight of the enemy, which is the point.
+  when(
+    'pulling back',
+    (c) => c.u.pullFor > 0,
+    action('pull back', (c) => c.f.pullBack(c.u)),
+  ),
+  when(
+    'shoot and move',
+    (c) => c.u.shiftFor > 0,
+    action('drop back and come up along', (c) => c.f.shift(c.u)),
+  ),
+  when(
+    'going round',
+    (c) => c.u.flankFor > 0,
+    action('go round its side', (c) => c.f.flank(c.u)),
+  ),
   when(
     'enemy in sight',
     (c) => c.u.tracking && c.u.target >= 0 && c.f.fightsHere(c.u),
     selector(
       'fight',
       when(
+        'outgunned, cover',
+        (c) => c.u.tactic === 'cover' && c.u.coverPos >= 0,
+        action('into better cover', (c) => c.f.intoPosition(c.u, c.u.coverPos)),
+      ),
+      when(
         'cover near',
         (c) => c.f.coverNear(c.u),
         action('into cover', (c) => c.f.intoCover(c.u)),
       ),
-      action('halt and fire', (c) => c.f.halt(c.u, c.f.targetHeading(c.u))),
+      action('halt and fire', (c) => c.f.halt(c.u, c.f.faceHeading(c.u))),
     ),
+  ),
+  when(
+    'lying low',
+    (c) => c.u.lowFor > 0,
+    action('lie low', (c) => c.f.halt(c.u, headingTo(c.u.x, c.u.z, c.u.foeX, c.u.foeZ))),
   ),
   when(
     'job',
@@ -735,6 +891,14 @@ export class AiFight {
   private flip = false;
   /** Its AI tanks shoot wrecks in their way (FightSetup.wreckShots). */
   private wreckShots = false;
+  /** The AI tanks' own smoke mortars' clouds (docs/tank-tactics.md), laidAt on the fight's time (a bomb's lands a little after it is fired). */
+  readonly smoke: SmokeCloud[] = [];
+  /** Smoke bombs fired since the last step's shots went out, sent with them. */
+  private readonly smokeShots: FightShot[] = [];
+  /** Every gun holds its fire this step (FightContext.hold): no fight to size up, so no tactics. */
+  private holding = false;
+  /** Who is going round each tank's side (-1 nobody): one at a time. */
+  private readonly flanker = new Int8Array(MAX_UNITS).fill(-1);
 
   constructor() {
     this.brains = [new TeamBrain(0, [], this.homes, MAX_SIDE, 0), new TeamBrain(1, [], this.homes, MAX_SIDE, 1)];
@@ -768,6 +932,9 @@ export class AiFight {
     this.flip = first === 0;
     this.view.fill(0);
     this.spotted.fill(0);
+    this.flanker.fill(-1);
+    this.smoke.length = 0;
+    this.smokeShots.length = 0;
     for (const a of this.arrivals) a.shot = null;
     for (let i = GUN_FIRST; i < MAX_UNITS; i++) {
       const u = freshTank(i);
@@ -807,6 +974,18 @@ export class AiFight {
       u.lookIn = (i % 5) * 0.05;
       this.units[i] = u;
       this.tanks[i] = u;
+    }
+    // Nerves (docs/tank-tactics.md): each team's from one even spread, wary to bold, in its own drawn order, by slot.
+    // Drawn from their own sequence, so the fight's own (shots, sides) stays as it was.
+    const nerveRandom = rng(setup.seed + NERVE_SEED);
+    for (let team = 0; team < 2; team++) {
+      const n = Math.max(0, Math.min(MAX_SIDE, Math.floor(setup.sizes[team])));
+      const spread = setup.nerves?.[team] ?? nerveSpread(n, nerveRandom);
+      for (let k = 0; k < n; k++) {
+        const u = this.units[team * MAX_SIDE + k];
+        const own = spread[u.slot] ?? 0.5;
+        u.nerve = Math.max(0, Math.min(1, own + PERSONA_TREE.nerve[u.persona]));
+      }
     }
     this.on = true;
     this.version++;
@@ -910,6 +1089,7 @@ export class AiFight {
     u.jobs = old.jobs;
     u.slot = old.slot;
     u.persona = old.persona;
+    u.nerve = old.nerve;
     u.kills = old.kills;
     u.x = u.checkX = x;
     u.z = u.checkZ = z;
@@ -920,6 +1100,7 @@ export class AiFight {
       this.view[i * MAX_UNITS + k] = this.view[k * MAX_UNITS + i] = VIEW_NONE;
       this.spotted[i * MAX_UNITS + k] = this.spotted[k * MAX_UNITS + i] = 0;
     }
+    this.freeFlanker(i);
     this.version++;
   }
 
@@ -937,7 +1118,10 @@ export class AiFight {
     if (!this.on) return 0;
     this.time += dt;
     this.crewFiredAgo += dt;
+    this.holding = ctx.hold;
     this.takeCrew(ctx.crew);
+    // The tanks' smoke gone thin.
+    for (let k = this.smoke.length - 1; k >= 0; k--) if (this.time - this.smoke[k].laidAt >= SMOKE_LIFE) this.smoke.splice(k, 1);
     // The commander's orders (F5.23): followers' places move with the crew's tank; a carrier drops its order.
     keepOrders(this.units, this.units[0]);
     this.arrive();
@@ -957,6 +1141,7 @@ export class AiFight {
       if (!u.present || !u.ai || u.treeIn > 0) continue;
       u.treeIn += TANK_AI.treeEvery;
       if (u.treeIn < 0) u.treeIn = 0;
+      this.sizeUp(u);
       this.ctx.u = u;
       this.ctx.branch = '';
       TANK_TREE.tick(this.ctx);
@@ -972,6 +1157,8 @@ export class AiFight {
       if (u.present && u.ai) this.fight(u, dt, ctx, out);
     }
     for (const u of this.tanks) if (u.present && u.ai) this.move(u, dt);
+    for (const shot of this.smokeShots) out.push(shot);
+    this.smokeShots.length = 0;
     return out.length;
   }
 
@@ -1079,6 +1266,490 @@ export class AiFight {
     return RUNNING;
   }
 
+  // --- sizing up and tactics (docs/tank-tactics.md) --------------------------------
+
+  /** The way tank `u` faces halted in a fight: its front to the enemy most dangerous to it, else to its target. */
+  faceHeading(u: AiTank): number {
+    const e = u.threat >= 0 ? this.units[u.threat] : null;
+    if (e?.present && e.alive && tacticsSwitch.on) return headingTo(u.x, u.z, e.x, e.z);
+    return this.targetHeading(u);
+  }
+
+  /** What tank `v`'s gun sees of tank `t` now. */
+  private seenOf(v: number, t: number): Seen {
+    return VIEWS[this.view[v * MAX_UNITS + t]];
+  }
+
+  /** Whether `e` has its gun on `u`: laying on it (an AI tank or gun), or the players' turret pointing at it. */
+  private onMe(e: Readonly<AiTank>, u: Readonly<AiTank>): boolean {
+    if (e.ai) return e.tracking && e.target === u.id;
+    return aspectOf(e.x, e.z, e.heading + e.turret, u.x, u.z) < ON_ME;
+  }
+
+  /** How dangerous `v`'s gun is to `t` from where they stand (tank-tactics.ts killChance); a gun's shield is small but any hit puts it out. */
+  private danger(v: Readonly<AiTank>, t: Readonly<AiTank>): number {
+    const seen = this.seenOf(v.id, t.id);
+    if (seen === 'none') return 0;
+    const r = dist(t.x - v.x, t.z - v.z);
+    if (t.gun) {
+      const far = r / TACTICS.halfAt;
+      return GUN_SHOWN / (1 + far * far);
+    }
+    const aspect = aspectOf(t.x, t.z, t.heading, v.x, v.z);
+    const turretAspect = aspectOf(t.x, t.z, t.heading + t.turret, v.x, v.z);
+    return killChance(seen, aspect, turretAspect, r) * (v.gun ? TACTICS.gunThreat : 1);
+  }
+
+  /**
+   * Tank `u` sizes up its fight before its tree is asked: its edge (its
+   * chance against its target, with friends laid on it too, against the
+   * chance of the enemy laid on it), the enemy most dangerous to it, and,
+   * with no tactic under way, what to do about it (choose).
+   */
+  private sizeUp(u: AiTank): void {
+    u.threat = -1;
+    if (!u.alive || u.gun) return;
+    const t = u.target >= 0 ? this.units[u.target] : null;
+    let mine = 0;
+    if (t?.present && t.alive) {
+      mine = this.danger(u, t);
+      for (const f of this.units)
+        if (f !== u && f.ai && f.present && f.alive && f.team === u.team && f.tracking && f.target === t.id)
+          mine += TACTICS.friendShare * this.danger(f, t);
+    }
+    let theirs = 0;
+    let worst = 0;
+    for (const e of this.units) {
+      if (!e.present || !e.alive || e.team === u.team) continue;
+      // Only an enemy it knows of (its target, or one spotted), with its gun on it.
+      if (e !== t && this.spotted[u.id * MAX_UNITS + e.id] < TANK_AI.known) continue;
+      if (!this.onMe(e, u)) continue;
+      let k = this.danger(e, u);
+      if (Math.abs(e.speed) > STANDING) k *= TACTICS.movingThreat;
+      theirs += k;
+      if (k > worst) {
+        worst = k;
+        u.threat = e.id;
+      }
+    }
+    u.edge = theirs > 0 ? Math.min(99, mine / theirs) : 99;
+    const busy = u.pullFor > 0 || u.shiftFor > 0 || u.flankFor > 0;
+    if (busy) {
+      // Shot at hard on its way round, it gives up going round and thinks again.
+      if (u.flankFor > 0 && u.edge < byNerve(TACTICS.pull, u.nerve)) this.endFlank(u);
+      else return;
+    }
+    if (u.tactic !== 'low') u.tactic = 'none';
+    u.coverPos = -1;
+    if (u.tracking && t && !u.order && !u.carrying && !u.atFlag && this.fightsHere(u)) this.choose(u, t, theirs > 0);
+  }
+
+  /** What tank `u`, in sight of its target `t`, does about the fight it has sized up: fight here, better cover, go round, drop back and come up elsewhere, or pull back. */
+  private choose(u: AiTank, t: AiTank, underFire: boolean): void {
+    u.tactic = 'fight';
+    if (!tacticsSwitch.on || this.holding || u.immobile || this.pushes(u)) return;
+    // A friend going round its target's side: it holds the enemy's eye.
+    const bait = this.flanker[t.id] >= 0 && this.flanker[t.id] !== u.id;
+    const nerve = u.nerve + (bait ? TACTICS.baitNerve : 0);
+    const hit = u.hitAgo < TACTICS.hitFor;
+    const pullAt = byNerve(TACTICS.pull, nerve) + (hit ? TACTICS.hitPull : 0);
+    if (underFire && u.edge < pullAt && u.pullRest <= 0 && this.startPull(u, hit)) return;
+    if (underFire && u.edge < byNerve(TACTICS.hold, nerve)) {
+      // Hull-down to it already, cover can't do better.
+      if (this.seenOf(t.id, u.id) !== 'turret') {
+        const p = this.betterCover(u, t, nerve);
+        if (p >= 0) {
+          u.coverPos = p;
+          u.tactic = 'cover';
+          return;
+        }
+      }
+      if (this.startFlank(u, t, nerve)) return;
+      // Nothing better to be had: a warier tank goes; a bolder one stays and fights it out.
+      if (nerve < 0.5 && u.pullRest <= 0 && this.startPull(u, hit)) return;
+    }
+    // Bait and flank: with the enemy's gun on a friend, it may go round its side.
+    if (this.startFlank(u, t, nerve)) return;
+    // Shoot and move: enough shots from here while the enemy can see it.
+    if (
+      !bait &&
+      u.shiftRest <= 0 &&
+      u.shotsHere >= Math.round(byNerve(TACTICS.shotsHere, nerve)) &&
+      underFire &&
+      this.seenOf(t.id, u.id) !== 'none' &&
+      this.startShift(u, t)
+    )
+      return;
+  }
+
+  /** A fighting position for better cover from `t`: within reach by its nerve, facing it, not much nearer it, and not a friend's; its index or -1. */
+  private betterCover(u: AiTank, t: AiTank, nerve: number): number {
+    if (!tacticsSwitch.cover) return -1;
+    const reach = byNerve(TACTICS.coverReach, nerve);
+    const now = dist(t.x - u.x, t.z - u.z);
+    let best = -1;
+    let bestD = reach;
+    for (let p = 0; p < this.positions.length; p++) {
+      const pos = this.positions[p];
+      const d = dist(pos.x - u.x, pos.z - u.z);
+      if (d >= bestD || d <= TANK_AI.arrive) continue;
+      if (Math.abs(wrapAngle(headingTo(pos.x, pos.z, t.x, t.z) - pos.heading)) > TACTICS.coverFacing) continue;
+      if (dist(t.x - pos.x, t.z - pos.z) < now - TACTICS.coverCloser) continue;
+      if (this.friendAt(u, pos.x, pos.z, 8)) continue;
+      best = p;
+      bestD = d;
+    }
+    return best;
+  }
+
+  /** Whether a friend of `u` (not `u`) is within `within` m of (x, z). */
+  private friendAt(u: Readonly<AiTank>, x: number, z: number, within: number): boolean {
+    for (const f of this.units) if (f !== u && f.present && f.alive && f.team === u.team && dist(f.x - x, f.z - z) < within) return true;
+    return false;
+  }
+
+  /** Whether a tank can stand at (x, z): no wall, house, deep water or map's edge. */
+  private standable(x: number, z: number): boolean {
+    // Never into water it would have to wade: a tactic's leg is a straight line, and a river off a ford stops it there.
+    return !allyBlocked(x, z) && !hardBlocked(x, z) && waterDepth(x, z) <= TANK_AI.wade;
+  }
+
+  /**
+   * Whether the straight way from (x, z) to (gx, gz) is clear for tank `u`
+   * to drive or back along, looked at every WAY_STEP m: no wall, deep water
+   * or other hull (a wreck or a friend) on it. A hull beside its start that
+   * the way leads away from doesn't count.
+   */
+  private clearLine(u: Readonly<AiTank>, x: number, z: number, gx: number, gz: number): boolean {
+    const d = dist(gx - x, gz - z);
+    if (d < 1e-6) return this.standable(gx, gz);
+    const dx = (gx - x) / d;
+    const dz = (gz - z) / d;
+    for (let k = WAY_STEP; ; k += WAY_STEP) {
+      const at = Math.min(k, d);
+      const px = x + dx * at;
+      const pz = z + dz * at;
+      if (!this.standable(px, pz)) return false;
+      for (const o of this.units) {
+        if (o === u || !o.present || dist(o.x - px, o.z - pz) >= LEG_CLEAR) continue;
+        if (dist(o.x - x, o.z - z) < LEG_CLEAR && (o.x - x) * dx + (o.z - z) * dz <= 0) continue;
+        return false;
+      }
+      if (at >= d) return true;
+    }
+  }
+
+  /** Into fighting position `p`: backing if it lies behind (its front kept to the enemy), else straight. */
+  intoPosition(u: AiTank, p: number): typeof RUNNING {
+    const pos = this.positions[p];
+    const face = this.faceHeading(u);
+    const toward = Number.isNaN(face) ? u.heading : face;
+    const ahead = (pos.x - u.x) * -Math.sin(toward) + (pos.z - u.z) * -Math.cos(toward);
+    u.intent = ahead < 0 ? BACK_TO : DIRECT;
+    u.goalX = pos.x;
+    u.goalZ = pos.z;
+    u.face = face;
+    return RUNNING;
+  }
+
+  /**
+   * Go round `t`'s side: with its gun on a friend of `u`'s (the bait) and
+   * `u` bold enough, or alone if bolder still and `t` isn't laid on `u`;
+   * only while `t` shows `u` its front or only its turret, one tank at a
+   * time. Sets the leg's goal; whether it went.
+   */
+  private startFlank(u: AiTank, t: AiTank, nerve: number): boolean {
+    if (!tacticsSwitch.flank) return false;
+    if (u.flankRest > 0 || t.gun || !t.alive || this.flanker[t.id] >= 0 || this.onMe(t, u)) return false;
+    const r = dist(t.x - u.x, t.z - u.z);
+    if (r > TACTICS.flankReach) return false;
+    const held = t.ai ? t.tracking && t.target >= 0 && this.units[t.target].team === u.team : false;
+    if (nerve < (held ? TACTICS.flankNerve : TACTICS.soloFlank)) return false;
+    const aspect = aspectOf(t.x, t.z, t.heading, u.x, u.z);
+    if (aspect >= TACTICS.flankAspect && this.seenOf(u.id, t.id) !== 'turret') return false;
+    // Off its nose on the side `u` is on, at a range it fights from.
+    const fx = -Math.sin(t.heading);
+    const fz = -Math.cos(t.heading);
+    const side = (u.x - t.x) * Math.cos(t.heading) - (u.z - t.z) * Math.sin(t.heading) >= 0 ? 1 : -1;
+    const R = Math.max(TACTICS.flankRange[0], Math.min(TACTICS.flankRange[1], r));
+    const c = Math.cos(TACTICS.flankBearing);
+    const s = Math.sin(TACTICS.flankBearing) * side;
+    const px = t.x + R * (c * fx + s * Math.cos(t.heading));
+    const pz = t.z + R * (c * fz - s * Math.sin(t.heading));
+    const d = dist(px - u.x, pz - u.z);
+    if (d < 2 * TANK_AI.arrive) return false;
+    for (const share of FLANK_SHARES) {
+      const k = Math.min(1, (TACTICS.flankLeg * share) / d);
+      const gx = u.x + (px - u.x) * k;
+      const gz = u.z + (pz - u.z) * k;
+      if (!this.clearLine(u, u.x, u.z, gx, gz) || this.friendAt(u, gx, gz, TANK_AI.keepApart)) continue;
+      u.flankOn = t.id;
+      u.flankX = gx;
+      u.flankZ = gz;
+      u.flankFor = TACTICS.flankFor;
+      u.foeX = t.x;
+      u.foeZ = t.z;
+      u.tactic = 'flank';
+      this.flanker[t.id] = u.id;
+      return true;
+    }
+    return false;
+  }
+
+  /** On its way round: until it sees the enemy's side, gets there or runs out of time. */
+  flank(u: AiTank): typeof SUCCESS | typeof RUNNING {
+    const t = u.flankOn >= 0 ? this.units[u.flankOn] : null;
+    if (!t?.present || !t.alive) {
+      this.endFlank(u);
+      return this.halt(u, NaN);
+    }
+    if (this.seesNow(u, t.id)) {
+      u.foeX = t.x;
+      u.foeZ = t.z;
+      if (aspectOf(t.x, t.z, t.heading, u.x, u.z) >= TACTICS.flankDone) {
+        // Round its side: halt and fire.
+        this.endFlank(u);
+        return this.halt(u, headingTo(u.x, u.z, t.x, t.z));
+      }
+    }
+    if (dist(u.flankX - u.x, u.flankZ - u.z) <= TANK_AI.arrive) {
+      this.endFlank(u);
+      return this.halt(u, headingTo(u.x, u.z, t.x, t.z));
+    }
+    u.intent = DIRECT;
+    u.goalX = u.flankX;
+    u.goalZ = u.flankZ;
+    u.face = headingTo(u.flankX, u.flankZ, t.x, t.z);
+    return RUNNING;
+  }
+
+  private endFlank(u: AiTank): void {
+    if (u.flankOn >= 0 && this.flanker[u.flankOn] === u.id) this.flanker[u.flankOn] = -1;
+    u.flankOn = -1;
+    u.flankFor = 0;
+    u.flankRest = TACTICS.flankRest;
+    u.tactic = 'none';
+    u.treeIn = 0;
+  }
+
+  /** Tank `i` is out of the fight or new: nobody goes round it, and it goes round nobody. */
+  private freeFlanker(i: number): void {
+    this.flanker[i] = -1;
+    const u = this.units[i];
+    if (u && u.flankOn >= 0 && this.flanker[u.flankOn] === i) this.flanker[u.flankOn] = -1;
+    if (u) {
+      u.flankOn = -1;
+      u.flankFor = 0;
+    }
+  }
+
+  /**
+   * Shoot and move: drop back out of `t`'s sight and come up elsewhere, at a
+   * free fighting position near facing it, else as far along to one side
+   * (whichever has room, the side drawn first). Whether it went.
+   */
+  private startShift(u: AiTank, t: AiTank): boolean {
+    if (!tacticsSwitch.shift) return false;
+    const h = headingTo(u.x, u.z, t.x, t.z);
+    const fx = -Math.sin(h);
+    const fz = -Math.cos(h);
+    const bx = u.x - fx * TACTICS.shiftBack;
+    const bz = u.z - fz * TACTICS.shiftBack;
+    if (!this.clearLine(u, u.x, u.z, bx, bz)) return false;
+    let ux = NaN;
+    let uz = NaN;
+    let bestD: number = TACTICS.shiftReach;
+    for (const pos of this.positions) {
+      const d = dist(pos.x - u.x, pos.z - u.z);
+      if (d >= bestD || d < TACTICS.spot) continue;
+      if (Math.abs(wrapAngle(headingTo(pos.x, pos.z, t.x, t.z) - pos.heading)) > TACTICS.coverFacing) continue;
+      if (this.friendAt(u, pos.x, pos.z, TANK_AI.keepApart) || !this.clearLine(u, bx, bz, pos.x, pos.z)) continue;
+      ux = pos.x;
+      uz = pos.z;
+      bestD = d;
+    }
+    if (Number.isNaN(ux)) {
+      const first = this.random() < 0.5 ? 1 : -1;
+      for (const side of [first, -first]) {
+        const x = u.x + Math.cos(h) * side * TACTICS.shiftSide;
+        const z = u.z - Math.sin(h) * side * TACTICS.shiftSide;
+        if (this.friendAt(u, x, z, TANK_AI.keepApart) || !this.clearLine(u, bx, bz, x, z)) continue;
+        ux = x;
+        uz = z;
+        break;
+      }
+    }
+    if (Number.isNaN(ux)) return false;
+    u.backX = bx;
+    u.backZ = bz;
+    u.shiftX = ux;
+    u.shiftZ = uz;
+    u.shiftStage = 1;
+    u.shiftFor = TACTICS.shiftFor;
+    u.shiftBackFor = TACTICS.shiftBackFor;
+    u.foeX = t.x;
+    u.foeZ = t.z;
+    u.shotsHere = 0;
+    u.tactic = 'shift';
+    return true;
+  }
+
+  /** Dropping back, then coming up at its new place facing the enemy. */
+  shift(u: AiTank): typeof SUCCESS | typeof RUNNING {
+    const face = headingTo(u.x, u.z, u.foeX, u.foeZ);
+    if (u.shiftStage === 1) {
+      if (u.shiftBackFor > 0 && dist(u.backX - u.x, u.backZ - u.z) > TANK_AI.arrive) {
+        u.intent = BACK_TO;
+        u.goalX = u.backX;
+        u.goalZ = u.backZ;
+        u.face = face;
+        return RUNNING;
+      }
+      u.shiftStage = 2;
+    }
+    if (dist(u.shiftX - u.x, u.shiftZ - u.z) <= TANK_AI.arrive) {
+      u.shiftFor = 0;
+      u.shiftStage = 0;
+      u.shiftRest = TACTICS.shiftRest;
+      u.tactic = 'none';
+      return this.halt(u, face);
+    }
+    u.intent = DIRECT;
+    u.goalX = u.shiftX;
+    u.goalZ = u.shiftZ;
+    u.face = headingTo(u.shiftX, u.shiftZ, u.foeX, u.foeZ);
+    return RUNNING;
+  }
+
+  /**
+   * Pull back from the enemy most dangerous to it (or its target): backing
+   * away, its front to it, as far as its nerve says (less if a wall is in
+   * the way), under smoke if it was just hit. Whether it went.
+   */
+  private startPull(u: AiTank, hit: boolean): boolean {
+    if (!tacticsSwitch.pull) return false;
+    const e = this.units[u.threat >= 0 ? u.threat : u.target];
+    if (!e) return false;
+    const away = dist(u.x - e.x, u.z - e.z) || 1;
+    const far = byNerve(TACTICS.pullBack, u.nerve);
+    // Straight away from it, else a little to either side, the furthest that is clear.
+    for (let k = 0; k < PULL_SHARES.length * PULL_TURNS.length; k++) {
+      const share = PULL_SHARES[Math.floor(k / PULL_TURNS.length)];
+      const turn = PULL_TURNS[k % PULL_TURNS.length];
+      const c = Math.cos(turn);
+      const sn = Math.sin(turn);
+      const ax = ((u.x - e.x) * c - (u.z - e.z) * sn) / away;
+      const az = ((u.x - e.x) * sn + (u.z - e.z) * c) / away;
+      const gx = u.x + ax * far * share;
+      const gz = u.z + az * far * share;
+      if (!this.clearLine(u, u.x, u.z, gx, gz)) continue;
+      u.pullX = gx;
+      u.pullZ = gz;
+      u.pullFor = TACTICS.pullFor;
+      u.foeX = e.x;
+      u.foeZ = e.z;
+      u.tactic = 'pull back';
+      u.shotsHere = 0;
+      if (hit) this.laySmoke(u, e.x, e.z);
+      return true;
+    }
+    return false;
+  }
+
+  /** Backing away to where it pulls back to, front to the enemy. */
+  pullBack(u: AiTank): typeof SUCCESS | typeof RUNNING {
+    const face = headingTo(u.x, u.z, u.foeX, u.foeZ);
+    if (dist(u.pullX - u.x, u.pullZ - u.z) <= TANK_AI.arrive) {
+      this.endPull(u);
+      return this.halt(u, face);
+    }
+    u.intent = BACK_TO;
+    u.goalX = u.pullX;
+    u.goalZ = u.pullZ;
+    u.face = face;
+    return RUNNING;
+  }
+
+  private endPull(u: AiTank): void {
+    u.pullFor = 0;
+    u.lowFor = TACTICS.lowFor;
+    u.pullRest = TACTICS.pullRest;
+    u.tactic = 'low';
+  }
+
+  /** AI tank `i` fires a smoke bomb towards tank `at` now, if it has one left and is ready (the test hook); whether it did. The shot goes out with the next step's. */
+  fireSmoke(i: number, at: number): boolean {
+    const u = this.units[i];
+    const t = this.units[at];
+    if (!this.on || !u?.present || !u.alive || !u.ai || u.gun || !t?.present) return false;
+    const left = u.smokeLeft;
+    this.laySmoke(u, t.x, t.z);
+    return u.smokeLeft < left;
+  }
+
+  /** Its smoke mortar: one bomb towards (ex, ez), at most half way, if it has one left and is ready. */
+  private laySmoke(u: AiTank, ex: number, ez: number): void {
+    if (!tacticsSwitch.smoke || u.smokeLeft <= 0 || u.smokeRest > 0) return;
+    const d = dist(ex - u.x, ez - u.z) || 1;
+    const reach = Math.min(TACTICS.smokeOut, d / 2);
+    const x = u.x + ((ex - u.x) / d) * reach;
+    const z = u.z + ((ez - u.z) / d) * reach;
+    const y = driveHeight(x, z);
+    // It lands (and starts to grow) once the bomb gets there.
+    this.smoke.push({ x, y, z, laidAt: this.time + TACTICS.smokeFlight });
+    while (this.smoke.length > SMOKE.max) this.smoke.shift();
+    u.smokeLeft--;
+    u.smokeRest = TACTICS.smokeRest;
+    this.smokeShots.push({
+      by: u.id,
+      at: u.id,
+      from: [u.x, driveHeight(u.x, u.z) + TANK_SILHOUETTE.height, u.z],
+      to: [x, y, z],
+      hit: false,
+      result: 'smoke',
+      flight: TACTICS.smokeFlight,
+      range: reach,
+    });
+  }
+
+  /** The tactics' clocks, each step. */
+  private tacticClocks(u: AiTank, dt: number): void {
+    u.hitAgo += dt;
+    if (u.wreckShy > 0) u.wreckShy -= dt;
+    if (u.smokeRest > 0) u.smokeRest -= dt;
+    if (u.flankRest > 0) u.flankRest -= dt;
+    if (u.shiftRest > 0) u.shiftRest -= dt;
+    if (u.pullRest > 0) u.pullRest -= dt;
+    if (u.lowFor > 0) {
+      u.lowFor -= dt;
+      if (u.lowFor <= 0 && u.tactic === 'low') u.tactic = 'none';
+    }
+    if (u.flankFor > 0) {
+      u.flankFor -= dt;
+      if (u.flankFor <= 0) this.endFlank(u);
+    }
+    if (u.shiftFor > 0) {
+      u.shiftFor -= dt;
+      if (u.shiftBackFor > 0) u.shiftBackFor -= dt;
+      if (u.shiftFor <= 0) {
+        u.shiftStage = 0;
+        u.shiftRest = TACTICS.shiftRest;
+        u.tactic = 'none';
+      }
+    }
+    if (u.pullFor > 0) {
+      u.pullFor -= dt;
+      if (u.pullFor <= 0) this.endPull(u);
+    }
+    // Out of the fight (knocked out, an order, carrying a flag): every tactic dropped.
+    if (!u.alive || u.order || u.carrying || u.atFlag) {
+      if (u.flankFor > 0) this.endFlank(u);
+      u.shiftFor = u.pullFor = u.lowFor = 0;
+      u.shiftStage = 0;
+      u.tactic = 'none';
+    }
+  }
+
   /** Go to the job's place by its trip, in bounds; there, halt facing its way. */
   doJob(u: AiTank, job: Job): typeof SUCCESS | typeof RUNNING {
     const d = dist(job.x - u.x, job.z - u.z);
@@ -1135,10 +1806,20 @@ export class AiFight {
         t.immobile = true;
         this.version++;
       }
+      // Hit and still in the fight (docs/tank-tactics.md, "Smoke when hit"): it thinks again at once, may pull back
+      // straight away under smoke, and with a track off smokes where it stands.
+      if (shot.hit && t.alive && !t.gun && tacticsSwitch.on) {
+        t.hitAgo = 0;
+        t.pullRest = 0;
+        t.treeIn = 0;
+        const by = this.units[shot.by];
+        if (t.immobile && by) this.laySmoke(t, by.x, by.z);
+      }
     }
   }
 
   private knockOut(t: AiTank, by: number): void {
+    this.freeFlanker(t.id);
     t.alive = false;
     t.by = by;
     t.tracking = false;
@@ -1224,7 +1905,13 @@ export class AiFight {
   }
 
   private open(ctx: Readonly<FightContext>): boolean {
-    return !groundBlocks(this.eyeAt, this.toAt) && !obstaclesBlock(this.eyeAt, this.toAt) && ctx.clear(this.eyeAt, this.toAt);
+    return (
+      !groundBlocks(this.eyeAt, this.toAt) &&
+      !obstaclesBlock(this.eyeAt, this.toAt) &&
+      ctx.clear(this.eyeAt, this.toAt) &&
+      // The tanks' own smoke (docs/tank-tactics.md); the page's smoke check (ctx.clear) holds it too, once laid there.
+      (this.smoke.length === 0 || !smokeBlocks(this.smoke, this.time, this.eyeAt, this.toAt))
+    );
   }
 
   /** Spotting from each pair's last look, as the battery's (F3.10), each team at its own skill. */
@@ -1334,8 +2021,11 @@ export class AiFight {
         this.work.plans++;
         continue;
       }
-      if (this.planner) this.planner.plan(u.x, u.z, job.x, job.z, u.trip, carrying ? this.threats : null);
-      else {
+      if (this.planner) {
+        this.planner.wreckCost = u.wreckShy > 0 ? WRECK_COST * WRECK_SHY_COST : WRECK_COST;
+        this.planner.plan(u.x, u.z, job.x, job.z, u.trip, carrying ? this.threats : null);
+        this.planner.wreckCost = WRECK_COST;
+      } else {
         u.trip.x[0] = job.x;
         u.trip.z[0] = job.z;
         u.trip.speed[0] = ALLY.speed;
@@ -1421,6 +2111,7 @@ export class AiFight {
     if (u.wary > 0) u.wary -= dt;
     if (u.backing > 0) u.backing -= dt;
     if (u.unstick > 0) u.unstick -= dt;
+    if (!u.gun) this.tacticClocks(u, dt);
     if (!u.alive) return;
     const react = u.team === 0 ? SKILL[this.tuning.skill].react : this.tuning.react;
     const spec = u.gun ? ENEMY_GUN : AI_SPEC;
@@ -1439,8 +2130,12 @@ export class AiFight {
       if (this.view[i] === VIEW_NONE || this.spotted[i] < 1) continue;
       // A gun lays only within its arc.
       if (u.gun && Math.abs(wrapAngle(headingTo(u.x, u.z, t.x, t.z) - u.heading)) > AI_GUN.arc) continue;
-      // A flag's carrier first: every enemy that sees it takes it.
-      const range = dist(t.x - u.x, t.z - u.z) * (t.carrying ? 0.25 : 1);
+      // A flag's carrier first: every enemy that sees it takes it. A tank picks the enemy it has the best shot at, the
+      // one laid on it counting double (docs/tank-tactics.md); a gun (or with tactics off) the nearest.
+      const range =
+        u.gun || !tacticsSwitch.on
+          ? dist(t.x - u.x, t.z - u.z) * (t.carrying ? 0.25 : 1)
+          : -this.danger(u, t) * (this.onMe(t, u) ? 2 : 1) * (t.carrying ? 4 : 1);
       if (range < bestRange) {
         best = t.id;
         bestRange = range;
@@ -1461,7 +2156,8 @@ export class AiFight {
     const sees = this.seesNow(u, u.target);
     if (u.tracking && !sees) {
       u.blind += dt;
-      if (u.blind >= spec.loseAfter) {
+      // Dropping back to come up elsewhere, it keeps its target in mind (and its gun loaded for it).
+      if (u.blind >= spec.loseAfter && u.shiftFor <= 0) {
         u.tracking = false;
         u.target = -1;
         this.version++;
@@ -1500,6 +2196,13 @@ export class AiFight {
     if (ctx.hold || u.ready > 0 || !sees || Math.abs(off) > ALLY.laid || (moving && !onTheMove)) return;
     out.push(this.fire(u, this.units[u.target]));
     u.ready = spec.reload * react;
+    // Its shots from this spot (shoot and move): counted afresh once it has moved on.
+    if (dist(u.x - u.spotX, u.z - u.spotZ) > TACTICS.spot) {
+      u.spotX = u.x;
+      u.spotZ = u.z;
+      u.shotsHere = 0;
+    }
+    u.shotsHere++;
   }
 
   /**
@@ -1643,8 +2346,9 @@ export class AiFight {
    */
   private giveWay(u: AiTank, o: AiTank): void {
     if (u.unstick > 0 || !o.alive || o.gun) return;
-    // A friend standing in its way (halted to fight or hold, or a carrier waiting at home) makes way for it instead.
-    if (o.ai && o.team === u.team && o.unstick <= 0 && Math.abs(o.speed) < STANDING) {
+    // A friend standing in its way (halted to fight or hold, or a carrier waiting at home) makes way for it instead;
+    // not one held up on its own way (shoving a wreck off a bridge's end, it backed into the tank queued behind it).
+    if (o.ai && o.team === u.team && o.unstick <= 0 && Math.abs(o.speed) < STANDING && o.intent === HALT) {
       this.backAside(o);
       return;
     }
@@ -1716,13 +2420,17 @@ export class AiFight {
     return this.slide(o, fx * along, fz * along);
   }
 
-  private slide(o: AiTank, dx: number, dz: number): boolean {
+  private slide(o: AiTank, dx: number, dz: number, depth = 0): boolean {
     const x = o.x + dx;
     const z = o.z + dz;
     const near = nearestObstacle(x, z, WRECK_WALL + 1);
     if (near < WRECK_WALL && near < nearestObstacle(o.x, o.z, WRECK_WALL + 1)) return false;
     if (hardBlocked(x, z) && !hardBlocked(o.x, o.z)) return false;
-    if (this.hullBlocked(o, o.heading, x, z, o.heading)) return false;
+    const by = this.hullBlocker(o, o.heading, x, z, o.heading);
+    // Another wreck in its way goes too (two wrecks nose to tail on a bridge shut it for good otherwise), up to
+    // WRECK_CHAIN of them; a live tank stops it.
+    if (by >= 0 && (depth >= WRECK_CHAIN || !this.isWreck(this.units[by]) || !this.slide(this.units[by], dx, dz, depth + 1))) return false;
+    if (by >= 0 && this.hullBlocked(o, o.heading, x, z, o.heading)) return false;
     o.x = x;
     o.z = z;
     return true;
@@ -1748,6 +2456,18 @@ export class AiFight {
       const bx = u.x + Math.sin(u.heading) * 6;
       const bz = u.z + Math.cos(u.heading) * 6;
       if (allyBlocked(bx, bz)) want = 0;
+    } else if (u.intent === BACK_TO) {
+      // Backing to a place, its tail towards it and its front to the enemy (docs/tank-tactics.md).
+      const d = dist(u.goalX - u.x, u.goalZ - u.z);
+      if (d < TANK_AI.arrive) {
+        if (!Number.isNaN(u.face)) way = u.face;
+      } else {
+        way = wrapAngle(headingTo(u.x, u.z, u.goalX, u.goalZ) + Math.PI);
+        want = -Math.min(TANK_AI.reverseSpeed, 1 + 0.4 * d);
+        const bx = u.x + Math.sin(u.heading) * 6;
+        const bz = u.z + Math.cos(u.heading) * 6;
+        if (allyBlocked(bx, bz) || hardBlocked(bx, bz)) want = 0;
+      }
     } else {
       let gx = u.goalX;
       let gz = u.goalZ;
@@ -1844,6 +2564,13 @@ export class AiFight {
         u.cramped = bestClear < TANK_SLOW ? 1 : 0;
         if (bestClear < 5) u.steer = 0;
       }
+      // Held up short of a wreck or a tank standing in its way a good while (a jam at a bridge's end behind a
+      // wreck): it plans round wrecks, by a ford, for a while.
+      u.heldUp = byTank && bestClear < TANK_SLOW ? u.heldUp + ALLY.lookEvery : 0;
+      if (u.heldUp >= WRECK_HELD && u.wreckShy <= 0) {
+        this.wreckShy(u);
+        u.tripKey = -1;
+      }
       // Already inside a wall's margin (squeezing through a gateway): every look is shut at once, so it
       // creeps on its way and only the touch test below stops it.
       if (bestClear <= 0 && allyBlocked(u.x, u.z)) {
@@ -1864,6 +2591,7 @@ export class AiFight {
     const was = u.heading;
     u.heading = wrapAngle(u.heading + Math.max(-turn, Math.min(turn, err)));
     if (want > 0 && Math.abs(err) > ALLY.pivot) want = Math.min(want, ALLY.pivotSpeed);
+    else if (want < 0 && Math.abs(err) > ALLY.pivot) want = Math.max(want, -ALLY.pivotSpeed);
     const dv = want - u.speed;
     u.speed += dv > 0 ? Math.min(dv, ALLY.accel * dt) : Math.max(dv, -ALLY.brake * dt);
     let nx = u.x - Math.sin(u.heading) * u.speed * dt;
@@ -1897,7 +2625,15 @@ export class AiFight {
         const tx = mvx - (into * ox) / on;
         const tz = mvz - (into * oz) / on;
         const share = dist(tx, tz) / Math.max(1e-6, dist(mvx, mvz));
-        if (share > TANK_AI.slideShare && this.hullBlocker(u, was, u.x + tx, u.z + tz, u.heading) < 0) {
+        // Not a slide the wall test below would stop: sliding off a wreck into a bridge's parapet end, it stood
+        // there for good, never pressing the wreck long enough to shove it.
+        const sx = u.x + tx;
+        const sz = u.z + tz;
+        const walled =
+          (nearestObstacle(sx, sz, ALLY_TOUCH + 1) < ALLY_TOUCH &&
+            nearestObstacle(sx, sz, ALLY_TOUCH + 1) < nearestObstacle(u.x, u.z, ALLY_TOUCH + 1)) ||
+          (hardBlocked(sx, sz) && !hardBlocked(u.x, u.z));
+        if (share > TANK_AI.slideShare && !walled && this.hullBlocker(u, was, sx, sz, u.heading) < 0) {
           nx = u.x + tx;
           nz = u.z + tz;
           u.speed *= share;
@@ -1918,10 +2654,12 @@ export class AiFight {
         // tank gathers way behind it rather than nudging it on from a standstill each step.
         const step = Math.max(Math.abs(u.speed) * 1.1, TANK_AI.shoveSpeed / 2) * dt + 0.002;
         const push = u.speed > 0 ? step : -step;
-        if (this.shove(this.units[by], -Math.sin(u.heading) * push, -Math.cos(u.heading) * push))
-          by = this.hullBlocker(u, was, u.x - Math.sin(u.heading) * u.speed * dt, u.z - Math.cos(u.heading) * u.speed * dt, u.heading);
+        // Once the wreck has gone, the tank follows it: the wreck went further than the tank goes, so the gap
+        // can only open (asking the touch test again stopped it dead each step it still grazed a corner, and a
+        // wreck at a bridge's end crept on at a fifth of shoveSpeed while the tank behind gave up as stuck).
+        if (this.shove(this.units[by], -Math.sin(u.heading) * push, -Math.cos(u.heading) * push)) by = -1;
       }
-    } else if (u.pressFor > 0) u.pressFor = Math.max(0, u.pressFor - dt);
+    } else if (u.pressFor > 0) u.pressFor = Math.max(0, u.pressFor - dt * PRESS_FADE);
     const mx = slid ? nx : u.x - Math.sin(u.heading) * u.speed * dt;
     const mz = slid ? nz : u.z - Math.cos(u.heading) * u.speed * dt;
     const bumped = by >= 0;
@@ -1958,6 +2696,8 @@ export class AiFight {
       u.checkFor += dt;
       if (u.checkFor >= TANK_AI.stuckAfter) {
         if (dist(u.x - u.checkX, u.z - u.checkZ) < TANK_AI.stuckMove) {
+          // Stuck at a wreck it can't shove clear (one on a bridge, against its parapet): it plans round wrecks for a while.
+          for (const o of this.units) if (this.isWreck(o) && dist(o.x - u.x, o.z - u.z) < WRECK_SHY_NEAR) this.wreckShy(u);
           u.unstick = TANK_AI.reverseFor / 2;
           u.bias = (this.random() < 0.5 ? -1 : 1) * (0.5 + 0.5 * this.random());
           u.biasFor = TANK_AI.reverseFor + 3;
@@ -1975,6 +2715,22 @@ export class AiFight {
       u.checkZ = u.z;
     }
     this.setMoving(u, Math.abs(u.speed) > 0.3);
+  }
+
+  /**
+   * Tank `u` gives up on a way shut by a wreck: it plans round wrecks for a
+   * while, and so do friends close by, who would otherwise meet it head on
+   * in the jam as it turns back.
+   */
+  private wreckShy(u: AiTank): void {
+    u.heldUp = 0;
+    if (u.wreckShy > 0) return;
+    u.wreckShy = WRECK_SHY_FOR;
+    for (const f of this.tanks)
+      if (f !== u && f.ai && f.alive && f.team === u.team && f.wreckShy <= 0 && dist(f.x - u.x, f.z - u.z) < WRECK_SHY_NEAR) {
+        f.wreckShy = WRECK_SHY_FOR;
+        f.tripKey = -1;
+      }
   }
 
   private setMoving(u: AiTank, moving: boolean): void {
@@ -2077,7 +2833,7 @@ export function parseFightShot(raw: unknown): FightShot | null {
     typeof e.flight !== 'number'
   )
     return null;
-  if (!['miss', 'bounce', 'tracked', 'out'].includes(e.result as string)) return null;
+  if (!['miss', 'bounce', 'tracked', 'out', 'smoke'].includes(e.result as string)) return null;
   return {
     by: e.by as number,
     at: e.at as number,

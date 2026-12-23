@@ -2096,6 +2096,43 @@ async function skirmishChecks(host, guest, label) {
     shot ? `${shot.result} from ${Math.round(shot.range)} m` : '',
   );
 
+  // An AI tank's smoke bomb (docs/tank-tactics.md, "Smoke when hit"): the host's Baker fires one; its cloud grows on both pages.
+  const smokeFired = await host.page.evaluate(() => window.__units.fightSmoke(1, 6));
+  const smoke = await waitFor(
+    "Baker's smoke cloud on both pages",
+    async () => {
+      const [h, g] = await Promise.all(
+        [host, guest].map((p) => p.page.evaluate(() => [window.__units.fightShots(), window.__smoke.clouds()])),
+      );
+      const shot = h[0].find((s) => s.by === 1 && s.result === 'smoke');
+      if (!shot) return null;
+      const near = (clouds) => clouds.find((c) => Math.hypot(c.laidX - shot.to[0], c.laidZ - shot.to[2]) < 1 && c.radius > 0);
+      return near(h[1]) && near(g[1]) ? { shot, h: near(h[1]), g: near(g[1]) } : null;
+    },
+    // The bomb flies 1.5 s of game time first, which on a slow runner's frames is several seconds.
+    30000,
+  ).catch(() => null);
+  check(
+    `An AI tank's smoke bomb grows its cloud on both pages (${label})`,
+    smokeFired === true && smoke !== null,
+    smoke
+      ? `host ${smoke.h.radius.toFixed(1)} m, guest ${smoke.g.radius.toFixed(1)} m across`
+      : `fired ${smokeFired}; ${JSON.stringify(
+          await Promise.all(
+            [host, guest].map((p) =>
+              p.page.evaluate(() => ({
+                shots: window.__units
+                  .fightShots()
+                  .filter((s) => s.result === 'smoke')
+                  .map((s) => [s.by, Math.round(s.to[0]), Math.round(s.to[2])]),
+                clouds: window.__smoke.clouds().map((c) => [Math.round(c.laidX), Math.round(c.laidZ), +c.age.toFixed(1)]),
+                phase: window.__units.skirmish().phase,
+              })),
+            ),
+          ),
+        )}`,
+  );
+
   await guest.page.evaluate(() => window.__units.stopSkirmish());
   const off = await waitFor(
     'the skirmish gone on both pages',
