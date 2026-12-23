@@ -6,8 +6,8 @@ import { type AimPoint, createSightError, sightError } from '../src/sim/gunsight
 import { THROW_WARN } from '../src/sim/going.js';
 import { SETTINGS_ROWS } from '../src/sim/hq-menu.js';
 import { TRAINING } from '../src/sim/maps/training.js';
-import { targetFace } from '../src/sim/range.js';
-import { GUN_250, GUNNER_LESSONS, TANK_100, TANK_500 } from '../src/sim/training-gunner.js';
+import { TARGET_BOARDS, targetFace } from '../src/sim/range.js';
+import { boardAcross, boardUp, GUN_250, GUNNER_LESSONS, ON_BOARD, TANK_100, TANK_500 } from '../src/sim/training-gunner.js';
 import {
   createGunnerInput,
   createTurretState,
@@ -540,6 +540,19 @@ describe('training path (F4.5)', () => {
     for (const lesson of LESSONS) expect(menu, lesson.id).toMatch(new RegExp(`id="menu-lesson-${lesson.id}"[^>]*>${lesson.button}<`));
   });
 
+  it('counts a board laid once a shot so laid would hit it, not to half a mil', () => {
+    for (const i of [TANK_100, GUN_250, TANK_500]) {
+      const target = TRAINING.targets[i];
+      const board = TARGET_BOARDS[target.kind];
+      // Inside the board's edges, as seen from its range, mils...
+      expect(boardAcross(i)).toBeLessThan(((board.width / 2) * 1000) / target.range);
+      expect(boardUp(i)).toBeLessThan(((board.height / 2) * 1000) / target.range);
+      // ...and no finer than the old half a mil, even on the far tank.
+      expect(Math.min(boardAcross(i), boardUp(i))).toBeGreaterThan(0.5);
+    }
+    expect(ON_BOARD).toBeLessThan(1);
+  });
+
   it('G1 and G2 tick off against the real turret and gunsight sums: a scripted gunner swings, cranks and lays', () => {
     const g1 = playGunner(lessonById('g1')!, (step, _t, s, p, input) => {
       if (step === 0) input.traverse = -0.8;
@@ -559,8 +572,9 @@ describe('training path (F4.5)', () => {
     expect(g1.rpm).toBe(IDLE_RPM);
     expect(lessonById('g1')!.steps[3].enter).toMatchObject({ settings: { engine: 'starter' }, engine: 'off' });
 
-    const g2 = playGunner(lessonById('g2')!, (step, _t, s, p, input) => {
-      p.atSight = true;
+    const g2 = playGunner(lessonById('g2')!, (step, t, s, p, input) => {
+      // An eye at the sight throughout, but for leaning out a second to read each Hull in sights step.
+      p.atSight = !(step >= 5 && t < 1);
       if (step === 1) input.traverse = p.across[GUN_250] > 0 ? -0.15 : 0.15;
       if (step === 2) crankOnto(GUN_250, p, input);
       if (step === 3) {
@@ -574,8 +588,29 @@ describe('training path (F4.5)', () => {
     });
     expect(g2.run.phase).toBe('done');
     expect(g2.run.skipped).toBe(0);
-    // Laid on the 500 m tank within half a mil.
-    expect(Math.abs(g2.p.across[TANK_500])).toBeLessThan(0.5);
+    // Laid on the far tank: the mark on the board, well inside its edges.
+    expect(Math.abs(g2.p.across[TANK_500])).toBeLessThan(boardAcross(TANK_500));
+    expect(Math.abs(g2.p.up[TANK_500])).toBeLessThan(boardUp(TANK_500));
+
+    // Never leaning out after laying the 500 m tank, Hull in sights waits: it can't be read from the sight.
+    const stuck = playGunner(
+      lessonById('g2')!,
+      (step, _t, s, p, input) => {
+        p.atSight = true;
+        if (step === 1) input.traverse = p.across[GUN_250] > 0 ? -0.15 : 0.15;
+        if (step === 2) crankOnto(GUN_250, p, input);
+        if (step === 3) {
+          crankOnto(GUN_250, p, input);
+          wheelOnto(GUN_250, p, s, input);
+        }
+        if (step === 4) {
+          crankOnto(TANK_500, p, input);
+          wheelOnto(TANK_500, p, s, input);
+        }
+      },
+      90,
+    );
+    expect(stuck.run.index).toBe(5);
   });
 
   it("G3, G4 and G5 tick off from the loading, the shots and a firing line's boards", () => {

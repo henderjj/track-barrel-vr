@@ -48,6 +48,19 @@ And the same evening, three about Mud and heat:
 - **The view jumped** as the heat part began. Its engine heat asked for the driver's seat again, and asking for your own seat alone re-seats you, turning the view to where your head faced (looking down at the gauges, a big swing). `setEngineHeat` now asks only when the player isn't the driver.
 - **The heat part all happened at once** and stalled easily: it set the coolant straight to 114 °C, knocking and losing pull. It now eases the coolant up to 102 °C over 8 s (Engine heat `rise`, `LESSON_HOT_COOLANT`), so the needle climbs into the red and the TEMP lamp lights while you watch, short of losing pull or knocking; then stopping to idle takes it back under the lamp in about ten seconds.
 
+Then later that night, about steps you couldn't read and the view moving again (John: "The last two parts of the sights tutorial autocomplete before there's time to read them. I also noticed more view repositioning, has this been checked for all tutorials?"):
+
+- **Steps that ticked off before you could read them.** Sight's last two (Hull in sights on, then off) asked for an eye at the sight, and the step before ends with your eye there, where the board can't be read; so both ticked off while you were still looking through it. Directions' *Card off now* did the same after *Read the callout card*. Each now uses `heldAfresh` (training-kit.ts): it waits until the eye or the look has left once since the step began (to read the board), then holds: 3 s at the sight, 2 s on the bare wall. Every other lesson's steps were checked for the same: the rest ask for a change from where the last step left you (a control moved, a turn, a shot), or are a lesson's first step, or are a watch step that is meant to be watched (G4's smoke).
+- **The view moving, checked in every lesson.** Asking for the seat you're already in sits you down afresh, turning the play space to where your head faces. On the way into a lesson that happened three times: every lesson's setup asked for its seat (also in a crew, where it never changes seats), Mud's place by the obstacle asked for the driver's, and At range's firing line for the gunner's. Each now asks only to change seats (`seating.mine !== seat`). Moving to another seat, or a lesson that drives to a new place, still turns the view, as it should. The heat step's jump was fixed earlier the same evening (above). A step that stops or starts the engine puts the tank back at the map's start (`resetTank`), but every such step is in a lesson that never leaves the start, so nothing moves.
+
+And about the Gunner course (John: the help text in the way of the breech, a ghost shell to show loading, the left hand, which board is which, and needing far more precision than a hit does):
+
+- **The arrow and tag over the breech** pointed at the breech block, which hangs below the mouth while open, so the tag stood across the mouth. The breech's target is now 25 cm higher: the arrow points down at the top of the breech ring, the tag above it.
+- **A ghost shell** (`TrainingStep.ghost`): a see-through amber shell shows the load over and over while a loading step is on (Load and fire's take, nose in and ram; Ammunition's three loads): from its shell's place in the rack across to just behind the mouth, nose along the bore, then pushed home, fading in and out. Ram shows only the push home. It hides with an eye at the sight.
+- **The left hand** for loading: the controller pictures and words now show the left grip (the breech is on the gunner's left).
+- **Which board is which.** The steps call them the near tank (100 m, the big board left of the road), the gun (250 m, a low shield on two wheels, right of the road) and the far tank (500 m, the smallest, just left of the gun); Sight's intro names all three.
+- **Laid** now means the mark for the board's range sits on the board, inside 60% of its half width and half height (`ON_BOARD`): a shot laid so hits. That is about 9 by 7 mils on the near tank, 2.9 by 1.9 on the gun and 1.8 by 0.7 on the far tank, where it had been half a mil everywhere (1 mil for Load and fire's lay).
+
 ## The Commander course
 
 In the gunner's seat, where the gunner commands the tank ([navigator.md](navigator.md)). Each lesson starts at the training area's start with the engine warm (for the power traverse), the parking brake on and the gun straight ahead.
@@ -73,8 +86,8 @@ On the training ground's range unless it says, its boards the 100 m tank, the 25
 | Lesson | Steps (ticked off by) | Choice |
 | --- | --- | --- |
 | G1 Traverse | Power grip right (turret 30° right); left, back past the front (10° left); the traverse crank a full turn; the engine stopped (on the Starter button for the lesson): twist the grip and see nothing move (twisted a third for 1 s, engine off); one more crank turn; the engine started for you: swing with the grip again | |
-| G2 The sight | Lean in (an eye at the sight 0.5 s); power grip onto the 250 m gun (8 mils across); crank onto it (0.5 mil across, held 0.5 s); handwheel to its mark, between the 2 and the 3 (0.5 mil both ways, held); the 500 m tank on its mark (the same); Hull in sights on: the dial, lower left (3 s at the sight); then off (2 s at the sight) | Hull in sights |
-| G3 Load and fire | Take a shell from the rack; its nose to the breech; ram it home; close the breech lever (loaded); lay on the 100 m tank (1 mil both ways, held 0.5 s); the power grip's trigger (a shot) | |
+| G2 The sight | Lean in (an eye at the sight 0.5 s); power grip onto the 250 m gun (8 mils across); crank onto it (across on the board, ON_BOARD, held 0.5 s); handwheel to its mark, between the 2 and the 3 (on the board both ways, held); the 500 m tank on its mark (the same); Hull in sights on: the dial, lower left (after leaning out to read it, 3 s at the sight); then off (the same) | Hull in sights |
+| G3 Load and fire | Take a shell from the rack; its nose to the breech; ram it home; close the breech lever (loaded); lay on the 100 m tank (on the board both ways, held 0.5 s); a ghost shell shows the take, nose in and ram; the power grip's trigger (a shot) | |
 | G4 Ammunition | Load AP (black, lower row); fire it at the 500 m tank (a hit counted there, or three shots); load HE (olive, top row); fire it at the 250 m gun with the left-hand scale (a hit or a burst within 5 m, or three shots); load smoke (grey, far end of the top row); fire it short of the 500 m tank; watch the bank hide it (6 s) | |
 | G5 Hitting at range | At the biathlon's first firing line with line practice on: lean in and find the yellow flag (1 s at the sight); load, lay on its disc and fire (a shot); correct by the commander's call until it falls (a board of the line down); the next yellow board (a hit); the last (a hit) | |
 
@@ -188,7 +201,7 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 
 ## Headset check
 
-### Easier driving lessons (23 December 2026)
+### Easier lessons (23 December 2026)
 
 1. HQ → Training → Moving. At the turn at speed, push both tillers forward until the speedometer passes 20 km/h, then draw one tiller back, as far as you like. The step should tick off within a second or two, with the tracks groaning. Try it again with the other tiller. Say whether it still teaches that turning fast strains the tracks.
 2. Training → Gears (Stick shift). The last step should be to stop and flick the lever back to neutral; the lesson ends there with no choice.
@@ -198,6 +211,11 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 6. Settings → Tank → Gearbox: Stick shift, then Training → Mud. The board should say 3rd gear at half accelerator, not the tillers. Cross the mud in 3rd at about half throttle without changing gear; then the board asks you to watch the WATER gauge.
 7. Look down at the gauges as it climbs: your view should stay where it is (no jump), the needle should rise into the red over several seconds and the TEMP lamp light. Then stop, put the lever in neutral and idle: the lamp should go out after about ten seconds, with no stall.
 8. Try Mud again with Automatic (tillers about halfway) and with the Clutch.
+9. Training → Sight. After laying the far tank, stay at the sight: Hull in sights should not tick off. Lean out, read it, lean in: it ticks off after 3 s. The same for the step after it.
+10. Training → Directions. After reading the card, keep looking at it: *Card off now* should wait. Look at the board, then back at the bare wall: it ticks off after 2 s.
+11. Start a lesson from the lesson page's *Next* or *Do it again* in the seat it uses (say Sight, then Do it again): your view should not turn as it starts. Do the same for Mud and At range.
+12. Training → Load, fire. A see-through shell should leave the rack, swing across to the breech and slide in, over and over, until you have it in the breech; on the ram step only the push home. The arrow and tag should stand above the breech ring, clear of the mouth. The controller picture should show the left hand. Say whether the ghost helps and whether it gets in the way.
+13. In Sight and Load, fire, say whether the steps' near tank, gun and far tank told you which board to use, and whether the lay now ticks off as soon as you'd expect a hit.
 
 ### The polish pass and the crew drills (21 December 2026)
 
