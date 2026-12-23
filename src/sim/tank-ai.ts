@@ -77,6 +77,7 @@ import {
   ALLY_TOUCH,
   type AllySkill,
   allyBlocked,
+  squeezeBlocked,
   clearFor,
   FORDING,
   LOOK_AT,
@@ -2048,7 +2049,12 @@ export class AiFight {
     out.count = 0;
     if (!this.planner || !u.present || u.ai || u.job.kind === 'none') return 0;
     if (u.carrying) this.knownEnemy(u.team);
-    return this.planner.plan(u.x, u.z, u.job.x, u.job.z, out, u.carrying ? this.threats : null);
+    // The crew's driver keeps to its planned lines, so they go round walls (road-graph.ts squeeze); an AI tank's own look
+    // ahead steers it round, and the fights were balanced without.
+    this.planner.squeeze = squeezeBlocked;
+    const n = this.planner.plan(u.x, u.z, u.job.x, u.job.z, out, u.carrying ? this.threats : null);
+    this.planner.squeeze = null;
+    return n;
   }
 
   /** Carriers on their way home plan again every TANK_AI.carryReplan s, as the enemy they know of moves. */

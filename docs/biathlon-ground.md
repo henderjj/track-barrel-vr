@@ -10,7 +10,7 @@ F5.13 moved the biathlon course onto a map of its own unchanged; this lays it ou
 - **The lanes at 3 o'clock.** Halted in a box, the boards are to the right, at 3 o'clock, down two flat lanes running south over open ground that nothing else uses (line 1 at 182°, line 2 at 178°, so they fan apart). The race still stands line 1's boards at 350 to 450 m and line 2's at 450 to 550 m. Every track (course, penalty loop, bypass) lies north of the straight, so no shell flies over one, and the turret turns a quarter turn right to shoot.
 - **The penalty loop** is a tight oval on the infield side (north, the driver's left) between the boxes and the finish: leave the straight, round the oval, come back onto it 20 m short of where you left. Its sign and chevrons now point left.
 - **The country loop**, 1,244 m, driven anticlockwise. In a lap's order:
-  1. **Long Hill** up the east side: 14 m high, a long even south slope (about 12° at its steepest, too steep for 3rd), a gate on the crest, then a shorter, steeper run down (about 17°) into the north-east corner.
+  1. **Long Hill** up the east side: 12 m high, a long south slope that 3rd gear holds its speed up, with a short brow near the top (11.75°) that 3rd only carries on its momentum (John, 22 December 2026; [biathlon-driving.md](biathlon-driving.md)), a gate on the crest, then a shorter, steeper run down (about 16°) into the north-east corner.
   2. **The woods lane**: the north side runs through a wood for about 150 m, trees close on both sides.
   3. **The slalom**: four gates of two posts, red and blue, beyond the wood.
   4. The tight north-west corner (20 m, as before: taken fast it throws a track).
@@ -28,7 +28,7 @@ F5.13 moved the biathlon course onto a map of its own unchanged; this lays it ou
 | Firing boxes | x −36 and −18 on the straight, 12 m along it, 8 m across |
 | Penalty loop | leaves at x 27, back at x 7, radius 18 m, 153 m round (133 m its own) |
 | Gates | 10: finish, 80 m, hill crest, 300 m, woods lane, 610 m, past the ford, past the bridge, 940 m, past the mud; 80 to 170 m apart |
-| Long Hill | crest z −144, 14 m, south slope 96 m, north slope 64 m |
+| Long Hill | crest z −144, 12 m, south slope 96 m (3°, 7°, 8°, 8°, 11.75°, 6° foot to crest), north slope 64 m |
 | Brook | z −208 ± 16 m wound by its bends, 0.9 m bed, water about 0.5 m deep at the ford |
 | Ditch | z −112, bridge 38 m at x −256 |
 | Mud | x −158 to −134; bypass x −196 to −96, 56 m into the infield |
@@ -69,7 +69,7 @@ John (2026-12-22): the driver couldn't see the boards, because the view from the
 After the deploy (Ctrl+Shift+R to clear the cache), solo, with the crewmate's page for steps 6 and 7:
 
 1. **Practice → Biathlon → Course.** The view goes black while the biathlon ground loads, then you sit in the driver's seat in the stadium, facing east along the straight with the finish arch 10 m ahead and the penalty loop just behind you on the left. Say how the stadium reads.
-2. Drive a lap. Long Hill: say whether 2nd gear is what it wants going up, and whether the run down into the corner feels steep enough to need the brakes.
+2. Drive a lap. Long Hill: say whether 3rd flat out (carrying over the brow) or 3rd and a change down near the top feels right going up, and whether the run down into the corner feels steep enough to need the brakes.
 3. Through the woods lane and the slalom: say whether the trees close in enough to feel like a lane, and whether you see the slalom's posts in time after the wood.
 4. Down the west side: the ford (under 8 km/h), then the bridge. Say whether the brook looks natural winding away to the west, and whether the ford reads as a crossing.
 5. Into the stadium: the mud or the bypass, then past the boxes. Say whether a lap of about 1.2 km feels the right length, and what your lap time was (the menu's Biathlon line).

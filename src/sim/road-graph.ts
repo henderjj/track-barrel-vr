@@ -132,6 +132,33 @@ export const WRECK_BLOCK = 4;
 /** What a stretch past a wreck costs on top, s: about the time to shove it clear (TANK_AI.shoveAfter, shoveSpeed). */
 export const WRECK_COST = 20;
 
+/**
+ * The crew's driver's way off the graph round walls (`RoadPlanner.squeeze`,
+ * docs/ai-driver-jobs.md, "Keeping to the way"): where no straight line
+ * joins its start or its goal to the graph (a tank in a pocket by a bridge
+ * village's walls, a goal behind a yard wall), a search over a grid of
+ * OFF_CELL m squares within OFF_HALF m of that end finds the way round to
+ * the graph's nearest point by the ground, and a near goal is driven to the
+ * same way. Where only a tank squeezing past a wall gets through (`squeeze`,
+ * the tighter test: a gap in a village wall narrower than the AI tanks'
+ * margins, or a tank already inside one), it squeezes, at OFF_TIGHT_COST.
+ */
+export const OFF_CELL = 2.5;
+export const OFF_HALF = 240;
+/** A square a tank fits in only squeezing past a wall costs this many times a roomy one, so the way squeezes only where it must. */
+export const OFF_TIGHT_COST = 4;
+const OFF_ROOMY = 1;
+const OFF_TIGHT = 2;
+const OFF_SHUT = 3;
+/** The finer step its lines are looked along, m: the crew's driver keeps to them, so a corner between two looks would take it into a wall. */
+export const SQUEEZE_STEP = 1.5;
+const OFF_COLS = Math.ceil((2 * OFF_HALF) / OFF_CELL);
+const OFF_N = OFF_COLS * OFF_COLS;
+/** Most squares a search off the graph looks at, so a goal shut away by walls or water costs a few ms, not the whole grid. */
+export const OFF_EXPAND = 8000;
+/** Most corners a way off the graph has (pulled straight wherever a line is clear): a way with more is no way. */
+const OFF_MAX = 24;
+
 /** A map's road graph made ready for planning. */
 
 export class RoadPlanner {
@@ -165,6 +192,53 @@ export class RoadPlanner {
   readonly wreckX = new Float64Array(MAX_WRECKS);
   readonly wreckZ = new Float64Array(MAX_WRECKS);
   wrecks = 0;
+  /**
+   * Leave the graph short of its last point wherever straight to the goal is
+   * no slower (the crew's driver to a spot touched on the map,
+   * docs/ai-driver-jobs.md): else a spot beside the road short of the
+   * graph's point nearest it has the tank drive on past the spot to that
+   * point and turn back to it. Off for the AI tanks, whose fights were
+   * balanced without it.
+   */
+  leaveEarly = false;
+  /**
+   * Where set, the way on and off the graph goes round walls (OFF_CELL),
+   * this the tighter test of where a tank can't stand even squeezing past a
+   * wall; and lines are looked along every SQUEEZE_STEP. The crew's driver's
+   * (docs/ai-driver-jobs.md), which keeps to its lines; off for the AI
+   * tanks, whose own look ahead steers them round.
+   */
+  squeeze: ((x: number, z: number) => boolean) | null = null;
+  /** Whether the last `entry` found a clear line. */
+  private entryClear = false;
+  // The search off the graph: each square's room (0 unlooked), whether done, cost, estimate, where from, the graph point in it (+1).
+  private offRoomAt: Uint8Array | null = null;
+  private offClosed: Uint8Array | null = null;
+  private offCost: Float64Array | null = null;
+  private offScore: Float64Array | null = null;
+  /** The graph's points within the search off the graph (its targets), for its estimate. */
+  private offTargets: Int32Array | null = null;
+  private offTargetCount = 0;
+  private offCame: Int32Array | null = null;
+  private offPoint: Int32Array | null = null;
+  private offHeap: Heap | null = null;
+  private offOX = 0;
+  private offOZ = 0;
+  private offTargetX = 0;
+  private offTargetZ = 0;
+  private readonly offCells = new Int32Array(OFF_N);
+  private readonly offTight = new Int32Array(OFF_N);
+  /** The last way off the graph found: its corners from its start (left out) to its end. */
+  private readonly offX = new Float64Array(OFF_MAX);
+  private readonly offZ = new Float64Array(OFF_MAX);
+  private offCount = 0;
+  /** The way from the start onto the graph, and off it to the goal (each from OFF_CELL's search). */
+  private readonly headX = new Float64Array(OFF_MAX);
+  private readonly headZ = new Float64Array(OFF_MAX);
+  private headCount = 0;
+  private readonly tailX = new Float64Array(OFF_MAX);
+  private readonly tailZ = new Float64Array(OFF_MAX);
+  private tailCount = 0;
 
   /**
    * `blocked` says whether a tank can't stand at (x, z) (a wall, a house,
@@ -249,8 +323,12 @@ export class RoadPlanner {
     }
     for (let j = 0; j < k; j++) {
       const i = this.near[j];
-      if (i >= 0 && this.lineClear(x, z, this.px[i], this.pz[i])) return i;
+      if (i >= 0 && this.lineClear(x, z, this.px[i], this.pz[i])) {
+        this.entryClear = true;
+        return i;
+      }
     }
+    this.entryClear = false;
     return this.near[0];
   }
 
@@ -265,12 +343,54 @@ export class RoadPlanner {
     const danger = threats !== null && threats.count > 0;
     out.count = 0;
     const direct = Math.hypot(tx - fx, tz - fz);
-    const s = this.entry(fx, fz);
-    const g = this.entry(tx, tz);
+    let s = this.entry(fx, fz);
+    const sClear = this.entryClear;
+    let g = this.entry(tx, tz);
+    const gClear = this.entryClear;
     this.expanded = 0;
+    this.headCount = 0;
+    this.tailCount = 0;
     if (s < 0 || g < 0) return straight(tx, tz, out);
     if (direct < OFF_GRAPH && this.lineClear(fx, fz, tx, tz)) return straight(tx, tz, out);
-    if (s === g) {
+    if (this.squeeze) {
+      // Near, but the way is shut: round by the ground, if there is a way within reach.
+      if (direct < OFF_GRAPH && this.offSearch(fx, fz, tx, tz, false) !== -1) {
+        out.count = 0;
+        for (let k = 0; k < this.offCount && out.count < MAX_TRIP; k++) {
+          out.x[out.count] = this.offX[k];
+          out.z[out.count] = this.offZ[k];
+          out.speed[out.count] = OPEN_SPEED;
+          out.count++;
+        }
+        return out.count;
+      }
+      // No straight line onto the graph, or off it to the goal: round by the ground to the graph's nearest point.
+      if (!sClear) {
+        const p = this.offSearch(fx, fz, Number.NaN, Number.NaN, true);
+        if (p >= 0) {
+          s = p;
+          // Its corners, less the graph's point itself.
+          this.headCount = this.offCount - 1;
+          this.headX.set(this.offX.subarray(0, this.headCount));
+          this.headZ.set(this.offZ.subarray(0, this.headCount));
+        }
+      }
+      if (!gClear) {
+        const p = this.offSearch(tx, tz, Number.NaN, Number.NaN, true);
+        if (p >= 0) {
+          g = p;
+          // Found from the goal: turned round, from the graph's point (left out) to the goal.
+          this.tailCount = this.offCount;
+          for (let k = 0; k < this.offCount - 1; k++) {
+            this.tailX[k] = this.offX[this.offCount - 2 - k];
+            this.tailZ[k] = this.offZ[this.offCount - 2 - k];
+          }
+          this.tailX[this.offCount - 1] = tx;
+          this.tailZ[this.offCount - 1] = tz;
+        }
+      }
+    }
+    if (s === g && this.headCount === 0 && this.tailCount === 0) {
       // Near, but the way is shut (a yard wall): by the graph's point, then on.
       out.x[0] = this.px[s];
       out.z[0] = this.pz[s];
@@ -321,21 +441,52 @@ export class RoadPlanner {
     for (let i = g; i >= 0 && len < this.n; i = this.came[i]) this.back[len++] = i;
     // Onto the graph at s, or straight to its next point if that is no further back than s is ahead.
     let start = len - 1;
-    if (len >= 2) {
+    out.count = 0;
+    for (let k = 0; k < this.headCount && out.count < MAX_TRIP - 2; k++) {
+      out.x[out.count] = this.headX[k];
+      out.z[out.count] = this.headZ[k];
+      out.speed[out.count] = OPEN_SPEED;
+      out.count++;
+    }
+    if (len >= 2 && this.headCount === 0) {
       const a = this.back[len - 1];
       const b = this.back[len - 2];
       const ab = Math.hypot(this.px[b] - this.px[a], this.pz[b] - this.pz[a]);
       if (Math.hypot(this.px[b] - fx, this.pz[b] - fz) <= ab && this.lineClear(fx, fz, this.px[b], this.pz[b])) start = len - 2;
     }
-    for (let k = start; k >= 0 && out.count < MAX_TRIP - 1; k--) {
+    // Off the graph before g, with leaveEarly, wherever straight to the goal at OPEN_SPEED is no slower than on along the graph.
+    let end = 0;
+    let via = Math.hypot(tx - this.px[g], tz - this.pz[g]) / OPEN_SPEED;
+    for (let e = 0; this.leaveEarly && this.tailCount === 0 && e < start; e++) {
+      const a = this.back[e];
+      const b = this.back[e + 1];
+      const direct = Math.hypot(tx - this.px[b], tz - this.pz[b]);
+      if (direct > OFF_GRAPH) break;
+      via += Math.hypot(this.px[a] - this.px[b], this.pz[a] - this.pz[b]) / this.cameSpeed[a];
+      if (direct / OPEN_SPEED <= via && this.lineClear(this.px[b], this.pz[b], tx, tz)) {
+        end = e + 1;
+        via = direct / OPEN_SPEED;
+      }
+    }
+    for (let k = start; k >= end && out.count < MAX_TRIP - 1; k--) {
       const i = this.back[k];
       out.x[out.count] = this.px[i];
       out.z[out.count] = this.pz[i];
       out.speed[out.count] = k === len - 1 || k === start ? OPEN_SPEED : this.cameSpeed[i];
       out.count++;
     }
-    // Off the graph to the goal, unless the graph's last point is it.
-    if (Math.hypot(tx - this.px[g], tz - this.pz[g]) > 1 && out.count < MAX_TRIP) {
+    // Off the graph to the goal round by the ground, or straight unless the graph's last point is it.
+    const last = this.back[end];
+    if (this.tailCount > 0) {
+      // Always the goal last, however many corners fit.
+      const room = MAX_TRIP - out.count;
+      for (let k = Math.max(0, this.tailCount - room); k < this.tailCount; k++) {
+        out.x[out.count] = this.tailX[k];
+        out.z[out.count] = this.tailZ[k];
+        out.speed[out.count] = OPEN_SPEED;
+        out.count++;
+      }
+    } else if (Math.hypot(tx - this.px[last], tz - this.pz[last]) > 1 && out.count < MAX_TRIP) {
       out.x[out.count] = tx;
       out.z[out.count] = tz;
       out.speed[out.count] = OPEN_SPEED;
@@ -360,10 +511,210 @@ export class RoadPlanner {
     return false;
   }
 
-  /** Whether nothing blocks the line from (fx, fz) to (tx, tz), looked at every LINE_STEP. */
+  /**
+   * The search off the graph (OFF_CELL) from (fx, fz): to (tx, tz) or, with
+   * `toGraph`, to the nearest of the graph's points by the ground, within
+   * OFF_HALF. Its corners, pulled straight, from the start (left out) to the
+   * end into offX/offZ. Returns the graph's point reached, -2 at (tx, tz),
+   * or -1 with no way.
+   */
+  private offSearch(fx: number, fz: number, tx: number, tz: number, toGraph: boolean): number {
+    if (!this.offRoomAt) {
+      this.offRoomAt = new Uint8Array(OFF_N);
+      this.offClosed = new Uint8Array(OFF_N);
+      this.offCost = new Float64Array(OFF_N);
+      this.offScore = new Float64Array(OFF_N);
+      this.offCame = new Int32Array(OFF_N);
+      this.offPoint = new Int32Array(OFF_N);
+      this.offHeap = new Heap(OFF_N * 4, this.offScore);
+      this.offTargets = new Int32Array(this.n);
+    }
+    const room = this.offRoomAt;
+    const closed = this.offClosed as Uint8Array;
+    const cost = this.offCost as Float64Array;
+    const score = this.offScore as Float64Array;
+    const came = this.offCame as Int32Array;
+    const point = this.offPoint as Int32Array;
+    const heap = this.offHeap as Heap;
+    const targets = this.offTargets as Int32Array;
+    room.fill(0);
+    closed.fill(0);
+    cost.fill(Infinity);
+    point.fill(0);
+    this.offOX = fx - OFF_HALF;
+    this.offOZ = fz - OFF_HALF;
+    this.offTargetX = toGraph ? Number.NaN : tx;
+    this.offTargetZ = toGraph ? Number.NaN : tz;
+    let target = -1;
+    this.offTargetCount = 0;
+    if (toGraph) {
+      for (let i = 0; i < this.n; i++) {
+        const c = this.offCell(this.px[i], this.pz[i]);
+        if (c < 0) continue;
+        if (point[c] === 0) point[c] = i + 1;
+        targets[this.offTargetCount++] = i;
+      }
+    } else {
+      target = this.offCell(tx, tz);
+      if (target < 0) return -1;
+    }
+    const start = this.offCell(fx, fz);
+    if (start < 0) return -1;
+    heap.size = 0;
+    cost[start] = 0;
+    came[start] = -1;
+    score[start] = this.offEstimate(start);
+    heap.push(start);
+    let found = -1;
+    let expanded = 0;
+    while (heap.size > 0 && expanded < OFF_EXPAND) {
+      const c = heap.pop();
+      if (closed[c]) continue;
+      closed[c] = 1;
+      expanded++;
+      if (c === target || point[c] > 0) {
+        found = c;
+        break;
+      }
+      const col = c % OFF_COLS;
+      const row = (c - col) / OFF_COLS;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const r2 = row + dr;
+          const c2 = col + dc;
+          if (r2 < 0 || c2 < 0 || r2 >= OFF_COLS || c2 >= OFF_COLS) continue;
+          const j = r2 * OFF_COLS + c2;
+          if (closed[j]) continue;
+          const here = this.offRoom(j);
+          if (here === OFF_SHUT) continue;
+          // A diagonal step only between two squares a tank fits in, so it never cuts a wall's corner.
+          if (dr !== 0 && dc !== 0 && (this.offRoom(row * OFF_COLS + c2) === OFF_SHUT || this.offRoom(r2 * OFF_COLS + col) === OFF_SHUT))
+            continue;
+          const step = (dr !== 0 && dc !== 0 ? Math.SQRT2 : 1) * (here === OFF_TIGHT ? OFF_TIGHT_COST : 1);
+          const k = cost[c] + step;
+          if (k < cost[j]) {
+            cost[j] = k;
+            came[j] = c;
+            score[j] = k + this.offEstimate(j);
+            heap.push(j);
+          }
+        }
+      }
+    }
+    if (found < 0) return -1;
+    // The squares back from the end to the start (offCells[len - 1] the start's), and how many of them from the end are
+    // tight (offTight[k]: of offCells[0..k]).
+    let len = 0;
+    for (let c = found; c >= 0 && len < OFF_N; c = came[c]) {
+      this.offCells[len] = c;
+      this.offTight[len] = (len > 0 ? this.offTight[len - 1] : 0) + (room[c] === OFF_TIGHT ? 1 : 0);
+      len++;
+    }
+    const endIndex = toGraph ? point[found] - 1 : -2;
+    const ex = toGraph ? this.px[endIndex] : tx;
+    const ez = toGraph ? this.pz[endIndex] : tz;
+    // Pulled straight from the start: from each corner on to the furthest square a line is clear to (the end itself if
+    // it is), squeezing past a wall only where the squares between squeeze too.
+    this.offCount = 0;
+    let ax = fx;
+    let az = fz;
+    let k = len - 1;
+    while (k > 0) {
+      if (this.offLine(ax, az, ex, ez, this.offTight[k] > 0)) break;
+      if (this.offCount >= OFF_MAX - 1) return -1;
+      let j = k - 1;
+      while (j > 0) {
+        const c = this.offCells[j - 1];
+        if (
+          !this.offLine(
+            ax,
+            az,
+            this.offMidX(c),
+            this.offMidZ(c),
+            this.offTight[k] - this.offTight[j - 1] + (room[c] === OFF_TIGHT ? 1 : 0) > 0,
+          )
+        )
+          break;
+        j--;
+      }
+      ax = this.offMidX(this.offCells[j]);
+      az = this.offMidZ(this.offCells[j]);
+      this.offX[this.offCount] = ax;
+      this.offZ[this.offCount] = az;
+      this.offCount++;
+      k = j;
+    }
+    this.offX[this.offCount] = ex;
+    this.offZ[this.offCount] = ez;
+    this.offCount++;
+    return endIndex;
+  }
+
+  /** The search off the graph's estimate from square `c` to its end, squares: never more than the truth (A*). */
+  private offEstimate(c: number): number {
+    const x = this.offMidX(c);
+    const z = this.offMidZ(c);
+    if (!Number.isNaN(this.offTargetX)) return Math.hypot(this.offTargetX - x, this.offTargetZ - z) / OFF_CELL;
+    const targets = this.offTargets as Int32Array;
+    let best = Infinity;
+    for (let k = 0; k < this.offTargetCount; k++) {
+      const i = targets[k];
+      const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2;
+      if (d < best) best = d;
+    }
+    // Less a square's half diagonal: the point may be anywhere in its square.
+    return Math.max(0, Math.sqrt(best) / OFF_CELL - 1);
+  }
+
+  /** The square of the search off the graph that (x, z) is in, or -1 outside it. */
+  private offCell(x: number, z: number): number {
+    const c = Math.floor((x - this.offOX) / OFF_CELL);
+    const r = Math.floor((z - this.offOZ) / OFF_CELL);
+    return c < 0 || r < 0 || c >= OFF_COLS || r >= OFF_COLS ? -1 : r * OFF_COLS + c;
+  }
+
+  private offMidX(c: number): number {
+    return this.offOX + ((c % OFF_COLS) + 0.5) * OFF_CELL;
+  }
+
+  private offMidZ(c: number): number {
+    return this.offOZ + (Math.floor(c / OFF_COLS) + 0.5) * OFF_CELL;
+  }
+
+  /** How much room a tank has at (x, z): OFF_ROOMY, OFF_TIGHT (only squeezing past a wall) or OFF_SHUT. */
+  private offRoomOf(x: number, z: number): number {
+    if (!this.blocked(x, z)) return OFF_ROOMY;
+    return (this.squeeze as (x: number, z: number) => boolean)(x, z) ? OFF_SHUT : OFF_TIGHT;
+  }
+
+  /** Square `c`'s room (looked at once a search). */
+  private offRoom(c: number): number {
+    const room = this.offRoomAt as Uint8Array;
+    if (room[c] === 0) room[c] = this.offRoomOf(this.offMidX(c), this.offMidZ(c));
+    return room[c];
+  }
+
+  /** Whether a tank can drive the line from (fx, fz) to (tx, tz), looked at every SQUEEZE_STEP; past a wall only if `tight`. */
+  private offLine(fx: number, fz: number, tx: number, tz: number, tight: boolean): boolean {
+    const steps = Math.ceil(Math.hypot(tx - fx, tz - fz) / SQUEEZE_STEP);
+    for (let k = 1; k <= steps; k++) {
+      const f = k / steps;
+      const room = this.offRoomOf(fx + (tx - fx) * f, fz + (tz - fz) * f);
+      if (room === OFF_SHUT || (room === OFF_TIGHT && !tight)) return false;
+    }
+    return true;
+  }
+
+  /** Whether the ground joins (x, z) to the graph within OFF_HALF, squeezing if need be (`squeeze` set): false shut in a walled yard. */
+  joinsGraph(x: number, z: number): boolean {
+    return this.squeeze !== null && this.offSearch(x, z, Number.NaN, Number.NaN, true) >= 0;
+  }
+
+  /** Whether nothing blocks the line from (fx, fz) to (tx, tz), looked at every LINE_STEP (SQUEEZE_STEP for the crew's driver). */
   private lineClear(fx: number, fz: number, tx: number, tz: number): boolean {
     const d = Math.hypot(tx - fx, tz - fz);
-    const steps = Math.ceil(d / LINE_STEP);
+    const steps = Math.ceil(d / (this.squeeze ? SQUEEZE_STEP : LINE_STEP));
     for (let k = 1; k <= steps; k++) {
       const f = k / steps;
       if (this.blocked(fx + (tx - fx) * f, fz + (tz - fz) * f)) return false;

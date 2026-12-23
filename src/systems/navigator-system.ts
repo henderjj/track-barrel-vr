@@ -7,7 +7,7 @@ import { planPath } from '../sim/nav-path.js';
 import { activeMap } from '../sim/maps/active-map.js';
 import type { MapRoadGraph } from '../sim/maps/map-def.js';
 import { createTrip, RoadPlanner } from '../sim/road-graph.js';
-import { allyBlocked } from '../sim/units.js';
+import { allyBlocked, squeezeBlocked } from '../sim/units.js';
 import { tripLegs } from '../sim/ai-driver-jobs.js';
 import { GOTO_KMH } from '../sim/crew-bot.js';
 import {
@@ -292,6 +292,10 @@ export class NavigatorSystem extends createSystem({}) {
     if (graph) {
       if (this.plannerFor !== graph) {
         this.planner = new RoadPlanner(graph, allyBlocked);
+        // Off the road where the spot is beside it, rather than on past it and back (docs/ai-driver-jobs.md).
+        this.planner.leaveEarly = true;
+        // Round walls onto the roads from a pocket by a village, and off them to a spot behind a wall (docs/ai-driver-jobs.md).
+        this.planner.squeeze = squeezeBlocked;
         this.plannerFor = graph;
       }
       (this.planner as RoadPlanner).plan(mx, mz, ex, ez, this.trip);
