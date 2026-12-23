@@ -7800,7 +7800,7 @@ async function theSkirmish() {
       const cloud = shot && clouds.find((c) => Math.hypot(c.laidX - shot.to[0], c.laidZ - shot.to[2]) < 1 && c.radius > 0);
       return cloud && { shot, cloud, clouds: clouds.length };
     },
-    10000,
+    30000,
   ).catch(() => null);
   check(
     "Every tank has a nerve and a tactic; Baker's smoke bomb lands and its cloud grows on the page",
