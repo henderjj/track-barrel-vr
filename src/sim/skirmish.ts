@@ -12,6 +12,7 @@
  * (src/sim/tank-ai.ts). The host runs it; both pages show it.
  */
 
+import { nerveWord } from './tank-tactics.js';
 import { type MapDef, type MapStart } from './maps/map-def.js';
 import { AiFight, type FightContext, type FightSetup, type FightShot, type FightTuning, MAX_SIDE, type Team } from './tank-ai.js';
 import { headingTo } from './team-ai.js';
@@ -280,9 +281,11 @@ export function skirmishLine(s: Readonly<SkirmishShared>): string {
   }
 }
 
-/** The briefing on the board as it starts. */
-export function skirmishBrief(size: number): string {
-  const allies = ['Baker', 'Charlie', 'Dog', 'Easy'].slice(0, Math.max(0, size - 1));
+/** The briefing on the board as it starts; with the allies' nerves (0 wary to 1 bold, docs/tank-tactics.md), each named with its word. */
+export function skirmishBrief(size: number, nerves?: readonly number[]): string {
+  const allies = ['Baker', 'Charlie', 'Dog', 'Easy']
+    .slice(0, Math.max(0, size - 1))
+    .map((name, k) => (nerves && k < nerves.length ? `${name} (${nerveWord(nerves[k])})` : name));
   const who =
     allies.length === 0
       ? 'You are alone'

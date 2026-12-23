@@ -88,7 +88,7 @@ import { setAmmoRack } from './loading-system.js';
 import { needMap } from './map-need.js';
 import { netLink } from './net-system.js';
 import { turretState } from './turret-system.js';
-import { smokeClouds, smokeNow } from './smoke-system.js';
+import { laySmoke, smokeClouds, smokeNow } from './smoke-system.js';
 import { castsBlob } from './sun-system.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { addSolid, addSolidSource, AI_HULL, GUN_HULL } from '../sim/tank-contact.js';
@@ -402,6 +402,12 @@ interface FightTankDebug {
   tracking: boolean;
   kills: number;
   stuck: number;
+  /** Sizing up (docs/tank-tactics.md): its nerve (0 wary to 1 bold), its edge, its worst threat, what it is doing, smoke bombs left. */
+  nerve: number;
+  edge: number;
+  threat: number;
+  tactic: string;
+  smokeLeft: number;
 }
 
 interface UnitsDebug {
@@ -433,6 +439,8 @@ interface UnitsDebug {
   };
   /** Host: AI tank `by` halts and fires at tank `at` now (ids in the fight; the crew's tank is 0): from the halt, as a shot on the move rarely hits (docs/ctf.md, "Getting away"). */
   fightFire(by: number, at: number): void;
+  /** Host: AI tank `by` fires a smoke bomb from its mortar towards tank `at` (docs/tank-tactics.md, "Smoke when hit"); whether it had one ready. */
+  fightSmoke(by: number, at: number): boolean;
   /** Host: tank `v` has tank `t` spotted already. */
   fightSpot(v: number, t: number): void;
   /** Host: AI tank `id` put at (x, z) facing `heading`, halted, and knocked out if `out` (a wreck to shoot, docs/ctf.md "Wrecks"). */
@@ -810,6 +818,11 @@ export class UnitsSystem extends createSystem({}) {
                     tracking: u.tracking,
                     kills: u.kills,
                     stuck: u.stuck,
+                    nerve: u.nerve,
+                    edge: u.edge,
+                    threat: u.threat,
+                    tactic: u.tactic,
+                    smokeLeft: u.smokeLeft,
                   }))
               : [],
           work: { ...f.work },
@@ -832,6 +845,7 @@ export class UnitsSystem extends createSystem({}) {
       fightSpot: (v, t) => {
         if (netLink.isHost) self.skirmish.fight.spotNow(v, t);
       },
+      fightSmoke: (by, at) => netLink.isHost && self.skirmish.fight.fireSmoke(by, at),
       fightPlace: (id, x, z, heading, out) => {
         const f = self.skirmish.fight;
         if (!netLink.isHost || !f.on) return;
@@ -880,7 +894,10 @@ export class UnitsSystem extends createSystem({}) {
     this.firedOnUs.fill(0);
     this.pendingKills.length = 0;
     this.fightSeen.length = 0;
-    crewLog.post(skirmishBrief(this.skirmishSize));
+    // The allies' nerves by name (Baker first), so the crew knows who will go round and who will hang back.
+    const nerves: number[] = [];
+    for (let k = 1; k < this.skirmishSize; k++) nerves.push(this.skirmish.fight.units[k].nerve);
+    crewLog.post(skirmishBrief(this.skirmishSize, nerves));
     this.afterChange();
     console.info(`[Units] skirmish ${this.skirmishSize} a side${contact ? ', at contact' : ''}`);
   }
@@ -1277,6 +1294,12 @@ export class UnitsSystem extends createSystem({}) {
   private showFightShot(shot: FightShot): void {
     this.fightSeen.push(shot);
     if (this.fightSeen.length > 50) this.fightSeen.shift();
+    // A tank's own smoke bomb (docs/tank-tactics.md, "Smoke when hit"): its cloud grows where it lands, once it gets there.
+    if (shot.result === 'smoke') {
+      laySmoke(shot.to[0], shot.to[1], shot.to[2], -shot.flight);
+      console.info(`[Units] ${fightName(shot.by)} fired smoke`);
+      return;
+    }
     this.flashedAt[shot.by] = this.time;
     if (shot.at === 0 && !this.firedOnUs[shot.by]) {
       this.firedOnUs[shot.by] = 1;

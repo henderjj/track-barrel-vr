@@ -335,13 +335,18 @@ describe("an AI tank's behaviour tree (F5.20)", () => {
     f.place(e.id, -30, 170, Math.PI);
     f.spotNow(u.id, e.id);
     f.spotNow(e.id, u.id);
-    const shots = run(f, ctxOf(), 20);
-    expect(u.tracking).toBe(true);
-    expect(u.target).toBe(e.id);
-    // Rise 2 is 13 m off: it got in.
-    expect(Math.hypot(u.x - -30, u.z - 483)).toBeLessThan(TANK_AI.arrive + 1);
-    expect(u.branch).toBe('halt and fire');
+    // As it fires its first shot (its shell may well knock the enemy out, docs/tank-tactics.md).
+    let at: { tracking: boolean; target: number; x: number; z: number; branch: string } | null = null;
+    const shots = run(f, ctxOf(), 20, 0.1, () => {
+      if (!at && u.shots > 0) at = { tracking: u.tracking, target: u.target, x: u.x, z: u.z, branch: u.branch };
+    });
     expect(shots.some((s) => s.by === u.id)).toBe(true);
+    const first = at as unknown as NonNullable<typeof at>;
+    expect(first.tracking).toBe(true);
+    expect(first.target).toBe(e.id);
+    // Rise 2 is 13 m off: it got in.
+    expect(Math.hypot(first.x - -30, first.z - 483)).toBeLessThan(TANK_AI.arrive + 1);
+    expect(first.branch).toBe('halt and fire');
   });
 
   it("backs off from a shot it didn't see coming, its turret on the flash; fights where it stands with a track off; does nothing knocked out", () => {

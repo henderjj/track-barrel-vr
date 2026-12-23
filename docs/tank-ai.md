@@ -26,9 +26,13 @@ Everything is engine-free in `src/sim/`, so it runs headless in the tests and co
   3. stuck (driving, moved under 3 m in 8 s): back up for 2 s and plan again from a little aside;
   4. shot at unseen: back off at 3 m/s for 4 s, turret on the flash, then wary for 10 s;
   5. ordered: carry out the order (the slot F5.23's orders use);
-  6. enemy in sight: into a fighting position within 30 m, else halt and fire;
-  7. a job from the brain: do it (drive there along its trip, then halt facing the job's way);
-  8. otherwise watch, the turret scanning 0.6 rad either side.
+  6. a tactic under way: pulling back, shoot and move, going round an enemy's side ([tank-tactics.md](tank-tactics.md));
+  7. enemy in sight: into better cover if outgunned, else into a fighting position within 30 m, else halt and fire, front to the most dangerous enemy;
+  8. a job from the brain: do it (drive there along its trip, then halt facing the job's way);
+  9. lying low after pulling back;
+  10. otherwise watch, the turret scanning 0.6 rad either side.
+
+  Before its tree each step a tank in a fight sizes it up and may pick a tactic: see [tank-tactics.md](tank-tactics.md) for the sums, each tank's nerve and the tactics.
 
   Spotting, the sight lines and shooting are the allies' (F5.19): the same smoke, ground and obstacle tests, the same spot rates, the battery's fall of shot (`fallOfShot`, split out of `resolveShot`), and the Sherman's damage model for every hit. Both teams use the allies' numbers (`AI_SPEC`), so equal teams are equal. Driving is the allies' too: their look-ahead (`clearFor`), keep-apart, wading and climbing caps; a friend driving just ahead within 16 m with the way (the lower id) is followed, not pushed past, so two can pass a gateway.
 - **`team-ai.ts`**: the brain (`TeamBrain`). Every 2 s it scores each of its tanks' jobs and gives each the best, nearest home first, a position taken by one tank not given to another: hold 0.4, advance 1, attack 1.2, support 1.1, follow 1.1, less 0.6 a kilometre of driving. Both teams' brains watch every step, and they think on alternate steps.

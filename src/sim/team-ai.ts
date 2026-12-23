@@ -173,6 +173,12 @@ export const TEAM_AI = {
   /** Meeting this long, s, and quiet (no enemy in any of its tanks' sights) this long, s: the team attacks. */
   meetFirst: 110,
   quietAttack: 45,
+  /**
+   * Meeting this long, s, it attacks even with the line still in contact: a
+   * standoff of tanks hull-down, dropping back and coming up again, would
+   * otherwise run to the draw (docs/tank-tactics.md).
+   */
+  attackBy: 300,
   /** A friend fighting further than this away is worth going to, m (nearer, it is already supported). */
   supportFrom: 150,
   /** The crew this far ahead of the team's forward line draws a follower, m. */
@@ -289,7 +295,11 @@ export class TeamBrain {
     this.quietFor = contact ? 0 : this.quietFor + dt;
     this.meetingFor = stance === 'meet' ? this.meetingFor + dt : 0;
     if (stance !== 'meet') this.attacking = false;
-    else if (!this.attacking && this.meetingFor > TEAM_AI.meetFirst && this.quietFor > TEAM_AI.quietAttack) this.attacking = true;
+    else if (
+      !this.attacking &&
+      ((this.meetingFor > TEAM_AI.meetFirst && this.quietFor > TEAM_AI.quietAttack) || this.meetingFor > TEAM_AI.attackBy)
+    )
+      this.attacking = true;
   }
 
   /**
