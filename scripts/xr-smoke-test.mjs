@@ -6945,8 +6945,22 @@ async function theRaceScoreBoard() {
       board.time === s.line.match(/Finished in ([0-9:.]+)/)?.[1] &&
       /^Lap 1 {3}\d+:\d\d\.\d$/.test(board.lap) &&
       board.shooting === 'Shooting: line 1 0/3, line 2 0/3, no misses' &&
-      board.place === 'Assisted: not on your best races.',
+      board.place === "Assisted: not on your crew's best races.",
     `${board.page}: "${board.title}" ${board.time}, "${board.lap}", "${board.shooting}", "${board.place}"`,
+  );
+  // The boards go by crew (docs/crew-names.md): this player alone is a crew of one, named on the board and the HQ strip.
+  const crew = evalInApp('window.__net.crew()');
+  const named = evalInApp(
+    "(() => { const t = (id) => window.__startScreen.text(id); return { label: t('race-best-label'), rank: t('race-crew-rank'), strip: t('hq-crew-name') }; })()",
+  );
+  check(
+    "The score board's boards are the crew's: its name over its best races, and where it stands among the crews on this headset",
+    crew.who === 'you alone' &&
+      crew.key === crew.me &&
+      named.label === `${crew.name}: best races` &&
+      named.rank.startsWith(crew.name) &&
+      named.strip === crew.name,
+    `crew ${crew.name} (${crew.key}, ${crew.who}): "${named.label}", "${named.rank}", strip "${named.strip}"`,
   );
   const eye = evalInApp('window.__seats.eye("driver")');
   iwsdk(['xr', 'set-transform'], { device: 'headset', position: toOrigin(eye) });

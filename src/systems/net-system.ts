@@ -33,6 +33,7 @@ import { describeBrowser, readGpu } from '../perf/platform-report.js';
 import { softwareRendererNote, vrStartMessage, vrSupportNote } from '../vr-messages.js';
 import { onVrStart, prepareVr, startVr, vrStartState } from '../vr-start.js';
 import { frameDelta } from '../sim/frame-clock.js';
+import { clearPeerId, crewIdentity, currentCrew, setPeerId } from './crew-identity.js';
 
 /**
  * Two players in one place. Sends this player's head and hands 45 times a
@@ -229,6 +230,8 @@ interface NetDebug {
   /** This player's coat colour, and the crewmate's as last told. */
   color: number;
   remoteColor: number;
+  /** The crew's name (docs/crew-names.md): this player's id, the crewmate's as told, and the crew they make. */
+  crew(): { me: string; peer: string; key: string; name: string; who: string; mate: string };
   join(room: string): void;
   leave(): void;
   voice: Voice;
@@ -312,11 +315,12 @@ export class NetSystem extends createSystem({}) {
           crewControls.state = state;
           crewControls.detail = detail ?? '';
           crewControls.crewmate = state === 'connected' ? (this.session.peer?.name ?? '') : '';
+          if (state !== 'connected') clearPeerId();
           crewControls.changed();
           console.info(`[Net] ${state}${detail ? `: ${detail}` : ''}`);
           clearInterval(this.statsTimer);
           if (state === 'connected') {
-            this.session.sendEvent({ t: 'look', color: this.color });
+            this.session.sendEvent({ t: 'look', color: this.color, id: crewIdentity.me });
             // Which route the connection took, and how long it took to set up.
             setTimeout(() => {
               void this.session
@@ -420,6 +424,7 @@ export class NetSystem extends createSystem({}) {
       get remoteColor() {
         return self.remoteColor;
       },
+      crew: () => ({ me: crewIdentity.me, peer: crewIdentity.peer, ...currentCrew() }),
       join: (room) => this.join(room),
       leave: () => this.leave(),
       voice: this.voice,
@@ -534,8 +539,9 @@ export class NetSystem extends createSystem({}) {
       () => netLink.events.delete('presence'),
       () => netLink.events.delete('look'),
     );
-    // The crewmate's coat colour.
+    // The crewmate's coat colour, and their id for the crew's name (docs/crew-names.md).
     netLink.events.set('look', (event) => {
+      setPeerId(event.id, this.session.peer?.name ?? '');
       const index = Number(event.color);
       if (Number.isInteger(index) && index >= 0 && index < CREW_COLORS.length && index !== this.remoteColor) {
         this.recolorRemote(index);
@@ -609,7 +615,7 @@ export class NetSystem extends createSystem({}) {
       // Private browsing: the colour lasts for this visit only.
     }
     if (this.session.state === 'connected') {
-      this.session.sendEvent({ t: 'look', color: index });
+      this.session.sendEvent({ t: 'look', color: index, id: crewIdentity.me });
     }
   }
 

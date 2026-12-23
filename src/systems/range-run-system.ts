@@ -74,7 +74,22 @@ import { createTankDrive } from '../sim/tank-drive.js';
 import { goToFiringLine, shownCourse } from './course-system.js';
 import { holdTank, placeTank, resetTank, tankState } from './drive-system.js';
 import { parkTankHere } from './tank-park.js';
-import { addToBoard, BEST_RACES_KEY, dayOf, parseBoard, type RaceEntry, raceEntry } from '../sim/race-results.js';
+import {
+  addCrewRace,
+  BEST_RACES_KEY,
+  crewBest,
+  type CrewRace,
+  CREW_RACES_KEY,
+  type CrewStanding,
+  crewStandings,
+  dayOf,
+  earlierRaces,
+  parseBoard,
+  parseCrewRaces,
+  type RaceEntry,
+  raceEntry,
+} from '../sim/race-results.js';
+import { currentCrew } from './crew-identity.js';
 import { decidedListeners } from './firing-system.js';
 import { crewLog } from '../sim/crew-board.js';
 import { drawSignBackground, FloatingSign } from './floating-sign.js';
@@ -129,13 +144,24 @@ export function finishRace(): void {
   active?.ask('finish', 'biathlon');
 }
 
-/** This page's best races (docs/biathlon-results.md), quickest first, from this device's storage. */
-export function bestRaces(): RaceEntry[] {
+/**
+ * Every crew's best races on this device (docs/crew-names.md), and the
+ * races kept from before crew names under "Earlier races" until the first
+ * race is kept with a crew's name.
+ */
+export function crewRaces(): CrewRace[] {
   try {
-    return parseBoard(JSON.parse(localStorage.getItem(BEST_RACES_KEY) ?? '[]'));
+    const kept = localStorage.getItem(CREW_RACES_KEY);
+    if (kept !== null) return parseCrewRaces(JSON.parse(kept));
+    return earlierRaces(parseBoard(JSON.parse(localStorage.getItem(BEST_RACES_KEY) ?? '[]')));
   } catch {
     return [];
   }
+}
+
+/** This crew's best races (docs/biathlon-results.md, docs/crew-names.md), quickest first, from this device's storage. */
+export function bestRaces(): RaceEntry[] {
+  return crewBest(crewRaces(), currentCrew().key);
 }
 
 /** The race last finished on this page: its id, and its place on this page's best races (-1: not on them). */
@@ -274,8 +300,10 @@ interface RangeRunDebug {
   race(): void;
   /** The Dev menu's Biathlon race → Finish: the race on ends now, assisted (docs/biathlon-results.md). */
   finish(): void;
-  /** This page's best races, quickest first, and the last race's place on them. */
-  best(): { board: RaceEntry[]; place: number };
+  /** This crew's best races on this page, quickest first, the last race's place on them, and the crew's name. */
+  best(): { board: RaceEntry[]; place: number; crew: string };
+  /** The crews' board on this page (docs/crew-names.md): each crew's best, quickest crew first. */
+  crews(): CrewStanding[];
   /** Ready at line k: parked in its box, laid on a standing board and loaded. */
   readyLine(k: number): void;
   /** Practice → Biathlon → Line k: parked in its box, line practice there with no race on. */
@@ -475,7 +503,8 @@ export class RangeRunSystem extends createSystem({}) {
       flagAt: (i) => (self.flags[i]?.visible ? self.flags[i].position.toArray() : null),
       race: () => startRace(),
       finish: () => finishRace(),
-      best: () => ({ board: bestRaces(), place: self.racePlace.place }),
+      best: () => ({ board: bestRaces(), place: self.racePlace.place, crew: currentCrew().name }),
+      crews: () => crewStandings(crewRaces()),
       readyLine: (k) => readyAtLine(k),
       practise: (k) => practiseLine(k),
       covers: () => self.covers.map((c) => c.visible),
@@ -688,17 +717,18 @@ export class RangeRunSystem extends createSystem({}) {
     holdTank('release');
   }
 
-  /** A race seen through to its finish on this page: on this page's best races unless assisted (docs/biathlon-results.md). */
+  /** A race seen through to its finish on this page: on its crew's best races unless assisted (docs/biathlon-results.md, docs/crew-names.md). */
   private onBoard(s: Readonly<RunSnapshot>): void {
     if (settings.bot) return;
     if (s.assisted) {
       this.racePlace = { id: s.id, place: -1 };
       return;
     }
-    const { board, place } = addToBoard(bestRaces(), raceEntry(s, dayOf(new Date())));
+    const crew = currentCrew();
+    const { races, place } = addCrewRace(crewRaces(), { ...raceEntry(s, dayOf(new Date())), crew: crew.key, name: crew.name });
     this.racePlace = { id: s.id, place };
     try {
-      localStorage.setItem(BEST_RACES_KEY, JSON.stringify(board));
+      localStorage.setItem(CREW_RACES_KEY, JSON.stringify(races));
     } catch {
       // Private browsing: no board kept.
     }

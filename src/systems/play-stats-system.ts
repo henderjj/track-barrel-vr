@@ -1,3 +1,4 @@
+import { currentCrew } from './crew-identity.js';
 import { createSystem } from '@iwsdk/core';
 import { activeMap } from '../sim/maps/active-map.js';
 import { settings } from '../settings.js';
@@ -225,6 +226,7 @@ export class PlayStatsSystem extends createSystem({}) {
 
   private context(): RowContext {
     const crewmate: Crewmate = netLink.connected ? 'player' : 'none';
+    const crew = currentCrew();
     return {
       at: wallClock(new Date()),
       seat: seating.mine,
@@ -233,6 +235,8 @@ export class PlayStatsSystem extends createSystem({}) {
       bumps: tankBumps(),
       label: settings.label,
       map: activeMap().id,
+      crewName: crew.name,
+      crewKey: crew.key,
     };
   }
 
