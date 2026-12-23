@@ -245,6 +245,7 @@ describe('training path (F4.5)', () => {
         expect(step.do.split(' ').length, step.do).toBeLessThanOrEqual(10);
         expect(step.why.length, step.why).toBeLessThanOrEqual(70);
         expect(step.hint.length, step.hint).toBeGreaterThan(0);
+        if (step.manual) expect(step.manual.do.split(' ').length, step.manual.do).toBeLessThanOrEqual(10);
       }
     }
     expect(lessonById('d6')?.choice).toBe('gearbox');
@@ -437,10 +438,11 @@ describe('training path (F4.5)', () => {
         p.mud = 0;
         p.odometer = 30;
       },
-      () => undefined,
+      (p) => (p.coolant = 101),
       (p) => {
         p.kmh = 0;
-        p.rpm = 800;
+        p.running = true;
+        p.coolant = 99;
       },
     ]);
     expect(d5.phase).toBe('done');

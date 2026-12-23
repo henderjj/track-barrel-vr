@@ -32,7 +32,7 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 | D3 Gears | Stick shift: lever into 2nd (engaged); right trigger (5 km/h); change up to 3rd; slow and change down to 2nd; stop and the lever back to neutral | Engine warm, Stick shift | |
 | D6 The clutch | From a halt in neutral: hold the left trigger in (1 s); clutch held, lever into 2nd; a little accelerator and ease the clutch out (5 km/h, clutch out); clutch in, up to 3rd, clutch out; slow, clutch in, down to 2nd, clutch out; clutch in, stop, lever to neutral (engine still running) | Engine warm, Clutch | Gearbox |
 | D4 Seeing out | Look into the periscope (an eye at its window); turn it 20° with its crank; back to ahead; open the hatch by its latch; raise the seat (head out); seat down and hatch shut | Engine warm, brake on, hatches shut | |
-| D5 Mud and heat | Into the mud (half the tracks on it); out the far side and 15 m on; the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
+| D5 Mud and heat | Into the mud, tillers about halfway, or with Stick shift or the Clutch 3rd at half throttle (half the tracks on it); steady through it with no gear changes, out the far side and 15 m on; the WATER gauge climbing into the red as the coolant eases up to 102 °C over 8 s (past the TEMP lamp, 3 s at least); stop (and, with a real gearbox, neutral) and idle until the TEMP lamp goes out (under 100 °C, about 10 s) | Biathlon ground, short of the mud, engine warm, the player's own gearbox | |
 
 The hard turn was D5's until John's headset try (4 December 2026): after the mud the tank faces the ford with 50 m to spare, too little to reach the speed a turn strains the tracks at (about 27 km/h, 150 m flat out in Automatic). It moved to D2 on the training area's open fields, where it belongs with the other turns, and D5 became Mud and heat.
 
@@ -41,6 +41,12 @@ John's try of 23 December 2026 changed three things:
 - **D2's turn at speed** waited for the board's strain warning (THROW_WARN, 2.0 m/s²). Any real turn at speed runs at the turn-rate cap, 15°/s, so the push is the speed's: about 27 km/h. But drawing a tiller right back slows an Automatic tank to half the tillers' speed, so the push fell short unless the tank was flat out and only a touch of turn was used. It now ticks off at 1.1 m/s² held half a second (TURN_STRAIN, about 15 km/h): any turn past 20 km/h, whichever tiller and however far back. The groan is well under way there (it starts at 0.3 m/s²). The gentle turns before it, at 14 km/h, stay under the mark.
 - **The clutch** came in mid-lesson with the tank moving. Gears now ends stopped in neutral on Stick shift, and The clutch (D6, its own lesson so neither has more than a handful of steps) starts from there: what the pedal does, into 2nd, pulling away, up, down and stopping. Its id is `d6` because the saved progress keeps lessons by id.
 - **Seeing out** no longer ends on an Open hatches choice: the hatch latches open them any time.
+
+And the same evening, three about Mud and heat:
+
+- **Mud for every gearbox.** Its steps told everyone to push the tillers, which only drive with Automatic. A step can now carry a `manual` part (its words, control, controller picture and hint) that the board and the arrow use with Stick shift or the Clutch: 3rd gear at half throttle into the mud, the throttle steady and no gear changes through it, then the lever to neutral to idle. Measured on the drive model from the lesson's start: 3rd at half throttle crosses in about 33 s, 2nd in 54 s, 1st crawls, 4th stops, and more than 60% throttle bogs in any gear. John asked whether a high gear at low revs should be best; wartime manuals and the Sherman's mud trials favour 1st or 2nd, and the game already rewards 3rd at moderate revs, so he chose to keep the mud as it is (card, 23 December 2026). `test/training-mud.test.ts` drives the lesson with each gearbox on the real drive: never bogged, no stall, no red line while doing as told.
+- **The view jumped** as the heat part began. Its engine heat asked for the driver's seat again, and asking for your own seat alone re-seats you, turning the view to where your head faced (looking down at the gauges, a big swing). `setEngineHeat` now asks only when the player isn't the driver.
+- **The heat part all happened at once** and stalled easily: it set the coolant straight to 114 °C, knocking and losing pull. It now eases the coolant up to 102 °C over 8 s (Engine heat `rise`, `LESSON_HOT_COOLANT`), so the needle climbs into the red and the TEMP lamp lights while you watch, short of losing pull or knocking; then stopping to idle takes it back under the lamp in about ten seconds.
 
 ## The Commander course
 
@@ -189,6 +195,9 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 3. Training → Clutch. The tank should still be stopped in neutral. Hold the left trigger in, flick into 2nd, a little right trigger, ease the left trigger out; then up to 3rd, down to 2nd, and stop in neutral with the clutch in. The engine shouldn't stall if you follow the board. The lesson page should then offer *Your gearbox*. Say whether the order is easier to follow.
 4. Training → Seeing out: it should end with no hatches choice.
 5. Training → Under fire: it should end with no enemy accuracy choice.
+6. Settings → Tank → Gearbox: Stick shift, then Training → Mud. The board should say 3rd gear at half accelerator, not the tillers. Cross the mud in 3rd at about half throttle without changing gear; then the board asks you to watch the WATER gauge.
+7. Look down at the gauges as it climbs: your view should stay where it is (no jump), the needle should rise into the red over several seconds and the TEMP lamp light. Then stop, put the lever in neutral and idle: the lamp should go out after about ten seconds, with no stall.
+8. Try Mud again with Automatic (tillers about halfway) and with the Clutch.
 
 ### The polish pass and the crew drills (21 December 2026)
 
