@@ -35,8 +35,11 @@ import {
   PENALTY_PATH,
   SLALOM_GATES,
   southSideAt,
+  waterDepth,
   westSideAt,
 } from './course.js';
+import { FORD_DEPTH, FORD_SPEED } from './going.js';
+import { bridgeLane, onBridgeWay } from './map-bridges.js';
 import { activeMap, onMapChange } from './maps/active-map.js';
 import type { MapDef } from './maps/map-def.js';
 import { HILL, STREAM } from './maps/biathlon.js';
@@ -244,12 +247,58 @@ const THROUGH_AHEAD = 4;
  * 8 km/h that drowns the engine.
  */
 export const COURSE_KMH = { loop: 20, box: 10, penalty: 12, slalom: 9, descent: 16, tight: 16, bridge: 8, mud: 12, ford: 7 } as const;
-const same = (v: number): number => v;
 /** Within this of a spot touched on the map it stops steering for it, m. */
 const GOTO_HOLD = 8;
 /** A spot touched on the map behind the tank within this, m, on the move faster than GOTO_PASSED_SPEED, m/s: passed, so there (it doesn't turn round for it). */
 export const GOTO_PASSED = 15;
 const GOTO_PASSED_SPEED = 0.5;
+
+/**
+ * Driving to a spot or a job (goto) it follows its planned way's straight
+ * legs, not just their ends (docs/ai-driver-jobs.md, "Keeping to the way"):
+ * it steers for the point GOTO_LOOK m (more GOTO_LOOK_PER s of its speed)
+ * on along the legs from where it is level with them, so a tank put off
+ * the line by a turn comes back onto it. The planner keeps those lines
+ * clear of houses, walls, fences and hedges by a tank's margin (units.ts
+ * allyBlocked), so a driver on them keeps off them. Before, it steered
+ * straight at each leg's end and swung its next turn from 4 m short of it,
+ * and at 18 km/h and the tank's 15°/s its turns were 20 m wide: it took
+ * village corners and farm gateways wide into the walls and pushed there
+ * for good (a third of random map orders on Two Farms, headless).
+ */
+const GOTO_LOOK = 4;
+const GOTO_LOOK_PER = 0.6;
+/**
+ * It comes into a corner of its way slowly enough to turn round it swinging
+ * no more than CORNER_SWING m outside the corner, at the tank's top turn
+ * rate, braking for it at CORNER_BRAKE m/s², never slower than CORNER_SLOW
+ * m/s, and looks for corners up to CORNER_LOOK m ahead.
+ */
+const CORNER_SWING = 1;
+const CORNER_BRAKE = 0.6;
+const CORNER_SLOW = 1.2;
+const CORNER_LOOK = 60;
+/** More than this off the way it is steering for, it slows to CORNER_SLOW to turn nearly where it stands, rad. */
+const GOTO_TURN_SLOW = 25 * DEG;
+/** Within this of a bridge's end, its way on, m. */
+const BRIDGE_REACH = 10;
+/** Water deeper than going.ts FORD_DEPTH is looked for every WADE_STEP m along its way up to WADE_LOOK m ahead, and met no faster than GOTO_WADE m/s (under FORD_SPEED, which drowns the engine). */
+const WADE_STEP = 3;
+const WADE_LOOK = 45;
+const GOTO_WADE = 0.8 * FORD_SPEED;
+/**
+ * Its stuck check (goto): wanting to go but moved less than STUCK_MOVE m and
+ * turned less than STUCK_TURN in STUCK_AFTER s (pressed against a wall it
+ * misjudged, a wreck, a tank), it gets clear for STUCK_BACK s and comes on
+ * again for its way: by backing straight up, then (stuck again: a corner
+ * wedged it, so backing doesn't free it) by turning on the spot STUCK_PIVOT
+ * one way, then the other. The tests read `stuckCount`.
+ */
+export const STUCK_AFTER = 5;
+const STUCK_MOVE = 1.5;
+const STUCK_TURN = 15 * DEG;
+const STUCK_BACK = 3;
+const STUCK_PIVOT = 45 * DEG;
 
 /** Its speed to a spot touched on the map (F2.13), km/h: a steady cross-country pace. */
 export const GOTO_KMH = 18;
@@ -459,6 +508,12 @@ export interface RaceOrders {
   owed: number;
 }
 
+/** How fast it takes a corner of its way turning by `turn` rad, m/s: swinging no more than CORNER_SWING outside it at the tank's top turn rate. */
+function cornerSpeed(turn: number): number {
+  const out = 1 / Math.cos(Math.min(turn, 3) / 2) - 1;
+  return out < 1e-6 ? Infinity : Math.max(CORNER_SLOW, (MAX_YAW_RATE * CORNER_SWING) / out);
+}
+
 /** The heading that faces from a point towards (dx, dz) further on, rad (0 faces -Z, positive turns left). */
 export function headingTo(dx: number, dz: number): number {
   return Math.atan2(-dx, -dz);
@@ -595,6 +650,23 @@ export class BotDriver {
   gotoLabel = '';
   /** The way it turns to face once there, rad (NaN: as it came in): a job's (docs/ai-driver-jobs.md), such as a defender's facing out. */
   private gotoFace = Number.NaN;
+  /** Where its way to the spot starts (the first leg's start), and its stuck check: time since the last, where it was then, backing up for, s. */
+  private gotoFromX = 0;
+  private gotoFromZ = 0;
+  private checkFor = 0;
+  private checkX = 0;
+  private checkZ = 0;
+  private checkHeading = 0;
+  private backing = 0;
+  /** Getting clear: the heading it turns to on the spot (NaN: backing straight up). */
+  private clearHeading = Number.NaN;
+  /** Where it is level with its leg, m along it; and the point `along` found. */
+  private levelAt = 0;
+  private readonly lane: [number, number] = [0, 0];
+  private alongX = 0;
+  private alongZ = 0;
+  /** Times it found itself stuck driving to a spot (the tests read it). */
+  stuckCount = 0;
 
   /**
    * Drive to a spot touched on the map (F2.13): along `path` (its waypoints,
@@ -623,6 +695,13 @@ export class BotDriver {
       return leg;
     });
     this.gotoFace = face;
+    this.gotoFromX = from.x;
+    this.gotoFromZ = from.z;
+    this.checkFor = 0;
+    this.checkX = from.x;
+    this.checkZ = from.z;
+    this.checkHeading = Number.NaN;
+    this.backing = 0;
     this.mode = 'goto';
     this.legs = this.gotoLegs;
     this.leg = 0;
@@ -720,6 +799,8 @@ export class BotDriver {
     if (coolant >= BOT_COOL_HALT) this.cooling = true;
     else if (coolant < BOT_COOL_RESUME) this.cooling = false;
     if (steady || this.cooling) {
+      // Held still on purpose: not stuck (its stuck check starts again once it drives on).
+      this.restartCheck(tank);
       out.left = 0;
       out.right = 0;
       return out;
@@ -728,6 +809,8 @@ export class BotDriver {
     if (this.mode === 'race' && !this.orders.go) {
       // The countdown: it stands on the start line.
       base = 0;
+    } else if (this.mode === 'goto') {
+      base = this.followGoto(dt, tank);
     } else if (this.mode !== 'calls') {
       if (this.pickLeg) this.nearestLeg(tank);
       base = this.followRoute(dt, tank);
@@ -766,11 +849,6 @@ export class BotDriver {
     if (this.halting > 0) {
       // In a race it waits at a line while the line is open (the gunner's rounds), and at the finish for good.
       const wait = this.mode === 'race' ? legs[this.leg].wait : undefined;
-      // At the spot touched on the map (F2.13) it stays, facing as it came in.
-      if (this.mode === 'goto') {
-        this.heading = Number.isNaN(this.gotoFace) ? tank.heading : this.gotoFace;
-        return 0;
-      }
       if (wait === 'finish' || (wait === 'line' && this.orders.hold && this.halting <= dt)) return 0;
       this.halting -= dt;
       if (this.halting <= 0) {
@@ -780,18 +858,16 @@ export class BotDriver {
       return 0;
     }
     let leg = legs[this.leg];
-    // A spot touched on the map (F2.13) is on the tank's own copy of the ground, however far: no wrapping to a nearer copy.
-    const near = this.mode === 'goto' ? same : wrapTile;
-    let dx = near(leg.x - tank.x);
-    let dz = near(leg.z - tank.z);
+    let dx = wrapTile(leg.x - tank.x);
+    let dz = wrapTile(leg.z - tank.z);
     // Through legs: on to the next once level with this one (a few legs at most in one frame).
     for (let k = 0; k < 4 && leg.through; k++) {
       const h = leg.heading ?? 0;
       if (dx * -Math.sin(h) + dz * -Math.cos(h) > THROUGH_AHEAD) break;
       this.leg = this.nextLeg(this.leg);
       leg = legs[this.leg];
-      dx = near(leg.x - tank.x);
-      dz = near(leg.z - tank.z);
+      dx = wrapTile(leg.x - tank.x);
+      dz = wrapTile(leg.z - tank.z);
     }
     if (leg.through) {
       this.heading = headingTo(dx, dz);
@@ -800,24 +876,156 @@ export class BotDriver {
       return leg.kmh / 3.6 / MAX_SPEED;
     }
     const distance = Math.hypot(dx, dz);
-    // A spot touched on the map (F2.13) passed close by on the move but not quite reached (it stops steering for it within
-    // GOTO_HOLD, and a sharp last corner can carry it past): there, rather than turning round to come back to it, so the
-    // tank stays facing the way it was going.
-    const passed =
-      this.mode === 'goto' &&
-      distance < GOTO_PASSED &&
-      tank.speed > GOTO_PASSED_SPEED &&
-      dx * -Math.sin(tank.heading) + dz * -Math.cos(tank.heading) <= 0;
-    if (distance < ARRIVED || passed) {
+    if (distance < ARRIVED) {
       this.arrivals++;
       this.halting = Math.max(leg.halt, 1e-3);
       return 0;
     }
-    // Close in, the way to the point swings about with every small miss: a spot touched on the map (F2.13) keeps the way it had.
-    if (this.mode !== 'goto' || distance > GOTO_HOLD) this.heading = headingTo(dx, dz);
+    this.heading = headingTo(dx, dz);
     // Slow down in time to stop on the spot: faster legs slow from further out.
     const slowFrom = leg.kmh > 15 ? 50 : 12;
     return (leg.kmh / 3.6 / MAX_SPEED) * clamp(distance / slowFrom, 0.3, 1);
+  }
+
+  /**
+   * Driving to a spot or a job (goto, GOTO_LOOK): along its legs, steering for
+   * a point a little on along them, slowing for corners and water, halting
+   * at the spot; backing up when stuck. Returns the tillers' base demand.
+   */
+  private followGoto(dt: number, tank: TankView): number {
+    const legs = this.gotoLegs;
+    const last = legs.length - 1;
+    if (this.halting > 0) {
+      // At the spot it stays, facing as it came in (or the job's way).
+      this.heading = Number.isNaN(this.gotoFace) ? tank.heading : this.gotoFace;
+      return 0;
+    }
+    if (this.backing > 0) {
+      this.backing -= dt;
+      if (this.backing <= 0) this.restartCheck(tank);
+      if (Number.isNaN(this.clearHeading)) {
+        this.heading = tank.heading;
+        return REVERSE / 2;
+      }
+      this.heading = this.clearHeading;
+      return 0;
+    }
+    // On to the next leg once level with this one's end (or close to it).
+    for (; this.leg < last; this.leg++) {
+      const ax = this.leg === 0 ? this.gotoFromX : legs[this.leg - 1].x;
+      const az = this.leg === 0 ? this.gotoFromZ : legs[this.leg - 1].z;
+      const b = legs[this.leg];
+      const lx = b.x - ax;
+      const lz = b.z - az;
+      const along = (tank.x - ax) * lx + (tank.z - az) * lz;
+      if (along < lx * lx + lz * lz && Math.hypot(b.x - tank.x, b.z - tank.z) >= ARRIVED) break;
+    }
+    const end = legs[last];
+    const dx = end.x - tank.x;
+    const dz = end.z - tank.z;
+    const distance = Math.hypot(dx, dz);
+    if (this.leg === last) {
+      // The spot passed close by on the move but not quite reached (a sharp last corner can carry it past): there, rather
+      // than turning round to come back to it, so the tank stays facing the way it was going.
+      const passed =
+        distance < GOTO_PASSED && tank.speed > GOTO_PASSED_SPEED && dx * -Math.sin(tank.heading) + dz * -Math.cos(tank.heading) <= 0;
+      if (distance < ARRIVED || passed) {
+        this.arrivals++;
+        this.halting = Math.max(end.halt, 1e-3);
+        return 0;
+      }
+    }
+    const leg = legs[this.leg];
+    // The point to steer for: GOTO_LOOK on from where it is level with this leg, along the legs.
+    const ax = this.leg === 0 ? this.gotoFromX : legs[this.leg - 1].x;
+    const az = this.leg === 0 ? this.gotoFromZ : legs[this.leg - 1].z;
+    const length = Math.hypot(leg.x - ax, leg.z - az);
+    this.levelAt = length > 1e-6 ? clamp(((tank.x - ax) * (leg.x - ax) + (tank.z - az) * (leg.z - az)) / length, 0, length) : 0;
+    const look = GOTO_LOOK + GOTO_LOOK_PER * Math.max(0, tank.speed);
+    this.along(look);
+    // On a bridge (or onto one) with its way still on it, it keeps to the deck's middle: a 3 m wide hull on an 8 m deck has
+    // no room to come at a spot by the parapet aslant.
+    const fx = this.alongX - tank.x;
+    const fz = this.alongZ - tank.z;
+    if (onBridgeWay(this.alongX, this.alongZ, BRIDGE_REACH) && bridgeLane(tank.x, tank.z, fx, fz, BRIDGE_REACH, 0, look, this.lane)) {
+      this.alongX = this.lane[0];
+      this.alongZ = this.lane[1];
+    }
+    // Close in to the spot, the way to it swings about with every small miss: it keeps the way it had.
+    if (this.leg < last || distance > GOTO_HOLD) this.heading = headingTo(this.alongX - tank.x, this.alongZ - tank.z);
+    // Its speed: the leg's, slowed for the corners ahead, for water, for a turn it has yet to make, and to stop on the spot.
+    let v = leg.kmh / 3.6;
+    let toCorner = length - this.levelAt;
+    for (let c = this.leg; c < last && toCorner < CORNER_LOOK; c++) {
+      const bx = c === 0 ? this.gotoFromX : legs[c - 1].x;
+      const bz = c === 0 ? this.gotoFromZ : legs[c - 1].z;
+      const turn = Math.abs(
+        wrap(headingTo(legs[c + 1].x - legs[c].x, legs[c + 1].z - legs[c].z) - headingTo(legs[c].x - bx, legs[c].z - bz)),
+      );
+      v = Math.min(v, Math.sqrt(cornerSpeed(turn) ** 2 + 2 * CORNER_BRAKE * toCorner));
+      toCorner += Math.hypot(legs[c + 1].x - legs[c].x, legs[c + 1].z - legs[c].z);
+    }
+    // Water on its way ahead (a ford, a river crossed off the roads): met slowly enough not to drown the engine.
+    if (waterDepth(tank.x, tank.z) > FORD_DEPTH) v = Math.min(v, GOTO_WADE);
+    else {
+      for (let d = WADE_STEP; d <= WADE_LOOK; d += WADE_STEP) {
+        this.along(d);
+        if (waterDepth(this.alongX, this.alongZ) > FORD_DEPTH) {
+          v = Math.min(v, Math.sqrt(GOTO_WADE ** 2 + 2 * CORNER_BRAKE * Math.max(0, d - WADE_STEP)));
+          break;
+        }
+      }
+    }
+    if (Math.abs(wrap(this.heading - tank.heading)) > GOTO_TURN_SLOW) v = Math.min(v, CORNER_SLOW);
+    // Slow down in time to stop on the spot: faster legs slow from further out.
+    const slowFrom = leg.kmh > 15 ? 50 : 12;
+    if (this.leg === last) v *= clamp(distance / slowFrom, 0.3, 1);
+    // Running on downhill faster than it wants: it brakes.
+    if (tank.speed > v + OVERSPEED) return BRAKE;
+    // Stuck: wanting to go but hardly moved for a while: it backs up and comes on again.
+    if (Number.isNaN(this.checkHeading)) this.restartCheck(tank);
+    this.checkFor += dt;
+    if (this.checkFor >= STUCK_AFTER) {
+      if (
+        Math.hypot(tank.x - this.checkX, tank.z - this.checkZ) < STUCK_MOVE &&
+        Math.abs(wrap(tank.heading - this.checkHeading)) < STUCK_TURN
+      ) {
+        const how = this.stuckCount % 3;
+        this.stuckCount++;
+        this.backing = STUCK_BACK;
+        this.clearHeading = how === 0 ? Number.NaN : wrap(tank.heading + (how === 1 ? -STUCK_PIVOT : STUCK_PIVOT));
+      }
+      this.restartCheck(tank);
+    }
+    return v / MAX_SPEED;
+  }
+
+  /** The point `ahead` m on along its legs from where it is level with its leg (levelAt), into alongX/alongZ: the spot at most. */
+  private along(ahead: number): void {
+    const legs = this.gotoLegs;
+    const last = legs.length - 1;
+    let k = this.leg;
+    let px = k === 0 ? this.gotoFromX : legs[k - 1].x;
+    let pz = k === 0 ? this.gotoFromZ : legs[k - 1].z;
+    let span = Math.hypot(legs[k].x - px, legs[k].z - pz);
+    let left = ahead + this.levelAt;
+    while (left > span && k < last) {
+      left -= span;
+      px = legs[k].x;
+      pz = legs[k].z;
+      k++;
+      span = Math.hypot(legs[k].x - px, legs[k].z - pz);
+    }
+    const f = span > 1e-6 ? Math.min(1, left / span) : 1;
+    this.alongX = px + (legs[k].x - px) * f;
+    this.alongZ = pz + (legs[k].z - pz) * f;
+  }
+
+  private restartCheck(tank: TankView): void {
+    this.checkFor = 0;
+    this.checkX = tank.x;
+    this.checkZ = tank.z;
+    this.checkHeading = tank.heading;
   }
 
   /** The leg after leg `i`: in a race, at the penalty loop's fork, round the loop while one is owed. */

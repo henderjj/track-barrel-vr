@@ -1051,11 +1051,27 @@ const normal2: [number, number] = [0, 0];
  * out of the training area's ditch).
  */
 export function allyBlocked(x: number, z: number): boolean {
+  return blockedWithin(x, z, ALLY_CLEAR);
+}
+
+/**
+ * A tank's middle comes no nearer than this to a house, wall or rock
+ * squeezing out of a wall's margin (the crew's driver's way near its start
+ * and goal, src/sim/road-graph.ts squeeze), m: its hull's half length.
+ */
+export const SQUEEZE_CLEAR = 3;
+
+/** Whether a tank can't stand at (x, z) even squeezing past a wall (SQUEEZE_CLEAR): as allyBlocked, nearer the walls. */
+export function squeezeBlocked(x: number, z: number): boolean {
+  return blockedWithin(x, z, SQUEEZE_CLEAR);
+}
+
+function blockedWithin(x: number, z: number, clear: number): boolean {
   const map = activeMap();
   if (!map.repeats && pastEdgeLine(map.size / 2, map.edge?.barrier ?? 0, map.edge?.wiggle, x, z)) return true;
-  if (onBridgeWay(x, z, ALLY_CLEAR)) return false;
-  const count = nearCount(OBSTACLES, x, z, ALLY_CLEAR);
-  for (let i = 0; i < count; i++) if (obstacleDistance(NEAR[i], x, z, normal2) < ALLY_CLEAR) return true;
+  if (onBridgeWay(x, z, clear)) return false;
+  const count = nearCount(OBSTACLES, x, z, clear);
+  for (let i = 0; i < count; i++) if (obstacleDistance(NEAR[i], x, z, normal2) < clear) return true;
   return waterDepth(x, z) > FORDING;
 }
 
