@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { stopEngine } from '../src/sim/engine.js';
 import { type Gear, IDLE_RPM, NEUTRAL } from '../src/sim/gearbox.js';
 import { type AimPoint, createSightError, sightError } from '../src/sim/gunsight.js';
+import { THROW_WARN } from '../src/sim/going.js';
+import { SETTINGS_ROWS } from '../src/sim/hq-menu.js';
 import { TRAINING } from '../src/sim/maps/training.js';
 import { targetFace } from '../src/sim/range.js';
 import { GUN_250, GUNNER_LESSONS, TANK_100, TANK_500 } from '../src/sim/training-gunner.js';
@@ -38,6 +40,8 @@ import {
   trainingBoard,
   TrainingRun,
   type TrainingProbe,
+  TURN_STRAIN,
+  TURN_STRAIN_HOLD,
   WHY_SECONDS,
   writeProgress,
 } from '../src/sim/training.js';
@@ -230,8 +234,9 @@ function playGunner(
 }
 
 describe('training path (F4.5)', () => {
-  it("has the Driver course: five lessons in the driver's seat, each a handful of short steps", () => {
-    expect(DRIVER_LESSONS.map((l) => l.id)).toEqual(['d1', 'd2', 'd3', 'd4', 'd5']);
+  it("has the Driver course: six lessons in the driver's seat, each a handful of short steps", () => {
+    // The Clutch (d6) after Gears: ids stay with their lessons, as saved progress keeps them.
+    expect(DRIVER_LESSONS.map((l) => l.id)).toEqual(['d1', 'd2', 'd3', 'd6', 'd4', 'd5']);
     for (const lesson of LESSONS) {
       expect(lesson.steps.length).toBeGreaterThanOrEqual(4);
       expect(lesson.steps.length).toBeLessThanOrEqual(8);
@@ -242,7 +247,7 @@ describe('training path (F4.5)', () => {
         expect(step.hint.length, step.hint).toBeGreaterThan(0);
       }
     }
-    expect(lessonById('d3')?.choice).toBe('gearbox');
+    expect(lessonById('d6')?.choice).toBe('gearbox');
     expect(lessonById('nope')).toBeNull();
   });
 
@@ -263,35 +268,61 @@ describe('training path (F4.5)', () => {
   });
 
   it('D2: brake off, away on the tillers, left, right, speed up and turn hard, ease off, reverse, brake on', () => {
-    let fast = false;
-    const { run, s } = play(lessonById('d2')!, (step, t, s, c) => {
-      c.left = c.right = 0;
-      if (step === 0) c.parkingBrake = false;
-      if (step === 1) c.left = c.right = 0.5;
-      if (step === 2) [c.left, c.right] = [0.2, 0.6];
-      if (step === 3) [c.left, c.right] = [0.6, 0.2];
-      if (step === 4) {
-        // Flat out, then one tiller eased back.
-        fast ||= s.speed * 3.6 > 33;
-        [c.left, c.right] = fast ? [0.8, 1] : [1, 1];
-      }
-      if (step === 5) c.left = c.right = 0.4;
-      if (step === 6) c.left = c.right = Math.abs(s.speed) < 0.1 || s.speed < 0 || t > 6 ? -0.5 : 0;
-      if (step === 7) {
-        if (Math.abs(s.speed) < 0.1) c.parkingBrake = true;
-      }
-    });
-    expect(run.phase).toBe('done');
-    expect(run.skipped).toBe(0);
-    expect(s.thrown).toBe(0);
-    expect(Math.abs(s.speed)).toBeLessThan(0.2);
-    // Flat out takes the room the open fields give it: under 250 m driven in all.
-    expect(s.odometer).toBeLessThan(250);
+    // However the turn at speed is made (John, 23 December 2026: it only passed flat out with a touch of turn): past
+    // 20 km/h then a tiller drawn right back, part way, or all the way into reverse.
+    for (const turn of [
+      [0, 0.7],
+      [0.35, 0.7],
+      [-1, 0.7],
+      [0.8, 1],
+    ]) {
+      let fast = false;
+      const { run, s, stepsAt } = play(lessonById('d2')!, (step, t, s, c) => {
+        c.left = c.right = 0;
+        if (step === 0) c.parkingBrake = false;
+        if (step === 1) c.left = c.right = 0.5;
+        if (step === 2) [c.left, c.right] = [0.2, 0.6];
+        if (step === 3) [c.left, c.right] = [0.6, 0.2];
+        if (step === 4) {
+          fast ||= s.speed * 3.6 > 20.5;
+          [c.left, c.right] = fast ? turn : [turn[1], turn[1]];
+        }
+        if (step === 5) c.left = c.right = 0.4;
+        if (step === 6) c.left = c.right = Math.abs(s.speed) < 0.1 || s.speed < 0 || t > 6 ? -0.5 : 0;
+        if (step === 7) {
+          if (Math.abs(s.speed) < 0.1) c.parkingBrake = true;
+        }
+      });
+      expect(run.phase, String(turn)).toBe('done');
+      expect(run.skipped).toBe(0);
+      expect(s.thrown, String(turn)).toBe(0);
+      expect(Math.abs(s.speed)).toBeLessThan(0.2);
+      // The turn at speed ticks off within a few seconds of turning.
+      expect(stepsAt[5] - stepsAt[4], String(turn)).toBeLessThan(15);
+      expect(s.odometer).toBeLessThan(250);
+    }
   });
 
-  it('D3: Stick shift into 2nd, away, up to 3rd, down to 2nd; then the Clutch', () => {
-    let clutchOut = 0;
-    const { run } = play(lessonById('d3')!, (step, t, s, c) => {
+  it("D2's turn at speed isn't ticked off by the gentle turns before it", () => {
+    const run = new TrainingRun();
+    run.start(lessonById('d2')!);
+    const p = createProbe();
+    run.begin(p, 0);
+    const step = lessonById('d2')!.steps[4];
+    const m = { heading: 0, odometer: 0, turned: 0, peak: 0, since: -1, shots: 0, hits: 0, crank: 0, hold: 0, holds: false };
+    // A turn at 14 km/h (step 3's) pushes the tracks about 1 m/s²: under the mark, however long.
+    p.side = 1.0;
+    expect(step.done(p, m, 0)).toBe(false);
+    expect(step.done(p, m, 5)).toBe(false);
+    // Past it, it waits half a second so the groan is heard.
+    p.side = TURN_STRAIN + 0.1;
+    expect(step.done(p, m, 6)).toBe(false);
+    expect(step.done(p, m, 6 + TURN_STRAIN_HOLD)).toBe(true);
+    expect(TURN_STRAIN).toBeLessThan(THROW_WARN);
+  });
+
+  it('D3: Stick shift into 2nd, away, up to 3rd, down to 2nd, then stopped in neutral', () => {
+    const { run, s } = play(lessonById('d3')!, (step, _t, s, c) => {
       c.accel = 0;
       c.left = c.right = 0;
       if (step === 0) c.gear = 2;
@@ -306,22 +337,65 @@ describe('training path (F4.5)', () => {
       }
       if (step === 4) {
         c.left = c.right = -1;
-        c.clutch = 1;
-      }
-      if (step === 5) {
-        c.gear = 2 as Gear;
-        c.accel = 0.5;
-        if (t > 0.5) clutchOut = Math.min(1, clutchOut + DT / 2);
-        c.clutch = 1 - clutchOut;
-      }
-      if (step === 6) {
-        c.accel = 0.5;
-        c.clutch = t < 1 ? 1 : 0;
-        if (t > 0.5) c.gear = 3;
+        if (Math.abs(s.speed) < 0.1) c.gear = NEUTRAL;
       }
     });
     expect(run.phase).toBe('done');
     expect(run.skipped).toBe(0);
+    // Where the Clutch lesson begins: stopped, in neutral, the engine running.
+    expect(s.gear).toBe(NEUTRAL);
+    expect(Math.abs(s.speed)).toBeLessThan(0.15);
+    expect(s.running).toBe(true);
+    expect(s.stalls).toBe(0);
+  });
+
+  it('D6: the Clutch from a halt in neutral: clutch in, 2nd, away, up to 3rd, down to 2nd, stopped in neutral', () => {
+    let clutchOut = 0;
+    const { run, s } = play(lessonById('d6')!, (step, t, s, c) => {
+      c.accel = 0;
+      c.left = c.right = 0;
+      c.clutch = 0;
+      if (step === 0) c.clutch = 1;
+      if (step === 1) {
+        c.clutch = 1;
+        if (t > 0.3) c.gear = 2 as Gear;
+      }
+      if (step === 2) {
+        c.accel = 0.5;
+        if (t > 0.5) clutchOut = Math.min(1, clutchOut + DT / 2);
+        c.clutch = 1 - clutchOut;
+      }
+      if (step === 3) {
+        c.accel = 0.5;
+        c.clutch = t < 1 ? 1 : 0;
+        if (t > 0.5) c.gear = 3;
+      }
+      if (step === 4) {
+        // Slow on the tillers in 3rd; then clutch in and the lever back; in 2nd, clutch out and a little accelerator.
+        if (c.gear === 3 && s.speed * 3.6 >= 9) c.left = c.right = -0.4;
+        else if (s.gear !== 2) {
+          c.clutch = 1;
+          c.gear = 2 as Gear;
+        } else c.accel = 0.3;
+      }
+      if (step === 5) {
+        c.clutch = 1;
+        c.left = c.right = -1;
+        if (Math.abs(s.speed) < 0.1) c.gear = NEUTRAL;
+      }
+    });
+    expect(run.phase).toBe('done');
+    expect(run.skipped).toBe(0);
+    expect(s.gear).toBe(NEUTRAL);
+    expect(s.running).toBe(true);
+    expect(s.stalls).toBe(0);
+  });
+
+  it('offers only choices the player can change again on the Settings page', () => {
+    const reachable = new Set(Object.values(SETTINGS_ROWS).flat());
+    for (const lesson of LESSONS) if (lesson.choice) expect(reachable.has(lesson.choice), lesson.id).toBe(true);
+    // The hatches open by their latches: Seeing out starts closed up and offers nothing.
+    expect(lessonById('d4')?.choice).toBeUndefined();
   });
 
   it('D4 and D5 tick off from the periscope, hatch, seat, mud and engine heat', () => {
@@ -406,9 +480,9 @@ describe('training path (F4.5)', () => {
     // Skipped to the end: done, with the count and the choice.
     for (let i = 1; i < lesson.steps.length; i++) run.skip(p, 30 + i);
     expect(run.phase).toBe('done');
-    board = trainingBoard(run, 40, 'Open hatches')!;
+    board = trainingBoard(run, 40, 'Gearbox')!;
     expect(board.tasks[0].text).toMatch(/^Done in 0:\d\d, 5 skipped$/);
-    expect(board.tasks[1].text).toBe('Choose your open hatches on the menu');
+    expect(board.tasks[1].text).toBe('Choose your gearbox on the menu');
     expect(board.state).toBe('done');
     expect(board.note?.kind).toBe('done');
     run.stop();
@@ -441,7 +515,7 @@ describe('training path (F4.5)', () => {
 
   it("has the Gunner course: five lessons in the gunner's seat, after the Driver's", () => {
     expect(GUNNER_LESSONS.map((l) => l.id)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
-    expect(LESSONS.map((l) => l.id).slice(5, 10)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    expect(LESSONS.map((l) => l.id).slice(6, 11)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
     for (const lesson of GUNNER_LESSONS) {
       expect(lesson.course).toBe('gunner');
       expect(lesson.setup.seat).toBe('gunner');

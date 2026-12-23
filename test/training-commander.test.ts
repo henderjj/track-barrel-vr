@@ -52,7 +52,7 @@ describe('the Commander course (F4.5c)', () => {
     expect(lessonById('c3')?.choice).toBe('mapnav');
     expect(lessonById('c4')?.calls).toBe(true);
     // After the Driver and Gunner courses, Next lesson goes on to the Commander's.
-    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd4', 'd5', 'g1', 'g2', 'g3', 'g4', 'g5']))?.id).toBe('c1');
+    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd6', 'd4', 'd5', 'g1', 'g2', 'g3', 'g4', 'g5']))?.id).toBe('c1');
   });
 
   it('sets and tries only real settings, and points at real controls', () => {

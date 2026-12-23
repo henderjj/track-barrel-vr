@@ -4,7 +4,6 @@ import { changeSetting, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
 import { type RackChoice } from '../sim/ammo.js';
 import { boardsDown, lineFor } from '../sim/biathlon.js';
-import { TUNE_ROWS } from '../sim/combat.js';
 import { gunBearing } from '../sim/compass.js';
 import { gunNear } from '../sim/enemy-guns.js';
 import { frameDelta } from '../sim/frame-clock.js';
@@ -42,7 +41,7 @@ import { LOOK_CONE } from '../sim/training-commander.js';
 import { DRILL_GUN, DRILL_KNOCK_OUT } from '../sim/training-crew.js';
 import { voiceHush } from '../sim/commander-voice.js';
 import { activeMap } from '../sim/maps/active-map.js';
-import { setCombatTune, shownScenario } from './combat-system.js';
+import { shownScenario } from './combat-system.js';
 import { playTrainingCue } from './commander-voice-system.js';
 import { goToObstacle } from './course-system.js';
 import { botDrill, callsMade } from './crew-bot-system.js';
@@ -94,11 +93,7 @@ let active: TrainingSystem | null = null;
 
 const EMPTY: ReadonlySet<string> = new Set();
 
-/**
- * A setting a lesson tries and offers to choose: a live setting's (the You
- * and Tank tabs'), or the Battle tab's Enemy accuracy (the combat tuning's
- * `aim`, which the host keeps), as the Training pages show it.
- */
+/** A setting a lesson tries and offers to choose: a live setting's (the Settings page's Tank tab), as the Training pages show it. */
 export interface TrialItem {
   key: TrialKey;
   label: string;
@@ -109,10 +104,8 @@ export interface TrialItem {
   help(value: string): string;
 }
 
-const AIM_ROW = TUNE_ROWS.find((r) => r.key === 'aim')!;
-
-const TRIAL_ITEMS: ReadonlyMap<TrialKey, TrialItem> = new Map<TrialKey, TrialItem>([
-  ...LIVE_ITEMS.filter((i) => i.key in CHOICE_HELP).map(
+const TRIAL_ITEMS: ReadonlyMap<TrialKey, TrialItem> = new Map<TrialKey, TrialItem>(
+  LIVE_ITEMS.filter((i) => i.key in CHOICE_HELP).map(
     (i) =>
       [
         i.key as TrialKey,
@@ -125,17 +118,7 @@ const TRIAL_ITEMS: ReadonlyMap<TrialKey, TrialItem> = new Map<TrialKey, TrialIte
         },
       ] as const,
   ),
-  [
-    'enemyaim',
-    {
-      key: 'enemyaim',
-      label: AIM_ROW.label,
-      options: AIM_ROW.options.map(([v, l]) => [String(v), l] as const),
-      current: () => String(shownScenario().tune.aim),
-      help: (v: string) => CHOICE_HELP.enemyaim[v] ?? '',
-    },
-  ],
-]);
+);
 
 function trialItem(key: TrialKey): TrialItem | undefined {
   return TRIAL_ITEMS.get(key);
@@ -146,13 +129,8 @@ function settingNow(key: TrialKey): string {
   return trialItem(key)?.current() ?? '';
 }
 
-/** Set `key` to `value`: a live setting changed as its menu row does, or the combat tuning (the host's; a guest asks). */
+/** Set `key` to `value`: a live setting changed as its menu row does. */
 function setTrial(key: TrialKey, value: string): void {
-  if (key === 'enemyaim') {
-    const v = Number(value);
-    if (Number.isFinite(v)) setCombatTune('aim', v);
-    return;
-  }
   const item = LIVE_ITEMS.find((i) => i.key === key);
   if (item) changeSetting(item, value);
 }
@@ -271,7 +249,7 @@ export function chooseTrainingSetting(i: number): void {
 /** The choices a player has made that the lessons are about, for the Training page's "Your tank" line. */
 export function yourTankLine(): string {
   const parts: string[] = [];
-  for (const key of ['engine', 'gearbox', 'hatches', 'hullmark', 'card', 'mapnav', 'enemyaim'] as TrialKey[]) {
+  for (const key of ['engine', 'gearbox', 'hullmark', 'card', 'mapnav'] as TrialKey[]) {
     const item = trialItem(key);
     if (!item) continue;
     const value = item.current();

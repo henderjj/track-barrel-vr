@@ -10,7 +10,7 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 
 ## What players experience
 
-- **HQ → Training**, or the Dev menu's Training tab, lists the lessons by course (Driver: Engine, Moving, Gears, Seeing out, Ground; Gunner: Traverse, Sight, Load, fire, Ammunition, At range; Commander: Directions, Map case, Orders, Calls; Crew drills: Range run, Under fire), with the next one not yet done marked. The Dev menu tab also has Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, open hatches, hull in sights, callout card, map orders and enemy accuracy chosen so far. Pressing a lesson starts it.
+- **HQ → Training**, or the Dev menu's Training tab, lists the lessons by course (Driver: Engine, Moving, Gears, Clutch, Seeing out, Mud; Gunner: Traverse, Sight, Load, fire, Ammunition, At range; Commander: Directions, Map case, Orders, Calls; Crew drills: Range run, Under fire), with the next one not yet done marked. The Dev menu tab also has Skip step and Stop, a status line saying which lessons are done, and *Your tank:* the engine start, gearbox, hull in sights, callout card and map orders chosen so far. Pressing a lesson starts it.
 - **In a lesson, Y opens the field menu** with *Skip this step*, *Restart the lesson* and *Stop the lesson* (and not *Start again* for the last game, which isn't what the player is doing), and the Calls to the crewmate in the lessons that use them (C4, the crew drills).
 - **Each lesson opens with one line** on the board while it gets ready (*The quick way to start, then the real start-up, step by step*), and the first step shows as NEXT.
 - **At the end, a lesson page** opens in front of the player 3.5 s after the last step's chime: the lesson done and its time; the setting it covers with a button for each option and a line on what the one picked means (*Accurate enemy gunners: get out of sight quickly*); then *Next: the next lesson*, *Do it again* (or *Try again* if the tank was knocked out), *All lessons* and *Back to the tank*. It waits if the Dev menu is open.
@@ -20,7 +20,7 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 - **The arrow stays out of the sight.** With an eye at the gunsight the arrow and tag hide, so they never hang in front of it; the board still shows the step.
 - **The reason, briefly.** Through the rest and for 6 s under the new step, one line of why the last one matters (*Why: A cold engine needs a rich mixture to catch*).
 - **Help when stuck.** After 20 s on a step, a hint line replaces the why (*The T-handle under the switches: grip it and pull*). Training → Skip step moves on; a skipped step counts on the result.
-- **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; D3 Stick shift, then the Clutch). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start on the menu*, and the lesson page (and the Dev menu's Training tab) shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
+- **Try it, then choose.** A lesson that covers a setting lets the player use each way (D1 the starter button, then the full procedure; Gears and The clutch, Stick shift with and without the clutch pedal). A lesson only offers a setting the player can change again on the Settings page (SETTINGS_ROWS; John, 23 December 2026: no tutorial mentions a setting players can't reach), so Seeing out offers no hatches choice (the latches open them any time) and Under fire none of enemy accuracy (a Dev menu setting). At the end the setting goes back to the player's own, the board says *Done in 1:42* and *Choose your engine start on the menu*, and the lesson page (and the Dev menu's Training tab) shows a **Your engine start** row with every choice, the player's own highlighted. Picking one keeps it, as the same row in its usual tab would.
 - **Progress is kept** in the browser: the lessons done show on the status line next time, and Next lesson starts the first one not done.
 
 ## The Driver course
@@ -28,12 +28,19 @@ The runner and the Driver course live in [`src/sim/training.ts`](../src/sim/trai
 | Lesson | Steps (ticked off by) | Setup | Choice |
 | --- | --- | --- | --- |
 | D1 Start the engine | Hold the starter (running); full procedure: battery on (power), ignition on, choke right out, hold the starter until it catches (running), choke to half and let it settle (4 s at half), warmed up for you: choke fully in | Training area, engine off, brake on, Starter button | Engine start |
-| D2 Move off and steer | Brake off; both tillers forward (5 km/h); left tiller back (turned 30° left); right tiller back (30° right); flat out, then turn (the tracks groan: sideways push 2.0 m/s², from about 27 km/h); ease the turn (under 1.5 m/s², no strain); let go to stop, then both back (reversing at 2 km/h); stop and brake on | Training area's start facing east along the cross road (open fields), engine warm, brake on, Automatic | |
-| D3 Gears | Stick shift: lever into 2nd (engaged); right trigger (5 km/h); change up to 3rd; slow and change down to 2nd; Clutch: stop and hold the left trigger in; clutch in, 2nd, ease out (moving, clutch out); clutch in, 3rd, clutch out | Engine warm, Stick shift | Gearbox |
-| D4 Seeing out | Look into the periscope (an eye at its window); turn it 20° with its crank; back to ahead; open the hatch by its latch; raise the seat (head out); seat down and hatch shut | Engine warm, brake on, hatches shut | Open hatches |
+| D2 Move off and steer | Brake off; both tillers forward (5 km/h); left tiller back (turned 30° left); right tiller back (30° right); past 20 km/h, then turn (the tracks groan: sideways push 1.1 m/s² for half a second, from about 15 km/h); ease the turn (under 0.5 m/s², no strain); let go to stop, then both back (reversing at 2 km/h); stop and brake on | Training area's start facing east along the cross road (open fields), engine warm, brake on, Automatic | |
+| D3 Gears | Stick shift: lever into 2nd (engaged); right trigger (5 km/h); change up to 3rd; slow and change down to 2nd; stop and the lever back to neutral | Engine warm, Stick shift | |
+| D6 The clutch | From a halt in neutral: hold the left trigger in (1 s); clutch held, lever into 2nd; a little accelerator and ease the clutch out (5 km/h, clutch out); clutch in, up to 3rd, clutch out; slow, clutch in, down to 2nd, clutch out; clutch in, stop, lever to neutral (engine still running) | Engine warm, Clutch | Gearbox |
+| D4 Seeing out | Look into the periscope (an eye at its window); turn it 20° with its crank; back to ahead; open the hatch by its latch; raise the seat (head out); seat down and hatch shut | Engine warm, brake on, hatches shut | |
 | D5 Mud and heat | Into the mud (half the tracks on it); out the far side and 15 m on; the engine set hot: the TEMP lamp and WATER gauge (5 s); stop and idle (stopped, under 1,000 rpm) | Biathlon ground, short of the mud, engine warm | |
 
 The hard turn was D5's until John's headset try (4 December 2026): after the mud the tank faces the ford with 50 m to spare, too little to reach the speed a turn strains the tracks at (about 27 km/h, 150 m flat out in Automatic). It moved to D2 on the training area's open fields, where it belongs with the other turns, and D5 became Mud and heat.
+
+John's try of 23 December 2026 changed three things:
+
+- **D2's turn at speed** waited for the board's strain warning (THROW_WARN, 2.0 m/s²). Any real turn at speed runs at the turn-rate cap, 15°/s, so the push is the speed's: about 27 km/h. But drawing a tiller right back slows an Automatic tank to half the tillers' speed, so the push fell short unless the tank was flat out and only a touch of turn was used. It now ticks off at 1.1 m/s² held half a second (TURN_STRAIN, about 15 km/h): any turn past 20 km/h, whichever tiller and however far back. The groan is well under way there (it starts at 0.3 m/s²). The gentle turns before it, at 14 km/h, stay under the mark.
+- **The clutch** came in mid-lesson with the tank moving. Gears now ends stopped in neutral on Stick shift, and The clutch (D6, its own lesson so neither has more than a handful of steps) starts from there: what the pedal does, into 2nd, pulling away, up, down and stopping. Its id is `d6` because the saved progress keeps lessons by id.
+- **Seeing out** no longer ends on an Open hatches choice: the hatch latches open them any time.
 
 ## The Commander course
 
@@ -100,11 +107,10 @@ Both seats at once, the board telling each player their own part (`TrainingStep.
 | Drill | Steps (seat: ticked off by) | Setup | Choice |
 | --- | --- | --- | --- |
 | X1 Range run together | Driver: brake off and drive up the range road (5 km/h); gunner: load while she rolls (loaded); driver: halt, at least 20 m on; gunner: hit the 100 m tank (a hit on it, or three shots); driver: move on 40 m and halt; gunner: hit the 250 m gun; driver: move on and halt; gunner: hit the 500 m tank (the run done, a hit, or three shots) | The range run started (Practice → Range run), engine warm, brake on | |
-| X2 Under fire | Gunner: swing onto the gun's flash (within 6° for 1 s); gunner: smoke on it (a smoke round fired, or out of its sight 2 s); driver: reverse out of its sight (2 s unseen, 3 m back); gunner: load HE; driver: edge forward until the gun shows and halt (seen and halted 0.5 s); gunner: knock it out with HE (gun A out, or three shots) | Gun A met (Combat → Enemy guns → Meet gun A), the tank mended and lasting 5 hits through; the mixed rack | Enemy accuracy |
+| X2 Under fire | Gunner: swing onto the gun's flash (within 6° for 1 s); gunner: smoke on it (a smoke round fired, or out of its sight 2 s); driver: reverse out of its sight (2 s unseen, 3 m back); gunner: load HE; driver: edge forward until the gun shows and halt (seen and halted 0.5 s); gunner: knock it out with HE (gun A out, or three shots) | Gun A met (Combat → Enemy guns → Meet gun A), the tank mended and lasting 5 hits through; the mixed rack | |
 
 - **Under fire ends early** if the tank is knocked out: the board says so in red, the lesson page offers *Try again*, and the lesson isn't marked done. Every step passes once gun A is knocked out, so a lucky early shot finishes the drill.
 - **Put away after:** X1 stops the range run; X2 stops the guns, mends the tank and sets the knock-out back to the Battle tab's.
-- **Enemy accuracy** (the Battle tab's tuning, kept by the host) is the drill's choice: Low, Normal, High or Sharp, each said in a line.
 - **The AI crewmate** does its half as it plays any range run or fight: as gunner it loads, lays on the nearest target or the gun that has fired, asks for a halt and fires; as driver it answers the calls and lets the brake off. In a drill it holds its fire except on a firing step (`botDrill.hold`), so the steps go in order. A step for its seat that it can't do (smoke on a call), or that it hasn't done by the hint's 20 s, moves on by itself, uncounted as skipped.
 
 ### Sharing a drill
@@ -161,7 +167,7 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 
 `test/training-crew.test.ts` checks every step of every lesson names its tank control and controller move, each lesson has its opening line and each choice its help, D2's progress and wrong line on the board, X1 and X2 ticked off from probes (a halt too soon is told to go on; knocked out ends X2 failed; the gun out early passes every step), and a drill shared host to guest and read back (nothing but a crew drill's id and numbers in range taken).
 
-`test/training.test.ts` runs D1 to D3 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
+`test/training.test.ts` runs D1, D2 (four ways of making the turn at speed), D3 and D6 against the real drive simulation with a scripted driver (so a step that can't be done, or a stall the lesson walks into, fails the test), G1 and G2 against the real turret and the gunsight's sums with a scripted gunner (swinging, cranking and laying to half a mil), and D4, D5 and G3 to G5 from probes, plus the board's lines, the step's setup waiting, the progress, and each lesson's button on the Training page.
 
 `test/training-commander.test.ts` runs C1 to C4 from probes: a ray sweeping past a spot or a look that wanders doesn't tick, an order or touch from before the step doesn't count, the wrong square doesn't, a human driver's moves tick C4's calls; and checks the places against the training map's and its grid, the clock hours, the settings tried and the controls pointed at.
 
@@ -176,6 +182,14 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 
 ## Headset check
 
+### Easier driving lessons (23 December 2026)
+
+1. HQ → Training → Moving. At the turn at speed, push both tillers forward until the speedometer passes 20 km/h, then draw one tiller back, as far as you like. The step should tick off within a second or two, with the tracks groaning. Try it again with the other tiller. Say whether it still teaches that turning fast strains the tracks.
+2. Training → Gears (Stick shift). The last step should be to stop and flick the lever back to neutral; the lesson ends there with no choice.
+3. Training → Clutch. The tank should still be stopped in neutral. Hold the left trigger in, flick into 2nd, a little right trigger, ease the left trigger out; then up to 3rd, down to 2nd, and stop in neutral with the clutch in. The engine shouldn't stall if you follow the board. The lesson page should then offer *Your gearbox*. Say whether the order is easier to follow.
+4. Training → Seeing out: it should end with no hatches choice.
+5. Training → Under fire: it should end with no enemy accuracy choice.
+
 ### The polish pass and the crew drills (21 December 2026)
 
 1. HQ → Training → Engine. The board should turn into the lesson's board: *TRAINING, DRIVER COURSE, Start the engine*, the step in big writing, IN THE TANK naming the starter and where it is, ON THE CONTROLLER with a picture of the left controller's fingertip pressing. The tag over the starter should show the step, the same picture and its words. Say whether both read from the seat.
@@ -184,7 +198,7 @@ Net test (`drillChecks`, NET_PART=2, or `ONLY_DRILL=1` alone): the guest's Range
 4. Watch the bar under the tag and along the board fill as you speed up to 5 km/h, and as you lay the gun in Training → Sight. Say whether it helps.
 5. During a lesson no other pop-ups should float (stall causes, notices) unless the lesson is about them. Say if something you'd have wanted was hidden.
 6. Y during a lesson: *Skip this step*, *Restart the lesson* and *Stop the lesson* should be there, *Start again* not.
-7. Finish a lesson with a choice (Gears): the lesson page should open a few seconds later, the time, *Your gearbox* with a line on each option as you pick it, and *Next: Seeing out*. Press Next.
+7. Finish a lesson with a choice (The clutch): the lesson page should open a few seconds later, the time, *Your gearbox* with a line on each option as you pick it, and *Next: Seeing out*. Press Next.
 8. Alone, HQ → Training → Range run (crew drills). The AI crewmate should sit in the other seat. Drive, halt when the board says, and watch the AI load, lay and fire; the run's clock and the three targets go down. Say whether the pace of bounds and halts felt right.
 9. Under fire, alone as driver: the gun fires; the AI swings onto it; the smoke step moves on by itself; reverse out of sight, edge forward, halt; the AI fires HE. Then as gunner (swap seats first): call the driver with Y → Calls. The board should show the hits on us. Let it knock you out once: the board should say so in red and the lesson page offer *Try again*.
 10. With a crewmate: one of you starts Range run from HQ; both should land in the tank with each board showing your own part and what the other is doing.
