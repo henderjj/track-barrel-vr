@@ -4885,7 +4885,8 @@ async function theFieldMenu() {
     field.page === 'field' &&
       field.visible &&
       !field.dev &&
-      field.crew === 'Playing alone.' &&
+      // The crew line names the crew too (docs/crew-names.md).
+      field.crew === `Playing alone. Your crew: ${evalInApp('window.__net.crew().name')}.` &&
       settingsPage.page === 'settings' &&
       settingsPage.tab === 'comfort' &&
       light.v === 0.3 &&
