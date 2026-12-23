@@ -7,7 +7,7 @@ import { boardsDown, lineFor } from '../sim/biathlon.js';
 import { gunBearing } from '../sim/compass.js';
 import { gunNear } from '../sim/enemy-guns.js';
 import { frameDelta } from '../sim/frame-clock.js';
-import { NEUTRAL } from '../sim/gearbox.js';
+import { NEUTRAL, realControls } from '../sim/gearbox.js';
 import { createSightError } from '../sim/gunsight.js';
 import { POWER_GRIP } from '../sim/turret.js';
 import {
@@ -352,6 +352,11 @@ export class TrainingSystem extends createSystem({}) {
   private placedAt = -1;
   /** A gunner's lesson: when the gun was readied (-1 not yet); the first step waits a moment after, so it isn't ticked off by the gun as it was. */
   private readiedAt = -1;
+  /** The gearbox drives by the accelerator (Stick shift, Clutch): steps with a `manual` part say that instead. */
+  private get manual(): boolean {
+    return realControls(this.probe.mode);
+  }
+
   /** A step's enter: when to apply its engine and lever (after its settings). */
   private enterAt = -1;
   /** What the board was last built from. */
@@ -452,13 +457,13 @@ export class TrainingSystem extends createSystem({}) {
       state: () => {
         const run = this.run;
         const step = run.step;
-        const target = step ? partFor(step, seating.mine).target : null;
+        const target = step ? partFor(step, seating.mine, this.manual).target : null;
         return {
           lesson: run.lesson?.id ?? '',
           phase: run.phase,
           step: run.index,
           steps: run.lesson?.steps.length ?? 0,
-          do: step ? partFor(step, seating.mine).do : '',
+          do: step ? partFor(step, seating.mine, this.manual).do : '',
           target: target ? ('control' in target ? target.control : target.object) : '',
           hinting: run.hinting(this.time),
           entering: run.pendingEnter >= 0,
@@ -1049,7 +1054,7 @@ export class TrainingSystem extends createSystem({}) {
     this.boardWrong = this.wrongShown;
     this.boardHits = hits;
     const choice = run.lesson?.choice ? (trialItem(run.lesson.choice)?.label ?? '') : '';
-    this.board = trainingBoard(run, now, choice, seating.mine, this.wrongShown);
+    this.board = trainingBoard(run, now, choice, seating.mine, this.wrongShown, this.manual);
     if (this.board && fight) {
       const d = damageState();
       this.board.hits = `Hits on us: ${d.hits}, ${d.through} through (${DRILL_KNOCK_OUT} knock us out)`;
@@ -1067,7 +1072,7 @@ export class TrainingSystem extends createSystem({}) {
     const run = this.run;
     const marker = this.marker;
     const step = run.step;
-    const part: StepPart | null = step ? partFor(step, seating.mine) : null;
+    const part: StepPart | null = step ? partFor(step, seating.mine, this.manual) : null;
     const resting = run.resting && marker.visible && this.tagRun >= 0;
     // An eye at the gunsight: the arrow would hang in front of it.
     if (!resting && (!part || !part.target || run.pendingEnter >= 0 || seating.atSight)) {

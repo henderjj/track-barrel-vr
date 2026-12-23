@@ -148,6 +148,12 @@ export const KNOCK_COOLANT = 112;
 export const HEAT_STALL_COOLANT = 118;
 export const HEAT_STALL_SECONDS = 8;
 export const RESTART_COOLANT = 110;
+/**
+ * Where the Mud and heat lesson eases the coolant up to, °C: just past the
+ * TEMP lamp, short of losing pull or knocking, so an idle cools it back
+ * under the lamp in about ten seconds (src/systems/drive-system.ts).
+ */
+export const LESSON_HOT_COOLANT = 102;
 export const HOT_PULL = 0.5;
 
 /** How much of its pull the engine keeps for its heat: all of it to FADE_COOLANT, HOT_PULL from HEAT_STALL_COOLANT. */

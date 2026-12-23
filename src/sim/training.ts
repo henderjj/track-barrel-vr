@@ -19,8 +19,8 @@
 
 import { type AmmoKind } from './ammo.js';
 import { type SeatId } from './cabin.js';
-import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD } from './engine.js';
-import { type Gear, type GearboxMode, NEUTRAL } from './gearbox.js';
+import { chokeLevel, CHOKE_COOLANT, CHOKE_HOLD, HOT_COOLANT, LESSON_HOT_COOLANT } from './engine.js';
+import { type Gear, type GearboxMode, NEUTRAL, realControls } from './gearbox.js';
 import { CREW_DRILLS, type CrewProbe, createCrewProbe } from './training-crew.js';
 import { GUNNER_LESSONS } from './training-gunner.js';
 import { COMMANDER_LESSONS, type CommanderProbe, createCommanderProbe } from './training-commander.js';
@@ -282,7 +282,8 @@ export type StepTarget = { control: string } | { object: string; lift?: number }
 export interface StepEnter {
   settings?: Partial<Record<TrialKey, string>>;
   engine?: 'off' | 'warm';
-  heat?: 'hot' | 'normal';
+  /** Hot (114 °C, knocking), back to a warm idle's, or eased up just past the TEMP lamp over a few seconds (src/systems/drive-system.ts). */
+  heat?: 'hot' | 'normal' | 'rise';
   /** The gear lever to a notch (Stick shift and Clutch). */
   lever?: Gear;
 }
@@ -319,6 +320,13 @@ export interface TrainingStep {
   /** A crew drill's (F4.5d): the seat that does it (the lesson's seat when absent), and what the other seat is told meanwhile. */
   by?: SeatId;
   other?: StepPart;
+  /**
+   * With Stick shift or the Clutch (the accelerator drives, the tillers only
+   * brake): the step's words, control and controller, and its hint, where
+   * they differ from the automatic box's (John, 23 December 2026: the mud
+   * lesson assumed Automatic).
+   */
+  manual?: StepPart & { hint: string };
   /** A crew drill's step where the gun fires: the AI crewmate as gunner holds its fire on every other step. */
   fire?: boolean;
   /** A crew drill's step the AI crewmate can't do in its seat (smoke on a call): skipped when it holds the step's seat. */
@@ -418,6 +426,12 @@ export const STOPPED_KMH = 0.5;
  * eases it below.
  */
 export const TURN_STRAIN = 1.1;
+/**
+ * D5's mud: faster than this into it, km/h, and the bow of mud the tank
+ * ploughs (MUD_PLOUGH, src/sim/going.ts) stops it short. Half tillers with
+ * the automatic box go in at 16 to 21 km/h and cross quickest.
+ */
+export const MUD_KMH = 22;
 export const TURN_STRAIN_HOLD = 0.5;
 export const TURN_EASED = 0.5;
 
@@ -872,56 +886,96 @@ export const DRIVER_LESSONS: readonly Lesson[] = [
     ],
   },
   {
+    // Each step says what to do with the player's own gearbox (John, 23 December 2026: it assumed Automatic), and the
+    // heat comes on over a few seconds just past the TEMP lamp, not straight to knocking (it all happened at once).
     id: 'd5',
     course: 'driver',
     title: 'Mud and heat',
     button: 'Mud',
-    intro: 'Crossing mud without bogging, and an engine running hot',
+    intro: 'Crossing mud without bogging, and cooling an engine running hot',
     setup: { seat: 'driver', map: 'biathlon', place: 'mud', engine: 'warm', parkingBrake: false, settings: {} },
     steps: [
       {
-        do: 'Drive slowly into the mud ahead',
-        why: 'Mud drags hard: over 14 km/h the tracks dig in',
-        hint: 'Gently forward on both tillers: in a low gear with Stick shift or Clutch',
-        tank: 'TILLERS: both gently forward',
-        pad: pad('both', ['grip'], 'push', 'Both grips: push gently forward'),
+        do: 'Tillers half forward: ease into the mud ahead',
+        why: 'Mud drags at the tracks: a steady, gentle push keeps you going',
+        hint: 'Both tillers about halfway, never right forward: right forward spins the tracks',
+        tank: 'TILLERS: both about halfway forward',
+        pad: pad('both', ['grip'], 'push', 'Both grips: push about halfway'),
         target: C.tillerRight,
+        manual: {
+          do: '3rd gear, half accelerator: ease into the mud',
+          hint: 'Pull away in 2nd, change up to 3rd before the mud, then hold the right trigger about halfway',
+          tank: 'GEAR LEVER to 3rd, ACCELERATOR (right trigger) halfway',
+          pad: pad('right', ['stick', 'trigger'], 'stick-forward', 'Thumbstick to 3rd; right trigger halfway'),
+          target: C.gear,
+        },
         done: (p) => p.mud >= 0.5,
         progress: (p) => unit(p.mud / 0.5),
-        wrong: (p) => (p.kmh > 14 ? 'Too fast for mud: under 14 km/h' : ''),
+        wrong: (p) =>
+          p.kmh > MUD_KMH
+            ? 'Too fast: the mud will stop you short. Ease off'
+            : realControls(p.mode) && p.lever > 3
+              ? "4th can't pull through mud: change down to 3rd"
+              : stalledLine(p),
       },
       {
-        do: 'Keep going gently until you are out',
-        why: 'Bogged? Back out gently, or rock it on and back',
-        hint: 'Slow and steady: spinning tracks dig deeper',
-        tank: 'TILLERS: slow and steady',
-        pad: pad('both', ['grip'], 'push', 'Both grips: gently forward'),
+        do: 'Keep it steady and gentle until you are out',
+        why: 'Floor it and the tracks spin and dig in, and you bog down',
+        hint: 'Hold the tillers still, about halfway: spinning tracks dig deeper',
+        tank: 'TILLERS: still, about halfway',
+        pad: pad('both', ['grip'], 'push', 'Both grips: hold about halfway'),
         target: null,
+        manual: {
+          do: 'Throttle steady, no gear changes, until you are out',
+          hint: 'Right trigger about halfway and hold it there: changing gear in the mud stops you',
+          tank: 'ACCELERATOR (right trigger): steady, about halfway',
+          pad: pad('right', ['trigger'], 'press', 'Right trigger: hold it about halfway'),
+          target: null,
+        },
         // Begun in the mud (the step before ends there): out of it, and on 15 m.
         done: (p, m) => p.mud === 0 && p.odometer - m.odometer > 15,
         progress: (p, m) => (p.mud > 0 ? 0.5 * unit(1 - p.mud) : 0.5 + 0.5 * unit((p.odometer - m.odometer) / 30)),
-        wrong: (p) => (p.sink > 0.6 ? 'Digging in: ease off, or back out and try again' : p.kmh > 14 ? 'Too fast for mud: ease off' : ''),
+        wrong: (p) =>
+          stalledLine(p) ||
+          (p.sink > 0.6
+            ? 'Digging in: ease off, or back out gently and try again'
+            : p.sink > 0.1
+              ? 'The tracks are spinning: ease off the throttle'
+              : p.mud > 0 && stopped(p) && realControls(p.mode) && p.lever >= 3
+                ? 'Too few revs to pull: a little more accelerator, or 2nd'
+                : ''),
       },
       {
-        do: 'The engine is hot now: see the TEMP lamp',
-        why: 'Labouring past 2,250 rpm in a low gear heats the coolant',
-        hint: 'The amber TEMP lamp, and the WATER gauge in the red',
-        tank: 'TEMP lamp and WATER gauge, between the tillers',
+        do: 'Watch the WATER gauge climb into the red',
+        why: 'Revving past 2,250 rpm in a low gear does this: TEMP lights at 100',
+        hint: 'Look down between the tillers: the WATER gauge needle, and the amber TEMP lamp',
+        tank: 'WATER gauge and TEMP lamp, between the tillers',
         pad: head('look', 'Look down at the gauges'),
         target: C.gauges,
-        enter: { heat: 'hot' },
-        done: (_p, _m, t) => t >= 5,
-        progress: (_p, _m, t) => unit(t / 5),
+        enter: { heat: 'rise' },
+        done: (p, _m, t) => p.coolant >= HOT_COOLANT && t >= 3,
+        progress: (p) => unit((p.coolant - 90) / (HOT_COOLANT - 90)),
       },
       {
-        do: 'Stop and let it idle before it knocks',
-        why: "Too hot it knocks, then stalls and won't restart till it cools",
-        hint: 'Tillers upright to stop, then let the revs fall to idle',
-        tank: 'TILLERS: upright, hands off',
+        do: 'Stop, and let it idle till TEMP goes out',
+        why: "Idling cools it. Left hot it knocks, stalls and won't restart",
+        hint: 'Tillers upright to stop, hands off: idling, the needle falls out of the red',
+        tank: 'TILLERS upright; watch the TEMP lamp',
         pad: pad('both', ['grip'], 'pull', 'Bring both tillers upright, then let go'),
         target: C.gauges,
-        done: (p) => stopped(p) && p.rpm < 1000,
-        progress: (p) => (stopped(p) ? 0.5 : 0) + 0.5 * unit((2500 - p.rpm) / 1500),
+        manual: {
+          do: 'Stop, lever to neutral, idle till TEMP goes out',
+          hint: 'Off the accelerator, tillers back to stop (Clutch: left trigger in), stick back to neutral, then wait',
+          tank: 'TILLERS back, then GEAR LEVER to N',
+          pad: pad('right', ['stick'], 'stick-back', 'Stopped: thumbstick back to neutral'),
+          target: C.gear,
+        },
+        done: (p) => stopped(p) && p.running && p.coolant < HOT_COOLANT && (!realControls(p.mode) || p.lever === NEUTRAL),
+        progress: (p) =>
+          (stopped(p) ? 0.2 : 0) +
+          (!realControls(p.mode) || p.lever === NEUTRAL ? 0.2 : 0) +
+          0.6 * unit((LESSON_HOT_COOLANT - p.coolant) / (LESSON_HOT_COOLANT - HOT_COOLANT)),
+        wrong: stalledLine,
       },
     ],
   },
@@ -1271,9 +1325,15 @@ export interface TrainingBoard {
 }
 
 /** The part of `step` that `seat` does: the step itself, or in a crew drill the other seat's part when the step is the crewmate's. */
-export function partFor(step: TrainingStep, seat: SeatId): StepPart {
+export function partFor(step: TrainingStep, seat: SeatId, manual = false): StepPart {
   if (step.by && step.by !== seat && step.other) return step.other;
+  if (manual && step.manual) return step.manual;
   return step;
+}
+
+/** The step's hint, as the gearbox has it (`manual`: Stick shift or the Clutch). */
+export function hintFor(step: TrainingStep, manual = false): string {
+  return manual && step.manual ? step.manual.hint : step.hint;
 }
 
 /** Whether the board shows the last step's why: while resting after it, and WHY_SECONDS into the next step. */
@@ -1293,9 +1353,16 @@ function clock(t: number): string {
  * the player is doing wrong, its hint once stuck, or the last step's why
  * while it is fresh; or the lesson done, its time and choice. `choiceLabel`
  * names the setting the lesson offers ('' none); `wrong` is the run's
- * wrong line now.
+ * wrong line now; `manual`, the gearbox is Stick shift or the Clutch.
  */
-export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', seat: SeatId = 'driver', wrong = ''): TrainingBoard | null {
+export function trainingBoard(
+  run: TrainingRun,
+  now: number,
+  choiceLabel = '',
+  seat: SeatId = 'driver',
+  wrong = '',
+  manual = false,
+): TrainingBoard | null {
   const lesson = run.lesson;
   if (!lesson || run.phase === 'idle') return null;
   const name = `Training: ${lesson.title}`;
@@ -1320,7 +1387,7 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', s
     board.tasks.push({ text: 'Getting ready...', done: false });
     board.now = 'Getting ready...';
     board.note = { kind: 'intro', text: lesson.intro };
-    board.next = partFor(lesson.steps[0], seat).do;
+    board.next = partFor(lesson.steps[0], seat, manual).do;
     return board;
   }
   if (run.phase === 'done') {
@@ -1340,13 +1407,13 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', s
     return board;
   }
   const step = lesson.steps[run.index];
-  const part = partFor(step, seat);
-  const last = run.lastDone >= 0 ? partFor(lesson.steps[run.lastDone], seat) : null;
+  const part = partFor(step, seat, manual);
+  const last = run.lastDone >= 0 ? partFor(lesson.steps[run.lastDone], seat, manual) : null;
   if (last) board.tasks.push({ text: last.do, done: true });
   if (!run.resting) board.tasks.push({ text: part.do, done: false });
   const hinting = run.hinting(now);
   if (wrong !== '' && !run.resting) board.tasks.push({ text: wrong, done: false });
-  else if (hinting) board.tasks.push({ text: step.hint, done: false });
+  else if (hinting) board.tasks.push({ text: hintFor(step, manual), done: false });
   else if (whyShowing(run, now)) board.tasks.push({ text: `Why: ${lesson.steps[run.lastDone].why}`, done: false });
   board.objective = `${name} (${run.index + 1} of ${lesson.steps.length})`;
   board.step = run.index + 1;
@@ -1356,7 +1423,7 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', s
     board.now = last.do;
     board.note = { kind: 'done', text: `Done! ${lesson.steps[run.lastDone].why}` };
     const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat).do : '';
+    board.next = after ? partFor(after, seat, manual).do : '';
     board.step = run.lastDone + 1;
   } else {
     board.state = 'on';
@@ -1364,12 +1431,12 @@ export function trainingBoard(run: TrainingRun, now: number, choiceLabel = '', s
     board.tank = part.tank;
     board.pad = part.pad;
     // Only the seat that does the step is helped or warned; the other is told what its crewmate does.
-    const mine = part === step;
+    const mine = part !== step.other;
     if (wrong !== '' && mine) board.note = { kind: 'wrong', text: wrong };
-    else if (hinting && mine) board.note = { kind: 'hint', text: step.hint };
+    else if (hinting && mine) board.note = { kind: 'hint', text: hintFor(step, manual) };
     else if (whyShowing(run, now)) board.note = { kind: 'why', text: `Why: ${lesson.steps[run.lastDone].why}` };
     const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat).do : '';
+    board.next = after ? partFor(after, seat, manual).do : '';
   }
   if (lesson.crew && step.by) {
     const theirs = step.by === seat ? step.other?.do : step.do;

@@ -32,6 +32,7 @@ import {
   ENGINE_START_NAMES,
   type EngineStart,
   HOT_COOLANT,
+  LESSON_HOT_COOLANT,
   KNOCK_COOLANT,
   RESTART_COOLANT,
   startable,
@@ -246,10 +247,23 @@ export function stopEngineCold(): void {
   if (netLink.isHost) active?.stopEngineHere();
 }
 
-/** Combat → Engine heat (F3.7): the coolant set hot (overheating, knocking) or back to a warm idle's. */
-export type EngineHeat = 'hot' | 'normal';
+/**
+ * Combat → Engine heat (F3.7): the coolant set hot (overheating, knocking)
+ * or back to a warm idle's; or (the Mud and heat lesson) eased up into the
+ * gauge's red over a few seconds, just past the TEMP lamp.
+ */
+export type EngineHeat = 'hot' | 'normal' | 'rise';
 /** Where Engine heat → Hot puts the coolant, °C: past knocking, short of stalling. */
 export const PRACTICE_HOT_COOLANT = 114;
+/**
+ * How long the lesson's rise takes, s: from where the coolant is to
+ * LESSON_HOT_COOLANT, just past the TEMP lamp (HOT_COOLANT, 100) and short
+ * of losing pull (108) or knocking (112), so the player watches the needle
+ * climb into the red and the lamp light (John, 23 December 2026: it all
+ * happened at once and stalled easily, set straight to 114 °C).
+ */
+export const HEAT_RISE_SECONDS = 8;
+const HEAT_KINDS: readonly string[] = ['hot', 'normal', 'rise'];
 /** Below this the driver's heat signs are said again when it next runs hot, °C. */
 const HEAT_SIGN_REARM = 95;
 
@@ -268,7 +282,9 @@ export function setDriveDamage(engine: number, immobile: boolean): void {
 }
 
 export function setEngineHeat(heat: EngineHeat): void {
-  if (!netLink.connected) seating.ask('driver');
+  // Only when not already the driver: asking for the seat again re-seats the player, turning the view to where their
+  // head faces (John, 23 December 2026: the heat lesson shifted his view as he looked down at the gauges).
+  if (!netLink.connected && seating.mine !== 'driver') seating.ask('driver');
   if (!netLink.isHost) {
     const event = { t: 'engine-heat', heat };
     netLink.sendEvent(event);
@@ -491,6 +507,9 @@ export class DriveSystem extends createSystem({}) {
   /** The usual gap between the guest driver's packets, ms (a running average). */
   private remoteGap = 0;
   private remoteSeq = -1;
+  /** The lesson's heat rise (Engine heat 'rise'): how far through, 0 to 1 (-1 none), and the coolant it began from, °C. */
+  private heatRise = -1;
+  private heatFrom = 0;
   private override: Partial<DriverControls> | null = null;
   /** The race's finish (holdTank): held still, letting go, or not, and until when a release waits for the driver's brake (this.time). */
   held: TankHold = 'off';
@@ -568,7 +587,7 @@ export class DriveSystem extends createSystem({}) {
     });
     netLink.events.set('engine-heat', (data) => {
       const heat = (data as { heat?: unknown }).heat;
-      if (netLink.isHost && (heat === 'hot' || heat === 'normal')) this.setHeat(heat);
+      if (netLink.isHost && typeof heat === 'string' && HEAT_KINDS.includes(heat)) this.setHeat(heat as EngineHeat);
     });
     netLink.events.set('comfort', (data) => {
       this.theirBumps = parseBumps((data as { bumps?: unknown }).bumps);
@@ -798,7 +817,11 @@ export class DriveSystem extends createSystem({}) {
   setHeat(heat: EngineHeat): void {
     if (!netLink.isHost) return;
     this.warmStart();
-    this.sim.coolant = heat === 'hot' ? PRACTICE_HOT_COOLANT : COOLANT_IDLE;
+    this.heatRise = -1;
+    if (heat === 'rise') {
+      this.heatRise = 0;
+      this.heatFrom = Math.min(this.sim.coolant, LESSON_HOT_COOLANT);
+    } else this.sim.coolant = heat === 'hot' ? PRACTICE_HOT_COOLANT : COOLANT_IDLE;
     this.sim.heatTime = 0;
     copyTankDrive(this.sim, this.shown);
     console.info(`[Drive] engine heat set ${heat}: ${this.sim.coolant} °C`);
@@ -1037,6 +1060,12 @@ export class DriveSystem extends createSystem({}) {
     gatherSolids();
     for (let left = dt; left > 1e-6; left -= MAX_STEP) {
       stepDrive(this.sim, source, Math.min(left, MAX_STEP), undefined, feel);
+    }
+    if (this.heatRise >= 0) {
+      // The lesson's rise: the coolant held at least on a straight climb to LESSON_HOT_COOLANT, then left to the engine.
+      this.heatRise = Math.min(1, this.heatRise + dt / HEAT_RISE_SECONDS);
+      this.sim.coolant = Math.max(this.sim.coolant, this.heatFrom + (LESSON_HOT_COOLANT - this.heatFrom) * this.heatRise);
+      if (this.heatRise >= 1) this.heatRise = -1;
     }
     if (driver === 'crew') copyControls(source, this.controls);
     copyControls(source, this.shownControls);
