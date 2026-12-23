@@ -764,6 +764,15 @@ async function parkOnLeaving() {
     },
     8000,
   ).catch(() => null);
+  // The fight's news stops at HQ (John, 23 December 2026): a hit called and a fire order waiting or under way as the
+  // crew leaves, and the park's repair after it, are not heard there.
+  evalInApp(
+    '(window.__commander.reset(), window.__damage.test("engine"), window.__commander.say(["traverse-left", "anti-tank-gun", "clock-10", "range-300"]), true)',
+  );
+  await waitFor('the hit asked to be called', () => evalInApp('window.__commander.askedKeys()').includes('hit-engine'), 5000).catch(
+    () => null,
+  );
+  const askedAtLeave = evalInApp('window.__commander.asked()');
   evalInApp("(window.__startScreen.click('field-hq'), true)");
   const parkedNow = () =>
     evalInApp(
@@ -791,6 +800,27 @@ async function parkOnLeaving() {
     'Leave to HQ parks the tank: at the start, engine off and cold, neutral, brake as at the start, turret forward, breech empty',
     played !== null && parked !== null,
     JSON.stringify({ played, parked: parked ?? parkedNow(), start }),
+  );
+  const quietNow = () =>
+    evalInApp(
+      '({ speaking: window.__commander.speaking(), waiting: window.__commander.waiting(), said: window.__commander.said().length, lastSaid: (window.__commander.said().at(-1) ?? []).join(" "), sign: window.__damage.sign, asked: window.__commander.asked(), keys: window.__commander.askedKeys() })',
+    );
+  // A frame or two at HQ for the commander's system to hear of it.
+  await sleep(Math.max(300, 2 * slowestFrameMs()));
+  const hushed = quietNow();
+  await sleep(Math.max(1500, 3 * slowestFrameMs()));
+  const later = quietNow();
+  const askedAtHq = later.keys.slice(later.keys.length - Math.min(later.keys.length, Math.max(0, later.asked - askedAtLeave)));
+  check(
+    'At HQ the commander is quiet: the call under way cut, none waiting, no "Repairs done" from the park on the board, sign or intercom',
+    !hushed.speaking &&
+      !later.speaking &&
+      later.waiting === 0 &&
+      later.lastSaid === hushed.lastSaid &&
+      later.said === hushed.said &&
+      later.sign === '' &&
+      !askedAtHq.includes('repaired'),
+    JSON.stringify({ hushed: { ...hushed, keys: undefined }, later: { ...later, keys: undefined }, askedAtHq }),
   );
   // Back in, as the steps after expect.
   await rayClick(elementPosition('start-panel', 'hq-free'), panelYaw('start-panel'));

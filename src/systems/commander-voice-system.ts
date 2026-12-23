@@ -3,6 +3,7 @@ import { onSettingChange } from '../live-settings.js';
 import { settings } from '../settings.js';
 import { callSeconds, commander, commanderSpeaking, INTERCOM, LINE_IDS } from '../sim/commander-voice.js';
 import { commanderGain, commanderHeard, volumeText } from '../sim/volume.js';
+import { seating } from './seating.js';
 
 /** What the tests read and do (`window.__commander`). */
 interface CommanderDebug {
@@ -13,6 +14,8 @@ interface CommanderDebug {
   /** The last 20 calls asked for, said or not, by their first line, oldest first. */
   askedKeys: () => string[];
   speaking: () => boolean;
+  /** How many calls wait to be said. */
+  waiting: () => number;
   /** How many of the lines' clips have loaded, and how many there are. */
   loaded: () => [number, number];
   context: () => string;
@@ -77,6 +80,8 @@ export class CommanderVoiceSystem extends createSystem({}) {
   private readonly durations: number[] = [];
   private meter: AnalyserNode | null = null;
   private meterData: Float32Array<ArrayBuffer> | null = null;
+  /** The sources of the call being said (its lines, clicks and hash), so leaving for HQ can cut it short. */
+  private readonly sounding: AudioBufferSourceNode[] = [];
 
   /** Cues played (tests). */
   private cues = 0;
@@ -89,6 +94,7 @@ export class CommanderVoiceSystem extends createSystem({}) {
       asked: () => commander.asked,
       askedKeys: () => [...commander.askedKeys],
       speaking: () => commanderSpeaking.now,
+      waiting: () => commander.waiting.length,
       loaded: () => [self.clips.size, LINE_IDS.length],
       context: () => self.ctx?.state ?? 'none',
       say: (lines: string[]) => commander.ask(lines),
@@ -213,6 +219,13 @@ export class CommanderVoiceSystem extends createSystem({}) {
 
   update(): void {
     const ctx = this.ctx;
+    if (seating.atHq) {
+      // Out of the tank at HQ (John, 23 December 2026): the fight's news stops with the fight, a call half said included.
+      commander.waiting.length = 0;
+      this.cut();
+      commanderSpeaking.now = false;
+      return;
+    }
     if (!ctx || !commanderHeard(settings) || this.hidden) {
       // Nothing to say them with: old news by the time there is.
       commander.waiting.length = 0;
@@ -231,6 +244,7 @@ export class CommanderVoiceSystem extends createSystem({}) {
     const p = INTERCOM;
     const durations = this.durations;
     durations.length = 0;
+    this.sounding.length = 0;
     let at = t0 + p.pre;
     for (const id of lines) {
       const clip = this.clips.get(id);
@@ -238,6 +252,7 @@ export class CommanderVoiceSystem extends createSystem({}) {
       const source = new AudioBufferSourceNode(ctx, { buffer: clip });
       source.connect(this.voiceIn!);
       source.start(at);
+      this.sounding.push(source);
       at += clip.duration + p.join;
       durations.push(clip.duration);
     }
@@ -260,8 +275,38 @@ export class CommanderVoiceSystem extends createSystem({}) {
     console.info(`[Commander] ${lines.join(' ')}`);
   }
 
+  /**
+   * Stop the call being said, if one is: its sources stop (one not started
+   * yet never plays) and the keyed hiss and crackle fade out over 10 ms, so
+   * it ends without a pop. Nothing to do once it has ended.
+   */
+  private cut(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.busyUntil <= ctx.currentTime) {
+      this.sounding.length = 0;
+      return;
+    }
+    const now = ctx.currentTime;
+    for (const source of this.sounding) {
+      try {
+        source.stop(now + 0.01);
+      } catch {
+        // Already stopped.
+      }
+    }
+    this.sounding.length = 0;
+    for (const g of [this.hiss!.gain, this.crackle!.gain]) {
+      g.cancelScheduledValues(now);
+      g.setValueAtTime(g.value, now);
+      g.linearRampToValueAtTime(0, now + 0.01);
+    }
+    this.busyUntil = now;
+    console.info('[Commander] cut short: at HQ');
+  }
+
   private playBuffer(ctx: AudioContext, buffer: AudioBuffer, at: number, gain: number, into: AudioNode = this.out!): void {
     const source = new AudioBufferSourceNode(ctx, { buffer });
+    this.sounding.push(source);
     if (gain === 1) {
       source.connect(into);
     } else {
