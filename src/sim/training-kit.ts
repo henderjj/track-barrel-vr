@@ -53,6 +53,22 @@ export function held(now: boolean, m: StepMemory, t: number, seconds: number): b
   return t - m.since >= seconds;
 }
 
+/**
+ * Like `held`, but only once `now` has been false since the step began. For
+ * a step that asks for what the last step left the player doing (an eye at
+ * the sight, a look at the card): they can't read the board from there, so
+ * it waits until they have looked away to read it, then back.
+ */
+export function heldAfresh(now: boolean, m: StepMemory, t: number, seconds: number): boolean {
+  if (!now) m.lapsed = true;
+  if (!m.lapsed) {
+    m.holds = true;
+    m.hold = 0;
+    return false;
+  }
+  return held(now, m, t, seconds);
+}
+
 /** `x` kept between 0 and 1. */
 export function unit(x: number): number {
   return x <= 0 || Number.isNaN(x) ? 0 : x >= 1 ? 1 : x;

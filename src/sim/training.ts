@@ -268,6 +268,8 @@ export interface StepMemory {
   /** A held condition's progress, 0 to 1 (`held` sets it), and whether the step's done uses one: then its bar shows it. */
   hold: number;
   holds: boolean;
+  /** A held condition has been false since the step began: `heldAfresh` waits for it (the player leaned out of a sight to read the board). */
+  lapsed: boolean;
 }
 
 /**
@@ -327,10 +329,23 @@ export interface TrainingStep {
    * lesson assumed Automatic).
    */
   manual?: StepPart & { hint: string };
+  /**
+   * A see-through shell that shows how to load, over and over while the
+   * step is on (John, 23 December 2026): from shell `shell`'s place in the
+   * rack across to the breech and home ('carry'), or only pushed home from
+   * the mouth ('ram').
+   */
+  ghost?: StepGhost;
   /** A crew drill's step where the gun fires: the AI crewmate as gunner holds its fire on every other step. */
   fire?: boolean;
   /** A crew drill's step the AI crewmate can't do in its seat (smoke on a call): skipped when it holds the step's seat. */
   aiSkip?: boolean;
+}
+
+/** A step's ghost shell (TrainingStep.ghost): the rack's shell it starts from, by name, and the move it shows. */
+export interface StepGhost {
+  shell: string;
+  move: 'carry' | 'ram';
 }
 
 /** Where a lesson starts: the seat, the map, the tank (at the map's start or short of a driving obstacle), the engine and brake, and the settings it begins with. */
@@ -1023,6 +1038,7 @@ export class TrainingRun {
     crank: 0,
     hold: 0,
     holds: false,
+    lapsed: false,
   };
   /** Why the lesson ended early ('' it didn't): a crew drill's tank knocked out. */
   failed = '';
@@ -1222,6 +1238,7 @@ export class TrainingRun {
     m.crank = p.crankTurns;
     m.hold = 0;
     m.holds = false;
+    m.lapsed = false;
     this.lastHeading = p.heading;
     this.pendingEnter = this.lesson!.steps[i].enter ? i : -1;
     this.v++;
@@ -1318,6 +1335,11 @@ export interface TrainingBoard {
   tank: string;
   pad: StepPad | null;
   note: { kind: BoardNoteKind; text: string } | null;
+  /**
+   * What to do once the lesson is done ('' until then). The step after the
+   * one on now isn't shown: John (24 December 2026) read it by mistake
+   * while learning, reading the board quickly.
+   */
   next: string;
   crew: string;
   /** A crew drill under fire: the hits the tank has taken, as the board writes them ('' none; TrainingSystem sets it). */
@@ -1387,7 +1409,6 @@ export function trainingBoard(
     board.tasks.push({ text: 'Getting ready...', done: false });
     board.now = 'Getting ready...';
     board.note = { kind: 'intro', text: lesson.intro };
-    board.next = partFor(lesson.steps[0], seat, manual).do;
     return board;
   }
   if (run.phase === 'done') {
@@ -1422,8 +1443,6 @@ export function trainingBoard(
     board.state = 'rest';
     board.now = last.do;
     board.note = { kind: 'done', text: `Done! ${lesson.steps[run.lastDone].why}` };
-    const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat, manual).do : '';
     board.step = run.lastDone + 1;
   } else {
     board.state = 'on';
@@ -1435,8 +1454,6 @@ export function trainingBoard(
     if (wrong !== '' && mine) board.note = { kind: 'wrong', text: wrong };
     else if (hinting && mine) board.note = { kind: 'hint', text: hintFor(step, manual) };
     else if (whyShowing(run, now)) board.note = { kind: 'why', text: `Why: ${lesson.steps[run.lastDone].why}` };
-    const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat, manual).do : '';
   }
   if (lesson.crew && step.by) {
     const theirs = step.by === seat ? step.other?.do : step.do;

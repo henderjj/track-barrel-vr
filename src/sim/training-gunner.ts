@@ -16,21 +16,28 @@
  */
 
 import type { Lesson, StepMemory, TrainingProbe } from './training.js';
-import { closeness, head, held, pad, unit, watch } from './training-kit.js';
+import { closeness, head, held, heldAfresh, pad, unit, watch } from './training-kit.js';
+import { TRAINING } from './maps/training.js';
+import { TARGET_BOARDS } from './range.js';
 
 /** The training ground's range boards (its RANGE_TARGETS), by index. */
 export const TANK_100 = 0;
 export const GUN_250 = 1;
 export const TANK_500 = 2;
 
-/** Laid: a board within this of the mark for its range, both ways, mils (the plan's 0.5 mil)... */
-export const LAID_MILS = 0.5;
+/**
+ * Laid: the mark for a board's range on the board, its middle within this
+ * share of the board's half width across and half height up and down. A
+ * shot laid so hits it, with room to spare for the gun's scatter: John
+ * (23 December 2026) found the old half a mil far finer than a hit needs...
+ */
+export const ON_BOARD = 0.6;
 /** ...held this long, s, so a swing through the mark doesn't count. */
 export const LAID_HOLD = 0.5;
+/** Hull in sights, on then off: an eye at the sight this long, s, after leaning out to read the step. */
+export const SIGHT_LOOK = 3;
 /** Near enough with the power grip to finish with the crank, mils across. */
 export const ROUGH_MILS = 8;
-/** Laid near enough to fire at the close board in Load and fire, mils both ways. */
-export const FIRE_MILS = 1;
 /** A swing of the turret to tick off, degrees. */
 export const SWING_DEG = 30;
 /** Shots at one board before a step moves on anyway, so a lesson keeps moving (the why still explains). */
@@ -46,13 +53,14 @@ const G = {
   ap: { object: 'Shell 1' },
   he: { object: 'Shell 3' },
   smoke: { object: 'Shell 4' },
-  breech: { object: 'Breech Block' },
+  // Over the breech ring: the open block hangs below the mouth, so an arrow on it put the tag across the mouth (John, 23 December 2026).
+  breech: { object: 'Breech Block', lift: 0.25 },
   lever: { object: 'Breech Lever' },
 } as const;
 
 /** How near board `i` is to laid, 0 to 1: the worse of across and up, `far` mils off empty, within `near` full. */
-function layProgress(p: Readonly<TrainingProbe>, i: number, near: number, far: number): number {
-  return Math.min(closeness(p.across[i], near, far), closeness(p.up[i], near, far));
+function layProgress(p: Readonly<TrainingProbe>, i: number, far: number): number {
+  return Math.min(closeness(p.across[i], boardAcross(i), far), closeness(p.up[i], boardUp(i), far));
 }
 
 /** Which way to swing while a board is far off across ('' near enough, or not known). Across positive: the board is right of the mark. */
@@ -67,9 +75,21 @@ function notLoaded(p: Readonly<TrainingProbe>): string {
   return p.loaded ? '' : 'Load first: no shell in the gun';
 }
 
-/** Board `i` within `mils` of the mark for its range, both ways. */
-function laid(p: Readonly<TrainingProbe>, i: number, mils: number): boolean {
-  return Math.abs(p.across[i]) <= mils && Math.abs(p.up[i]) <= mils;
+/** How far off across board `i`'s middle the mark may be and still be laid (ON_BOARD), mils. */
+export function boardAcross(i: number): number {
+  const target = TRAINING.targets[i];
+  return (((ON_BOARD * TARGET_BOARDS[target.kind].width) / 2) * 1000) / target.range;
+}
+
+/** The same, up and down. */
+export function boardUp(i: number): number {
+  const target = TRAINING.targets[i];
+  return (((ON_BOARD * TARGET_BOARDS[target.kind].height) / 2) * 1000) / target.range;
+}
+
+/** Board `i` laid: the mark for its range on it, both ways (ON_BOARD). */
+function laid(p: Readonly<TrainingProbe>, i: number): boolean {
+  return Math.abs(p.across[i]) <= boardAcross(i) && Math.abs(p.up[i]) <= boardUp(i);
 }
 
 /** A shot fired since the step began. */
@@ -162,7 +182,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
     course: 'gunner',
     title: 'The sight',
     button: 'Sight',
-    intro: 'Laying the gun: the sight, its range marks, and the hull mark',
+    intro: 'Three boards: the near tank 100 m, the gun 250 m, the far tank 500 m',
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: { hullmark: '1' } },
     choice: 'hullmark',
     steps: [
@@ -176,9 +196,9 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         done: (p, m, t) => held(p.atSight, m, t, 0.5),
       },
       {
-        do: 'Swing the turret right onto the 250 m gun',
+        do: 'Swing right onto the gun board, 250 m',
         why: 'The power grip for the big swing, the crank for the last bit',
-        hint: 'A gentle twist right on the power grip, the eye at the sight',
+        hint: 'Right of the road: a low shield on two wheels. Twist gently right',
         tank: 'POWER TRAVERSE GRIP, eye at the sight',
         pad: pad('right', ['grip'], 'twist-right', 'Right grip: a gentle twist right'),
         target: G.grip,
@@ -193,8 +213,8 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         tank: 'TRAVERSE CRANK: right hand',
         pad: pad('right', ['grip'], 'wind', 'Right grip on the crank: wind a little'),
         target: G.crank,
-        done: (p, m, t) => held(Math.abs(p.across[GUN_250]) <= LAID_MILS, m, t, LAID_HOLD),
-        progress: (p) => closeness(p.across[GUN_250], LAID_MILS, ROUGH_MILS * 2),
+        done: (p, m, t) => held(Math.abs(p.across[GUN_250]) <= boardAcross(GUN_250), m, t, LAID_HOLD),
+        progress: (p) => closeness(p.across[GUN_250], boardAcross(GUN_250), ROUGH_MILS * 2),
         wrong: (p) => swingWrong(p, GUN_250),
       },
       {
@@ -204,39 +224,40 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         tank: 'ELEVATION HANDWHEEL: by your left knee',
         pad: pad('left', ['grip'], 'wind', 'Left grip on its handle: wind it round'),
         target: G.wheel,
-        done: (p, m, t) => held(laid(p, GUN_250, LAID_MILS), m, t, LAID_HOLD),
-        progress: (p) => layProgress(p, GUN_250, LAID_MILS, 10),
+        done: (p, m, t) => held(laid(p, GUN_250), m, t, LAID_HOLD),
+        progress: (p) => layProgress(p, GUN_250, 10),
       },
       {
-        do: 'Now lay the 500 m tank on its mark',
+        do: 'Now lay the far tank, 500 m, on its mark',
         why: 'Twice as far, the shell drops four times as much',
-        hint: 'Swing left to it; its mark is the short one under the 4',
+        hint: 'The smallest board, just left of the gun; its mark is under the 4',
         tank: 'GRIP or CRANK, then HANDWHEEL',
         pad: pad('both', ['grip'], 'wind', 'Right hand traverses, left hand elevates'),
         target: G.crank,
-        done: (p, m, t) => held(laid(p, TANK_500, LAID_MILS), m, t, LAID_HOLD),
-        progress: (p) => layProgress(p, TANK_500, LAID_MILS, 30),
+        done: (p, m, t) => held(laid(p, TANK_500), m, t, LAID_HOLD),
+        progress: (p) => layProgress(p, TANK_500, 30),
         wrong: (p) => swingWrong(p, TANK_500),
       },
       {
         do: 'Hull in sights: the small dial, lower left',
         why: "Its arrow is the hull's nose: so you can steer the driver",
-        hint: 'At the sight, glance at its lower left corner without moving',
+        hint: 'Lean out, then in again: glance at the lower left corner',
         tank: 'GUNSIGHT: lower left of the view',
         pad: head('lean', 'Eye at the sight, glance down left'),
         target: G.sight,
         enter: { settings: { hullmark: '1' } },
-        done: (p, m, t) => held(p.atSight, m, t, 3),
+        // The last step ends with an eye at the sight, where the board can't be read: lean out to read this, then in.
+        done: (p, m, t) => heldAfresh(p.atSight, m, t, SIGHT_LOOK),
       },
       {
         do: 'Now without it: you choose at the end',
         why: 'Without it, judge the hull by the turret ring and the driver',
-        hint: 'Lean in to the sight again: the dial is gone',
+        hint: 'Lean out, then in to the sight again: the dial is gone',
         tank: 'GUNSIGHT',
         pad: head('lean', 'Eye at the sight again'),
         target: G.sight,
         enter: { settings: { hullmark: '0' } },
-        done: (p, m, t) => held(p.atSight, m, t, 2),
+        done: (p, m, t) => heldAfresh(p.atSight, m, t, SIGHT_LOOK),
       },
     ],
   },
@@ -249,12 +270,13 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
     setup: { seat: 'gunner', map: 'training', place: 'start', engine: 'warm', parkingBrake: true, settings: {} },
     steps: [
       {
-        do: 'Take a shell from the rack on your right',
+        do: 'Left hand: take a shell from the rack, right',
         why: 'Squeeze near a shell to take it; any round will do here',
-        hint: 'The rack on the turret wall at your right: reach out and squeeze',
+        hint: 'Left hand across to the rack on your right wall, and squeeze',
         tank: RACK,
-        pad: pad('right', ['grip'], 'take', 'Right hand to a shell: squeeze to take it'),
+        pad: pad('left', ['grip'], 'take', 'Left hand to a shell: squeeze to take it'),
         target: G.ap,
+        ghost: { shell: G.ap.object, move: 'carry' },
         // Each loading step counts the ones after it, so a shell rammed in one go ticks them all.
         done: (p) => p.shellInHand || p.inBreech || p.loaded,
       },
@@ -263,8 +285,9 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         why: 'Lined up, it snaps onto the line of the bore',
         hint: 'Keep squeezing and swing it across, nose first, to the open breech by the gun',
         tank: 'BREECH: the open back of the gun, your left',
-        pad: pad('right', ['grip'], 'take', 'Keep the grip squeezed: carry it across'),
+        pad: pad('left', ['grip'], 'take', 'Keep the grip squeezed: carry it across'),
         target: G.breech,
+        ghost: { shell: G.ap.object, move: 'carry' },
         done: (p) => p.inBreech || p.loaded,
         wrong: (p) => (p.shellInHand || p.inBreech ? '' : 'Dropped it? Take another from the rack'),
       },
@@ -273,8 +296,9 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         why: 'Rammed home, the breech can close behind it',
         hint: 'Shove it in and let go, or push its base with an open hand',
         tank: 'BREECH',
-        pad: pad('right', ['grip'], 'push', 'Push it forward and open your hand'),
+        pad: pad('left', ['grip'], 'push', 'Push it forward and open your hand'),
         target: G.breech,
+        ghost: { shell: G.ap.object, move: 'ram' },
         done: (p) => p.rammed || p.loaded,
       },
       {
@@ -287,14 +311,14 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         done: (p) => p.loaded,
       },
       {
-        do: 'Lay on the 100 m tank: the top mark',
+        do: 'Lay on the near tank, 100 m: the top mark',
         why: 'The firing lamp tells the driver: hold her steady',
-        hint: 'Swing left to the near tank; the first mark under the chevron',
+        hint: 'The big board left of the road; the first mark under the chevron',
         tank: 'GRIP and CRANK, then HANDWHEEL, eye at the sight',
         pad: pad('both', ['grip'], 'wind', 'Right hand traverses, left hand elevates'),
         target: G.wheel,
-        done: (p, m, t) => held(laid(p, TANK_100, FIRE_MILS), m, t, LAID_HOLD),
-        progress: (p) => layProgress(p, TANK_100, FIRE_MILS, 30),
+        done: (p, m, t) => held(laid(p, TANK_100), m, t, LAID_HOLD),
+        progress: (p) => layProgress(p, TANK_100, 30),
         wrong: (p) => swingWrong(p, TANK_100),
       },
       {
@@ -322,13 +346,14 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         why: 'AP pierces armour, but only with a direct hit',
         hint: 'Black, with a silver band: the lower row of the rack. Take, nose in, ram, lever',
         tank: `${RACK}, lower row`,
-        pad: pad('right', ['grip'], 'take', 'Take it, ram it, close the lever'),
+        pad: pad('left', ['grip'], 'take', 'Left hand: take it, ram it, close the lever'),
         target: G.ap,
+        ghost: { shell: G.ap.object, move: 'carry' },
         done: (p) => p.loaded && p.round === 'ap',
         wrong: (p) => (p.loaded && p.round !== 'ap' ? 'Wrong round: fire it off, then load AP' : ''),
       },
       {
-        do: 'Fire the AP at the 500 m tank',
+        do: 'Fire the AP at the far tank, 500 m',
         why: 'AP for tanks: its range marks are right of the stem',
         hint: 'The AP scale is on the right: the 500 m mark is under the 4',
         tank: 'GUNSIGHT, then the POWER GRIP trigger',
@@ -342,13 +367,14 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         why: "HE bursts: near enough still knocks out a gun's crew",
         hint: 'The top row of the rack, the shell nearer your hand',
         tank: `${RACK}, top row`,
-        pad: pad('right', ['grip'], 'take', 'Take it, ram it, close the lever'),
+        pad: pad('left', ['grip'], 'take', 'Left hand: take it, ram it, close the lever'),
         target: G.he,
+        ghost: { shell: G.he.object, move: 'carry' },
         done: (p) => p.loaded && p.round === 'he',
         wrong: (p) => (p.loaded && p.round !== 'he' ? 'Wrong round: fire it off, then load HE' : ''),
       },
       {
-        do: 'Fire the HE at the 250 m gun: left scale',
+        do: 'Fire HE at the gun, 250 m: left scale',
         why: 'HE is slower and drops more, so it has its own scale',
         hint: 'The HE marks are left of the stem; a burst within 5 m counts',
         tank: 'GUNSIGHT, then the POWER GRIP trigger',
@@ -362,13 +388,14 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         why: "Smoke blinds: their guns can't see you, nor yours them",
         hint: 'Grey with a yellow band, at the far end of the top row',
         tank: `${RACK}, top row, far end`,
-        pad: pad('right', ['grip'], 'take', 'Take it, ram it, close the lever'),
+        pad: pad('left', ['grip'], 'take', 'Left hand: take it, ram it, close the lever'),
         target: G.smoke,
+        ghost: { shell: G.smoke.object, move: 'carry' },
         done: (p) => p.loaded && p.round === 'smoke',
         wrong: (p) => (p.loaded && p.round !== 'smoke' ? 'Wrong round: fire it off, then load smoke' : ''),
       },
       {
-        do: 'Fire the smoke just short of the 500 m tank',
+        do: 'Fire smoke just short of the far tank',
         why: 'The bank grows in seconds and lasts about a minute',
         hint: 'Lay on the tank with the HE scale and fire: it lands short',
         tank: 'GUNSIGHT, then the POWER GRIP trigger',
@@ -378,7 +405,7 @@ export const GUNNER_LESSONS: readonly Lesson[] = [
         wrong: notLoaded,
       },
       {
-        do: 'Watch the smoke bank hide the 500 m tank',
+        do: 'Watch the smoke bank hide the far tank',
         why: 'The breeze draws it out downwind, so it grows longer',
         hint: 'Look through the sight or over the hull towards the tank',
         tank: 'GUNSIGHT',

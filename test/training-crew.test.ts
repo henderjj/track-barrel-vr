@@ -66,7 +66,9 @@ describe('training polish (F4.5, 21 December 2026)', () => {
     expect(board.note).toEqual({ kind: 'wrong', text: 'The parking brake is still on' });
     expect(board.tank).toMatch(/TILLERS/);
     expect(board.pad?.hand).toBe('both');
-    expect(board.next).toBe(lessonById('d2')!.steps[2].do);
+    // Only the step on now: the one after isn't shown, so it can't be read by mistake.
+    expect(board.next).toBe('');
+    expect(JSON.stringify(board)).not.toContain(lessonById('d2')!.steps[2].do);
     t += 1;
     p.parkingBrake = false;
     p.kmh = 6;

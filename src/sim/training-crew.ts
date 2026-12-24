@@ -95,7 +95,7 @@ const T = {
 const DRIVE_PAD = pad('both', ['grip'], 'push', 'Both grips on the tillers: push forward');
 const HALT_PAD = pad('both', ['grip'], 'pull', 'Bring both tillers upright to stop');
 const FIRE_PAD = pad('both', ['grip', 'trigger'], 'press', 'Lay with both hands, then the trigger');
-const LOAD_PAD = pad('right', ['grip'], 'take', 'Take a shell, ram it, close the lever');
+const LOAD_PAD = pad('left', ['grip'], 'take', 'Left hand: take a shell, ram it, close the lever');
 
 /** The crew drills (F4.5d): both seats, the seats as they are. */
 export const CREW_DRILLS: readonly Lesson[] = [
@@ -164,7 +164,7 @@ export const CREW_DRILLS: readonly Lesson[] = [
       {
         by: 'gunner',
         fire: true,
-        do: 'Lay on the 100 m tank and fire',
+        do: 'Lay on the near tank, 100 m, and fire',
         why: 'Closer than 100 m now: lay a touch under its mark',
         hint: 'The near tank board, left of the road: lay, then the trigger',
         tank: TANK.sight,
@@ -200,7 +200,7 @@ export const CREW_DRILLS: readonly Lesson[] = [
       {
         by: 'gunner',
         fire: true,
-        do: 'Hit the 250 m gun, right of the road',
+        do: 'Hit the gun, 250 m, right of the road',
         why: 'Range shortened as you drove: lay for where it is now',
         hint: 'Right of the road, about 180 m now: between the 1 and 2 marks',
         tank: TANK.sight,
@@ -236,7 +236,7 @@ export const CREW_DRILLS: readonly Lesson[] = [
       {
         by: 'gunner',
         fire: true,
-        do: 'Hit the 500 m tank: the clock stops',
+        do: 'Hit the far tank, 500 m: the clock stops',
         why: 'A crew that halts, lays and fires together is quick and sure',
         hint: 'Far up the road, right: about 380 m now, near the 4 mark',
         tank: TANK.sight,

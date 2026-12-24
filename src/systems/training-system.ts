@@ -1,4 +1,15 @@
-import { CanvasTexture, createSystem, Mesh, MeshBasicMaterial, type Object3D, SRGBColorSpace, Vector3, VisibilityState } from '@iwsdk/core';
+import {
+  CanvasTexture,
+  createSystem,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  Quaternion,
+  SRGBColorSpace,
+  Vector3,
+  VisibilityState,
+} from '@iwsdk/core';
+import { shellGeometry } from '../scene-assets/loading.scene-asset.js';
 import { createTrainingMarker } from '../scene-assets/training-marker.scene-asset.js';
 import { changeSetting, LIVE_ITEMS } from '../live-settings.js';
 import { settings } from '../settings.js';
@@ -9,6 +20,7 @@ import { gunNear } from '../sim/enemy-guns.js';
 import { frameDelta } from '../sim/frame-clock.js';
 import { NEUTRAL, realControls } from '../sim/gearbox.js';
 import { createSightError } from '../sim/gunsight.js';
+import { BORE, BREECH_MOUTH, gunDirToTurret, gunToTurret, SHELL_LENGTH, type Vec3 } from '../sim/loading.js';
 import { POWER_GRIP } from '../sim/turret.js';
 import {
   angleDelta,
@@ -71,6 +83,32 @@ export const TRAINING_PROGRESS_KEY = 'track-barrel.training';
 
 /** After a setup or a step's settings change, wait this long for the drive to take them before moving the tank, s. */
 const SETTLE_SECONDS = 0.15;
+/**
+ * The ghost shell showing how to load (TrainingStep.ghost): its colour and
+ * how see-through at most; how long it fades in or out, takes across from
+ * the rack, waits at the mouth and slides home, s; how high it arcs on the
+ * way across and how far behind the mouth its nose waits, m; and how often
+ * a carry or a ram starts again, s.
+ */
+const GHOST = {
+  color: 0xffd070,
+  opacity: 0.4,
+  fade: 0.3,
+  across: 1.1,
+  pause: 0.3,
+  home: 0.6,
+  arc: 0.08,
+  gap: 0.03,
+  carryLoop: 3.4,
+  ramLoop: 2.2,
+} as const;
+/** The shell model's nose, -Z (createShell). */
+const GHOST_NOSE = new Vector3(0, 0, -1);
+
+/** Eased 0 to 1, slow at each end. */
+function smooth(k: number): number {
+  return k * k * (3 - 2 * k);
+}
 /**
  * The tank back at the map's start with its engine stopped, and the
  * driver's switches off and choke in, as a parked tank's: a lesson that
@@ -288,6 +326,8 @@ interface TrainingDebug {
     done: string[];
     board: TrainingBoard | null;
     marker: { shown: boolean; at: number[] };
+    /** The ghost shell showing how to load: drawn now, and where (world). */
+    ghost: { shown: boolean; at: number[] };
     /** How far the step is towards done (-1 none), and what the player is doing wrong as shown. */
     progress: number;
     wrong: string;
@@ -366,6 +406,22 @@ export class TrainingSystem extends createSystem({}) {
   private boardWrong = '';
   private boardHits = -1;
   private marker!: Mesh;
+  /** The ghost shell (TrainingStep.ghost), the rack shell it starts from and that shell's place in the rack (turret space), kept from when its step began. */
+  private ghost!: Mesh;
+  private ghostMaterial!: MeshBasicMaterial;
+  private ghostShell: Object3D | null = null;
+  private ghostFor = -1;
+  private ghostName = '';
+  private ghostLesson: Lesson | null = null;
+  private ghostShown = false;
+  private readonly ghostRackAt = new Vector3();
+  private readonly ghostRackTurn = new Quaternion();
+  private readonly ghostAt = new Vector3();
+  private readonly ghostTurn = new Quaternion();
+  private readonly ghostAxis = new Vector3();
+  private readonly ghostWorld = new Quaternion();
+  private readonly ghostMouth: Vec3 = [0, 0, 0];
+  private readonly ghostBore: Vec3 = [0, 0, 0];
   private tag!: CanvasRenderingContext2D;
   private tagTexture!: CanvasTexture;
   private tagRun = -2;
@@ -442,6 +498,12 @@ export class TrainingSystem extends createSystem({}) {
     this.barFill = this.marker.getObjectByName('Training Bar Fill')!;
     this.barMaterial = (this.barFill as Mesh).material as MeshBasicMaterial;
     this.world.createTransformEntity(this.marker);
+    // See-through and drawn over nothing it hides: one mesh, the shells' own geometry.
+    this.ghostMaterial = new MeshBasicMaterial({ color: GHOST.color, transparent: true, opacity: 0, depthWrite: false });
+    this.ghost = new Mesh(shellGeometry('ap'), this.ghostMaterial);
+    this.ghost.name = 'Training Ghost Shell';
+    this.ghost.visible = false;
+    this.world.createTransformEntity(this.ghost);
 
     netLink.events.set('training', (e) => this.onShared(e));
     netLink.events.set('training-ask', (e) => {
@@ -474,6 +536,7 @@ export class TrainingSystem extends createSystem({}) {
           done: [...this.done],
           board: this.board,
           marker: { shown: this.marker.visible, at: this.marker.position.toArray() },
+          ghost: { shown: this.ghost.visible, at: this.ghost.position.toArray() },
           progress: this.bar.fill,
           wrong: this.wrongShown,
           cues: this.cues,
@@ -629,6 +692,7 @@ export class TrainingSystem extends createSystem({}) {
     this.updateFeedback(now);
     this.updateBoard(now);
     this.updateMarker(now);
+    this.updateGhost(now);
   }
 
   /** The host: a crew drill's state to the guest, on every change and every SHARE_EVERY s; idle once it stops. */
@@ -844,7 +908,8 @@ export class TrainingSystem extends createSystem({}) {
       this.setupAt = -1;
       needMap(setup.map, () => {
         if (this.run.lesson !== lesson) return;
-        if (setup.seat !== 'any') seating.ask(setup.seat);
+        // Only a change of seat: asking for the seat already taken sits the player down afresh, turning their view.
+        if (setup.seat !== 'any' && seating.mine !== setup.seat) seating.ask(setup.seat);
         if (setup.place === 'line') practiseLine(0);
         else if (setup.place === 'run') this.setUpRun();
         else if (setup.place === 'gun') this.setUpGun();
@@ -1142,6 +1207,86 @@ export class TrainingSystem extends createSystem({}) {
     marker.visible = true;
     marker.position.set(at.x, at.y + lift + MARKER.above + MARKER.bob * (0.5 + 0.5 * Math.sin(now * 5)), at.z);
     marker.rotation.set(0, Math.atan2(this.head.x - at.x, this.head.z - at.z), 0);
+  }
+
+  /**
+   * The ghost shell (TrainingStep.ghost), over and over while its step is
+   * on and not resting: from its rack shell's place across to just behind
+   * the breech's mouth, nose first along the bore, then home ('carry'), or
+   * only home from the mouth ('ram'), fading in and out. Hidden with an eye
+   * at the sight, as the arrow is.
+   */
+  private updateGhost(now: number): void {
+    const run = this.run;
+    const step = run.step;
+    const want = step?.ghost;
+    const ghost = this.ghost;
+    const on = !!want && run.phase === 'on' && !run.resting && run.pendingEnter < 0 && !seating.atSight && !step!.other;
+    if (!on) {
+      if (this.ghostShown) {
+        this.ghostShown = false;
+        ghost.visible = false;
+      }
+      return;
+    }
+    if (this.ghostFor !== run.index || run.lesson !== this.ghostLesson || want.shell !== this.ghostName) {
+      // A new step: find its shell; its place in the rack is kept from the first step that shows it this lesson.
+      const fresh = run.lesson !== this.ghostLesson || want.shell !== this.ghostName;
+      this.ghostFor = run.index;
+      this.ghostLesson = run.lesson;
+      this.ghostName = want.shell;
+      this.ghostShell = this.world.scene.getObjectByName(want.shell) ?? null;
+      if (fresh && this.ghostShell) {
+        this.ghostRackAt.copy(this.ghostShell.position);
+        this.ghostRackTurn.copy(this.ghostShell.quaternion);
+      }
+    }
+    const turret = this.ghostShell?.parent;
+    if (!turret) return;
+    // The mouth and the bore's way in, turret space, as the gun is laid now.
+    const elevation = turretState().elevation;
+    gunToTurret(BREECH_MOUTH, elevation, 0, this.ghostMouth);
+    gunDirToTurret(BORE, elevation, this.ghostBore);
+    const axis = this.ghostAxis.set(this.ghostBore[0], this.ghostBore[1], this.ghostBore[2]);
+    const [mx, my, mz] = this.ghostMouth;
+    const half = SHELL_LENGTH / 2;
+    const loop = want.move === 'carry' ? GHOST.carryLoop : GHOST.ramLoop;
+    const t = (now - run.stepAt) % loop;
+    // Its times: in, across (carry only), a pause at the mouth, home, out.
+    const across = want.move === 'carry' ? GHOST.across : 0;
+    const atMouth = GHOST.fade + across;
+    const homeFrom = atMouth + GHOST.pause;
+    const homeBy = homeFrom + GHOST.home;
+    const at = this.ghostAt;
+    const turn = this.ghostTurn;
+    // Behind the mouth, nose to it: the base is `half` back plus a gap.
+    const back = half + GHOST.gap;
+    if (t < atMouth && across > 0) {
+      const k = smooth(Math.max(0, (t - GHOST.fade) / across));
+      turn.setFromUnitVectors(GHOST_NOSE, axis);
+      at.set(mx - axis.x * back, my - axis.y * back, mz - axis.z * back);
+      at.lerpVectors(this.ghostRackAt, at, k);
+      at.y += GHOST.arc * Math.sin(Math.PI * k);
+      turn.slerpQuaternions(this.ghostRackTurn, turn, k);
+    } else {
+      const k = t < homeFrom ? 0 : smooth(Math.min(1, (t - homeFrom) / GHOST.home));
+      // From behind the mouth to home: the base at the mouth.
+      const d = -back + k * (back + half);
+      at.set(mx + axis.x * d, my + axis.y * d, mz + axis.z * d);
+      turn.setFromUnitVectors(GHOST_NOSE, axis);
+    }
+    const fadeIn = Math.min(1, t / GHOST.fade);
+    const fadeOut = 1 - Math.min(1, Math.max(0, (t - homeBy) / GHOST.fade));
+    this.ghostMaterial.opacity = GHOST.opacity * Math.min(fadeIn, fadeOut);
+    turret.updateWorldMatrix(true, false);
+    at.applyMatrix4(turret.matrixWorld);
+    turret.getWorldQuaternion(this.ghostWorld);
+    ghost.position.copy(at);
+    ghost.quaternion.copy(this.ghostWorld).multiply(turn);
+    if (!this.ghostShown) {
+      this.ghostShown = true;
+      ghost.visible = true;
+    }
   }
 
   /**
