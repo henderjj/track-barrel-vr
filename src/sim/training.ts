@@ -1335,6 +1335,11 @@ export interface TrainingBoard {
   tank: string;
   pad: StepPad | null;
   note: { kind: BoardNoteKind; text: string } | null;
+  /**
+   * What to do once the lesson is done ('' until then). The step after the
+   * one on now isn't shown: John (24 December 2026) read it by mistake
+   * while learning, reading the board quickly.
+   */
   next: string;
   crew: string;
   /** A crew drill under fire: the hits the tank has taken, as the board writes them ('' none; TrainingSystem sets it). */
@@ -1404,7 +1409,6 @@ export function trainingBoard(
     board.tasks.push({ text: 'Getting ready...', done: false });
     board.now = 'Getting ready...';
     board.note = { kind: 'intro', text: lesson.intro };
-    board.next = partFor(lesson.steps[0], seat, manual).do;
     return board;
   }
   if (run.phase === 'done') {
@@ -1439,8 +1443,6 @@ export function trainingBoard(
     board.state = 'rest';
     board.now = last.do;
     board.note = { kind: 'done', text: `Done! ${lesson.steps[run.lastDone].why}` };
-    const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat, manual).do : '';
     board.step = run.lastDone + 1;
   } else {
     board.state = 'on';
@@ -1452,8 +1454,6 @@ export function trainingBoard(
     if (wrong !== '' && mine) board.note = { kind: 'wrong', text: wrong };
     else if (hinting && mine) board.note = { kind: 'hint', text: hintFor(step, manual) };
     else if (whyShowing(run, now)) board.note = { kind: 'why', text: `Why: ${lesson.steps[run.lastDone].why}` };
-    const after = lesson.steps[run.index + 1];
-    board.next = after ? partFor(after, seat, manual).do : '';
   }
   if (lesson.crew && step.by) {
     const theirs = step.by === seat ? step.other?.do : step.do;
