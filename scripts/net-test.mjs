@@ -368,8 +368,10 @@ async function measureMotion(sender, receiver, seconds) {
     dryMs += Math.max(0, gap - BUFFER_HOLDS_MS);
   }
   const dryShare = gapsMs > 0 ? dryMs / gapsMs : 0;
-  // Half the frames as before, or that share and a quarter more (lost packets, the frames' own unevenness).
-  const starvedAllowed = Math.max(0.5, dryShare + 0.25) * samples.length;
+  // A step is left out when either of the two frames before it ran dry, so the share of steps left out is about
+  // 1 - (1 - dryShare)^2: 70% dry left 24 of 25 out (2026-12-28). Half the frames as before, or that share and a
+  // little more (lost packets, the frames' own unevenness).
+  const starvedAllowed = Math.max(0.5, 1 - (1 - dryShare) ** 2 + 0.15) * samples.length;
   return {
     frames: samples.length,
     backwards,
