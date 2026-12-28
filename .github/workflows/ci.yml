@@ -218,7 +218,9 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
     name: net (part ${{ matrix.part }})
-    timeout-minutes: 25
+    # Part 4 with the extras took 15.5 min on 2026-12-28's nightly and hit 25 min that evening, every check about
+    # twice as slow (frames to 1.4 s). If parts keep nearing 40, rebalance them rather than raise this again.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
