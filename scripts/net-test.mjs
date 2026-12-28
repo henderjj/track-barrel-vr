@@ -104,13 +104,56 @@ function start(command, args, readyText) {
   });
 }
 
+/** The game pages open now, for waitFor to time their frames. */
+const openPages = new Set();
+
+/** The slowest frame time of the open pages, in ms, from a few frames of each (0 if none answers). */
+async function slowestPageFrameMs() {
+  const times = await Promise.all(
+    [...openPages].map((page) =>
+      Promise.race([
+        page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const at = [];
+              const frame = (t) => {
+                at.push(t);
+                if (at.length > 3) resolve((at[3] - at[0]) / 3);
+                else requestAnimationFrame(frame);
+              };
+              requestAnimationFrame(frame);
+            }),
+        ),
+        new Promise((resolve) => setTimeout(() => resolve(0), 8000)),
+      ]).catch(() => 0),
+    ),
+  );
+  return Math.max(0, ...times);
+}
+
+/**
+ * Waits until `fn` gives something. A wait is set for pages drawing a few frames a second (about 250 ms a frame on
+ * a good runner); when it runs out, the pages' frames are timed, and on slower ones (a runner's 1 to 1.6 s, Dec 2026)
+ * it goes on for that many times longer, up to four times and 40 s in all. A game clock moves on by at most a frame's
+ * capped step at a time, so a short wait on such pages is a few frames: an 8 s one failed the CTF team size reaching
+ * the host on 2026-12-28. Only a wait that would otherwise fail pays for the timing.
+ */
 async function waitFor(label, fn, timeoutMs = 20000) {
-  const deadline = Date.now() + timeoutMs;
+  const start = Date.now();
+  let deadline = start + timeoutMs;
+  let stretched = false;
   let last;
-  while (Date.now() < deadline) {
+  for (;;) {
     last = await fn();
     if (last) {
       return last;
+    }
+    if (Date.now() >= deadline) {
+      if (stretched) break;
+      stretched = true;
+      const factor = Math.min(4, (await slowestPageFrameMs()) / 250);
+      deadline = start + Math.max(timeoutMs, Math.min(40000, timeoutMs * factor));
+      continue;
     }
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -124,6 +167,8 @@ async function openPlayer(browser, query, initScript) {
   // frame-by-frame motion checks.
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 320, height: 200 } });
   const page = await context.newPage();
+  openPages.add(page);
+  page.on('close', () => openPages.delete(page));
   if (initScript) {
     await page.addInitScript(initScript);
   }
