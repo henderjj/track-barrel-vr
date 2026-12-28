@@ -206,6 +206,7 @@ async function measureMotion(sender, receiver, seconds) {
       flags: 3,
     };
     const t0 = performance.now();
+    window.__testT0 = t0;
     // When each packet went out, by the sender's clock (the last few hundred).
     const sends = (window.__testSends = []);
     // Evaluated at send time, so each packet's timestamp matches its pose.
@@ -263,6 +264,38 @@ async function measureMotion(sender, receiver, seconds) {
   // before or after the game's in a frame, and on a slow page frames take
   // 100 ms or more, so callback times would make even motion look jerky.
   const angles = samples.map(([x, z]) => Math.atan2(z, x));
+  // When the sender sent each pose drawn, by its clock: the circle is its time (1 rad/s from t0), unwrapped from a
+  // first guess good to well within a turn (the sampling began about a render delay after sentFrom).
+  const [t0, sends, delay] = await Promise.all([
+    sender.page.evaluate(() => window.__testT0),
+    sender.page.evaluate(() => window.__testSends.slice()),
+    receiver.page.evaluate(() => window.__net.renderDelayMs),
+  ]);
+  const sentAt = [];
+  {
+    const guess = (sentFrom - delay - t0) / 1000;
+    let turn = angles[0] + 2 * Math.PI * Math.round((guess - angles[0]) / (2 * Math.PI));
+    for (let i = 0; i < angles.length; i++) {
+      if (i > 0) {
+        let d = angles[i] - angles[i - 1];
+        if (d > Math.PI) d -= 2 * Math.PI;
+        if (d < -Math.PI) d += 2 * Math.PI;
+        turn += d;
+      }
+      sentAt.push(t0 + turn * 1000);
+    }
+  }
+  // A sender stall: a gap between its packets over a second and twice its usual gap.
+  const gapList = [];
+  for (let i = 1; i < sends.length; i++) gapList.push(sends[i] - sends[i - 1]);
+  gapList.sort((a, b) => a - b);
+  const stallMs = Math.max(1000, 2 * (gapList[Math.floor(gapList.length / 2)] ?? 0));
+  const acrossStall = (fromMs, toMs) => {
+    for (let j = 0; j + 1 < sends.length; j++) {
+      if (sends[j + 1] - sends[j] > stallMs && sends[j] < toMs && sends[j + 1] > fromMs) return true;
+    }
+    return false;
+  };
   let backwards = 0;
   const backSteps = [];
   let maxRate = 0;
@@ -290,7 +323,9 @@ async function measureMotion(sender, receiver, seconds) {
     // hide, and the next frame jumps to where it should be (fastest 4 to 12 rad/s, nine nightly failures from
     // 2026-11-24 to 12-13). Speed is judged over the frames the buffer could draw smoothly; backward steps and the
     // circle over every frame.
-    if (samples[i][4] > samples[lastFrom][4]) {
+    // The buffer doesn't always say so: across a 2 s stall under the simulated lag a step drew 7.5 rad/s with no
+    // late frame counted (2026-12-28), so a step that draws across a stall of the sender's is left out too.
+    if (samples[i][4] > samples[lastFrom][4] || acrossStall(sentAt[last], sentAt[i])) {
       starved++;
     } else {
       rates.push((d * 1000) / dt);
@@ -309,7 +344,6 @@ async function measureMotion(sender, receiver, seconds) {
   // allowance grows with the widest gap between the packets the receiver had to draw from: the sender's own
   // record of when it sent them, a lost packet joining the gaps on either side of it.
   const after = await netStats(receiver.page);
-  const sends = await sender.page.evaluate(() => window.__testSends);
   const lost = Math.max(0, after.lost - before.lost);
   // The receiver draws the past, so the first frames were drawn from packets sent before the sampling began.
   const from = sentFrom - Math.max(before.renderDelayMs, after.renderDelayMs) - 100;
