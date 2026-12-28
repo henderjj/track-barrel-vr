@@ -8504,7 +8504,9 @@ async function thePlainHedges() {
         topGearIn = Math.max(topGearIn, t.gear === 6 ? 0 : t.gear);
       }
       const h = hedges();
-      if (fallingFirst == null && !h.gaps.includes(spot.piece)) {
+      // Kept up to date until it is seen drawn over: a slow page's poll can land between the fall starting and the
+      // frame that draws it (fall 0.06, flattened 0, 2026-12-28), and the piece breaks a few frames later.
+      if ((fallingFirst == null || fallingFirst.flattened === 0) && !h.gaps.includes(spot.piece)) {
         const fall = evalInApp('window.__hedges.falls()').find(([piece]) => piece === spot.piece);
         if (fall && fall[1] > 0) fallingFirst = { fall: fall[1], hedge: t.hedge, flattened: h.flattened };
       }
