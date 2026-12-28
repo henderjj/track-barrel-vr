@@ -145,6 +145,9 @@ async function openPlayer(browser, query, initScript) {
   return { context, page, errors };
 }
 
+/** The most the pose buffer holds the crewmate back by, past the packets' transit (bufferDelayMs's cap). */
+const BUFFER_HOLDS_MS = 200;
+
 /**
  * Sender walks its head around a 0.5 m circle at 1 rad/s; the receiver
  * records what it draws each frame. A visible backward step reads as judder.
@@ -173,12 +176,13 @@ async function measureMotion(sender, receiver, seconds) {
   await new Promise((r) => setTimeout(r, 600)); // fill the jitter buffer
   // Until then the receiver can still be drawing its way from the last pose
   // onto the circle: on a slow runner with 150 ms RTT, 600 ms isn't always
-  // enough. Start once three frames in a row are on the circle (or after 3 s).
+  // enough. Start once three frames in a row are on the circle (or after 15 s: at 1.6 s frames 3 s was two frames,
+  // and the first step judged was still the walk onto the circle, 1.97 rad backwards, 2026-12-23).
   await receiver.page.evaluate(
     () =>
       new Promise((resolve) => {
         let onCircle = 0;
-        const end = performance.now() + 3000;
+        const end = performance.now() + 15000;
         const frame = () => {
           const p = window.__net.remotePose();
           onCircle = p && Math.abs(Math.hypot(p.head.px, p.head.pz) - 0.5) < 0.01 ? onCircle + 1 : 0;
@@ -272,6 +276,21 @@ async function measureMotion(sender, receiver, seconds) {
   }
   const chord = 0.5 * (1 - Math.cos(packetGapMs / 2000)); // 0.5 m circle at 1 rad/s
   const radiusAllowed = Math.max(0.02, chord + 0.01);
+  // The share of the time the buffer had to run dry because the sender's packets were further apart than it holds
+  // back (bufferDelayMs in src/systems/net-system.ts: at most 200 ms, and on any runner slower than 130 ms a frame
+  // exactly that). A frame drawn more than 200 ms after the newest packet was sent has nothing newer to draw towards,
+  // whatever the code does: at 1 s frames that is four frames in five, and the check's "no more than half" failed
+  // every nightly from 2026-12-16 with 21 to 24 of 25 (the sender's frames 0.9 to 1.6 s apart).
+  let gapsMs = 0;
+  let dryMs = 0;
+  for (let i = first; i + 1 < sends.length; i++) {
+    const gap = sends[i + 1] - sends[i];
+    gapsMs += gap;
+    dryMs += Math.max(0, gap - BUFFER_HOLDS_MS);
+  }
+  const dryShare = gapsMs > 0 ? dryMs / gapsMs : 0;
+  // Half the frames as before, or that share and a quarter more (lost packets, the frames' own unevenness).
+  const starvedAllowed = Math.max(0.5, dryShare + 0.25) * samples.length;
   return {
     frames: samples.length,
     backwards,
@@ -284,6 +303,8 @@ async function measureMotion(sender, receiver, seconds) {
     packetGapMs,
     lost,
     starved,
+    dryShare,
+    starvedAllowed,
   };
 }
 
@@ -291,7 +312,8 @@ async function measureMotion(sender, receiver, seconds) {
 function motionDetail(m) {
   return (
     `${m.frames} frames, ${m.backwards} backward steps ${m.backSteps.join(' ')}, fastest ${m.maxRate.toFixed(2)} rad/s vs median ${m.median.toFixed(2)} ` +
-    `(${m.starved} steps after a dry buffer not judged), ` +
+    `(${m.starved} steps after a dry buffer not judged, ${Math.floor(m.starvedAllowed)} allowed: ` +
+    `the sender's packets left the buffer nothing new ${(m.dryShare * 100).toFixed(0)}% of the time), ` +
     `longest frame ${m.maxGapMs.toFixed(0)} ms, off circle by ${(m.radiusError * 1000).toFixed(1)} mm ` +
     `(${(m.radiusAllowed * 1000).toFixed(0)} mm allowed: packets up to ${m.packetGapMs.toFixed(0)} ms apart, ${m.lost} lost)`
   );
@@ -876,7 +898,9 @@ async function hedgeChecks(host, guest, label) {
       const [h, g] = await Promise.all([fall(host), fall(guest)]);
       return h === 1 && g === 1 ? { h, g } : null;
     },
-    10000,
+    // A piece goes over in 0.45 s and stands in 1.2 s of game time, which moves on by at most 0.1 s a frame: at a
+    // runner's 1 s frames standing again takes 12 frames or more, past the 10 s this waited (up null, 2026-12-23 to -27).
+    40000,
   ).catch(() => null);
   const unbroken = (await Promise.all([state(host), state(guest)])).every((s) => s.gaps.length === 0);
   const still = Math.abs((await host.page.evaluate(() => window.__drive.state())).speed);
@@ -884,7 +908,7 @@ async function hedgeChecks(host, guest, label) {
   const up = await waitFor(
     'the piece standing again on both pages',
     async () => ((await fall(host)) === 0 && (await fall(guest)) === 0 ? true : null),
-    10000,
+    40000,
   ).catch(() => null);
   check(
     `A piece the host's tank noses into falls over on the guest's page too, unbroken, and stands again once the tank backs off (${label})`,
@@ -2757,7 +2781,8 @@ async function enemyTankChecks(host, guest, label) {
         ? { h, g }
         : null;
     },
-    10000,
+    // The tanks' clock moves on by a capped step a frame: at 1 to 1.5 s frames tank A was 1 to 2 m along after 10 s.
+    40000,
   ).catch(() => null);
   const [h1, g1] = await Promise.all([enemy(host), enemy(guest)]);
   const apart = Math.hypot(h1.guns[A].x - g1.guns[A].x, h1.guns[A].z - g1.guns[A].z);
@@ -2982,7 +3007,8 @@ async function runChecks(host, guest, label) {
       const [h, g] = await Promise.all([run(host), run(guest)]);
       return h.phase === 'running' && g.phase === 'running' && h.id === g.id && h.id > 0 ? { h, g } : null;
     },
-    8000,
+    // Both pages were running run 1 when the check printed them, just after 8 s ran out on 1.6 s frames (2026-12-23).
+    40000,
   ).catch(() => null);
   const tank = await host.page.evaluate(() => window.__drive.state());
   check(
@@ -4270,7 +4296,8 @@ async function botChecks(browser) {
       ]);
       return t.speed === 0 && lamp.look === 'lit' && botLamp.look === 'lit' && driving.steady ? { lamp, botLamp, driving } : null;
     },
-    20000,
+    // The bot was holding steady with the tank still slowing (0.1 to 1.3 m/s) when 20 s ran out on slow frames.
+    40000,
   ).catch(() => null);
   check(
     "Firing lamp: with the gunner's hand on the grip of a loaded gun, the lamp lights on both pages and the crewmate driver halts and holds steady",
@@ -5185,7 +5212,7 @@ async function main() {
           check(
             'Crewmate moves smoothly (local network)',
             motion.frames >= 20 &&
-              motion.starved <= motion.frames / 2 &&
+              motion.starved <= motion.starvedAllowed &&
               motion.backwards === 0 &&
               motion.maxRate < Math.max(3, motion.median * 4) &&
               motion.radiusError < motion.radiusAllowed,
@@ -5277,7 +5304,7 @@ async function main() {
         check(
           'Crewmate moves smoothly (simulated lag and jitter)',
           lagMotion.frames >= 20 &&
-            lagMotion.starved <= lagMotion.frames / 2 &&
+            lagMotion.starved <= lagMotion.starvedAllowed &&
             lagMotion.backwards === 0 &&
             lagMotion.maxRate < Math.max(3, lagMotion.median * 4) &&
             lagMotion.radiusError < lagMotion.radiusAllowed,
