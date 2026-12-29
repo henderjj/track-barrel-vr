@@ -52,7 +52,7 @@ describe('the Commander course (F4.5c)', () => {
     expect(lessonById('c3')?.choice).toBe('mapnav');
     expect(lessonById('c4')?.calls).toBe(true);
     // After the Driver and Gunner courses, Next lesson goes on to the Commander's.
-    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd4', 'd5', 'g1', 'g2', 'g3', 'g4', 'g5']))?.id).toBe('c1');
+    expect(nextLesson(new Set(['d1', 'd2', 'd3', 'd6', 'd4', 'd5', 'g1', 'g2', 'g3', 'g4', 'g5']))?.id).toBe('c1');
   });
 
   it('sets and tries only real settings, and points at real controls', () => {
@@ -126,7 +126,8 @@ describe('the Commander course (F4.5c)', () => {
       (p) => (p.commander.turretYaw = 85 * DEG),
       (p) => (p.commander.turretYaw = 3 * DEG),
       (p) => (p.commander.looking = true),
-      (p) => (p.commander.looking = true),
+      // Looks away to the board to read the step, then back at the bare wall.
+      (p, t) => (p.commander.looking = t > 1),
     ]);
     expect(run.phase).toBe('done');
     expect(swept).toBe(true);
@@ -134,6 +135,24 @@ describe('the Commander course (F4.5c)', () => {
     expect(took[1]).toBeGreaterThan(1.9);
     // Reading the card takes two seconds' look.
     expect(took[4]).toBeGreaterThan(1.9);
+  });
+
+  it("C1's card-off step waits for a look away to read it: still on the card, it doesn't tick", () => {
+    const looking = (p: TrainingProbe) => (p.commander.looking = true);
+    const { run } = play(
+      'c1',
+      [
+        (p, t) => (p.commander.looking = t > 0.5),
+        (p) => (p.commander.gunBearing = 90),
+        (p) => (p.commander.turretYaw = 85 * DEG),
+        (p) => (p.commander.turretYaw = 3 * DEG),
+        looking,
+        looking,
+      ],
+      60,
+    );
+    expect(run.index).toBe(5);
+    expect(run.phase).toBe('on');
   });
 
   it("C1 doesn't tick a look that wanders off", () => {

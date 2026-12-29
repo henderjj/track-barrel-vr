@@ -727,6 +727,7 @@
               <Button id="menu-lesson-d1" class="choice" size="sm" variant="secondary">Engine</Button>
               <Button id="menu-lesson-d2" class="choice" size="sm" variant="secondary">Moving</Button>
               <Button id="menu-lesson-d3" class="choice" size="sm" variant="secondary">Gears</Button>
+              <Button id="menu-lesson-d6" class="choice" size="sm" variant="secondary">Clutch</Button>
             </div>
           </div>
           <div class="setting">

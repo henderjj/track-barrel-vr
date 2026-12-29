@@ -44,7 +44,6 @@ describe('training polish (F4.5, 21 December 2026)', () => {
   it('says what each choice means, for every option a lesson offers', () => {
     for (const lesson of LESSONS)
       if (lesson.choice) expect(Object.keys(CHOICE_HELP[lesson.choice]).length, lesson.id).toBeGreaterThanOrEqual(2);
-    expect(CHOICE_HELP.enemyaim['0.7']).toMatch(/Accurate/);
   });
 
   it('measures progress and spots mistakes as a step goes: D2 drive off', () => {
@@ -67,7 +66,9 @@ describe('training polish (F4.5, 21 December 2026)', () => {
     expect(board.note).toEqual({ kind: 'wrong', text: 'The parking brake is still on' });
     expect(board.tank).toMatch(/TILLERS/);
     expect(board.pad?.hand).toBe('both');
-    expect(board.next).toBe(lessonById('d2')!.steps[2].do);
+    // Only the step on now: the one after isn't shown, so it can't be read by mistake.
+    expect(board.next).toBe('');
+    expect(JSON.stringify(board)).not.toContain(lessonById('d2')!.steps[2].do);
     t += 1;
     p.parkingBrake = false;
     p.kmh = 6;
@@ -90,7 +91,8 @@ describe('crew drills (F4.5d)', () => {
         expect(step.other, step.do).toBeDefined();
       }
     }
-    expect(lessonById('x2')?.choice).toBe('enemyaim');
+    // Enemy accuracy is a Dev menu setting: the drill offers no choice of it.
+    expect(lessonById('x2')?.choice).toBeUndefined();
   });
 
   it('X1: drive off, load, halt, fire, bound and fire again until the run is done', () => {

@@ -49,7 +49,7 @@ let active: CourseSystem | null = null;
  */
 export function goToCourse(): void {
   needMap(BIATHLON.id, () => {
-    if (!netLink.connected) seating.ask('driver');
+    if (!netLink.connected && seating.mine !== 'driver') seating.ask('driver');
     placeTank(COURSE_START.x, COURSE_START.z, COURSE_START.heading);
   });
 }
@@ -63,7 +63,7 @@ export function goToCourse(): void {
 export function goToFiringLine(k: number): void {
   needMap(BIATHLON.id, () => {
     if (!(k >= 0 && k < BOX_X.length)) return;
-    if (!netLink.connected) seating.ask('gunner');
+    if (!netLink.connected && seating.mine !== 'gunner') seating.ask('gunner');
     const [x, z, heading] = boxSpot(k);
     placeTank(x, z, heading);
     startEngine();
@@ -80,7 +80,7 @@ export function goToObstacle(name: ObstacleName): void {
   needMap(BIATHLON.id, () => {
     const spot = OBSTACLE_SPOTS[name];
     if (spot == null) return;
-    if (!netLink.connected) seating.ask('driver');
+    if (!netLink.connected && seating.mine !== 'driver') seating.ask('driver');
     placeTank(spot.x, spot.z, spot.heading);
     startEngine();
   });

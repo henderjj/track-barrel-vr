@@ -17,7 +17,7 @@ Phase 1's engine never failed (plan decision 7): flat out it ran at 92 °C forev
 | Over 110 °C, stopped | The starter turns it but it won't fire ("It won't fire. Too hot: let it cool below 110 °C"). Standing, it cools from 118 to 110 °C in about a minute and a quarter. |
 
 - **Cooling it**: change up, ease off the accelerator, or stop and let it idle. Idling, it falls from 114 to under 100 °C in about a minute; driving gently in 4th, about as fast.
-- **Combat → Engine heat**: **Hot** starts the engine if it isn't running and puts the coolant at 114 °C, knocking (a solo player goes to the driver's seat to watch the gauges); **Normal** puts it back to a warm idle's 72 °C. A line under them says the coolant and what it means.
+- **Combat → Engine heat**: **Hot** starts the engine if it isn't running and puts the coolant at 114 °C, knocking (a solo player in the gunner's seat goes to the driver's to watch the gauges; one already driving stays put, view and all); **Normal** puts it back to a warm idle's 72 °C. The Mud and heat lesson uses a third, `rise`: the coolant eased up to 102 °C over 8 s, just past the TEMP lamp (docs/training.md). A line under them says the coolant and what it means.
 
 ## Numbers
 

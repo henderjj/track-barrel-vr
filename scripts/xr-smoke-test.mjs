@@ -1697,8 +1697,20 @@ async function mechanismBench() {
   const gripFor = (p) => toOrigin([p[0] - fistOffset[0], p[1] - fistOffset[1], p[2] - fistOffset[2]]);
   const take = async (key, label) => {
     measureFist();
-    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: gripFor(handle(key)), duration: 0.4 });
+    const goal = gripFor(handle(key));
+    iwsdk(['xr', 'animate-to'], { device: 'controller-right', position: goal, duration: 0.4 });
     await sleep(600);
+    // The emulator moves the hand at most 100 ms of the animation a frame: at a runner's 1 s frames the 0.4 s move
+    // takes four, and the squeeze after a fixed 600 ms closed on nothing (the button, nightly 2026-12-20 and -28).
+    await waitFor(
+      `the hand at the ${key}`,
+      () => {
+        const at = iwsdk(['xr', 'get-transform'], { device: 'controller-right' }).result.position;
+        return Math.hypot(at.x - goal.x, at.y - goal.y, at.z - goal.z) < 0.005;
+      },
+      15000,
+    ).catch(() => false);
+    await sleep(2.5 * slowestFrameMs());
     squeeze(1);
     return waitFor(
       label,
@@ -5675,6 +5687,10 @@ async function theCommanderCourse() {
     15000,
     100,
   ).catch(() => training());
+  // The card-off step waits for a look away (to read it on the board), then back at the bare wall.
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(compass) });
+  await sleep(Math.max(600, 2 * slowestFrameMs()));
+  iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(card) });
   const done = await stepTo(6, 'lesson C1 done');
   check(
     'Reading the callout card ticks off; the last step tries it off; done, it is back and the lesson kept',
@@ -5784,6 +5800,24 @@ async function theGunnerCourse() {
   iwsdk(['xr', 'look-at'], { device: 'headset', target: toOrigin(shell) });
   await sleep(300);
   iwsdk(['browser', 'screenshot', '--output-file', 'artifacts/xr-training-rack.png'], {});
+  // A see-through shell shows the load: it leaves the rack and, a moment later, is off towards the breech.
+  const ghostAt = [];
+  const ghostSeen = await waitFor(
+    'the ghost shell moving',
+    () => {
+      const g = training().ghost;
+      if (g.shown) ghostAt.push(g.at);
+      const moved = ghostAt.length > 1 && Math.hypot(...ghostAt[ghostAt.length - 1].map((x, k) => x - ghostAt[0][k])) > 0.1;
+      return moved && g;
+    },
+    10000,
+    100,
+  ).catch(() => training().ghost);
+  check(
+    "Load and fire's first step shows a ghost shell moving from the rack towards the breech",
+    ghostSeen.shown && ghostAt.length > 1,
+    `shown ${ghostSeen.shown}, ${ghostAt.length} samples, last ${ghostAt.length ? fmt(ghostAt[ghostAt.length - 1]) : '-'}`,
+  );
 
   // A Practice load goes straight to loaded: each loading step counts the ones after it, so they tick off one a frame.
   evalInApp("(window.__loading.loadNow('ap'), true)");
@@ -8470,7 +8504,9 @@ async function thePlainHedges() {
         topGearIn = Math.max(topGearIn, t.gear === 6 ? 0 : t.gear);
       }
       const h = hedges();
-      if (fallingFirst == null && !h.gaps.includes(spot.piece)) {
+      // Kept up to date until it is seen drawn over: a slow page's poll can land between the fall starting and the
+      // frame that draws it (fall 0.06, flattened 0, 2026-12-28), and the piece breaks a few frames later.
+      if ((fallingFirst == null || fallingFirst.flattened === 0) && !h.gaps.includes(spot.piece)) {
         const fall = evalInApp('window.__hedges.falls()').find(([piece]) => piece === spot.piece);
         if (fall && fall[1] > 0) fallingFirst = { fall: fall[1], hedge: t.hedge, flattened: h.flattened };
       }

@@ -16,7 +16,7 @@ import { CARDS } from './callout-card.js';
 import { bearingDelta } from './compass.js';
 import { MAP_CASE } from './map-case.js';
 import type { Lesson, StepMemory, TrainingProbe } from './training.js';
-import { head, held, pad, unit, voice } from './training-kit.js';
+import { head, held, heldAfresh, pad, unit, voice } from './training-kit.js';
 
 /**
  * What the Commander course's steps are ticked off by: the gun's direction,
@@ -216,12 +216,13 @@ export const COMMANDER_LESSONS: readonly Lesson[] = [
       {
         do: 'Card off now: look where it hung',
         why: 'Off suits a crew that knows its calls by heart',
-        hint: 'The bare wall left of your sight. It can come back',
+        hint: 'Look at the board, then back at the bare wall',
         tank: 'Where the CALLOUT CARD hung',
         pad: head('look', 'Look at the bare wall'),
         target: T.card,
         enter: { settings: { card: '0' } },
-        done: (p, m, t) => held(p.commander.looking, m, t, 1),
+        // The last step ends looking at the card: look away to read this, then back.
+        done: (p, m, t) => heldAfresh(p.commander.looking, m, t, 2),
       },
     ],
   },
