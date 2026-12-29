@@ -24,29 +24,29 @@
     "bake:cabin": "node scripts/bake-cabin.mjs"
   },
   "dependencies": {
-    "@iwsdk/core": "1.2.0",
+    "@iwsdk/core": "1.3.0",
     "@pmndrs/uikit": "^1.0.77",
     "@pmndrs/uikit-horizon": "^1.0.78",
     "@pmndrs/uikit-lucide": "^1.0.76",
     "three": "npm:super-three@0.185.0",
-    "three-mesh-bvh": "^0.9.18"
+    "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
-    "@iwsdk/cli": "1.2.0",
-    "@iwsdk/reference": "1.2.0",
-    "@iwsdk/vite-plugin-dev": "1.2.0",
+    "@iwsdk/cli": "1.3.0",
+    "@iwsdk/reference": "1.3.0",
+    "@iwsdk/vite-plugin-dev": "1.3.0",
     "@meta-quest/metavr": "^1.12.1",
     "@types/three": "^0.185.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
-    "oxfmt": "^0.83.0",
-    "oxlint": "^1.98.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",
-    "playwright": "^1.66.0",
-    "typescript": "^7.0.2",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
     "vite": "^7.3.8",
     "vitest": "^5.1.2",
-    "ws": "^8.23.3"
+    "ws": "^8.23.4"
   },
   "overrides": {
     "@iwsdk/vite-plugin-dev": {
