@@ -6,7 +6,18 @@
  */
 
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+// @iwsdk/core adds Entity.prototype.dispose (and patches the grab intersector) as a side
+// effect of modules its package.json leaves out of "sideEffects". Rolldown (Vite 8) then drops
+// those patches, so entity.dispose() throws "is not a function"; this keeps them.
+const iwsdkPrototypePatches: Plugin = {
+  name: 'iwsdk-prototype-patches',
+  transform: {
+    filter: { id: /@iwsdk[\\/]core[\\/]dist[\\/](ecs[\\/]entity|grab[\\/]index)\.js$/ },
+    handler: (code) => ({ code, moduleSideEffects: true }),
+  },
+};
 
 // In development the crew lobby (`npm run lobby`) is reached through the game's
 // own origin, so the headset only needs the one dev URL.
@@ -15,7 +26,7 @@ const lobbyProxy = {
 };
 
 export default defineConfig({
-  plugins: [iwsdkDev()],
+  plugins: [iwsdkDev(), iwsdkPrototypePatches],
   server: { host: '0.0.0.0', port: 8081, open: false, proxy: lobbyProxy },
   preview: { proxy: lobbyProxy },
   build: {
