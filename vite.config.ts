@@ -22,11 +22,11 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: process.env.NODE_ENV !== 'production',
     target: 'esnext',
-    rollupOptions: { input: './index.html' },
+    // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
+    // which minifying would otherwise shorten to T1t and the like.
+    rolldownOptions: { input: './index.html', output: { keepNames: true } },
   },
-  // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
-  // which minifying would otherwise shorten to T1t and the like.
-  esbuild: { target: 'esnext', keepNames: true },
+  oxc: { target: 'esnext' },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph
   // whenever its three doesn't match the app's super-three (as three@0.185
   // against super-three@0.181 once did). Duplicate Component classes break
@@ -37,7 +37,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@babylonjs/havok'],
     include: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide', '@drawcall/uikitml'],
-    esbuildOptions: { target: 'esnext' },
+    rolldownOptions: { transform: { target: 'esnext' } },
   },
   publicDir: 'public',
   base: './',
