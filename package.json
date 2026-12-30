@@ -44,13 +44,14 @@
     "oxlint-tsgolint": "^7.1.2000",
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
-    "vite": "^7.3.8",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "ws": "^8.23.4"
   },
   "overrides": {
     "@iwsdk/vite-plugin-dev": {
-      "playwright": "$playwright"
+      "playwright": "$playwright",
+      "vite": "$vite"
     },
     "sharp": "0.35.6",
     "three": "npm:super-three@0.185.0"

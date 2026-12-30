@@ -6,7 +6,18 @@
  */
 
 import { iwsdkDev } from '@iwsdk/vite-plugin-dev';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+// @iwsdk/core adds Entity.prototype.dispose (and patches the grab intersector) as a side
+// effect of modules its package.json leaves out of "sideEffects". Rolldown (Vite 8) then drops
+// those patches, so entity.dispose() throws "is not a function"; this keeps them.
+const iwsdkPrototypePatches: Plugin = {
+  name: 'iwsdk-prototype-patches',
+  transform: {
+    filter: { id: /@iwsdk[\\/]core[\\/]dist[\\/](ecs[\\/]entity|grab[\\/]index)\.js$/ },
+    handler: (code) => ({ code, moduleSideEffects: true }),
+  },
+};
 
 // In development the crew lobby (`npm run lobby`) is reached through the game's
 // own origin, so the headset only needs the one dev URL.
@@ -15,18 +26,18 @@ const lobbyProxy = {
 };
 
 export default defineConfig({
-  plugins: [iwsdkDev()],
+  plugins: [iwsdkDev(), iwsdkPrototypePatches],
   server: { host: '0.0.0.0', port: 8081, open: false, proxy: lobbyProxy },
   preview: { proxy: lobbyProxy },
   build: {
     outDir: 'dist',
     sourcemap: process.env.NODE_ENV !== 'production',
     target: 'esnext',
-    rollupOptions: { input: './index.html' },
+    // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
+    // which minifying would otherwise shorten to T1t and the like.
+    rolldownOptions: { input: './index.html', output: { keepNames: true } },
   },
-  // keepNames: the perf HUD names systems by their class names (src/perf/system-timings.ts),
-  // which minifying would otherwise shorten to T1t and the like.
-  esbuild: { target: 'esnext', keepNames: true },
+  oxc: { target: 'esnext' },
   // @drawcall/uikitml otherwise pulls a second three/@pmndrs/uikit graph
   // whenever its three doesn't match the app's super-three (as three@0.185
   // against super-three@0.181 once did). Duplicate Component classes break
@@ -37,7 +48,7 @@ export default defineConfig({
   optimizeDeps: {
     exclude: ['@babylonjs/havok'],
     include: ['three', '@pmndrs/uikit', '@pmndrs/uikit-horizon', '@pmndrs/uikit-lucide', '@drawcall/uikitml'],
-    esbuildOptions: { target: 'esnext' },
+    rolldownOptions: { transform: { target: 'esnext' } },
   },
   publicDir: 'public',
   base: './',
